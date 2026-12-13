@@ -2,7 +2,7 @@
 
 [Forest Creek](../Source/WaterLab/WaterLabCreek.cpp) is a reproducible 24 × 18 m scene. The default water field has 192 × 144 cells with 12.5 cm pitch. The terrain defines a curved channel, ten shallow obstacles, an upstream source and a downstream withdrawal. The remaining perimeter reflects water. Rock collision is approximate. The small decorative stones, trees and fallen timber do not each displace water.
 
-For a sloping beach, periodic forcing and adjustable daylight, see [Tidepool Cove](Shore.md). Both scenes use the same runtime plugin.
+For a sloping beach, periodic forcing and adjustable daylight, see [Tidepool Cove](Shore.md). [Fern Falls](Falls.md) uses the same runtime plugin to feed the creek from a 3.42 m waterfall.
 
 ## Try it
 
@@ -30,7 +30,7 @@ From the project root on Windows with UE 5.9 and a D3D12 SM6 GPU, run `./Tools/c
 
 To check interactions and optics, run `./Tools/creek.ps1 Effects -SkipBuild`. It captures Clear.png, Ripple.png, Tannins.png and Coffee.png. With both Compare and Effects rendered at their defaults, use `python Tools/check_render.py` with FFmpeg installed. This camera-specific smoke test checks repeatability, localized reflection changes, diffuse lighting, a visible wave and basic hue and attenuation trends. Keep the same camera, lighting and resolution when comparing runs. The metrics are saved in build/Creek/appearance.json.
 
-The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. Forest Creek checks 369 Nanite proxies for 367 rock placements and two logs. It also checks the 92 pines. Tidepool Cove checks 379 rock and 30 pine proxies. The fallback capture requires zero Nanite proxies in both groups. Ferns use conventional geometry. The liquid uses a displaced procedural grid. Copying the plugin to another project does not change that project's rendering settings.
+The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. Forest Creek checks 369 Nanite proxies for 367 rock placements and two logs. It also checks the 92 pines. Tidepool Cove checks 379 rock and 30 pine proxies. Fern Falls checks 454 rock and timber proxies and 92 pines. The fallback capture requires zero Nanite proxies in both groups. Ferns use conventional geometry. The liquid uses a displaced procedural grid. Copying the plugin to another project does not change that project's rendering settings.
 
 Epic describes [Single Layer Water](https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine) and [Lumen's mirror reflection constraint for this shading model](https://dev.epicgames.com/documentation/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine). The comparison uses the host's Lumen settings. It does not establish hardware ray tracing or path-traced ground truth. Expect some shimmer at grazing angles and changes to reflections near screen edges.
 
@@ -42,7 +42,7 @@ Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg on PATH to capture 480 frame
 2. [OpenWaterGPU.cpp](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterGPU.cpp) uploads the starting field once. The render graph keeps a pooled structured buffer between submissions. Each step reduces the fastest signal, computes a stable timestep, then swaps buffers. See [numerics](Numerics.md). A change to sources or the wall uploads rate and elevation pairs, 8 bytes per cell.
 3. [SurfaceCS](../Plugins/OpenWater/Shaders/OpenWater.usf) writes WaterField, a linear RGBA32F texture. R contains water depth in metres, G and B are local X and Y velocity in m/s and A is bed height in metres. UVs point to cell centres. The material offsets each grid vertex by 100 × (R + A) centimetres in Z and masks dry pixels.
 4. SurfaceHistory is an RGBA16F texture for advected foam coverage, wetness, recent high water in metres and an internal timing offset. The persistent state uses 32 bytes per cell, WaterField uses 16 and SurfaceHistory uses 8. A scratch field adds 32 during integration and a temporary history copy uses another 8. At 192 × 144 this totals 2.53 MiB before resource alignment, mesh buffers, staging and graph overhead.
-5. A 16-byte GPU summary is requested approximately every quarter second of scheduled time, more often while resolving a delayed breach. The CPU sees delayed totals. A [probe](Automation.md) returns 16 bytes per requested point plus 16 bytes for timing. A blocking snapshot copies the whole 32-byte-per-cell state on demand or when switching away from the resident backend. Keep full snapshots out of Tick.
+5. A 16-byte GPU summary is requested approximately every quarter second of scheduled time, more often while resolving a delayed breach. The GPU reduces up to 128 partial totals, clears interval counters and returns one summary. The render thread combines completed intervals in double precision. The CPU sees delayed totals. A [probe](Automation.md) returns 16 bytes per requested point plus 16 bytes for timing. A blocking snapshot copies the whole 32-byte-per-cell state on demand or when switching away from the resident backend. Keep full snapshots out of Tick.
 
 ## Water appearance
 
@@ -90,6 +90,19 @@ Compare `4ab4181` with `a83df05`. All times are in milliseconds. The median and 
 | Cove 512 × 384 | 0.08820 | 0.08765 | 0.08990 | 0.0082 → 0.0080 | 4.429 → 4.626 | 5.135 → 7.352 |
 
 The largest gain was 16.7% in the dense creek solver. The smaller creek barely changed. The default beach solver cost 1.9% more. An alternative shader that checked the simulation clock on a zero signal took 0.01470, 0.05900, 0.04280 and 0.08845 ms respectively. We retained the first version for the dense creek improvement. Whole-frame timings showed substantial variation, especially on the beach. These measurements do not establish a whole-frame speedup.
+
+## Interval totals in Fern Falls
+
+The original meter summed the whole grid with one 128-thread group. The new meter uses up to 128 groups and one small final pass to combine them. Its temporary buffer holds at most 2 KiB. We tested [the old pass](https://github.com/devnull9090/OpenWater/commit/b4dfacbd599a32b896c7b480737cac398ac8e6c4c29628e0ddf03d25b351a51b) and [the interval version](https://github.com/devnull9090/OpenWater/commit/052bea1efeeb526f266ab41b8bda3fc0d79122eb8001c86f8a0c65739e113278) with the [Fern Falls profile command](Falls.md#reproduce-the-short-release). The same desktop GPU and native 1440p settings as above were used. All runs finished 12.166667 s of scheduled simulation. Slot counts come from the domain and include the higher impact speed at the waterfall.
+
+Values are milliseconds, with three runs per grid and version. Solver and GPU frame medians use 240 samples per run. Meter medians and p95 use the 30 active frames within each run. The table reports the median across runs.
+
+| Grid | Slots | Meter median | Meter p95 | Solver median | GPU frame median |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 288 × 216 | 10 | 0.07825 → 0.00920 | 0.0871 → 0.0162 | 0.03450 → 0.03460 | 4.334 → 4.345 |
+| 512 × 384 | 16 | 0.23660 → 0.01050 | 0.4951 → 0.0201 | 0.09740 → 0.09800 | 4.584 → 4.444 |
+
+On reporting frames the meter took 88.2% and 95.6% less GPU time respectively. The solver medians rose 0.3% and 0.6%. Whole-scene timing moved in opposite directions. The [long-flow regression](Numerics.md#interval-accounting) measures accuracy separately.
 
 ## Compare GPU profiles
 

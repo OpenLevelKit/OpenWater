@@ -21,7 +21,7 @@ ALLOWED = [
     ".github/workflows/solver.yml", ".agents/skills/openwater/SKILL.md",
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
-    "Docs/*.md", "Docs/breach.png", "Docs/forest-creek.jpg", "Docs/tidepool-cove.jpg", "Docs/tidepool-sunset.jpg",
+    "Docs/*.md", "Docs/breach.png", "Docs/forest-creek.jpg", "Docs/fern-falls.jpg", "Docs/tidepool-cove.jpg", "Docs/tidepool-sunset.jpg",
     "Docs/tidepool-motion.webp",
     "Tests/*.cpp", "Tests/*.py",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",

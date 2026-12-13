@@ -17,7 +17,7 @@ See Imaginary Blend's [gallery](https://imaginaryblend.com/2021/09/26/fluid-flux
 
 ## How to compare performance
 
-The [vendor table](https://imaginaryblend.com/2021/09/26/fluid-flux/) reports 320–380 FPS for River and 260–310 FPS for Island on an RTX 3080 at 2560 × 1440. Those are whole-scene figures. OpenWater's [local profiles](Rendering.md) use a different machine, renderer configuration, resolution and workload. Comparing the two would give an unreliable ranking.
+The [vendor table](https://imaginaryblend.com/2021/09/26/fluid-flux/) reports 320–380 FPS for River and 260–310 FPS for Island on an RTX 3080 at 2560 × 1440. Those are whole-scene figures. OpenWater's [local profiles](Rendering.md) use a different machine, renderer configuration and workload, including when both render at 2560 × 1440. Comparing the two would give an unreliable ranking.
 
 1. For internal comparisons record the commit, driver, GPU, Unreal version and build, RHI, camera, output and internal resolution, simulation extent, grid, requested and completed simulation time, lighting and reflection modes.
 2. Compare the same deterministic workload at the same image quality. Warm the shader cache. Capture multiple runs and publish per-pass medians, p95s, whole-frame times and any simulation backlog. Separate logging, readbacks and presentation from integration costs. Never use offline movie playback rate as an FPS result.
