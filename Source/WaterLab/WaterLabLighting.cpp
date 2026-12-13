@@ -23,9 +23,9 @@ struct FSkySetting
 const FSkySetting Creek={TEXT("/Game/WaterLab/Scans/monbachtal_riverbank"),
     {-38,34,0},1.25f,6.2f,{1,.84f,.64f},{4.6f,4.8f,5.f}};
 const FSkySetting Beach={TEXT("/Game/WaterLab/Scans/secluded_beach"),
-    {-25,-28,0},1.1f,6.f,{1,.84f,.68f},{.62f,1.06f,1.85f}};
+    {-51,-25,0},1.1f,6.f,{1,.84f,.68f},{.62f,1.06f,1.85f}};
 const FSkySetting Sunset={TEXT("/Game/WaterLab/Scans/qwantani_sunset_puresky"),
-    {-6.15,-27,0},.28f,6.6f,{1,.525f,.23f},{1.25f,.93f,.89f}};
+    {-7.4,-27,0},.56f,6.6f,{1,.525f,.23f},{1.25f,.93f,.89f}};
 }
 
 void FWaterLabLighting::Apply(UWorld* World,bool bShore,bool bSunset)
@@ -55,6 +55,7 @@ void FWaterLabLighting::Apply(UWorld* World,bool bShore,bool bSunset)
     Sky->SetSourceCubemapAngle(bSunset ? 207 : 0);
     Sky->SetIntensity(Setting.SkyIntensity);
     Sky->RecaptureSky();
+    // Directional light actors have a default relative pitch on their light component.
     Sun->SetWorldRotation(Setting.Direction);
     Sun->SetIntensity(Setting.SunIntensity);
     Sun->SetLightColor(Setting.SunColor);
