@@ -173,7 +173,14 @@ def pour_inputs():
         1,Clock=clock,History=history)
     dims=node("VectorParameter",parameter_name="SheetDimensions",default_value=u.LinearColor(1,.75,.1,1))
     duration=node("ScalarParameter",parameter_name="PourDuration",default_value=60.)
-    return dict(Age=age,Dims=dims,Duration=duration)
+    water=node('TextureObjectParameter',parameter_name="WaterField",
+        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    plane=node("ScalarParameter",parameter_name="ReceiverZ",default_value=0.)
+    contact=custom("Live receiving surface","""
+float4 c=Texture2DSampleLevel(Field,FieldSampler,saturate(UV),0);
+return c.r>.001 ? float3(c.yz,max(0,c.r+c.a-Plane)) : float3(0,0,0);
+""",Field=water,Plane=plane,UV=node("TextureCoordinate",coordinate_index=1))
+    return dict(Age=age,Dims=dims,Duration=duration,Pool=contact)
 
 def sheet():
     begin("M_OpenWaterSheet",plugin)

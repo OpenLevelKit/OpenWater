@@ -11,7 +11,9 @@ constexpr int32 SheetSection=2, SpraySection=3;
 struct FPourGeometry
 {
     TArray<FVector> Positions,Normals;
-    TArray<FVector2D> UVs;
+    TArray<FVector2D> UVs,FieldUVs;
+    const FVector2D InverseExtent;
+    explicit FPourGeometry(const OpenWater::Grid& Grid) : InverseExtent(1./(Grid.width*Grid.dx),1./(Grid.height*Grid.dx)) {}
     TArray<FColor> Colors;
     TArray<FProcMeshTangent> Tangents;
     TArray<int32> Triangles;
@@ -21,24 +23,26 @@ struct FPourGeometry
         Positions.Add(Position*100);
         Normals.Add(Normal);
         UVs.Add(UV);
+        FieldUVs.Add(FVector2D(Position)*InverseExtent+FVector2D(.5,.5));
         Tangents.Add(Tangent);
         Colors.Add(Color);
     }
 
     void Commit(UProceduralMeshComponent& Mesh,int32 Section,UMaterialInstanceDynamic* Material)
     {
-        Mesh.CreateMeshSection(Section,Positions,Triangles,Normals,UVs,Colors,Tangents,false);
+        Mesh.CreateMeshSection(Section,Positions,Triangles,Normals,UVs,FieldUVs,{},{},Colors,Tangents,false);
         Mesh.SetMaterial(Section,Material);
     }
 };
 
 void CreateSheet(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Material,
-    const OpenWater::Pour& Pour,FVector Lip)
+    const OpenWater::Grid& Grid,FVector Lip)
 {
+    const auto& Pour=Grid.pour;
     const auto& S=Pour.source;
     const int32 Columns=FMath::Clamp(FMath::CeilToInt(S.width*42),12,160);
     const int32 Rows=FMath::Clamp(FMath::CeilToInt(34*(S.drop+float(S.speed*Pour.flight))),24,160);
-    FPourGeometry Sheet;
+    FPourGeometry Sheet(Grid);
     for (int32 Row=0;Row<=Rows;++Row)
     {
         const double V=double(Row)/Rows, T=V*Pour.flight;
@@ -61,18 +65,19 @@ void CreateSheet(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Materi
 }
 
 void CreateSpray(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Material,
-    const OpenWater::Pour& Pour,FVector Landing,float Pitch)
+    const OpenWater::Grid& Grid,FVector Landing)
 {
+    const auto& Pour=Grid.pour;
     FRandomStream Noise(40241);
     const auto& S=Pour.source;
     const int32 Count=FMath::Clamp(FMath::RoundToInt(1500*FMath::Sqrt(S.flow)),32,3600);
-    FPourGeometry Spray;
+    FPourGeometry Spray(Grid);
     // Seed each quad once. Its local tangent basis is the domain's XYZ axes.
     // The material supplies the entire trajectory and billboard orientation.
     for (int32 Index=0;Index<Count;++Index)
     {
         FVector P=Landing;
-        P.X+=Noise.FRandRange(-.5f,.5f)*(Pour.x1-Pour.x0)*Pitch;
+        P.X+=Noise.FRandRange(-.5f,.5f)*(Pour.x1-Pour.x0)*Grid.dx;
         P.Y+=Noise.FRandRange(-.5f,.5f)*S.width;
         P.Z+=.01;
         const FColor Seed(Noise.RandRange(0,255),Noise.RandRange(0,255),Index%7==0 ? 255 : 0);
@@ -119,10 +124,15 @@ void AOpenWaterDomain::RebuildPourMesh()
     {
         MID->SetVectorParameterValue(TEXT("SheetDimensions"),FLinearColor(S.width,float(Pour.flight),S.flow/(S.width*S.speed),1));
         MID->SetScalarParameterValue(TEXT("PourDuration"),S.seconds);
-        if (Resident) MID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
+        MID->SetScalarParameterValue(TEXT("ReceiverZ"),PourPlaneMetres);
+        if (Resident)
+        {
+            MID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
+            MID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
+        }
     }
-    CreateSheet(*Mesh,SheetMID,Pour,Lip);
-    CreateSpray(*Mesh,SprayMID,Pour,Landing,Grid.dx);
+    CreateSheet(*Mesh,SheetMID,Grid,Lip);
+    CreateSpray(*Mesh,SprayMID,Grid,Landing);
     UpdatePourMesh(Resident ? Resident->Scheduled : Grid.time);
 }
 
