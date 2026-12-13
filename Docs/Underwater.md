@@ -34,6 +34,19 @@ The [moving light on the bottom](https://developer.nvidia.com/gpugems/gpugems/pa
 
 **Dive** captures three camera heights at the same time with no wind or wave forcing. Each capture has a control with the pass disabled. [The image check](../Tools/check_dive.py) compares rows at 320 × 180 and writes `build/Shore/Dive/Off/waterline.json`. The default shore reel also measures contrast in a submerged sand patch and across a crest. It checks a sunset view where a bright cyan patch previously appeared at the edge of the grid. The count fell from 110 to zero samples on Win64 D3D12 SM6 at 1920 × 1080 on a high-end desktop GPU.
 
+### Timing and image results
+
+In the six controls, the above-water pair changed on 0 of 180 downsampled rows, the split view on 85 and the submerged pair on all 180. The row threshold is a mean absolute difference of five levels per channel. These counts use a still horizontal surface at the initial level.
+
+On Win64 UE 5.9.0, D3D12 SM6, desktop GPU, the following 2560 × 1440 runs used the 384 × 288 grid, Rolling waves, Lumen and Nanite. For each case take the median of three independent 240-frame medians. `GPU/Postprocessing` covers the entire post-processing stage. These differences estimate the incremental cost of the effect. They include run-to-run variation.
+
+| Eye height | Effect off | Effect on | Difference |
+| --- | ---: | ---: | ---: |
+| +54 cm | 0.0512 ms | 0.0728 ms | +0.0216 ms |
+| −65 cm | 0.0515 ms | 0.1495 ms | +0.0980 ms |
+
+The previous version spent 0.0787 ms above and 0.14465 ms underwater. Skipping wind evaluation when the camera is well above the surface reduced the former. The current shader spends slightly longer on the submerged case, which includes the caustic and edge corrections. These measurements do not predict the cost of the entire frame.
+
 ## Limits
 
 The reflection and transmission use the visible screen. Hidden geometry, offscreen detail and some silhouettes can smear or disappear, particularly on steep crests. Rays can skip thin features between samples. Distant wind displacement is approximated during traversal. The effect treats a ray leaving the domain underwater as deep water. It does not simulate the offshore mesh or combine overlapping water domains. Ambient lighting and caustics are approximations. A single height per cell cannot represent a pocket of air under an overturning wave.
