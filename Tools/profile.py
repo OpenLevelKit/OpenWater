@@ -70,7 +70,7 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
-    if scene in ("Shore","Inlet"):
+    if scene in ("Shore","Inlet","Survey"):
         waves,sunset=match(r"WaterLab: Waves (\w+), sunset=(\d)")
         settings.update(waves=waves,sunset=bool(int(sunset)))
         if "WaterLab: Dive" in text:
@@ -80,6 +80,10 @@ def metadata(path):
         supply,initial,amplitude,period=map(float,match(
             r"WaterLab: Inlet supply=([\d.]+) initial=([\d.]+) amplitude=([\d.]+) period=([\d.]+)"))
         settings.update(supply_m3_per_s=supply,initial_m3=initial,tide_amplitude_m=amplitude,tide_period_s=period)
+    if scene=="Survey":
+        load,length,beam,head,speed=map(float,match(
+            r"WaterLab: Launch load=([01]) length=([\d.]+) beam=([\d.]+) head=([\d.]+) speed=([\d.]+)"))
+        settings.update(wake=bool(load),length_m=length,beam_m=beam,head_m=head,speed_m_s=speed)
     if scene=="Falls":
         rate,duration,contact=map(float,match(r"WaterLab: Falls flow=([\d.]+) duration=([\d.]+) first=([\d.]+)"))
         settings.update(litres_per_second=rate,duration_seconds=duration,flight_seconds=contact)

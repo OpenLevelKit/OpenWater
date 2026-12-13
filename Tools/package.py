@@ -16,7 +16,8 @@ PLUGIN = Path("Plugins/OpenWater")
 AGENTS = Path("Plugins/OpenWaterAgents")
 ALLOWED = [
     "LICENSE", "README.md", "CONTRIBUTING.md", "AGENTS.md", "llms.txt",
-    "Play Driftwood Inlet.cmd", "Play Fern Falls.cmd", "Play Forest Creek.cmd", "Play Tidepool Cove.cmd", "Play WaterLab.cmd", "WaterLab.uproject",
+    "Play Driftwood Inlet.cmd", "Play Fern Falls.cmd", "Play Forest Creek.cmd", "Play Survey Launch.cmd",
+    "Play Tidepool Cove.cmd", "Play WaterLab.cmd", "WaterLab.uproject",
     ".gitignore", ".gitattributes", ".github/pull_request_template.md",
     ".github/workflows/solver.yml", ".agents/skills/openwater/SKILL.md",
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
