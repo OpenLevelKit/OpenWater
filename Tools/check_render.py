@@ -28,6 +28,8 @@ def image(scene, name):
     frame = read_frame(ROOT / scene / (name + ".png"))
     if scene == "Shore":
         water, land = (162, 60, 125, 55), (35, 14, 80, 18)
+    elif scene == "Falls":
+        water, land = (132, 131, 56, 23), (43, 53, 34, 27)
     else:
         water, land = (125, 113, 60, 51), (99, 6, 118, 45)
     return {"frame": frame, "water": patch(frame, *water), "land": patch(frame, *land)}
@@ -40,7 +42,7 @@ def metrics(reference, frame):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=["Creek", "Shore"], default="Creek")
+    parser.add_argument("--scene", choices=["Creek", "Shore", "Falls"], default="Creek")
     scene = parser.parse_args().scene
     cases = NAMES + (["NoWind"] if scene == "Shore" else [])
     frames = {key: image(scene, key) for key in cases}
