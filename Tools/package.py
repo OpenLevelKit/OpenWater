@@ -22,6 +22,7 @@ ALLOWED = [
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/breach.png", "Docs/forest-creek.jpg", "Docs/fern-falls.jpg", "Docs/tidepool-cove.jpg", "Docs/tidepool-sunset.jpg",
+    "Docs/driftwood-inlet.jpg", "Docs/surfacing.jpg",
     "Docs/tidepool-motion.webp", "Docs/fern-motion.webp",
     "Tests/*.cpp", "Tests/*.py",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",

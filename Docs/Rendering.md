@@ -30,7 +30,7 @@ From the project root on Windows with UE 5.9 and a D3D12 SM6 GPU, run `./Tools/c
 
 To check interactions and optics, run `./Tools/creek.ps1 Effects -SkipBuild`. It captures Clear.png, Ripple.png, Tannins.png and Coffee.png. With both Compare and Effects rendered at their defaults, use `python Tools/check_render.py` with FFmpeg installed. This camera-specific smoke test checks repeatability, localized reflection changes, diffuse lighting, a visible wave and basic hue and attenuation trends. Keep the same camera, lighting and resolution when comparing runs. The metrics are saved in build/Creek/appearance.json.
 
-The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. Forest Creek checks 369 Nanite proxies for 367 rock placements and two logs. It also checks the 92 pines. Tidepool Cove checks 379 rock and 30 pine proxies. Fern Falls checks 454 rock and timber proxies and 92 pines. The fallback capture requires zero Nanite proxies in both groups. Ferns use conventional geometry. The liquid uses a displaced procedural grid. Copying the plugin to another project does not change that project's rendering settings.
+The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. Forest Creek checks 369 Nanite proxies for 367 rock placements and two logs. It also checks the 92 pines. Tidepool Cove checks 379 rock and 30 pine proxies. Fern Falls checks 454 rock and timber proxies and 92 pines. [Driftwood Inlet](Ocean.md) checks 442 rocks and logs and 94 pines. The fallback capture requires zero Nanite proxies in both groups. Ferns use conventional geometry. The water uses a displaced procedural grid. The material audit in UE 5.9.0 build 61469031 rejects the Single Layer Water shading model on Nanite meshes. See `Engine/Source/Runtime/Engine/Public/Rendering/NaniteResourcesHelper.h` in a licensed engine installation. Copying the plugin to another project does not change that project's rendering settings.
 
 Epic describes [Single Layer Water](https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine) and [Lumen's mirror reflection constraint for this shading model](https://dev.epicgames.com/documentation/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine). The comparison uses the host's Lumen settings. It does not establish hardware ray tracing or path-traced ground truth. Expect some shimmer at grazing angles and changes to reflections near screen edges.
 
@@ -57,6 +57,8 @@ Set Water Optics takes linear RGB coefficients in inverse centimetres. Increasin
 | Clear creek | 0.008, 0.0037, 0.0047 | 0.00028, 0.00082, 0.00072 |
 | Tannins | 0.004, 0.013, 0.033 | 0.002, 0.001, 0.0006 |
 | Coffee | 0.052, 0.13, 0.21 | 0.0038, 0.0018, 0.0008 |
+
+For an optional [underwater view](Underwater.md), the plugin registers a post-process material that samples the same surface and history textures. It runs after the water shading pass. The camera can cross a wave without requesting a GPU readback.
 
 ## Local measurements
 

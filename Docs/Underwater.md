@@ -1,0 +1,39 @@
+# Crossing the waterline
+
+![View from the trough at sunset in the Tidepool Cove crossing sequence](surfacing.jpg)
+
+In [Tidepool Cove](Shore.md) or [Driftwood Inlet](Ocean.md), press **U** to switch to the waterline camera. Press **C** to move from the split view to 65 cm underwater, 54 cm above, then back to the waterline. Press **U** again to return to the previous shore camera. Try **Space** to freeze a wave across the lens.
+
+```powershell
+./Tools/creek.ps1 Play -Scene Shore -Underwater -EyeCM -65
+./Tools/creek.ps1 Capture -Scene Shore -Underwater -EyeCM 0 -Height 2160 -SkipBuild
+./Tools/creek.ps1 Reel -Scene Shore -Underwater -SkipBuild
+```
+
+The 16-second sequence dives and resurfaces in daylight, then repeats the crossing at sunset. With FFmpeg installed it writes `build/Shore/Dive/OpenWaterDive.mp4`. The output is an offline capture from the engine at 30 frames per simulated second. Use Profile to measure real GPU cost.
+
+## Adding the effect to a domain
+
+Use an upright actor with unit scale. Translation and yaw are supported. Call **Set Underwater View** in Blueprint or [SetUnderwaterView](Automation.md) through Unreal MCP. It is off by default. The actor registers a [post-process material](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-materials-in-unreal-engine) when a resident surface exists. Disabling the effect removes that pass. Switching to CPU removes the pass and keeps the preference for the next resident surface. Set Water Optics controls absorption and scattering above and below.
+
+The [camera ray](../Tools/ViewRay.hlsl) begins at each pixel on the near plane. A crest can therefore cover part of the screen. The [underwater shader](../Tools/Underwater.hlsl) rejects dry points, views outside the grid and points above the maximum wind displacement. The remaining pixels use the simulated height plus the same short wind waves as the surface. No game-thread camera sample or full-field transfer is required.
+
+For a submerged pixel the shader estimates how far the ray travels before it reaches visible geometry, leaves the grid or crosses the surface. Up to eight quadratically spaced samples search the first 24 m for a crossing. A linear interpolation refines the first detected crossing. Transmittance in each channel is exp(−100 × path in metres × the sum of absorption and scattering per centimetre). An approximate ambient term supplies light scattered into the view.
+
+At an upward crossing, the surface slope and wind detail determine the normal. A soft transition near the [critical angle](https://openstax.org/books/college-physics/pages/25-4-total-internal-reflection) of about 48.6° from the normal for water to air approximates Snell's window. The view blends a bent scene lookup with a reflected lookup towards the bottom. Where that projection leaves the viewport it fades to ambient light.
+
+The [moving light on the bottom](https://developer.nvidia.com/gpugems/gpugems/part-i-natural-effects/chapter-2-rendering-water-caustics) comes from an approximation. Under nearly vertical light, small waves displace a refracted ray in proportion to depth times the surface gradient. Seven directional waves supply local curvature. The reciprocal area change estimates how tightly rays bunch together. Limiting the gain and filtering unresolved wavelengths keeps fine highlights from flashing. This detail and a weaker warped pattern modulate the visible receiver.
+
+## Test the transition
+
+```powershell
+./Tools/creek.ps1 Dive -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM -65 -Widths 384 -Height 1440 -Runs 3 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM -65 -Widths 384 -Height 1440 -Runs 3 -NoView -SkipBuild
+```
+
+**Dive** captures three camera heights at the same time with no wind or wave forcing. Each capture has a control with the pass disabled. [The image check](../Tools/check_dive.py) compares rows at 320 × 180 and writes `build/Shore/Dive/Off/waterline.json`. The default shore reel also measures contrast in a submerged sand patch and across a crest. It checks a sunset view where a bright cyan patch previously appeared at the edge of the grid. The count fell from 110 to zero samples on Win64 D3D12 SM6 at 1920 × 1080 on a high-end desktop GPU.
+
+## Limits
+
+The reflection and transmission use the visible screen. Hidden geometry, offscreen detail and some silhouettes can smear or disappear, particularly on steep crests. Rays can skip thin features between samples. Distant wind displacement is approximated during traversal. The effect treats a ray leaving the domain underwater as deep water. It does not simulate the offshore mesh or combine overlapping water domains. Ambient lighting and caustics are approximations. A single height per cell cannot represent a pocket of air under an overturning wave.

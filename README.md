@@ -1,6 +1,6 @@
 # OpenWater for Unreal Engine 5.9
 
-OpenWater is a GPU-resident shallow water simulator and Single Layer Water renderer for Unreal Engine 5.9. Follow a waterfall into a forest stream, watch waves wash through a rocky cove or break a sink and measure the spill on the floor. Use C++, Blueprint or Unreal MCP to set up an experiment.
+OpenWater is a GPU-resident shallow water simulator and Single Layer Water renderer for Unreal Engine 5.9. Trace a river into a tidal basin, dive through a wave or measure how much water escapes a broken sink. Use C++, Blueprint or Unreal MCP to set up an experiment.
 
 **Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
 
@@ -10,15 +10,20 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 ## Run the showcases on Windows
 
-Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Tidepool Cove.cmd**, **Play Fern Falls.cmd** or **Play Forest Creek.cmd**. You can also launch the scenes from the repository root.
+Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Tidepool Cove.cmd**, **Play Driftwood Inlet.cmd**, **Play Fern Falls.cmd** or **Play Forest Creek.cmd**. You can also launch the scenes from the repository root.
 
 ```powershell
 ./Tools/creek.ps1 Play -Scene Shore
+./Tools/creek.ps1 Play -Scene Inlet
 ./Tools/creek.ps1 Play -Scene Falls
 ./Tools/creek.ps1 Play -Scene Creek
 ```
 
 In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switches between daylight and sunset. Try `./Tools/creek.ps1 Play -Scene Shore -Sunset -Waves Gentle` for a quieter beach.
+
+![Driftwood Inlet with a sloping river entering the sea](Docs/driftwood-inlet.jpg)
+
+In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in the rocks. Look down from camera 2 to see the tidal basin. Press **U** on either coast to enter the [waterline view](Docs/Underwater.md). Press **C** to move below the surface and back up. Use `./Tools/creek.ps1 Reel -Scene Shore -Underwater -SkipBuild` for a daylight and sunset crossing.
 
 ![A falling sheet of water and spray at Fern Falls in UE 5.9](Docs/fern-falls.jpg)
 
@@ -32,7 +37,7 @@ The launcher prefers an existing cooked game in Saved/StagedBuilds/Windows. Afte
 
 ![Forest Creek in Unreal with Lumen reflections and Nanite boulders](Docs/forest-creek.jpg)
 
-For a fixed-camera test, run `./Tools/creek.ps1 Compare -SkipBuild` and open `build/Creek/compare.html`. Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg to make a 16-second 1080p flythrough. Add `-Scene Falls` or `-Scene Shore` to either command to switch scenes. See the [rendering guide](Docs/Rendering.md) for data flow, material sources, GPU timings and limitations.
+For a fixed-camera test, run `./Tools/creek.ps1 Compare -SkipBuild` and open `build/Creek/compare.html`. Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg to make a 16-second 1080p flythrough. Add `-Scene Inlet`, `-Scene Falls` or `-Scene Shore` to either command to switch scenes. See the [rendering guide](Docs/Rendering.md) for data flow, material sources, GPU timings and limitations.
 
 The launcher looks for the registered 5.9 installation, then the standard Epic Games directory. Set `$env:UE_59_ROOT` to the folder containing Engine to override it. Use `./Tools/lab.ps1 Editor` to work in the editor. The default map is empty by design. Press Play to spawn the diagnostic sample, or place an Open Water Domain actor yourself.
 
@@ -57,7 +62,7 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 
 1. Copy [Plugins/OpenWater](Plugins/OpenWater) into a UE 5.9 C++ project's Plugins directory. Omit Binaries and Intermediate. Enable OpenWater, regenerate project files if needed and build the editor target.
 2. Add **Open Water Domain**. Choose a preset, import an elevation array or sample simple collision. For the displaced water material, enable **Use GPU** and **Resident Surface**. Keep the actor upright and at unit scale. Press Play.
-3. For agent control, optionally add [OpenWaterAgents](Plugins/OpenWaterAgents) to editor targets. It registers fourteen native tools through Epic's experimental ToolsetRegistry. Follow the [Blueprint, terrain and MCP guide](Docs/Automation.md).
+3. For agent control, optionally add [OpenWaterAgents](Plugins/OpenWaterAgents) to editor targets. It registers sixteen native tools through Epic's experimental ToolsetRegistry. Follow the [Blueprint, terrain and MCP guide](Docs/Automation.md).
 
 ## Verify changes
 
@@ -68,6 +73,8 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 | `./Tools/lab.ps1 Test -SkipBuild -SM5` | Repeat the simulation, history and editor tests on D3D11 SM5 |
 | `./Tools/lab.ps1 Capture -MobilePreview -GPU -SkipBuild` | Request GPU simulation in a Windows D3D11 ES3.1 preview, verify the CPU fallback, water balance and rendered view |
 | `./Tools/lab.ps1 MCP -SkipBuild` | Exercise the native protocol in a disposable editor with Python 3 |
+| `./Tools/creek.ps1 Exchange -SkipBuild` | Verify river discharge, tidal reversal, the simulation clock, volume and images over three cycles |
+| `./Tools/creek.ps1 Dive -SkipBuild` | Compare the same camera above, below and at the surface with and without underwater optics |
 | `./Tools/creek.ps1 Delivery -SkipBuild` | Start and stop Fern Falls, verify six frames and compare measured pool volume to the released supply |
 | `./Tools/creek.ps1 Swash -SkipBuild` | Track the shore with 64 GPU probes, check repeated run-up and retreat, visible foam changes, volume and simulation time |
 | `./Tools/creek.ps1 Effects -SkipBuild` | Render the reference creek, a wave, tannins and coffee. After Compare, run `python Tools/check_render.py` with FFmpeg |

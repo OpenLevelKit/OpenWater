@@ -1,6 +1,6 @@
 # OpenWater development plan
 
-The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchronous point samples, a [Single Layer Water renderer](Rendering.md), a playable creek, [Fern Falls](Falls.md), [Tidepool Cove](Shore.md) and native editor tools. Keep physics, appearance and gameplay sampling independently testable.
+The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchronous point samples, a [Single Layer Water renderer](Rendering.md), a playable creek, [Fern Falls](Falls.md), [Tidepool Cove](Shore.md), [Driftwood Inlet](Ocean.md), [underwater views](Underwater.md) and native editor tools. Keep physics, appearance and gameplay sampling independently testable.
 
 ## Coverage today
 
@@ -28,7 +28,7 @@ The plugin's `CanUseGPU` checks the current world and hardware. Pass true to req
 
 1. **Establish budgets on more devices.** Run comparable CPU, diagnostic GPU and resident workloads on lower-cost hardware. Compare calibrated results across frame rates. Measure work backlog, CPU submission, memory, GPU timings and how long probes take to arrive. Test mobile at reduced grid sizes and disable expensive optical detail where necessary.
 2. **Validate the renderer in motion.** Compare high-contrast reflections, rock contact, foam persistence and wetness across camera distances and frame rates. Check previous-frame displacement, anti-aliasing and specular shimmer. Evaluate adaptive near-camera meshes for larger domains.
-3. **Connect rivers and coasts.** Add transmissive and prescribed-stage boundaries, conservative exchange between resolutions and spectral offshore waves. Test reflected energy, water balance, rock wakes and river discharge into a tidal basin. Review public research and the [Crest ocean project](https://github.com/wave-harmonic/crest) for comparisons. Reimplement from specifications and record provenance.
+3. **Connect larger rivers and coasts.** Build on the prescribed-stage boundary and [three-tide regression](Ocean.md). Measure reflection at oblique angles. Add conservative exchange between resolutions and spectral offshore waves. Test transfers across domain seams and rock wakes. Review public research and the [Crest ocean project](https://github.com/wave-harmonic/crest) for comparisons. Reimplement from specifications and record provenance.
 4. **Extend falling and pouring liquid.** The waterfall and small pour use a fixed lip, ballistic flight and a volume ledger. Add an oriented moving cup, an upstream withdrawal and collision along the trajectory. Evaluate a local 3D particle/grid solver for splashing and overturning. Coffee currently uses different optical coefficients. Treat viscosity, carbonation and mixing as separate properties.
 5. **Harden gameplay and automation.** Use the probe API for buoyancy. Add replayable input timelines, saved scenarios, undo-safe editing, accessible mobile controls and headless numerical baselines. Run a packaged-game matrix on licensed machines. Keep proprietary platform details out of public logs.
 

@@ -13,6 +13,8 @@ We watched public demonstrations as viewers. These observations describe what ap
 | [Waterline crossing, 0–12 s](https://imaginaryblend.com/wp-content/uploads/2023/05/2023-03-15-16-21-35.mp4) | The camera crosses the surface. The distant scene loses contrast underwater. | Test a slow camera crossing with a target at fixed depth. Watch for a one-frame gap between the surface mask and underwater extinction. |
 | [Coast adjustment](https://imaginaryblend.com/wp-content/uploads/2023/05/2023-05-25-20-49-09.mp4) | The shore can be inspected from above as the waterline changes. | Give agents a repeatable camera and numeric probes along a transect. Confirm playback, manual stepping and reset agree. |
 
+The [shore probes](Shore.md), [inlet exchange](Ocean.md), [underwater controls](Underwater.md) and [finite waterfall](Falls.md) now exercise different parts of these targets. Each has a repeatable camera or measurement. The inlet can export a river's supply and take in the tide. Its height field cannot resolve a curling breaker. The underwater test checks a split view and rendered transitions, with screen-space limits on reflection and refraction.
+
 See Imaginary Blend's [gallery](https://imaginaryblend.com/2021/09/26/fluid-flux/), [2.0 demonstrations](https://imaginaryblend.com/2023/05/25/fluid-flux-2-0-release-notes/) and [3.0 demonstrations](https://imaginaryblend.com/2024/11/21/fluid-flux-3-0-release-notes/) for context. This list defines evaluation targets. See [current coverage](Roadmap.md) for implemented features.
 
 ## How to compare performance

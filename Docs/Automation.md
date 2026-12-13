@@ -51,12 +51,18 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | PourWater | Release a finite sheet from the lip at u,v along local +X. Supply dropMetres, speedMetresPerSecond, widthMetres, litresPerSecond and durationSeconds. Set receivingPlaneMetres for a raised surface |
 | ImpulseWater | Apply a single pulse at u,v with radiusMetres and speedMetresPerSecond. A valid pulse over dry ground has no effect |
 | SetWindWaves | Set maxHeightMetres in [0,0.12] to bound visual displacement. Zero disables wind waves. Inspect windHeightMetres to read the setting |
+| SetUnderwaterView | Set enabled to request the [underwater pass](Underwater.md). Inspect underwaterEnabled for the preference and underwaterActive for the registered pass |
+| SetOceanEdge | Set enabled, meanMetres (±10,000 m), amplitudeMetres (0–100 m) and periodSeconds (0.5–86,400 s) on local −X. Disable it to restore a wall |
 | SetWaveMaker | Supply peakAcceleration in [0,8] m/s², periodSeconds in [0.5,30], bandMetres from two cells to half the grid width, and phaseLag in [−2π,2π] radians across Y. Zero acceleration stops the forcing |
 | PaintFlow | Set u,v,radius and metresPerSecond for a temporary source or drain |
 | SetWaterPreview | Set useGPU and linear red, green, blue in [0,1] |
 | BakeWaterTerrain | Supply spacing, level and optional halfRange in local metres |
 
 Set Wind Waves adds short waves to the rendered surface. They do not change simulated depth or velocity. The default is zero in the runtime plugin.
+
+For a [tidal test](Ocean.md), create a paused lake at width 64 and select resident mode. SetOceanEdge with enabled=true, meanMetres=0.93, amplitudeMetres=0.06 and periodSeconds=6. After ten 0.05 s GPU steps, sync once. Check stats.bOpenOcean, stats.seaLevelMetres near 0.96, positive addedLitres and the volume error. The stage follows the completed clock. Reports include oceanMeanMetres, oceanAmplitudeMetres and oceanPeriodSeconds. Resetting the terrain closes the edge.
+
+SetUnderwaterView can be enabled before selecting resident mode. The preference survives a reset or CPU handoff. The pass runs only with a resident surface. Set enabled=false to release the pass and disable the preference.
 
 For a small pour, create a paused sink at width 64 and enable resident mode. Call PourWater with u=0.22, v=0.5, dropMetres=0.19, speedMetresPerSecond=0.54, widthMetres=0.023, litresPerSecond=0.35, durationSeconds=0.521 and receivingPlaneMetres=0.205. The equivalent Blueprint call is Start Water Pour. The flight takes about 0.197 s. Advance three 0.05 s steps and sync for a deterministic test. About 52.5 mL should be airborne with no new inflow. Advance another thirteen steps and sync. The added amount should now be 182.35 mL. See [the mass balance](Numerics.md#finite-pours).
 
@@ -68,6 +74,6 @@ For a wave experiment, create a paused lake at width 64. Pass its ID to SetWaveM
 
 Pause for a repeatable experiment. Use `step` for CPU work in (0,1] seconds. For live GPU data call `resident`, then repeat `gpu_step` with seconds=0.05. Use ProbeWater for a point without a full copy. Only use `sync` if an exact full-field snapshot is needed, then `diagnostic` to return to the diagnostic renderer. Check the simulated clock and stop if progress stalls. Compare stats.scheduledSeconds with seconds to see how far the latest report is behind. That gap includes readback latency. Use the timestamp of a probe queued after stepping to measure the completed simulation time more precisely. The bGPUActive flag describes the configured backend, bResident describes a live persistent field.
 
-Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, verifies a finite supply before and after landing, breaks the wall, measures the spill, switches to a lake, starts and stops a wave maker, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. The native automation suite additionally checks baking against a known collision box.
+Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, verifies a finite supply before and after landing, breaks the wall, measures the spill, switches to a lake, starts and stops a wave maker, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. It also checks the underwater pass across changes of backend and tests tidal inflow and the reported sea level. The native automation suite additionally checks baking against a known collision box.
 
 See [Epic's UE 5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes) for the wider editor toolset system. Treat this integration as experimental.
