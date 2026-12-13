@@ -242,15 +242,15 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         Resident->Scheduled=Grid.time;
         Refresh(true);
     }
-    TPair<double,FVector4f> Report;
+    FWaterMeterSample Report;
     while (Resident->Reports.Dequeue(Report))
     {
-        if (Report.Key+Report.Value.W<Latest.Seconds) continue;
+        if (Report.Seconds<Latest.Seconds) continue;
         const double Area=double(Grid.dx)*Grid.dx;
-        Latest.Seconds=Report.Key+Report.Value.W;
-        Latest.Litres=1000*Area*Report.Value.X;
-        Latest.AddedLitres=1000*(Resident->AddedBase+Area*Report.Value.Y);
-        Latest.RemovedLitres=1000*(Resident->RemovedBase+Area*Report.Value.Z);
+        Latest.Seconds=Report.Seconds;
+        Latest.Litres=1000*Area*Report.Depth;
+        Latest.AddedLitres=1000*(Resident->AddedBase+Area*Report.AddedDepth);
+        Latest.RemovedLitres=1000*(Resident->RemovedBase+Area*Report.RemovedDepth);
     }
     if (Grid.scene==OpenWater::Scene::Breach && !Grid.broken && Latest.Seconds>=.5-1.e-7)
     {

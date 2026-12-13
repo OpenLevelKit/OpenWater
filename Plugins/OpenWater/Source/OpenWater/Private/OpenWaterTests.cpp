@@ -213,6 +213,10 @@ bool FWaterLedgerTest::RunTest(const FString&)
     constexpr float Flow=.08f;
     constexpr double Start=28800.375;
     GPU.time=Start;
+    // A prior CPU run can have nonzero counters at handoff.
+    const double BaseIn=.375,BaseOut=.125;
+    GPU.added=BaseIn;
+    GPU.removed=BaseOut;
     if (!GPU.StartPour({.19f,.5f,.21f,.64f,.8f,Flow,150.f})) return false;
     for (int32 Y=18;Y<30;++Y)
     for (int32 X=47;X<51;++X) GPU.rates[Y*GPU.width+X]=float(-Flow/(48*Area));
@@ -233,15 +237,19 @@ bool FWaterLedgerTest::RunTest(const FString&)
         if (Frame%100) continue;
         if (!TestTrue(TEXT("Ledger snapshot"),Stream->Snapshot(GPU))) return false;
         TestTrue(TEXT("No clock debt"),FMath::Abs(Stream->Scheduled-GPU.time)<1.e-5);
-        Peak=FMath::Max(Peak,Error(GPU.time,GPU.added,GPU.removed,GPU.Volume()));
-        TPair<double,FVector4f> Report;
+        Peak=FMath::Max(Peak,Error(GPU.time,GPU.added-BaseIn,GPU.removed-BaseOut,GPU.Volume()));
+        FWaterMeterSample Report;
         while (Stream->Reports.Dequeue(Report))
         {
             ++Reports;
-            const auto& R=Report.Value;
-            PeakMeter=FMath::Max(PeakMeter,Error(Report.Key+R.W,R.Y*Area,R.Z*Area,R.X*Area));
+            PeakMeter=FMath::Max(PeakMeter,Error(Report.Seconds,
+                Report.AddedDepth*Area,Report.RemovedDepth*Area,Report.Depth*Area));
         }
     }
+    const double Added=GPU.added,Removed=GPU.removed;
+    if (!TestTrue(TEXT("Repeat snapshot"),Stream->Snapshot(GPU))) return false;
+    TestEqual(TEXT("No duplicate supply"),GPU.added,Added);
+    TestEqual(TEXT("No duplicate drainage"),GPU.removed,Removed);
     AddInfo(FString::Printf(TEXT("Ledger 150 s, %d reports, snapshot error %.8g, meter error %.8g"),
         Reports,Peak,PeakMeter));
     TestTrue(TEXT("Repeated meter samples"),Reports>10);

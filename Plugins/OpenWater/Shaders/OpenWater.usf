@@ -3,7 +3,7 @@
 struct WaterCell
 {
     float4 State; // h, qx, qy, bed
-    float4 Aux;   // rate, cumulative added depth, clock, cumulative removed depth
+    float4 Aux;   // rate, added since meter, clock, removed since meter
 };
 StructuredBuffer<WaterCell> InputCells;
 RWStructuredBuffer<WaterCell> OutputCells;
@@ -262,16 +262,10 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
 }
 
 RWStructuredBuffer<float4> Totals;
+uint MeterGroups;
 groupshared float4 Sums[128];
-[numthreads(128,1,1)]
-void TotalsCS(uint lane : SV_GroupIndex)
+float4 ReduceTotals(float4 total,uint lane)
 {
-    float4 total=0;
-    for (uint i=lane;i<Count;i+=128)
-    {
-        WaterCell c=InputCells[i];
-        total.xyz+=float3(c.State.x,c.Aux.y,c.Aux.w);
-    }
     Sums[lane]=total;
     GroupMemoryBarrierWithGroupSync();
     [unroll] for (uint n=64;n>0;n/=2)
@@ -279,7 +273,37 @@ void TotalsCS(uint lane : SV_GroupIndex)
         if (lane<n) Sums[lane]+=Sums[lane+n];
         GroupMemoryBarrierWithGroupSync();
     }
-    if (lane==0) Totals[0]=float4(Sums[0].xyz,InputCells[0].Aux.z);
+    return Sums[0];
+}
+
+[numthreads(128,1,1)]
+void TotalsCS(uint lane : SV_GroupIndex,uint3 group : SV_GroupID)
+{
+    float4 total=0;
+    for (uint i=group.x*128+lane;i<Count;i+=128*MeterGroups)
+    {
+        WaterCell c=OutputCells[i];
+        total.xyz+=float3(c.State.x,c.Aux.y,c.Aux.w);
+        if (i==0) total.w=c.Aux.z;
+        // The render thread integrates intervals in double. Clearing only
+        // participating cells bounds float drift without widening WaterCell.
+        if (c.Aux.y!=0 || c.Aux.w!=0)
+        {
+            c.Aux.yw=0;
+            OutputCells[i]=c;
+        }
+    }
+    float4 sum=ReduceTotals(total,lane);
+    if (lane==0) Totals[group.x]=sum;
+}
+
+[numthreads(128,1,1)]
+void CombineTotalsCS(uint lane : SV_GroupIndex)
+{
+    float4 total=0;
+    if (lane<MeterGroups) total=Totals[lane];
+    float4 sum=ReduceTotals(total,lane);
+    if (lane==0) Totals[0]=sum;
 }
 
 // A single 64-lane group gathers an ordered batch. Slot zero records the

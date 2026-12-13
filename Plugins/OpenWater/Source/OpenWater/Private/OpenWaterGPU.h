@@ -20,6 +20,11 @@ struct FWaterGPUJob : public TSharedFromThis<FWaterGPUJob,ESPMode::ThreadSafe>
     bool Collect(OpenWater::Grid& Grid);
 };
 
+struct FWaterMeterSample
+{
+    double Seconds,Depth,AddedDepth,RemovedDepth;
+};
+
 // The render thread owns State and the telemetry readback. No per-frame
 // field transfer. The game thread explicitly requests a snapshot on handoff.
 struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSafe>
@@ -28,12 +33,15 @@ struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSaf
     FRHIGPUBufferReadback Meter{TEXT("OpenWater.Meter")};
     bool bReading = false;
     double MeterTime = 0;
+    FVector2d IntegratedDepth{0,0}; // Render thread only. Cleared intervals from completed readbacks.
+    bool CollectMeter();
+
     double Scheduled = 0;
     double AddedBase = 0, RemovedBase = 0;
     double NextMeter = 0;
     bool bDirty = false;
     bool bInitialized = false;
-    TQueue<TPair<double,FVector4f>,EQueueMode::Spsc> Reports;
+    TQueue<FWaterMeterSample,EQueueMode::Spsc> Reports;
 
     void Advance(const OpenWater::Grid& Grid, float Seconds, int32 Steps, class FTextureRenderTargetResource* Target,
         class FTextureRenderTargetResource* History=nullptr,FVector4f Impulse=FVector4f(0,0,0,0));
