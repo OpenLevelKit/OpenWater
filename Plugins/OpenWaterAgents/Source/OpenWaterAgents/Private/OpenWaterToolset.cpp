@@ -59,6 +59,9 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.UnderwaterEnabled=Actor->bUnderwaterView;
     R.UnderwaterActive=Actor->IsUnderwaterViewActive();
     R.WindHeightMetres=Actor->WindHeightMetres;
+    R.CausticStrength=Actor->CausticStrength;
+    R.CausticsActive=Actor->CausticField!=nullptr;
+    R.SunTravel=Actor->SunTravel;
     R.WaveAcceleration=Waves.acceleration;
     R.WavePeriodSeconds=Waves.period;
     R.WaveBandMetres=Waves.band;
@@ -157,6 +160,20 @@ FWaterReport UOpenWaterToolset::SetWaterOptics(const FString& Id,float AbsorbRed
     {
         Edit.Cancel();
         return Failure(TEXT("Use coefficients between 0 and 100 per centimetre."));
+    }
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::SetWaterCaustics(const FString& Id,float SunX,float SunY,float SunZ,float Strength)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Caustics","Project sunlight through water"),!Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    if (!Actor->SetWaterCaustics(FVector(SunX,SunY,SunZ),Strength))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Use strength from 0 to 1 and a downward direction of travel (sunZ < 0)."));
     }
     return Report(Actor);
 }

@@ -18,6 +18,9 @@ struct FWaterReport
     UPROPERTY() bool UnderwaterEnabled = false;
     UPROPERTY() bool UnderwaterActive = false;
     UPROPERTY() float WindHeightMetres = 0;
+    UPROPERTY() float CausticStrength = 0;
+    UPROPERTY() bool CausticsActive = false;
+    UPROPERTY() FVector SunTravel = FVector::DownVector;
     UPROPERTY() float OceanMeanMetres = 0;
     UPROPERTY() float OceanAmplitudeMetres = 0;
     UPROPERTY() float OceanPeriodSeconds = 0;
@@ -80,6 +83,10 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterOptics(const FString& Id, float AbsorbRed, float AbsorbGreen, float AbsorbBlue,
         float ScatterRed, float ScatterGreen, float ScatterBlue);
+
+    /** Project refracted sunlight onto the simulated bed. Use a world-space downward direction of travel. Strength 0 releases the map. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWaterCaustics(const FString& Id, float SunX, float SunY, float SunZ, float Strength);
 
     /** Opt in to the underwater post process. Requires a resident field to activate. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

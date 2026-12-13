@@ -116,6 +116,9 @@ optics = water("SetWaterOptics",id=key,absorbRed=.004,absorbGreen=.013,absorbBlu
 assert optics["stats"]["bSamplesStale"]
 chop = water("SetWindWaves",id=key,maxHeightMetres=.05)
 assert abs(chop["windHeightMetres"]-.05)<1.e-6 and chop["stats"]["bResident"]
+lighting = water("SetWaterCaustics",id=key,sunX=.4,sunY=0,sunZ=-1,strength=.82)
+assert lighting["causticsActive"] and abs(lighting["causticStrength"]-.82)<1.e-6
+assert lighting["stats"]["scheduledSeconds"] == chop["stats"]["scheduledSeconds"]
 ticket = water("ProbeWater",id=key,u=.36,v=.5)["ticket"]
 assert ticket>0
 for _ in range(100):
@@ -139,10 +142,12 @@ after = water("InspectWater",id=key,u=.42,v=.5)
 assert after["velocityX"]>.1
 handoff = water("ControlWater",id=key,action="diagnostic")
 assert not handoff["stats"]["bResident"] and not handoff["underwaterActive"]
-assert handoff["underwaterEnabled"]
+assert handoff["underwaterEnabled"] and not handoff["causticsActive"]
 assert abs(handoff["stats"]["litres"]-gpu["stats"]["litres"])<0.001
 water("ConfigureWater",id=key,scenario="sink",width=64)
 assert water("ControlWater",id=key,action="resident")["underwaterActive"]
+assert water("InspectWater",id=key)["causticsActive"]
+assert not water("SetWaterCaustics",id=key,sunX=0,sunY=0,sunZ=-1,strength=0)["causticsActive"]
 assert not water("SetUnderwaterView",id=key,enabled=False)["underwaterActive"]
 issued = water("PourWater",id=key,u=.22,v=.5,dropMetres=.19,speedMetresPerSecond=.54,
                widthMetres=.023,litresPerSecond=.35,durationSeconds=.521,receivingPlaneMetres=.205)
