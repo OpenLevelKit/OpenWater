@@ -134,6 +134,16 @@ public:
     bool SetUnderwaterView(bool Enabled);
     UFUNCTION(BlueprintPure, Category="OpenWater|Optics")
     bool IsUnderwaterViewActive() const { return UnderwaterMID!=nullptr; }
+    /** Optional repeating sRGB bottom color for reflections outside the screen. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
+    TObjectPtr<class UTexture2D> UnderwaterBed;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics", meta=(ClampMin=".01",ClampMax="1000"))
+    float BedTileMetres=1;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics", meta=(ClampMin="0",ClampMax="4"))
+    float BedBrightness=1;
+    /** Pass a null texture to restore the ambient offscreen fallback. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool SetUnderwaterBed(UTexture2D* Texture, float TileMetres=1.f, float Brightness=1.f);
     /** Check the active RHI for compute, filtered texture and UAV support. */
     UFUNCTION(BlueprintPure, Category="OpenWater")
     static bool SupportsResidentSurface();

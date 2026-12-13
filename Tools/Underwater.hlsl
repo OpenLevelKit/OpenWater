@@ -106,6 +106,29 @@ if (exitSurface)
     // Limit leaks from sky or exposed rock when the true ray is occluded.
     float3 reflection=ambient*(.56+.68*mu);
     reflection+=secondary*weight*(min(bottom,.58)-ambient);
+    // When the reflected ray misses the image, an optional tiled albedo
+    // can estimate the submerged receiver. Keep the live image in view.
+    [branch] if (BedTile>0 && weight<.999 && bounce.z<-.05)
+    {
+        float2 bdir=reflect(dir,normal).xy;
+        float2 hitUV=sampleUV+bdir*texel*(lengthToBed/Pitch);
+        float4 state=Texture2DSampleLevel(Field,FieldSampler,hitUV,0);
+        float3 tr=exp(-100*extinction*state.x);
+        float2 p=(hitUV-.5)*Pitch/texel;
+        float2 coordBed=p/BedTile;
+        float3 bed=Texture2DSampleLevel(Grain,GrainSampler,coordBed,2).rgb*BedGain;
+        #include "CausticPattern.hlsl"
+        float gain=1+.62*(light-.16);
+        [branch] if (Strength>0)
+        {
+            float4 sun=Texture2DSampleLevel(Projection,ProjectionSampler,hitUV,0);
+            gain=1+Strength*sun.a*(sun.r-1);
+        }
+        float2 seam=min(hitUV,1-hitUV)/texel;
+        float visible=saturate(min(seam.x,seam.y)*.5)*smoothstep(.02,.15,state.x);
+        float3 radiance=bed*tr*gain;
+        reflection+=(1-weight)*visible*secondary*(radiance-ambient);
+    }
     float2 viewport=GetViewportUV(Parameters);
     float2 bend=float2(dot(normalWS,ResolvedView.ViewRight),-dot(normalWS,ResolvedView.ViewUp));
     // Fade screen-space bending before a lookup would drag border pixels.

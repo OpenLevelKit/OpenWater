@@ -17,6 +17,9 @@ struct FWaterReport
     UPROPERTY() FOpenWaterStats Stats;
     UPROPERTY() bool UnderwaterEnabled = false;
     UPROPERTY() bool UnderwaterActive = false;
+    UPROPERTY() FString UnderwaterBedPath;
+    UPROPERTY() float BedTileMetres = 1;
+    UPROPERTY() float BedBrightness = 1;
     UPROPERTY() bool PortableActive = false;
     UPROPERTY() float WindHeightMetres = 0;
     UPROPERTY() float CausticStrength = 0;
@@ -92,6 +95,10 @@ public:
     /** Opt in to the underwater post process. Requires a resident field to activate. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetUnderwaterView(const FString& Id, bool Enabled);
+
+    /** Supply a tiled sRGB Texture2D asset path for hidden underwater reflections. Pass an empty path to clear it. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetUnderwaterBed(const FString& Id, const FString& TexturePath, float TileMetres=1.f, float Brightness=1.f);
 
     /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), portable (CPU with water material), diagnostic (preview colors), cancel_probe, break, reset, pause or play. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

@@ -1,6 +1,7 @@
 #include "OpenWaterDomain.h"
 #include "OpenWaterGPU.h"
 #include "Components/PostProcessComponent.h"
+#include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -48,6 +49,23 @@ void AOpenWaterDomain::UpdateViewTransform()
     UnderwaterMID->SetVectorParameterValue(TEXT("DomainX"),FLinearColor(Forward.X,Forward.Y,0));
 }
 
+bool AOpenWaterDomain::SetUnderwaterBed(UTexture2D* Texture,float TileMetres,float Brightness)
+{
+    if (!(TileMetres>=.01f && TileMetres<=1000 && Brightness>=0 && Brightness<=4)) return false;
+    if (Texture && (!Texture->SRGB || Texture->IsCurrentlyVirtualTextured() ||
+        Texture->GetTextureAddressX()!=TA_Wrap || Texture->GetTextureAddressY()!=TA_Wrap)) return false;
+    UnderwaterBed=Texture;
+    BedTileMetres=TileMetres;
+    BedBrightness=Brightness;
+    if (UnderwaterMID)
+    {
+        UnderwaterMID->SetTextureParameterValue(TEXT("BedAlbedo"),Texture);
+        UnderwaterMID->SetScalarParameterValue(TEXT("BedTileMetres"),Texture ? TileMetres : 0.f);
+        UnderwaterMID->SetScalarParameterValue(TEXT("BedBrightness"),Brightness);
+    }
+    return true;
+}
+
 bool AOpenWaterDomain::SetUnderwaterView(bool Enabled)
 {
     if (Enabled && !UnderwaterMaterial) return false;
@@ -65,6 +83,8 @@ bool AOpenWaterDomain::SetUnderwaterView(bool Enabled)
     UnderwaterMID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
     UnderwaterMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
     UnderwaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
+    if (UnderwaterBed && !SetUnderwaterBed(UnderwaterBed,BedTileMetres,BedBrightness))
+        UE_LOG(LogTemp,Warning,TEXT("Invalid OpenWater bed texture or scale. Using ambient reflection."));
     UpdateViewTransform();
     SetWaterOptics(Absorption,Scattering);
     SetWindWaves(WindHeightMetres);

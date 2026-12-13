@@ -7,6 +7,7 @@ param(
     [switch]$Underwater,
     [ValidateRange(-75,120)][int]$EyeCM=0,
     [switch]$NoView,
+    [switch]$NoBed,
     [switch]$NoLoad,
     [switch]$NoSpray,
     [switch]$Vulkan,
@@ -45,6 +46,7 @@ try {
     if ($Underwater -and ($Camera -or $Action -notin 'Play','Capture','Profile','Reel')) { throw 'Underwater uses its own camera for Play, Capture, Profile and Reel.' }
     if ($Underwater -and $Action -eq 'Reel' -and (($NoView -and !$SampleFrames.Count) -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'The dive film sets its own camera heights. Use SampleFrames for a NoView control.' }
     if (!$Underwater -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'Use Underwater with EyeCM or NoView.' }
+    if ($NoBed -and (!$Underwater -or $NoView)) { throw 'Use NoBed with the underwater view enabled.' }
     if ($NoLoad -and $NoSpray) { throw 'NoLoad already disables spray.' }
     if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
     $NeedsBeach=$Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves')
@@ -88,6 +90,7 @@ try {
     if ($Underwater) {
         $Options+=@('-WaterDive',"-WaterDiveZ=$EyeCM")
         if ($NoView) { $Options+='-WaterNoView' }
+        if ($NoBed) { $Options+='-WaterNoBed' }
         $Movie="OpenWaterDive.mp4"
     }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
@@ -107,6 +110,7 @@ try {
         $OutputDir+="/Dive"
         if ($Action -ne 'Reel') { $OutputDir+="/Eye$EyeCM" }
         if ($NoView) { $OutputDir+='/NoView' }
+        if ($NoBed) { $OutputDir+='/NoBed' }
     }
     if ($Sunset) { $OutputDir+='/Sunset' }
     if ($Waves -ne $DefaultWaves) { $OutputDir+="/$Waves" }
@@ -121,7 +125,7 @@ try {
     if ($Portable -and $Frame) { $Settings.CaptureFrame=$Frame }
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
-    if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView }
+    if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView; $Settings.NoBed=$NoBed }
     if ($Action -eq 'Wake') {
         foreach ($Case in 'SurveySeries','SurveyControl','SurveyNoSpray') {
             $Control=$Case -eq 'SurveyControl'

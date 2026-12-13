@@ -4,6 +4,8 @@
 #include "ScopedTransaction.h"
 #include "ToolsetRegistry/UToolsetRegistry.h"
 #include "Engine/Level.h"
+#include "Engine/Texture2D.h"
+#include "Misc/PackageName.h"
 
 void UOpenWaterToolset::Initialize(FSubsystemCollectionBase& Collection)
 {
@@ -58,6 +60,9 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     const auto& Waves=Actor->GetGrid().waves;
     R.UnderwaterEnabled=Actor->bUnderwaterView;
     R.UnderwaterActive=Actor->IsUnderwaterViewActive();
+    if (Actor->UnderwaterBed) R.UnderwaterBedPath=Actor->UnderwaterBed->GetPathName();
+    R.BedTileMetres=Actor->BedTileMetres;
+    R.BedBrightness=Actor->BedBrightness;
     R.WindHeightMetres=Actor->WindHeightMetres;
     R.CausticStrength=Actor->CausticStrength;
     R.CausticsActive=Actor->CausticField!=nullptr;
@@ -189,6 +194,27 @@ FWaterReport UOpenWaterToolset::SetUnderwaterView(const FString& Id,bool Enabled
     {
         Edit.Cancel();
         return Failure(TEXT("Missing underwater material."));
+    }
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::SetUnderwaterBed(const FString& Id,const FString& TexturePath,float TileMetres,float Brightness)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    UTexture2D* Texture=nullptr;
+    if (!TexturePath.IsEmpty())
+    {
+        if (FPackageName::IsValidObjectPath(TexturePath))
+            Texture=LoadObject<UTexture2D>(nullptr,*TexturePath,nullptr,LOAD_NoWarn|LOAD_Quiet);
+        if (!Texture) return Failure(TEXT("Supply the object path of a Texture2D or an empty string."));
+    }
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Bed","Set underwater bed"),!Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    if (!Actor->SetUnderwaterBed(Texture,TileMetres,Brightness))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Use a wrapping non-virtual sRGB texture, tileMetres in [0.01,1000] and brightness in [0,4]."));
     }
     return Report(Actor);
 }

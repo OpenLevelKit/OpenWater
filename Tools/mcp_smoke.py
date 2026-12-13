@@ -108,6 +108,18 @@ assert result["stats"]["addedLitres"] > 0
 water("ConfigureWater",id=key,scenario="drain",width=64)
 preference = water("SetUnderwaterView",id=key,enabled=True)
 assert preference["underwaterEnabled"] and not preference["underwaterActive"]
+sand_path = "/Game/WaterLab/Scans/coast_sand_01_D.coast_sand_01_D"
+bed = water("SetUnderwaterBed",id=key,texturePath=sand_path,tileMetres=1.54,brightness=.86)
+assert bed["underwaterBedPath"] == sand_path and abs(bed["bedTileMetres"]-1.54)<.0001
+assert abs(bed["bedBrightness"]-.86)<.0001
+for texture, tile, reason in (("bad-path",1,"object path"), (sand_path,0,"tileMetres")):
+    try:
+        water("SetUnderwaterBed",id=key,texturePath=texture,tileMetres=tile)
+    except RuntimeError as error:
+        assert reason in str(error)
+    else:
+        raise AssertionError("Accepted invalid underwater bed")
+assert water("InspectWater",id=key)["underwaterBedPath"] == sand_path
 assert water("ControlWater",id=key,action="resident")["underwaterActive"]
 for _ in range(10):
     water("ControlWater",id=key,action="gpu_step",seconds=0.05)
@@ -147,11 +159,14 @@ assert abs(portable["stats"]["seconds"]-wave["stats"]["seconds"])<1.e-5
 handoff = water("ControlWater",id=key,action="diagnostic")
 assert not handoff["portableActive"]
 assert not handoff["stats"]["bResident"] and not handoff["underwaterActive"]
+assert handoff["underwaterBedPath"] == sand_path
 assert handoff["underwaterEnabled"] and not handoff["causticsActive"]
 assert abs(handoff["stats"]["litres"]-gpu["stats"]["litres"])<0.001
 water("ConfigureWater",id=key,scenario="sink",width=64)
 assert water("ControlWater",id=key,action="resident")["underwaterActive"]
 assert water("InspectWater",id=key)["causticsActive"]
+cleared = water("SetUnderwaterBed",id=key,texturePath="")
+assert cleared["underwaterActive"] and not cleared["underwaterBedPath"]
 assert not water("SetWaterCaustics",id=key,sunX=0,sunY=0,sunZ=-1,strength=0)["causticsActive"]
 assert not water("SetUnderwaterView",id=key,enabled=False)["underwaterActive"]
 issued = water("PourWater",id=key,u=.22,v=.5,dropMetres=.19,speedMetresPerSecond=.54,

@@ -1,7 +1,9 @@
 #include "WaterLabScene.h"
 #include "OpenWaterDomain.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
 
 namespace
 {
@@ -107,6 +109,12 @@ void FWaterLabScene::BuildShore(const FBox2D& Channel)
 void FWaterLabScene::SetSand(int32 Width,float Spacing,const TArray<float>& Bed)
 {
     Domain->SetWindWaves(.093f);
+    if (!FParse::Param(FCommandLine::Get(),TEXT("WaterNoBed")))
+    {
+        auto* Sand=SceneAsset<UTexture2D>(TEXT("/Game/WaterLab/Scans/coast_sand_01_D"));
+        if (!Sand || !Domain->SetUnderwaterBed(Sand,1.54f,.86f))
+            UE_LOG(LogTemp,Error,TEXT("Missing or incompatible underwater sand"));
+    }
     Domain->BedMaterial=UMaterialInstanceDynamic::Create(Material(TEXT("Sand")),Domain);
     if (!Domain->LoadTerrain(Width,Spacing,0,Bed))
         UE_LOG(LogTemp,Error,TEXT("Could not configure the shore wave tank"));

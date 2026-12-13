@@ -90,6 +90,9 @@ def metadata(path):
         if "WaterLab: Dive" in text:
             eye,active=match(r"WaterLab: Dive z=([-\d.]+) view=([01])")
             settings.update(eye_cm=float(eye),underwater=bool(int(active)))
+            if int(active) and "WaterLab: Bed reflection=" in text:
+                enabled,tile,gain=match(r"WaterLab: Bed reflection=([01]) tile=([\d.]+) gain=([\d.]+)")
+                settings["reflected_bed"] = dict(tile_metres=float(tile), brightness=float(gain)) if int(enabled) else None
     if scene=="Inlet":
         supply,initial,amplitude,period=map(float,match(
             r"WaterLab: Inlet supply=([\d.]+) initial=([\d.]+) amplitude=([\d.]+) period=([\d.]+)"))

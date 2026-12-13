@@ -400,6 +400,10 @@ def underwater():
         Scene=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_POST_PROCESS_INPUT0),
         ZBuffer=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_SCENE_DEPTH),
         ToEye=node("CameraVectorWS"),Axis=axis,Point=near,
+        Grain=node("TextureObjectParameter",parameter_name="BedAlbedo",
+            texture=lib.load_asset("/Engine/EngineResources/DefaultTexture"),sampler_type=st.SAMPLERTYPE_COLOR),
+        BedTile=node("ScalarParameter",parameter_name="BedTileMetres",default_value=0),
+        BedGain=node("ScalarParameter",parameter_name="BedBrightness",default_value=1),
         Field=field,History=texture("SurfaceHistory"),Pitch=pitch,WindHeight=wind,Clock=clock,
         Absorb=vector("AbsorptionCoefficients",(.008,.0037,.0047)),
         Scatter=vector("ScatteringCoefficients",(.00028,.00082,.00072)),**caustics())

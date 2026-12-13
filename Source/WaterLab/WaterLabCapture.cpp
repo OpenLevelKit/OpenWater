@@ -57,6 +57,8 @@ void AWaterLabHUD::RecordShowcase()
     if (++Frames==(bPortable && Playback==ERun::Capture ? CaptureFrame : 90))
     {
         if (bDive) UE_LOG(LogTemp,Display,TEXT("WaterLab: Dive z=%.3f view=%d"),DiveHeight,Domain->IsUnderwaterViewActive());
+        if (bDive) UE_LOG(LogTemp,Display,TEXT("WaterLab: Bed reflection=%d tile=%.3f gain=%.3f"),
+            Domain->UnderwaterBed!=nullptr,Domain->BedTileMetres,Domain->BedBrightness);
         int32 SizeX=0,SizeY=0;
         PlayerOwner->GetViewportSize(SizeX,SizeY);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: View %s %d x %d, camera=%d, optics=%d"),

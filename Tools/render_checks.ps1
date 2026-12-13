@@ -35,6 +35,7 @@ function Assert-WaterLabRender {
         [switch]$Reel,
         [int]$DiveHeight,
         [switch]$NoView,
+        [switch]$NoBed,
         [switch]$NoLoad,
         [switch]$NoSpray,
         [string]$Waves='Rolling'
@@ -69,6 +70,7 @@ function Assert-WaterLabRender {
     elseif ($Trace -like '*WaterLab: Caustics projected=1*') { throw "Unexpected projected caustics in $Log" }
     if ($PSBoundParameters.ContainsKey('DiveHeight')) {
         $Checks+="Dive z=$DiveHeight.000 view=$([int](!$NoView))"
+        if (!$NoView) { $Checks+="Bed reflection=$([int](!$NoBed))" }
     }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Inlet') { $Checks+='Inlet supply=' }
