@@ -30,12 +30,6 @@ double Beach(double X,double Y)
 
 void FWaterLabScene::BuildShore()
 {
-    const TCHAR* Sky=TEXT("/Game/WaterLab/Scans/secluded_beach");
-    if (bSunset)
-        LightScene(TEXT("/Game/WaterLab/Scans/qwantani_sunset_puresky"),FRotator(-6.15,-27,0),
-            .28f,6.6f,FLinearColor(1,.525f,.23f),FLinearColor(1.25f,.93f,.89f));
-    else
-        LightScene(Sky,FRotator(-25,-28,0),1.1f,6.f,FLinearColor(1,.84f,.68f),FLinearColor(.62f,1.06f,1.85f));
     Random.Initialize(3621);
     for (const auto& R : Reef)
         Stone(FVector(R.X,R.Y,Beach(R.X,R.Y)),R.Radius*1.17,R.Height*1.04);

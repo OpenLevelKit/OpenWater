@@ -45,7 +45,8 @@ void AWaterLabHUD::BuildShowcase()
 {
     bFallback=FParse::Param(FCommandLine::Get(),TEXT("WaterFallback"));
     bSunset=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSunset"));
-    FWaterLabScene Scene(GetWorld(),Domain,Rocks,bFallback,bSunset);
+    Lighting.Apply(GetWorld(),bShore,bSunset);
+    FWaterLabScene Scene(GetWorld(),Domain,Rocks,bFallback);
     if (bShore)
     {
         Scene.BuildShore();
@@ -149,6 +150,15 @@ void AWaterLabHUD::TickShowcase()
     {
         SelectOptics((Optics+1)%3);
         Notify(Optics==0 ? TEXT("Clear water") : Optics==1 ? TEXT("Tannin-stained water") : TEXT("Coffee"));
+    }
+    // Change light at the cut, leaving 30 frames for Lumen and TAA to settle.
+    const bool bGoldenCut=bReel && Frames==450 && !bSunset;
+    if (bShore && (bGoldenCut || (!bReel && PlayerOwner->WasInputKeyJustPressed(EKeys::T))))
+    {
+        bSunset=!bSunset;
+        Lighting.Apply(GetWorld(),true,bSunset);
+        FrameShowcase();
+        if (!bReel) Notify(bSunset ? TEXT("Sunset") : TEXT("Daylight"));
     }
     if (bShore && PlayerOwner->WasInputKeyJustPressed(EKeys::M))
         Notify(*FString::Printf(TEXT("Wave maker  /  %s"),SelectWaves(WaveIndex+1)));

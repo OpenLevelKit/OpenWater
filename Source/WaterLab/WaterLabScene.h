@@ -11,7 +11,7 @@ class FWaterLabScene
 {
 public:
     FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,
-        TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback,bool bEvening);
+        TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback);
 
     void BuildCreek();
     void BuildShore();
@@ -22,7 +22,6 @@ private:
     AOpenWaterDomain* Domain;
     TArray<TObjectPtr<UStaticMeshComponent>>& Rocks;
     bool bFallback;
-    bool bSunset;
     FRandomStream Random{3176};
     TArray<UStaticMesh*> Boulder;
     UMaterialInterface* RockA;
@@ -40,7 +39,5 @@ private:
     UStaticMeshComponent* Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
         FRotator Rot,FVector Scale,bool Rock=false);
     void Stone(FVector P,float Radius,float Height);
-    void LightScene(const TCHAR* Environment,FRotator Direction,float SkyIntensity,float SunIntensity,
-        FLinearColor SunColor,FLinearColor SkyScale=FLinearColor(4.6f,4.8f,5.f));
     int32 GridWidth(int32 Default) const;
 };

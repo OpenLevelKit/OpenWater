@@ -1,22 +1,14 @@
 #include "WaterLabScene.h"
 #include "OpenWaterDomain.h"
-#include "Components/DirectionalLightComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
-#include "Components/SkyLightComponent.h"
-#include "Components/SkyAtmosphereComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Engine/DirectionalLight.h"
-#include "Engine/ExponentialHeightFog.h"
-#include "Engine/SkyLight.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/StaticMesh.h"
-#include "Engine/TextureCube.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 
 FWaterLabScene::FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,
-    TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback,bool bEvening)
-    : World(InWorld),Domain(InDomain),Rocks(InRocks),bFallback(bUseFallback),bSunset(bEvening)
+    TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback)
+    : World(InWorld),Domain(InDomain),Rocks(InRocks),bFallback(bUseFallback)
 {
     for (int32 Set=1;Set<=2;++Set)
         for (int32 I=0;I<5+Set;++I)
@@ -59,36 +51,6 @@ void FWaterLabScene::Stone(FVector P,float Radius,float Height)
     const FVector E=Shape->GetBounds().BoxExtent;
     FVector Scale(Radius/E.X,Radius*Rand(.78f,1.35f)/E.Y,Height/E.Z);
     Place(Shape,I<6 ? RockA : RockB,P,FRotator(Rand(-16,16),Rand(0,360),Rand(-14,14)),Scale,true);
-}
-
-void FWaterLabScene::LightScene(const TCHAR* Environment,FRotator Direction,float SkyIntensity,
-    float SunIntensity,FLinearColor SunColor,FLinearColor SkyScale)
-{
-    auto* Air=World->SpawnActor<ASkyAtmosphere>()->GetComponent();
-    Air->SetSkyLuminanceFactor(SkyScale);
-    auto* Sky=World->SpawnActor<ASkyLight>()->GetLightComponent();
-    Sky->SetMobility(EComponentMobility::Movable);
-    Sky->SourceType=SLS_SpecifiedCubemap;
-    Sky->SetCubemap(SceneAsset<UTextureCube>(Environment));
-    if (bSunset) Sky->SetSourceCubemapAngle(207);
-    Sky->SetIntensity(SkyIntensity);
-    Sky->RecaptureSky();
-    auto* Sun=World->SpawnActor<ADirectionalLight>(FVector(0,0,1400),Direction);
-    auto* Light=CastChecked<UDirectionalLightComponent>(Sun->GetLightComponent());
-    Light->SetMobility(EComponentMobility::Movable);
-    Light->SetIntensity(SunIntensity);
-    Light->SetAtmosphereSunLight(true);
-    Light->SetLightColor(SunColor);
-    Light->SetLightSourceAngle(bSunset ? 2.3f : 1.6f);
-    auto* Fog=World->SpawnActor<AExponentialHeightFog>()->GetComponent();
-    Fog->SetFogDensity(bSunset ? .012f : .024f);
-    if (bSunset)
-    {
-        Fog->SetFogCutoffDistance(350000);
-        Fog->SetFogMaxOpacity(.21f);
-    }
-    Fog->SetFogHeightFalloff(0.16f);
-    Fog->SetFogInscatteringColor(bSunset ? FLinearColor(.62f,.34f,.19f) : FLinearColor(.33f,.49f,.58f));
 }
 
 int32 FWaterLabScene::GridWidth(int32 Default) const

@@ -20,7 +20,6 @@ const FIsland Islands[]={
 
 void FWaterLabScene::BuildCreek()
 {
-    LightScene(TEXT("/Game/WaterLab/Scans/monbachtal_riverbank"),FRotator(-38,34,0),1.25f,6.2f,FLinearColor(1,.84f,.64f));
     TArray<UStaticMesh*> Fern;
     for (int32 I=0;I<4;++I) Fern.Add(SceneAsset<UStaticMesh>(FString::Printf(TEXT("/Game/WaterLab/Scans/SM_fern_02_%d"),I)));
     auto* Plant=Material(TEXT("fern_02"));

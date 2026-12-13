@@ -1,0 +1,96 @@
+#include "WaterLabLighting.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
+#include "Engine/SkyLight.h"
+#include "Engine/TextureCube.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
+
+namespace
+{
+struct FSkySetting
+{
+    const TCHAR* Environment;
+    FRotator Direction;
+    float SkyIntensity,SunIntensity;
+    FLinearColor SunColor,SkyScale;
+};
+const FSkySetting Creek={TEXT("/Game/WaterLab/Scans/monbachtal_riverbank"),
+    {-38,34,0},1.25f,6.2f,{1,.84f,.64f},{4.6f,4.8f,5.f}};
+const FSkySetting Beach={TEXT("/Game/WaterLab/Scans/secluded_beach"),
+    {-25,-28,0},1.1f,6.f,{1,.84f,.68f},{.62f,1.06f,1.85f}};
+const FSkySetting Sunset={TEXT("/Game/WaterLab/Scans/qwantani_sunset_puresky"),
+    {-6.15,-27,0},.28f,6.6f,{1,.525f,.23f},{1.25f,.93f,.89f}};
+}
+
+void FWaterLabLighting::Apply(UWorld* World,bool bShore,bool bSunset)
+{
+    const FSkySetting& Setting=bSunset ? Sunset : bShore ? Beach : Creek;
+    auto* Environment=LoadObject<UTextureCube>(nullptr,Setting.Environment);
+    if (!Environment)
+    {
+        UE_LOG(LogTemp,Error,TEXT("Missing sky %s"),Setting.Environment);
+        return;
+    }
+    if (!Air.IsValid())
+    {
+        Air=World->SpawnActor<ASkyAtmosphere>()->GetComponent();
+        Sky=World->SpawnActor<ASkyLight>()->GetLightComponent();
+        Sky->SetMobility(EComponentMobility::Movable);
+        Sky->SourceType=SLS_SpecifiedCubemap;
+        auto* Light=World->SpawnActor<ADirectionalLight>(FVector(0,0,1400),Setting.Direction);
+        Sun=CastChecked<UDirectionalLightComponent>(Light->GetLightComponent());
+        Sun->SetMobility(EComponentMobility::Movable);
+        Sun->SetAtmosphereSunLight(true);
+        Fog=World->SpawnActor<AExponentialHeightFog>()->GetComponent();
+        Fog->SetFogHeightFalloff(.16f);
+    }
+    Air->SetSkyLuminanceFactor(Setting.SkyScale);
+    Sky->SetCubemap(Environment);
+    Sky->SetSourceCubemapAngle(bSunset ? 207 : 0);
+    Sky->SetIntensity(Setting.SkyIntensity);
+    Sky->RecaptureSky();
+    Sun->SetWorldRotation(Setting.Direction);
+    Sun->SetIntensity(Setting.SunIntensity);
+    Sun->SetLightColor(Setting.SunColor);
+    Sun->SetLightSourceAngle(bSunset ? 2.3f : 1.6f);
+    Fog->SetFogDensity(bSunset ? .012f : .024f);
+    Fog->SetFogCutoffDistance(bSunset ? 350000 : 0);
+    Fog->SetFogMaxOpacity(bSunset ? .21f : 1.f);
+    Fog->SetFogInscatteringColor(bSunset ? FLinearColor(.62f,.34f,.19f) : FLinearColor(.33f,.49f,.58f));
+    if (bSunset && !SkyBox.IsValid()) AddSunsetSky(World);
+    if (SkyBox.IsValid()) SkyBox->SetVisibility(bSunset);
+    UE_LOG(LogTemp,Display,TEXT("WaterLab: Sky %s"),Setting.Environment);
+}
+
+void FWaterLabLighting::AddSunsetSky(UWorld* World)
+{
+    auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/WaterLab/Materials/M_Sunset"));
+    if (!Material)
+    {
+        UE_LOG(LogTemp,Error,TEXT("Missing WaterLab sunset material"));
+        return;
+    }
+    // Keep the large sky bounds separate from the offshore water mesh.
+    auto* Owner=World->SpawnActor<AActor>();
+    SkyBox=NewObject<UProceduralMeshComponent>(Owner);
+    Owner->SetRootComponent(SkyBox.Get());
+    SkyBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    SkyBox->SetCastShadow(false);
+    SkyBox->RegisterComponent();
+    constexpr double D=610000.;
+    TArray<FVector> Box={{-D,-D,-D},{D,-D,-D},{D,D,-D},{-D,D,-D},
+                         {-D,-D,D},{D,-D,D},{D,D,D},{-D,D,D}};
+    TArray<int32> Sides={0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,
+                         1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7};
+    SkyBox->CreateMeshSection(0,Box,Sides,{},{},{},{},false);
+    auto* SkyMaterial=UMaterialInstanceDynamic::Create(Material,Owner);
+    SkyMaterial->SetScalarParameterValue(TEXT("Rotation"),153.f);
+    SkyMaterial->SetScalarParameterValue(TEXT("SkyGain"),.09f);
+    SkyBox->SetMaterial(0,SkyMaterial);
+}

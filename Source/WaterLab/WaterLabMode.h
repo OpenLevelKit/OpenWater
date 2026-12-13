@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
+#include "WaterLabLighting.h"
 #include <vector>
 #include "WaterLabMode.generated.h"
 
@@ -28,6 +29,7 @@ private:
     int32 Shot=0;
     bool bShowcase=false;
     bool bShore=false;
+    FWaterLabLighting Lighting;
     bool bSunset=false;
     int32 WaveIndex=0;
     const TCHAR* SelectWaves(int32 Index);
