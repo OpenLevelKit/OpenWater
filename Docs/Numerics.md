@@ -36,6 +36,10 @@ The Win64 GPU test on UE 5.9.0 and desktop GPU starts at 7200.375 s. It allows j
 
 All paths can lag real time. Use small requests, monitor the returned clock and avoid queuing time faster than the solver can consume it. User edits take effect on the next submission. They do not include a timestamp for replay.
 
+The readback paths share one buffer constructor. Each simulation buffer can hold the last substep, so both carry `EBufferUsageFlags::SourceCopy`. The totals and point probe buffers need the same flag. Initial data is owned by the render command until the graph executes. Ending play releases the domain's references to outstanding jobs. Render commands keep their own references until submission completes.
+
+`./Tools/lab.ps1 Test` enables Unreal RHI validation. A Win64 D3D12 run on the desktop GPU originally reported 16 copy-source errors across five buffers even though Unreal exited with code zero. After adding the missing flags the same ten tests passed with no RHI errors. The [graphics log regression](../Tests/test_render_checks.ps1) checks backend selection, failure detection and the distinction between an allocator warning and an explicit leak record.
+
 ## Interval accounting
 
 Each resident cell stores depth added and removed since its last successful meter dispatch. At a sampling point the GPU sums the current depth, added depth and removed depth, includes the clock offset, then resets the interval counters. Only one readback can be outstanding. An unavailable meter extends the current interval. The render thread accumulates completed intervals in double precision. A snapshot first collects any pending summary and combines it with the carried CPU totals and the unsampled increments. A second snapshot at the same instant must return exactly the same totals.

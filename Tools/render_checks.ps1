@@ -1,10 +1,32 @@
 # Validate the actual Unreal renderer state in editor and cooked captures.
+function Get-WaterLabVulkanArguments {
+    # Opt into this targeted shader format for one run without changing the project.
+    @('-vulkan','-sm6','-ini:Engine:[/Script/WindowsTargetPlatform.WindowsTargetSettings]:VulkanTargetedShaderFormats=SF_VULKAN_SM6')
+}
+
+function Assert-WaterLabBackend {
+    param([string]$Log,[switch]$Vulkan,[switch]$SM5)
+    $Backend=if ($Vulkan) { 'Vulkan' } elseif ($SM5) { 'D3D11' } else { 'D3D12' }
+    $Level=if ($SM5) { 'SM5' } else { 'SM6' }
+    if (!(Select-String -Quiet -LiteralPath $Log -Pattern "RHI $Backend with Feature Level $Level is supported and will be used")) {
+        throw "$Backend $Level verification failed. Check $Log."
+    }
+    if (Select-String -Quiet -LiteralPath $Log -Pattern 'Log(?:D3D1[12]|Vulkan)?RHI: (?:Error|Fatal):|LogVulkanRHI:.*\*\* LEAK ') {
+        throw "Graphics backend reported a failure in $Log"
+    }
+    if ($Vulkan) {
+        $Unfreed=@(Select-String -LiteralPath $Log -Pattern 'LogVulkanRHI:.*has unfreed').Count
+        if ($Unfreed) { Write-Warning "$Unfreed Vulkan allocator warnings at shutdown. Check $Log." }
+    }
+}
+
 function Assert-WaterLabRender {
     param(
         [string]$Log,
         [ValidateSet('Creek','Shore','Falls','Inlet','Survey')][string]$Scene,
         [string]$Variant='Lumen',
         [int]$Height=1080,
+        [switch]$Vulkan,
         [switch]$Sunset,
         [switch]$Reel,
         [int]$DiveHeight,
@@ -13,6 +35,7 @@ function Assert-WaterLabRender {
         [switch]$NoSpray,
         [string]$Waves='Rolling'
     )
+    Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan
     $Trace=Get-Content -LiteralPath $Log -Raw
     $Width=[int]($Height*16/9)
     $Instances=@{Shore=379; Survey=379; Falls=454; Creek=369; Inlet=442}[$Scene]
