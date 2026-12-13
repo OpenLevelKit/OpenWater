@@ -130,12 +130,60 @@ static void impulse()
     std::printf("{\"scene\":\"impulse\",\"peak_speed_mps\":%.6g,\"depression_m\":%.6g}\n",peak,depression);
 }
 
+// A closed 24 m wave tank with a 17% slope. The 2 cm contour tracks
+// moving swash without counting a thin remnant on the receding beach.
+static void swash()
+{
+    Grid g;
+    g.Reset(Scene::Custom,96);
+    g.dx=24.f/g.width;
+    for (int i=0;i<int(g.cells.size());++i)
+    {
+        auto& c=g.cells[i];
+        const float x=(i%g.width+.5f)*g.dx;
+        c.bed=std::max(-1.65f,.17f*(x-16.8f));
+        c.h=std::max(0.f,-c.bed);
+    }
+    g.initial=g.Volume();
+    check(g.SetWaveMaker({3.6f,4.4f,4.5f,0}),"start wave maker");
+    check(!g.SetWaveMaker({9,1,1,0}) && !g.SetWaveMaker({1,0,1,0}) &&
+          !g.SetWaveMaker({1,2,.1f,0}) && !g.SetWaveMaker({1,2,1,7}) &&
+          g.waves.acceleration==3.6f,"reject invalid wave settings without edits");
+    bool up=false;
+    int cycles=0;
+    double maxError=0;
+    float peak=0;
+    for (int frame=0;frame<600;++frame)
+    {
+        g.Advance(1./30.,64);
+        float front=0;
+        for (int x=0;x<g.width;++x)
+        {
+            const Cell c=g.cells[g.height/2*g.width+x];
+            check(std::isfinite(c.h+c.qx+c.qy) && c.h>=0,"swash depth");
+            if (c.h>.02f) front=(x+.5f)*g.dx;
+        }
+        peak=std::max(peak,front);
+        if (front>18) up=true;
+        if (up && front<17.6f) { ++cycles; up=false; }
+        maxError=std::max(maxError,std::abs(g.Volume()-g.initial)/g.initial);
+    }
+    check(std::abs(g.time-20)<1.e-5 && cycles>=3 && peak<22,"repeated swash and retreat");
+    check(maxError<2.e-5 && g.added==0 && g.removed==0,"waves must preserve mass");
+    check(g.SetWaveMaker({}) && g.waves.acceleration==0,"stop wave maker");
+    check(g.SetWaveMaker({2,3,2,1}),"angled wave maker");
+    g.Reset(Scene::Lake);
+    check(g.waves.acceleration==0,"wave maker reset");
+    std::printf("{\"scene\":\"swash\",\"cycles\":%d,\"peak_front_m\":%.3f,\"max_relative_error\":%.6g}\n",cycles,peak,maxError);
+}
+
 int main(int argc, char** argv)
 {
     if (argc==1)
     {
         convergence();
         impulse();
+        swash();
         for (int n : {32,64,96})
             for (int i=0;i<7;++i) run(Scene(i),n,i==int(Scene::Beach)?240:120,nullptr,true);
         return 0;

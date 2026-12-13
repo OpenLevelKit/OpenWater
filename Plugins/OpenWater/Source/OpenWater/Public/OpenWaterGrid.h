@@ -12,6 +12,18 @@ enum class Scene { Sink, Drain, Breach, Beach, River, Lake, Dam, Custom };
 inline constexpr const char* Names[] = {"sink","drain","breach","beach","river","lake","dam","custom"};
 inline constexpr float Gravity = 9.81f, Dry = 1.e-6f;
 
+// A smooth, periodically forced strip at the negative X boundary.
+// Acceleration changes momentum only. Phase delay is across the whole Y span.
+struct WaveMaker
+{
+    float acceleration = 0, period = 3, band = 1, delay = 0;
+
+    double Phase(double seconds) const
+    {
+        return 6.283185307179586 * std::fmod(seconds, double(period)) / period;
+    }
+};
+
 class Grid
 {
     std::vector<Cell> scratch;
@@ -52,6 +64,7 @@ public:
     double time = 0, initial = 0, added = 0, removed = 0;
     bool broken = false;
     Scene scene = Scene::Sink;
+    WaveMaker waves;
     std::vector<Cell> cells;
     std::vector<float> rates; // m/s
 
@@ -65,6 +78,7 @@ public:
     void Reset(Scene preset, int resolution = 64)
     {
         scene = preset;
+        waves = {};
         width = std::clamp(resolution, 16, 1024);
         height = width * 3 / 4;
         const bool sink = preset <= Scene::Breach;
@@ -134,6 +148,16 @@ public:
         return true;
     }
 
+    bool SetWaveMaker(WaveMaker next)
+    {
+        if (cells.empty()) return false;
+        if (next.acceleration==0) { waves={}; return true; }
+        if (!(next.acceleration>0 && next.acceleration<=8 && next.period>=0.5f && next.period<=30 &&
+              std::abs(next.delay)<=6.283186f && next.band>=2*dx && next.band<=0.5f*width*dx)) return false;
+        waves=next;
+        return true;
+    }
+
     bool CanImpulse(float u, float v, float radius, float speed) const
     {
         return !cells.empty() && u>=0 && u<=1 && v>=0 && v<=1 &&
@@ -194,6 +218,22 @@ public:
             if (change < 0) scale *= depth / h;
             scratch[i] = {depth, (a.qx - lambda * ((l.x+r.x)+(b.x+t.x))) * scale,
                           (a.qy - lambda * ((l.y+r.y)+(b.y+t.y))) * scale, a.bed};
+        }
+        if (waves.acceleration>0)
+        {
+            const double phase=waves.Phase(time+0.5*dt);
+            for (int y=0;y<height;++y)
+            {
+                const float v=(y+0.5f)/height;
+                const float dv=dt*waves.acceleration*float(std::cos(phase-waves.delay*(v-0.5f)));
+                for (int x=0;x<width && (x+0.5f)*dx<waves.band;++x)
+                {
+                    Cell& c=scratch[y*width+x];
+                    const float u=(x+0.5f)*dx/waves.band;
+                    const float w=4*u*(1-u);
+                    if (c.h>Dry) c.qx+=c.h*dv*w*w;
+                }
+            }
         }
         cells.swap(scratch);
         time += dt;

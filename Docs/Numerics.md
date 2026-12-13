@@ -39,6 +39,10 @@ All paths can lag real time. Use small requests, monitor the returned clock and 
 
 An impulse test pushes a 0.5 m deep flat pool at 1.5 m/s peak speed with a 1.4 m radius. For normalized distance r in [0,1], the velocity increment is radial with magnitude (25√5/16) × speed × r × (1 − r²)². Only wet-cell discharges change. Check the starting volume exactly, net horizontal momentum on the symmetric pool, depression after 0.2 s, volume balance and a second impulse over dry ground. The GPU test compares the initial discharge and the evolving wave on a nonuniform bed.
 
+**Periodic wave tank.** A distributed wave maker applies X acceleration in a strip along the negative X boundary. With u equal to distance into the strip divided by its width, the envelope is [4u(1 − u)]² inside and zero outside. Multiply by the peak acceleration and the cosine of the phase at the substep midpoint. Phase advances by 2π per period, with an optional phase lag across the span in Y. Add depth × acceleration × dt to wet-cell discharge after drag. The next CFL step uses the resulting velocity. This is a closed, externally driven wave tank with reflected waves. There is no added or withdrawn volume.
+
+The reference test starts from rest on a 17% slope in a 24 × 18 m tank at 96 × 72. Drive a 4.5 m wide strip at 3.6 m/s² with a 4.4 s period. Over 20 seconds the 2 cm depth contour on the centreline must pass 18 m and return below 17.6 m at least three times. The local MSVC run reached 19.125 m with a peak relative volume error of 9.28 × 10⁻⁸. The depth threshold ignores residual films.
+
 A separate frictionless dam test compares against Ritter's dry-bed solution at one second, before either signal reaches the walls. For ξ = (x − 8)/t and c = √g with a one-metre column, analytical depth in metres is clamp((2c − ξ)/(3c), 0, 1)². Mean absolute depth error must fall by more than 10% with each doubling and end under 2 cm.
 
 | Width | Observed mean absolute depth error |
