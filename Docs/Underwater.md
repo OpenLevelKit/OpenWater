@@ -21,13 +21,15 @@ To inspect a crossing, replay the same camera and simulated time while writing o
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 80,81,82,83,84,85 -NoView
 ```
 
+The first dive used to refract a strip of sky through a rock at frame 82. The effect now feathers a 2.5 mm interval on each side of the waterline and ramps the screen offset over the first 12 cm of water travel. At 320 × 180 the affected patch went from 53 sky samples out of 63 to zero, matching the control. The [test](../Tools/check_dive.py) allows up to six. Run `python Tools/validate.py --suite dynamics` to exercise the crossing as well as the fixed-height checks.
+
 ## Adding the effect to a domain
 
 Use an upright actor with unit scale. Translation and yaw are supported. Call **Set Underwater View** in Blueprint or [SetUnderwaterView](Automation.md) through Unreal MCP. It is off by default. The actor registers a [post-process material](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-materials-in-unreal-engine) when a resident surface exists. Disabling the effect removes that pass. Switching to CPU removes the pass and keeps the preference for the next resident surface. Set Water Optics controls absorption and scattering above and below.
 
 The [camera ray](../Tools/ViewRay.hlsl) begins at each pixel on the near plane. A crest can therefore cover part of the screen. The [underwater shader](../Tools/Underwater.hlsl) rejects dry points, views outside the grid and points above the maximum wind displacement. The remaining pixels use the simulated height plus the same short wind waves as the surface. No game-thread camera sample or full-field transfer is required.
 
-For a submerged pixel the shader estimates how far the ray travels before it reaches visible geometry, leaves the grid or crosses the surface. Up to eight quadratically spaced samples search the first 24 m for a crossing. A linear interpolation refines the first detected crossing. Transmittance in each channel is exp(−100 × path in metres × the sum of absorption and scattering per centimetre). An approximate ambient term supplies light scattered into the view.
+For a submerged pixel the shader estimates how far the ray travels before it reaches visible geometry, leaves the grid or crosses the surface. Up to eight samples search the first 24 m for a crossing. Increasing the sample density near the eye on long rays resolves short exits through steep crests. A linear interpolation refines the first detected crossing. Transmittance in each channel is exp(−100 × path in metres × the sum of absorption and scattering per centimetre). An approximate ambient term supplies light scattered into the view.
 
 At an upward crossing, the surface slope and wind detail determine the normal. A soft transition near the [critical angle](https://openstax.org/books/college-physics/pages/25-4-total-internal-reflection) of about 48.6° from the normal for water to air approximates Snell's window. The view blends a bent scene lookup with a reflected lookup towards the bottom. Where that projection leaves the viewport it fades to ambient light.
 

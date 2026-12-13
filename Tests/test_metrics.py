@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
-from check_dive import check as check_views, check_reel, compare as view_change
+from check_dive import check as check_views, check_entry, check_reel, compare as view_change
 from check_falls import FRAMES, ledger
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
@@ -201,6 +201,14 @@ class CaptureTests(unittest.TestCase):
             check_reel(coast,coast,cyan+clear[len(cyan):])
         with self.assertRaisesRegex(ValueError, "detail"):
             check_reel(clear,coast,clear)
+
+    def test_rock_crossing(self):
+        image = bytearray([92,78,53])*(320*180)
+        self.assertEqual(check_entry(image), 0)
+        start = 3*(75*320+101)
+        image[start:start+3*9] = bytes([184,212,226])*9
+        with self.assertRaisesRegex(ValueError, "rock"):
+            check_entry(image)
 
     def test_waterline_controls(self):
         row = 320*3

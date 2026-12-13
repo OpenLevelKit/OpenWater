@@ -20,7 +20,9 @@ float depthAtEye=nearCell.w+nearCell.x-Point.z;
     return Scene.rgb;
 float3 Wind=waves.Sample(Field,FieldSampler,uv,Pitch,Clock,WindHeight);
 float below=depthAtEye+Wind.z;
-float aa=max(.00035,fwidth(below));
+// At a crossing the near plane spans only a few centimetres. Feather
+// the contact and start refracting only as the path in water lengthens.
+float aa=max(.0025,fwidth(below));
 float coverage=smoothstep(-aa,aa,below);
 [branch] if (coverage==0)
     return Scene.rgb;
@@ -41,9 +43,12 @@ bool exitSurface=false;
 [loop] for (int i=1;i<=8;++i)
 {
     float s=i/8.;
-    float t=end*s*s;
+    // Resolve short exits through a crest even when the next visible
+    // solid is far away. Never take the first 37 cm in a single step.
+    float t=end*s*s*lerp(1,s,saturate(end/5));
     float4 h=Texture2DSampleLevel(Field,FieldSampler,uv+stepUV*t,0);
-    float depth=h.x+h.w+Wind.z*saturate(1-t)-(Point.z+dir.z*t);
+    float localWave=Wind.z+dot(Wind.xy,dir.xy)*min(t,.15);
+    float depth=h.x+h.w+localWave*(1-smoothstep(.02,.8,t))-(Point.z+dir.z*t);
     if (depth<0)
     {
         path=lerp(last,t,saturate(head/max(.000001,head-depth)));
@@ -74,6 +79,9 @@ if (exitSurface)
     slope+=waves.Sample(Field,FieldSampler,sampleUV,Pitch,Clock,WindHeight).xy;
     slope+=.052*sin(p*14.6+p.yx*3.2+Clock*float2(4,-6))+
         .034*cos(p*36.1-p.yx*9.8+Clock*float2(-7,10));
+    // The view from just below a crest magnifies centimetre-scale ripples.
+    float2 fine=p*float2(120,158)+sin(p.yx*31+Clock*2.7);
+    slope+=.024*(1-smoothstep(.12,.58,path))*sin(fine+fine.yx*.63-Clock*float2(32,39));
     float3 normal=normalize(float3(-slope,1));
     float mu=saturate(dot(normal,dir));
     float window=smoothstep(.624,.695,mu);
@@ -102,7 +110,8 @@ if (exitSurface)
     float2 bend=float2(dot(normalWS,ResolvedView.ViewRight),-dot(normalWS,ResolvedView.ViewUp));
     // Fade screen-space bending before a lookup would drag border pixels.
     float2 limit=min(viewport,1-viewport);
-    float2 screen=viewport+.072*bend*smoothstep(0,.12,min(limit.x,limit.y));
+    float travel=smoothstep(0,.12,path);
+    float2 screen=viewport+.072*bend*travel*smoothstep(0,.12,min(limit.x,limit.y));
     float2 colorUV=ViewportUVToSceneTextureUV(screen,PPI_PostProcessInput0);
     float3 through=SceneTextureLookup(Parameters,colorUV,PPI_PostProcessInput0,true).rgb;
     source=lerp(reflection,through,window);

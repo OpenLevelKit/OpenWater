@@ -33,6 +33,10 @@ def plan(suites, skip_build=False):
     if "dynamics" in suites:
         for action in ("Swash", "Delivery", "Exchange", "Wake", "Dive"):
             yield action.lower(), creek + [action, "-SkipBuild"]
+        # PowerShell -File does not bind native command-line arrays.
+        yield "dive-frames", ps[:-1] + ["-Command",
+                "./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345"]
+        yield "dive-crossing", python + ["Tools/check_dive.py", "--reel"]
     for suite in ("appearance", "vulkan"):
         if suite not in suites:
             continue
