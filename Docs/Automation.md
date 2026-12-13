@@ -45,7 +45,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | CreateWater | Spawn paused at world centimetres |
 | ConfigureWater | Set scenario and width, resetting state |
 | InspectWater | Read stats and sample u,v in [0,1] |
-| ControlWater | Use step, reset, play, pause, break, resident, gpu_step, sync, diagnostic or cancel_probe. Play needs a ticking game world |
+| ControlWater | Use step, reset, play, pause, break, resident, gpu_step, sync, portable, diagnostic or cancel_probe. Play needs a ticking game world |
 | ProbeWater | Queue one live GPU sample with u,v and ticket=0. Poll with the same id and returned ticket until ready |
 | SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
 | PourWater | Release a finite sheet from the lip at u,v along local +X. Supply dropMetres, speedMetresPerSecond, widthMetres, litresPerSecond and durationSeconds. Set receivingPlaneMetres for a raised surface |
@@ -88,6 +88,8 @@ Issue twenty `gpu_step` calls of 0.05 seconds and one `sync` for a test. Expect 
 
 For a wave experiment, create a paused lake at width 64. Pass its ID to SetWaveMaker with peakAcceleration 2, periodSeconds 4, bandMetres 3 and phaseLag 0.5. Step 0.12 s and inspect u=0.09, v=0.5. Expect a positive X velocity and no volume source. A report includes waveAcceleration, wavePeriodSeconds, waveBandMetres and wavePhaseLag. When disabled, waveAcceleration is zero. To run on the GPU use the same controls below.
 
+To switch to [shaded CPU water](Portable.md), send `ControlWater` with action `portable`. A successful reply has `portableActive=true`, `stats.bResident=false` and `stats.bGPUActive=false`. It reads back any active resident field once. Clear a custom surface override before requesting this mode. The `diagnostic` action restores the diagnostic material. Blueprint uses Set Portable Surface and Is Portable Surface Active.
+
 Pause for a repeatable experiment. Use `step` for CPU work in (0,1] seconds. For live GPU data call `resident`, then repeat `gpu_step` with seconds=0.05. Use ProbeWater for a point without a full copy. Only use `sync` if an exact full-field snapshot is needed, then `diagnostic` to return to the diagnostic renderer. Check the simulated clock and stop if progress stalls. Compare stats.scheduledSeconds with seconds to see how far the latest report is behind. That gap includes readback latency. Use the timestamp of a probe queued after stepping to measure the completed simulation time more precisely. The bGPUActive flag describes the configured backend, bResident describes a live persistent field.
 
 Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, verifies a finite supply before and after landing, breaks the wall, measures the spill, switches to a lake, starts and stops a wave maker, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. It also checks the underwater pass across changes of backend and tests tidal inflow, the reported sea level and a moving pressure field. The client also checks projected sunlight before and after a CPU handoff. The native automation suite additionally checks baking against a known collision box.
@@ -113,7 +115,7 @@ python Tools/validate.py --suite all
 | `dynamics` | Shoreline probes, waterfall delivery, tidal exchange, launch controls and waterline crossings |
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
-| `mobile` | Seven Windows ES3.1 preview scenarios with fallback checks |
-| `distribution` | Isolated Win64 plugin build and seven cooked game captures |
+| `mobile` | Seven Windows ES3.1 diagnostics and the [CPU creek](Portable.md) with desktop and mobile lighting, a pulse and three liquids |
+| `distribution` | Isolated Win64 plugin build and eight cooked game captures including a forced CPU creek |
 
 The [runner](../Tools/validate.py) builds the editor and game once if needed. Use `--skip-build` only for matching binaries. Commands run serially because captures share file names and a GPU. The runner stops at the first failure and returns a nonzero exit code. It prints the path of `build/validation/<UTC time>/report.json` before the first job. Each step records its arguments, result and log name relative to that report. Durations include startup and compilation. Use the dedicated [GPU profiles](Rendering.md#compare-gpu-profiles) to measure frame cost. Logs, reports, screenshots and staged games stay local.

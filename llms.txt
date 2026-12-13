@@ -10,6 +10,7 @@
 - [Fern Falls, GPU waterfall, finite pours and delivery regression](Docs/Falls.md)
 - [Tidepool Cove, playable waves, lighting controls and shoreline regression](Docs/Shore.md)
 - [GPU-resident water, Single Layer Water optics, Lumen and Nanite sample](Docs/Rendering.md)
+- [CPU water, Windows mobile preview and fallback limits](Docs/Portable.md)
 - [MIT license and optional sponsorship](Docs/Licensing.md)
 - [Simulation math and verification](Docs/Numerics.md)
 - [Unreal MCP, Blueprint, async probes and terrain](Docs/Automation.md)

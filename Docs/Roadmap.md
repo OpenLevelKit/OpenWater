@@ -7,7 +7,7 @@ The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchr
 | Target | Evidence | Next check |
 | --- | --- | --- |
 | Windows UE 5.9.0 | Win64 Development editor and seven cooked views covering the creek, waterfall, inlet, launch, daylight cove, sunset and underwater. Isolated plugin built for Win64 Editor, Game Development and Shipping. D3D12 SM6, D3D11 SM5 and Vulkan SM6 simulation tests on a desktop GPU | Check an older GPU, longer play sessions and Shipping gameplay |
-| Android and iOS | Portable CPU solver and Windows ES3.1 preview. No device builds tested | Start with 32×24 at a capped update rate. Measure thermal throttling, memory and battery on physical devices. Compare baked flow maps |
+| Android and iOS | Portable CPU solver and a [shaded creek in Windows ES3.1 preview](Portable.md). No device builds tested | Start with 32×24 at a capped update rate. Measure thermal throttling, memory and battery on physical devices. Compare baked flow maps |
 | Xbox and PlayStation | No platform builds or certification results | Establish supported Unreal versions, platform SDK access and device-specific budgets with licensed developers. Treat PS4 as a separate feasibility question |
 | Lumen and Nanite | Fixed-camera tests for the creek, waterfall, inlet, launch and beach. Lumen reflection and indirect lighting controls. Nanite and fallback proxies checked for rocks, timber and pines | Test older drivers, temporal stability, distance-field precision and mapped terrain collision |
 | Other RHIs | Shader permutations gated at SM5 or above | Investigate [Windows graphics diagnostics](Rendering.md#windows-graphics-backends), run Metal parity and validate shader support and fallback selection on device |
@@ -22,7 +22,7 @@ The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchr
 
 All seven cases rendered and passed on Windows with UE 5.9.0 and a high-end desktop GPU. At 1.433333 s the 32 × 24 sink breach held 36.186876 L with 0.00000020 L of ledger error. The river held 23033.903050 L with −0.00177417 L of error. The Windows ES3.1 preview covers renderer compatibility and fallback selection only.
 
-The plugin's `CanUseGPU` checks the current world and hardware. Pass true to require the resident surface, material and supported texture formats. WaterLab uses a small grid on new domains when compute is unavailable. Existing actors keep their chosen resolution. The diagnostic preview uses a simple unlit material and CPU vertex colors. The [desktop mobile preview](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-creating-mobile-games) cannot measure phone GPU time, memory, battery or thermal constraints.
+The plugin's `CanUseGPU` checks the current world and hardware. Pass true to require the resident surface, material and supported texture formats. WaterLab uses a small grid on new domains when compute is unavailable. Existing actors keep their chosen resolution. The diagnostic preview uses a simple unlit material and CPU vertex colors. Forest Creek also has a [64 × 48 CPU surface](Portable.md) with Single Layer Water, current and wind detail. The [desktop mobile preview](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-creating-mobile-games) cannot measure phone GPU time, memory, battery or thermal constraints.
 
 ## Next engineering milestones
 

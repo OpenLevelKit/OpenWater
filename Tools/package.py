@@ -25,6 +25,7 @@ ALLOWED = [
     "Docs/*.md", "Docs/gallery.html", "Docs/creek-motion.webp", "Docs/breach.png", "Docs/forest-creek.jpg", "Docs/fern-falls.jpg", "Docs/tidepool-cove.jpg", "Docs/tidepool-sunset.jpg",
     "Docs/driftwood-inlet.jpg", "Docs/surfacing.jpg", "Docs/survey-launch.jpg", "Docs/survey-motion.webp",
     "Docs/driftwood-motion.webp", "Docs/dive-motion.webp", "Docs/tidepool-motion.webp", "Docs/fern-motion.webp",
+    "Docs/portable-creek.jpg",
     "Tests/*.cpp", "Tests/*.py", "Tests/*.ps1",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",
     "Tools/*.py", "Tools/*.hlsl", "Tools/*.ps1", "Tools/compare.html", "Tools/launch.cmd",

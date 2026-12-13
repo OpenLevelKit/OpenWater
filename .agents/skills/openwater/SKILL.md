@@ -40,6 +40,10 @@ For profiles specify the scene, grid widths, camera and height. Save the JSON se
 
 Launch `./Tools/creek.ps1 Play` for Forest Creek. Use the mouse or P for a wave, C to change view, O for optics, L for reflections and N for rock, timber and pine geometry. Use SetWaterOptics to change extinction coefficients in inverse centimetres. Use SetWaterCaustics with sunX=0.4, sunY=0, sunZ=-1 and strength=0.82 for a downward beam. Check causticsActive on a resident domain. Use strength=0 to release the map. Use SetWindWaves for short visual waves. The maximum displacement is 0.12 m. Use SetWaveMaker when probes and volume tests need physical motion. Review [rendering](../../../Docs/Rendering.md) before editing shader graphs. Compare matching frames with `./Tools/creek.ps1 Compare -SkipBuild` and collect GPU timestamps with `./Tools/creek.ps1 Profile -SkipBuild`. Run `./Tools/creek.ps1 Effects -SkipBuild` at default settings after Compare and use `python Tools/check_render.py` with FFmpeg to verify the rendered differences. Keep captures and raw profiles out of source packages.
 
+## Checking the portable renderer
+
+For [a shaded CPU creek](../../../Docs/Portable.md), run `./Tools/creek.ps1 Play -Portable` or `-MobilePreview`. For coverage use `python Tools/validate.py --suite mobile`. Each run verifies the expected backend and water ledger. Use `ControlWater` with action `portable` for a paused CPU scene. Inspect `portableActive`, `stats.bGPUActive` and `stats.bResident`. The switch from resident mode reads back the state once. Describe ES3.1 captures as Windows previews. Report physical device performance only from tests on that device.
+
 ## Changing the solver
 
 For a machine-readable plan run `python Tools/validate.py --plan --suite all`. On Windows choose the relevant [suites](../../../Docs/Automation.md#regression-suites) and check the exit code and per-job logs in the printed report directory. Run one suite command at a time.

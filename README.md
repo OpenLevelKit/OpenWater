@@ -65,6 +65,10 @@ Double-click **Play WaterLab.cmd** or run `./Tools/lab.ps1 Play`. The lab shows 
 
 The default CPU path is useful for repeatable small-domain experiments. Try `./Tools/lab.ps1 Play -Scene 4 -GPU` for the diagnostic compute version of the river. Command-line scene numbers are zero-based. The preview uses procedural geometry and illustrative vertex colors. Foam highlights and coffee color are visual effects. The liquid dynamics stay the same.
 
+## A lighter creek
+
+[Forest Creek on the CPU](Docs/Portable.md) carries depth and current in its vertices. Try `./Tools/creek.ps1 Play -Portable` under desktop lighting or `./Tools/creek.ps1 Play -MobilePreview` in the Windows ES3.1 preview. The [preview image](Docs/portable-creek.jpg) was rendered on Windows. Physical phone and console testing is still outstanding.
+
 ## Use the plugin in your project
 
 1. Copy [Plugins/OpenWater](Plugins/OpenWater) into a UE 5.9 C++ project's Plugins directory. Omit Binaries and Intermediate. Enable OpenWater, regenerate project files if needed and build the editor target.
