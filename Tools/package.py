@@ -21,7 +21,7 @@ ALLOWED = [
     ".github/workflows/solver.yml", ".agents/skills/openwater/SKILL.md",
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
-    "Docs/*.md", "Docs/breach.png", "Docs/forest-creek.jpg", "Tests/*.cpp",
+    "Docs/*.md", "Docs/breach.png", "Docs/forest-creek.jpg", "Tests/*.cpp", "Tests/*.py",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",
     "Tools/*.py", "Tools/*.hlsl", "Tools/*.ps1", "Tools/compare.html", "Tools/launch.cmd",
     "Plugins/OpenWater/Shaders/*.usf", "Plugins/OpenWater/Content/Materials/*.uasset"

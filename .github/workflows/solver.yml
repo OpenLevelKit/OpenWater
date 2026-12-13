@@ -33,5 +33,7 @@ jobs:
       - name: Build and run with MSVC
         shell: pwsh
         run: ./Tools/test.ps1
+      - name: Check GPU profile and shore report analysis
+        run: python Tests/test_metrics.py
       - name: Validate and assemble source archives
         run: python Tools/package.py
