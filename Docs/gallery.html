@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Explore six in-engine films made with OpenWater, a free MIT-licensed GPU water simulation plugin for Unreal Engine 5.9.">
+<title>WaterLab films · OpenWater</title>
+<style>
+:root{color-scheme:light;--paper:#f6f6ef;--ink:#103a36;--muted:#49655e;--line:#cbd5cb;--sea:#066660}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif}
+main{margin:0 auto;width:min(94%,1550px);padding-bottom:28px}
+a{color:var(--sea);text-underline-offset:4px}
+button,a{touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;cursor:pointer}
+:focus-visible{outline:3px solid #db6417;outline-offset:4px}
+header,.brand,.actions,.row,footer{display:flex;align-items:center;gap:20px}
+header,footer,.row{justify-content:space-between}
+header{padding:23px 0;border-bottom:1px solid var(--line)}
+.brand{font-size:25px;font-weight:690;letter-spacing:-1px;gap:11px}
+header a{font-size:14px;font-weight:550;text-decoration:none;white-space:nowrap}
+header a:hover,nav button:hover span{text-decoration:underline}
+h1,h2,p{margin:0}
+.intro{margin:20px 0 15px}
+h1,.counter,small,footer{font:600 12px/1.5 "Consolas",monospace;text-transform:uppercase;letter-spacing:.1em}
+.counter,small,footer{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(290px,23vw,375px);gap:clamp(22px,3vw,44px)}
+figure{margin:0}
+.stage{position:relative;aspect-ratio:16/9;overflow:hidden;background:#112a2e}
+.stage img,video{width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.watch{position:absolute;bottom:5%;left:3%;font-weight:600;font-size:15px;padding:12px 21px;background:var(--paper);border-radius:32px}
+.watch:hover{background:white}
+.watch::before{content:"▶";font-size:.8em;margin-right:9px}
+.watch.stop::before{content:"■"}
+#compare{font-size:15px;white-space:nowrap}
+figcaption{padding-top:17px}
+h2{font:normal clamp(34px,3.25vw,54px)/1.1 Georgia,serif;letter-spacing:-.035em}
+p{max-width:69ch;color:var(--muted);margin-top:8px;font-size:17px}
+nav{display:grid;align-self:start;gap:5px}
+nav button{display:grid;grid-template-columns:36% 1fr;gap:14px;align-items:center;width:100%;padding:9px;background:none;text-align:left}
+nav button[aria-current=true]{background:#dceae1;box-shadow:inset 3px 0 0 var(--sea)}
+nav img{width:100%;aspect-ratio:16/9;object-fit:cover}
+nav span{font-size:clamp(16px,1.3vw,19px);font-weight:620;letter-spacing:-.025em}
+small{display:block;font-size:11px;margin-bottom:3px}
+details{margin-top:21px;border-top:1px solid var(--line);padding:13px 0}
+summary{cursor:pointer;font-weight:600;width:fit-content}
+code{display:block;margin:12px 0;background:#e7eee7;padding:12px;overflow-wrap:anywhere;white-space:pre-wrap}
+footer{margin-top:14px;border-top:1px solid var(--line);padding-top:14px;font-size:11px;flex-wrap:wrap}
+[hidden]{display:none!important}
+@media(max-width:980px){
+.layout{grid-template-columns:1fr;gap:12px}
+nav{grid-template-columns:repeat(3,1fr)}
+nav button{gap:9px}
+nav span{font-size:15px}
+header{padding:14px 0}
+}
+@media(max-width:710px){
+main{width:92%}
+nav{grid-template-columns:repeat(2,1fr)}
+nav button{display:block;padding:8px}
+small{margin-bottom:1px}
+header .actions{gap:12px}
+header a{font-size:13px}
+.brand{font-size:20px;gap:6px}
+.brand svg{width:29px}
+.intro{margin:14px 0 9px}
+.row{flex-wrap:wrap;gap:8px}
+h1,.counter,footer{font-size:10px}
+p{font-size:15px}
+.watch{padding:8px 15px;font-size:14px}
+footer{gap:8px}
+}
+@media(max-width:375px){
+header,header .actions{gap:7px}
+header a{font-size:11px}
+.brand{font-size:18px;gap:5px}
+.brand svg{width:24px}
+h1,.counter{font-size:9px;letter-spacing:.04em}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div class="brand">
+<svg width="41" height="30" viewBox="0 0 41 30" fill="none" stroke="currentColor" stroke-width="3.4" aria-hidden="true">
+<path d="M1 8 Q11 0 20 7 T40 6 M1 16 Q11 8 20 15 T40 14 M1 24 Q11 16 20 23 T40 22"/>
+</svg>OpenWater</div>
+<div class="actions"><a href="../README.md">Quick start ↗</a><a href="../LICENSE">MIT license ↗</a></div>
+</header>
+<div class="row intro"><h1>WaterLab films &nbsp; / &nbsp; Unreal Engine 5.9</h1><div class="counter" id="counter"></div></div>
+<div class="layout">
+<figure>
+<div class="stage" id="stage">
+<img id="poster" src="tidepool-cove.jpg" alt="Waves breaking over a rocky shore">
+<video id="film" playsinline muted preload="metadata" controls hidden></video>
+<button class="watch" id="watch" type="button">Watch preview</button>
+</div>
+<figcaption>
+<div class="row"><h2 id="title" aria-live="polite">Tidepool Cove</h2><a hidden id="compare">Compare renders ↗</a></div>
+<p id="description">Watch waves travel around rocks, reach the sand and leave a wet band as the water recedes.</p>
+<details><summary>Run this scene in Unreal</summary>
+<code id="command"></code>
+<a id="guide" href="Shore.md">Read the scene guide ↗</a>
+</details>
+</figcaption>
+</figure>
+<nav id="scenes" aria-label="Choose a film"></nav>
+</div>
+<footer><span>Free for personal and commercial use</span><span>In-engine footage &nbsp; / &nbsp; Lumen and Nanite scenery</span></footer>
+<noscript>Enable JavaScript to switch scenes or <a href="tidepool-motion.webp">open the beach preview</a>.</noscript>
+</main>
+<script>
+const el = id => document.getElementById(id)
+const scenes = [
+  {key:'cove',scene:'Shore',title:'Tidepool Cove',tag:'Beach',still:'tidepool-cove',clip:'tidepool',guide:'Shore',
+    text:el('description').textContent},
+  {key:'launch',scene:'Survey',title:'Survey Launch',tag:'Wakes',still:'survey-launch',clip:'survey',guide:'Wakes',
+    text:'A 2.44 m survey boat crosses the cove at 4 m/s. Follow the pressure wave and the foamy trail that spreads behind the stern.'},
+  {key:'inlet',scene:'Inlet',title:'Driftwood Inlet',tag:'Estuary',still:'driftwood-inlet',clip:'driftwood',guide:'Ocean',
+    text:'Follow a river through a gap in the rocks. Its flow meets waves entering through the open sea boundary.'},
+  {key:'falls',scene:'Falls',title:'Fern Falls',tag:'Waterfall',still:'fern-falls',clip:'fern',guide:'Falls',
+    text:'A 3.42 m drop feeds a forest pool. Look for individual strands in the falling sheet and the plume of aerated water below.'},
+  {key:'dive',scene:'Shore',title:'Under the surface',tag:'Waterline',still:'surfacing',clip:'dive',guide:'Underwater',
+    text:'Cross the waterline in daylight and at sunset. Look back up through the waves and watch the distant rocks fade underwater.'},
+  {key:'creek',scene:'Creek',title:'Forest Creek',tag:'Rapids',still:'forest-creek',clip:'creek',guide:'Rendering',
+    text:'Look along the channel as the current splits around boulders. Ripples distort the reflections of the pine canopy.'}
+]
+const film=el('film'), poster=el('poster'), watch=el('watch'), compare=el('compare')
+let current,preview=false,ready=false
+const buttons=scenes.map((s,i)=>{
+  const button=document.createElement('button')
+  const thumbnail=new Image()
+  thumbnail.alt=''
+  thumbnail.src=s.still+'.jpg'
+  const tag=document.createElement('small'), name=document.createElement('span')
+  tag.textContent=String(i+1).padStart(2,'0')+'  /  '+s.tag
+  name.append(tag,s.title)
+  button.append(thumbnail,name)
+  button.onclick=()=>{location.hash=s.key}
+  el('scenes').append(button)
+  return button
+})
+function showPoster(){
+  preview=false
+  film.hidden=true
+  watch.hidden=false
+  watch.classList.remove('stop')
+  watch.textContent=ready?'Play film · 16 s':'Watch preview · 8 s'
+  poster.src=current.still+'.jpg'
+  poster.alt=current.title
+}
+function choose(){
+  current=scenes.find(s=>'#'+s.key===location.hash) || scenes[0]
+  const s=current, dive=s.key==='dive'
+  const index=scenes.indexOf(s)
+  const path='../build/'+s.scene+'/'
+  const clip=path+(dive?'Dive/OpenWaterDive':'OpenWater'+(s.scene==='Creek'?'':s.scene))+'.mp4'
+  document.title=s.title+' · OpenWater'
+  el('counter').textContent=String(index+1).padStart(2,'0')+' / '+String(scenes.length).padStart(2,'0')
+  el('title').textContent=s.title
+  el('description').textContent=s.text
+  el('command').textContent='./Tools/creek.ps1 Play -Scene '+s.scene+(dive?' -Underwater':'')
+  el('guide').href=s.guide+'.md'
+  buttons.forEach((button,i)=>button.setAttribute('aria-current',String(index===i)))
+  compare.hidden=true
+  ready=false
+  film.pause()
+  showPoster()
+  if(location.protocol==='file:'){
+    film.poster=s.still+'.jpg'
+    film.onloadedmetadata=()=>{
+      if(current!==s || !film.videoWidth) return
+      ready=true
+      if(!preview) watch.textContent='Play film · '+Math.round(film.duration)+' s'
+    }
+    film.src=clip
+    if(!dive){
+      const available=new Image()
+      available.onload=()=>{
+        if(current!==s) return
+        compare.href=path+'compare.html'
+        compare.hidden=false
+      }
+      available.src=path+'NoReflections.png'
+    }
+  }
+}
+film.onended=showPoster
+watch.onclick=async ()=>{
+  if(preview){showPoster();return}
+  if(ready){
+    watch.hidden=true
+    film.hidden=false
+    try{film.currentTime=0;await film.play();return}
+    catch(error){if(error.name==='AbortError')return;ready=false;showPoster()}
+  }
+  preview=true
+  poster.src=current.clip+'-motion.webp'
+  watch.classList.add('stop')
+  watch.textContent='Stop preview'
+}
+window.addEventListener('hashchange',choose)
+choose()
+</script>
+</body>
+</html>
