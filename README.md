@@ -61,6 +61,7 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 | `./Tools/creek.ps1 Swash -SkipBuild` | Track the shore with 64 GPU probes, check repeated run-up and retreat, visible foam changes, volume and simulation time |
 | `./Tools/creek.ps1 Effects -SkipBuild` | Render the reference creek, a wave, tannins and coffee. After Compare, run `python Tools/check_render.py` with FFmpeg |
 | `./Tools/creek.ps1 Profile -SkipBuild` | Record 240 GPU timing samples at each of five grid widths using UE's CSV profiler and Python 3. Add `-Runs 3` to summarize three matched runs |
+| `./Tools/verify_plugin.ps1` | Extract the runtime ZIP into a fresh folder and use BuildPlugin with strict includes for Win64 Editor, Game Development and Game Shipping |
 | `./Tools/lab.ps1 Capture -GPU -SkipBuild` | Render a live GPU frame to Saved/Lab.png |
 | `./Tools/film.ps1 -SkipBuild` | Record 630 deterministic CPU frames under Saved/Film and encode build/WaterLab.mp4 with FFmpeg |
 

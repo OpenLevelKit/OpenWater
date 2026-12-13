@@ -5,6 +5,7 @@
 #include "ShaderParameterStruct.h"
 #include "DataDrivenShaderPlatformInfo.h"
 #include "RHI.h"
+#include "RHIStaticStates.h"
 #include "ProfilingDebugging/RealtimeGPUProfiler.h"
 #include "TextureResource.h"
 #include "RenderTargetPool.h"
