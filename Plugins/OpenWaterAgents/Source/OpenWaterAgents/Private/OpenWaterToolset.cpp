@@ -1,0 +1,353 @@
+#include "OpenWaterToolset.h"
+#include "Editor.h"
+#include "EngineUtils.h"
+#include "ScopedTransaction.h"
+#include "ToolsetRegistry/UToolsetRegistry.h"
+#include "Engine/Level.h"
+
+void UOpenWaterToolset::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    UToolsetRegistry::RegisterToolsetClass(StaticClass());
+}
+
+void UOpenWaterToolset::Deinitialize()
+{
+    UToolsetRegistry::UnregisterToolsetClass(StaticClass());
+    Super::Deinitialize();
+}
+
+namespace
+{
+UWorld* WaterWorld()
+{
+    if (!GEditor) return nullptr;
+    if (GEditor->PlayWorld) return GEditor->PlayWorld;
+    return GEditor->GetEditorWorldContext().World();
+}
+
+AOpenWaterDomain* FindWater(const FString& Id)
+{
+    if (UWorld* World = WaterWorld())
+        for (TActorIterator<AOpenWaterDomain> It(World); It; ++It)
+            if (It->GetName()==Id) return *It;
+    return nullptr;
+}
+
+FWaterReport Failure(const TCHAR* Reason)
+{
+    FWaterReport R;
+    R.Error=Reason;
+    return R;
+}
+
+FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
+{
+    if (!Actor) return Failure(TEXT("Unknown domain. Call ListWater."));
+    if (!(U>=0 && U<=1 && V>=0 && V<=1)) return Failure(TEXT("U and V must be in [0,1]."));
+    FWaterReport R;
+    R.Id=Actor->GetName();
+    R.Width=Actor->Resolution;
+    R.Scenario=UTF8_TO_TCHAR(OpenWater::Names[int(Actor->Preset)]);
+    R.Running=Actor->bRunning;
+    R.Stats=Actor->GetWaterStats();
+    R.Absorption=Actor->Absorption;
+    R.Scattering=Actor->Scattering;
+    const FVector4 Point=Actor->SampleWater(U,V);
+    R.DepthMetres=Point.X;
+    R.VelocityX=Point.Y;
+    R.VelocityY=Point.Z;
+    R.BedMetres=Point.W;
+    return R;
+}
+
+int32 PresetIndex(const FString& Name)
+{
+    for (int32 I=0; I<int32(std::size(OpenWater::Names)); ++I)
+        if (Name.Equals(UTF8_TO_TCHAR(OpenWater::Names[I]),ESearchCase::IgnoreCase)) return I;
+    return INDEX_NONE;
+}
+}
+
+TArray<FWaterReport> UOpenWaterToolset::ListWater()
+{
+    TArray<FWaterReport> Result;
+    if (UWorld* World = WaterWorld())
+        for (TActorIterator<AOpenWaterDomain> It(World); It; ++It) Result.Add(Report(*It));
+    return Result;
+}
+
+FWaterReport UOpenWaterToolset::CreateWater(const FString& Scenario,int32 Width,float X,float Y,float Z)
+{
+    UWorld* World=WaterWorld();
+    const int32 Index=PresetIndex(Scenario);
+    if (!World || Index<0 || Width<32 || Width>256 || FVector(X,Y,Z).ContainsNaN())
+        return Failure(TEXT("Invalid world, position, scenario or width."));
+    const FScopedTransaction Edit(NSLOCTEXT("OpenWater","Create","Create OpenWater domain"), !World->IsGameWorld());
+    if (!World->IsGameWorld()) World->GetCurrentLevel()->Modify();
+    auto* Actor=World->SpawnActor<AOpenWaterDomain>(FVector(X,Y,Z),FRotator::ZeroRotator);
+    if (!Actor) return Failure(TEXT("Cannot spawn domain."));
+    Actor->bRunning=false;
+    Actor->Configure(EOpenWaterPreset(Index),Width);
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::ConfigureWater(const FString& Id,const FString& Scenario,int32 Width)
+{
+    auto* Actor=FindWater(Id);
+    const int32 Index=PresetIndex(Scenario);
+    if (!Actor || Index<0 || Width<32 || Width>256) return Failure(TEXT("Invalid Id, scenario or width."));
+    const FScopedTransaction Edit(NSLOCTEXT("OpenWater","Configure","Configure OpenWater"), !Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    Actor->Configure(EOpenWaterPreset(Index),Width);
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::InspectWater(const FString& Id,float U,float V)
+{
+    return Report(FindWater(Id),U,V);
+}
+
+FWaterProbeReport UOpenWaterToolset::ProbeWater(const FString& Id,int32 Ticket,float U,float V)
+{
+    FWaterProbeReport R;
+    auto* Actor=FindWater(Id);
+    if (!Actor) { R.Error=TEXT("Unknown domain."); return R; }
+    if (!Ticket)
+    {
+        R.Ticket=Actor->RequestWaterProbes({FVector2D(U,V)});
+        if (!R.Ticket) R.Error=TEXT("Enable resident, check UV or finish the prior probe.");
+        return R;
+    }
+    R.Ticket=Ticket;
+    TArray<FVector4> Samples;
+    const auto State=Actor->PollWaterProbes(Ticket,Samples,R.Seconds);
+    if (State==EOpenWaterProbeState::Unavailable) R.Error=TEXT("Unknown or expired probe.");
+    if (State==EOpenWaterProbeState::Ready)
+    {
+        R.Ready=true;
+        R.DepthMetres=Samples[0].X;
+        R.VelocityX=Samples[0].Y;
+        R.VelocityY=Samples[0].Z;
+        R.BedMetres=Samples[0].W;
+    }
+    return R;
+}
+
+FWaterReport UOpenWaterToolset::SetWaterOptics(const FString& Id,float AbsorbRed,float AbsorbGreen,
+    float AbsorbBlue,float ScatterRed,float ScatterGreen,float ScatterBlue)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Optics","Change water optics"),!Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    if (!Actor->SetWaterOptics(FLinearColor(AbsorbRed,AbsorbGreen,AbsorbBlue),FLinearColor(ScatterRed,ScatterGreen,ScatterBlue)))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Use coefficients between 0 and 100 per centimetre."));
+    }
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::ControlWater(const FString& Id,const FString& Action,float Seconds)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    if (Action==TEXT("step") && Seconds>0 && Seconds<=1) Actor->AdvanceWater(Seconds);
+    else if (Action==TEXT("resident") || Action==TEXT("diagnostic"))
+    {
+        if (!Actor->SetResidentSurface(Action==TEXT("resident"))) return Failure(TEXT("Surface backend unavailable."));
+    }
+    else if (Action==TEXT("gpu_step"))
+    {
+        if (!Actor->AdvanceResident(Seconds)) return Failure(TEXT("Enable resident first and use 0 to 1 seconds."));
+    }
+    else if (Action==TEXT("cancel_probe")) Actor->CancelWaterProbes();
+    else if (Action==TEXT("sync"))
+    {
+        if (!Actor->SyncWaterSnapshot()) return Failure(TEXT("GPU snapshot unavailable."));
+    }
+    else if (Action==TEXT("break") && Actor->Preset<=EOpenWaterPreset::Breach) Actor->BreakSink();
+    else if (Action==TEXT("reset")) Actor->ResetWater();
+    else if (Action==TEXT("play") || Action==TEXT("pause")) Actor->bRunning=Action==TEXT("play");
+    else return Failure(TEXT("Invalid action, duration or incompatible preset."));
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::ImpulseWater(const FString& Id,float U,float V,float RadiusMetres,float SpeedMetresPerSecond)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->AddWaterImpulse(U,V,RadiusMetres,SpeedMetresPerSecond))
+        return Failure(TEXT("Check Id, UV, radius between one cell and domain width, and nonzero speed up to 4 m/s."));
+    return Report(Actor,U,V);
+}
+
+FWaterReport UOpenWaterToolset::PaintFlow(const FString& Id,float U,float V,float Radius,float MetresPerSecond)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->SetFlow(U,V,Radius,MetresPerSecond)) return Failure(TEXT("Invalid Id or empty/invalid brush."));
+    return Report(Actor,U,V);
+}
+
+FWaterReport UOpenWaterToolset::SetWaterPreview(const FString& Id,bool UseGPU,float Red,float Green,float Blue)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !(Red>=0 && Red<=1 && Green>=0 && Green<=1 && Blue>=0 && Blue<=1))
+        return Failure(TEXT("Invalid Id or RGB outside [0,1]."));
+    const FScopedTransaction Edit(NSLOCTEXT("OpenWater","Preview","Change water preview"), !Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    if (!UseGPU && !Actor->SetResidentSurface(false)) return Failure(TEXT("CPU handoff failed."));
+    Actor->bUseGPU=UseGPU;
+    Actor->SetLiquidTint(FLinearColor(Red,Green,Blue));
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::BakeWaterTerrain(const FString& Id,float Spacing,float Level,float HalfRange)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !(Spacing>=0.01f && Spacing<=10 && FMath::Abs(Level)<=10000 && HalfRange>0 && HalfRange<=1000))
+        return Failure(TEXT("Check domain, spacing [0.01,10], level and trace range (0,1000]."));
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Terrain","Bake water terrain"), !Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    const float OldSpacing=Actor->CellMetres, OldLevel=Actor->WaterLevelMetres;
+    Actor->CellMetres=Spacing;
+    Actor->WaterLevelMetres=Level;
+    if (!Actor->SampleTerrain(HalfRange))
+    {
+        Actor->CellMetres=OldSpacing;
+        Actor->WaterLevelMetres=OldLevel;
+        Edit.Cancel();
+        return Failure(TEXT("Incomplete collision coverage. Move the domain or change spacing/range."));
+    }
+    return Report(Actor);
+}
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Components/BoxComponent.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "TextureResource.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterToolTest,"OpenWater.Editor.Tools",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWaterToolTest::RunTest(const FString&)
+{
+    using T = UOpenWaterToolset;
+    TestTrue(TEXT("Registered"), UToolsetRegistry::IsToolsetClassRegistered(T::StaticClass()));
+    const FString Schema = UToolsetRegistry::GetToolsetJsonSchema(T::StaticClass());
+    TestTrue(TEXT("Schema"),Schema.Contains(TEXT("CreateWater"), ESearchCase::IgnoreCase) || Schema.Contains(TEXT("create_water")));
+    TestFalse(TEXT("Reject invalid scene"),T::CreateWater(TEXT("unknown")).Error.IsEmpty());
+    const auto R=T::CreateWater(TEXT("sink"),64,0,0,50000);
+    if (!TestTrue(TEXT("Created"),R.Error.IsEmpty())) return false;
+    TestTrue(TEXT("Break"),T::ControlWater(R.Id,TEXT("break")).Stats.bBroken);
+    TestTrue(TEXT("Step"),T::ControlWater(R.Id,TEXT("step"),0.25f).Stats.Seconds>0.2);
+    TestTrue(TEXT("Spill"),T::InspectWater(R.Id,0.64f,0.5f).DepthMetres>0);
+    TestTrue(TEXT("Reset"),T::ConfigureWater(R.Id,TEXT("lake")).Stats.Seconds==0);
+    TestTrue(TEXT("Source"),T::PaintFlow(R.Id,0.1f,0.5f,0.1f,0.1f).Error.IsEmpty());
+    TestTrue(TEXT("Added"),T::ControlWater(R.Id,TEXT("step")).Stats.AddedLitres>0);
+    TestTrue(TEXT("Preview"),T::SetWaterPreview(R.Id,false,0.1f,0.4f,0.6f).Error.IsEmpty());
+    auto* Actor=FindWater(R.Id);
+    TArray<float> Bed;
+    Bed.Init(0.25f,32*24);
+    TestFalse(TEXT("Reject wrong size"),Actor->LoadTerrain(64,0.1f,0.5f,Bed));
+    TestTrue(TEXT("Custom terrain"),Actor->LoadTerrain(32,0.1f,0.5f,Bed));
+    TestTrue(TEXT("Custom litres"),FMath::Abs(Actor->GetWaterStats().Litres-1920)<0.01);
+    Actor->ResetWater();
+    TestTrue(TEXT("Custom reset"),Actor->SampleWater(0,0).X==0.25);
+    FActorSpawnParameters Params;
+    Params.ObjectFlags=RF_Transient;
+    AActor* Floor=Actor->GetWorld()->SpawnActor<AActor>(Params);
+    UBoxComponent* Box=NewObject<UBoxComponent>(Floor);
+    Floor->SetRootComponent(Box);
+    Box->SetBoxExtent(FVector(200,200,10));
+    Box->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+    Box->SetCollisionResponseToAllChannels(ECR_Block);
+    Box->SetWorldLocation(Actor->GetActorLocation()-FVector(0,0,35));
+    Box->RegisterComponent();
+    const auto Baked=T::BakeWaterTerrain(R.Id,0.1f,0,1);
+    TestTrue(TEXT("Collision bake"),Baked.Error.IsEmpty() && FMath::Abs(Baked.BedMetres+0.25)<0.001);
+    TestFalse(TEXT("Partial coverage rejected"),T::BakeWaterTerrain(R.Id,1,0,1).Error.IsEmpty());
+    TestTrue(TEXT("Original bake intact"),Actor->CellMetres==0.1f && Actor->BedMetres.Num()==768);
+    Actor->Configure(EOpenWaterPreset::Breach,64);
+    Actor->MaxResidentSteps=1;
+    if (Actor->SetResidentSurface(true))
+    {
+        TestFalse(TEXT("Reject bad optics"),T::SetWaterOptics(R.Id,-.001f,0,0,0,0,0).Error.IsEmpty());
+        TestTrue(TEXT("Absorption updated"),T::SetWaterOptics(R.Id,.02f,.01f,.01f,0,0,0).Absorption.R==.02f);
+        TestTrue(TEXT("Invalid UV refused"),Actor->RequestWaterProbes({FVector2D(0,-1)})==0);
+        TArray<FVector2D> Points;
+        Points.Init(FVector2D(.5,.5),65);
+        TestTrue(TEXT("Refuse too many probes"),Actor->RequestWaterProbes(Points)==0);
+        const int32 Ticket=T::ProbeWater(R.Id).Ticket;
+        TestTrue(TEXT("One outstanding batch"),Ticket>0 && T::ProbeWater(R.Id).Ticket==0);
+        T::ControlWater(R.Id,TEXT("cancel_probe"));
+        TestFalse(TEXT("Discard stale probe"),T::ProbeWater(R.Id,Ticket).Error.IsEmpty());
+        TestTrue(TEXT("Schedule past the break with a tiny budget"),Actor->AdvanceResident(.8f));
+        TestTrue(TEXT("Read clock before breach"),Actor->SyncWaterSnapshot());
+        TestTrue(TEXT("Budget limited clock"),Actor->GetWaterStats().Seconds<.5);
+        TestFalse(TEXT("No early breach when running behind"),Actor->GetWaterStats().bBroken);
+        TestTrue(TEXT("Wall remains closed"),Actor->SampleWater(.58f,.5f).W>.2);
+        Actor->MaxResidentSteps=64;
+        for (int32 I=0;I<20;++I) Actor->AdvanceResident(.05f);
+        TestTrue(TEXT("Read clock after breach"),Actor->SyncWaterSnapshot());
+        TestTrue(TEXT("Breach follows simulated clock"),Actor->GetWaterStats().bBroken);
+        TestTrue(TEXT("Breach reaches floor"),Actor->SampleWater(.64f,.5f).X>0);
+
+        Bed.Init(-.18f,64*48);
+        Actor->LoadTerrain(64,.125f,0,Bed);
+        Actor->AdvanceResident(0);
+        auto ReadFoam=[this,Actor]()
+        {
+            TArray<FFloat16Color> Pixels;
+            auto* Target=Actor->SurfaceHistory->GameThread_GetRenderTargetResource();
+            if (!Target->ReadFloat16Pixels(Pixels) || Pixels.Num()!=64*48)
+            {
+                AddError(TEXT("Surface history readback failed"));
+                return -1.f;
+            }
+            float Peak=0;
+            for (const auto& C : Pixels)
+            {
+                const float Foam=C.R.GetFloat();
+                if (!(Foam>=0 && Foam<=1 && C.G.GetFloat()>=0 && C.G.GetFloat()<=1 &&
+                    FMath::IsFinite(C.B.GetFloat()) && FMath::IsFinite(C.A.GetFloat())))
+                {
+                    AddError(TEXT("Surface history out of bounds"));
+                    return -1.f;
+                }
+                Peak=FMath::Max(Peak,Foam);
+            }
+            return Peak;
+        };
+        TestTrue(TEXT("Still water starts clear"),ReadFoam()==0);
+        TestTrue(TEXT("Pulse applied"),T::ImpulseWater(R.Id,.5f,.5f,1.1f,2.f).Error.IsEmpty());
+        for (int32 I=0;I<5;++I) Actor->AdvanceResident(1.f/30);
+        const float Crest=ReadFoam();
+        TestTrue(TEXT("Compressive wave creates foam"),Crest>.03f);
+        for (int32 I=0;I<105;++I) Actor->AdvanceResident(1.f/30);
+        const float Settled=ReadFoam();
+        AddInfo(FString::Printf(TEXT("Crest foam %.6f, remaining %.6f"),Crest,Settled));
+        TestTrue(TEXT("Foam fades"),Settled>=0 && Settled<Crest*.25);
+        TestTrue(TEXT("Read volume"),Actor->SyncWaterSnapshot());
+        TestTrue(TEXT("No foam mass feedback"),FMath::Abs(Actor->GetWaterStats().ErrorLitres)<.2);
+        Actor->ResetWater();
+        Actor->AdvanceResident(0);
+        TestTrue(TEXT("Reset clears history"),ReadFoam()==0);
+        TestTrue(TEXT("Drain entire test pool"),Actor->SetFlow(.5f,.5f,1,-1.f));
+        Actor->AdvanceResident(.25f);
+        const auto Wetness=[Actor]()
+        {
+            TArray<FFloat16Color> Pixels;
+            auto* Target=Actor->SurfaceHistory->GameThread_GetRenderTargetResource();
+            if (!Target->ReadFloat16Pixels(Pixels) || Pixels.Num()!=64*48) return -1.f;
+            return Pixels[24*64+32].G.GetFloat();
+        };
+        TestTrue(TEXT("Wet mark remains after water recedes"),Wetness()>.9f);
+        TestTrue(TEXT("Pool has drained"),Actor->SyncWaterSnapshot() && Actor->GetWaterStats().Litres<.001);
+        for (int32 I=0;I<10;++I) Actor->AdvanceResident(.8f);
+        TestTrue(TEXT("Exposed surface dries over time"),Wetness()==0);
+    }
+    Floor->Destroy();
+    FindWater(R.Id)->Destroy();
+    return true;
+}
+#endif

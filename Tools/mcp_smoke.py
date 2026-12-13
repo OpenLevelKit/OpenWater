@@ -1,0 +1,133 @@
+"""Exercise native UE 5.9 MCP on a new disposable WaterLab editor process."""
+import atexit
+import json
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+if len(sys.argv) != 3:
+    raise SystemExit("Use Tools/lab.ps1 MCP")
+editor, project = sys.argv[1:]
+with socket.socket() as sock:
+    sock.bind(("127.0.0.1", 0))
+    port = sock.getsockname()[1]
+
+log = Path("build/mcp.log")
+with log.open("wb") as output:
+    process = subprocess.Popen(
+        [editor, project, "-unattended", "-NoCrashDialog", "-RenderOffscreen", "-nosound",
+         "-NoLiveCoding", "-ModelContextProtocolStartServer", "-stdout", "-FullStdOutLogOutput", f"-ModelContextProtocolPort={port}",
+         "-ExecCmds=Automation RunTests OpenWater.Simulation.Conservation",
+         "-TestExit=Automation Test Queue Empty"],
+        stdout=output, stderr=subprocess.STDOUT,
+    )
+
+@atexit.register
+def cleanup():
+    if process.poll() is None:
+        process.terminate()
+        process.wait(timeout=15)
+
+deadline = time.monotonic() + 240
+while time.monotonic() < deadline and process.poll() is None:
+    trace = log.read_text(errors="replace")
+    if f"Starting MCP server on port {port}" in trace and "Cmd: Automation RunTests" in trace:
+        break
+    time.sleep(0.2)
+else:
+    raise RuntimeError("Editor startup failed, see build/mcp.log")
+
+endpoint = f"http://127.0.0.1:{port}/mcp"
+headers = {"Content-Type":"application/json", "Accept":"application/json, text/event-stream"}
+sequence = 0
+def request(method,params):
+    global sequence
+    sequence += 1
+    body = dict(jsonrpc="2.0",method=method,params=params)
+    if not method.startswith("notifications/"):
+        body["id"]=sequence
+    req = urllib.request.Request(endpoint,json.dumps(body).encode(),headers)
+    local = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with local.open(req,timeout=12) as reply:
+        if reply.headers.get("Mcp-Session-Id"):
+            headers["Mcp-Session-Id"]=reply.headers["Mcp-Session-Id"]
+        if "id" not in body: return
+        raw = reply.read().decode()
+        if raw.startswith("event:") or raw.startswith("data:"):
+            raw = next(line[5:] for line in raw.splitlines() if line.startswith("data:"))
+        data = json.loads(raw)
+        if "error" in data: raise RuntimeError(data["error"])
+        return data["result"]
+
+init = request("initialize",dict(protocolVersion="2025-06-18",capabilities={},clientInfo=dict(name="WaterLab",version="0.2")))
+headers["MCP-Protocol-Version"]=init["protocolVersion"]
+request("notifications/initialized",{})
+def call(name, **kwargs):
+    return request("tools/call",dict(name=name,arguments=kwargs))
+
+toolset = "OpenWaterAgents.OpenWaterToolset"
+def water(name, **args):
+    reply = call("call_tool",toolset_name=toolset,tool_name=name,arguments=args)
+    if reply.get("isError"): raise RuntimeError(reply)
+    value = reply["structuredContent"]["returnValue"]
+    if isinstance(value,dict) and value.get("error"): raise RuntimeError(value)
+    return value
+
+for _ in range(20):
+    try:
+        water("ListWater")
+        break
+    except RuntimeError as exc:
+        if "slow task" not in str(exc): raise
+        time.sleep(0.2)
+else:
+    raise RuntimeError("Editor busy")
+actor = water("CreateWater",scenario="sink",width=64)
+key = actor["id"]
+preview = water("SetWaterPreview", id=key, useGPU=False, red=0.1, green=0.3, blue=0.5)
+assert not preview["stats"]["bGPUActive"]
+water("ControlWater",id=key,action="break")
+water("ControlWater",id=key,action="step",seconds=0.25)
+spill = water("InspectWater",id=key,u=0.64,v=0.5)
+assert spill["depthMetres"] > 0 and spill["stats"]["bBroken"]
+water("ConfigureWater",id=key,scenario="lake",width=64)
+water("PaintFlow",id=key,u=0.2,v=0.5,radius=0.05,metresPerSecond=0.1)
+result = water("ControlWater",id=key,action="step",seconds=0.05)
+assert result["stats"]["addedLitres"] > 0
+water("ConfigureWater",id=key,scenario="drain",width=64)
+water("ControlWater",id=key,action="resident")
+for _ in range(10):
+    water("ControlWater",id=key,action="gpu_step",seconds=0.05)
+optics = water("SetWaterOptics",id=key,absorbRed=.004,absorbGreen=.013,absorbBlue=.033,
+               scatterRed=.002,scatterGreen=.001,scatterBlue=.0006)
+assert optics["stats"]["bSamplesStale"]
+ticket = water("ProbeWater",id=key,u=.36,v=.5)["ticket"]
+assert ticket>0
+for _ in range(100):
+    probe = water("ProbeWater",id=key,ticket=ticket)
+    if probe["ready"]: break
+    time.sleep(.02)
+else:
+    raise RuntimeError("Timed out polling GPU probe")
+assert abs(probe["seconds"]-.5)<.001
+assert water("InspectWater",id=key)["stats"]["bSamplesStale"]
+gpu = water("ControlWater",id=key,action="sync")
+point = water("InspectWater",id=key,u=.36,v=.5)
+for field in ("depthMetres","velocityX","velocityY","bedMetres"):
+    assert abs(point[field]-probe[field]) < 1.e-5
+assert gpu["stats"]["bResident"] and not gpu["stats"]["bSamplesStale"]
+assert abs(gpu["stats"]["seconds"]-0.5)<0.001 and gpu["stats"]["removedLitres"]>1
+water("ImpulseWater",id=key,u=.36,v=.5,radiusMetres=.2,speedMetresPerSecond=.35)
+wave = water("ControlWater",id=key,action="sync")
+assert abs(wave["stats"]["litres"]-gpu["stats"]["litres"])<1.e-6
+after = water("InspectWater",id=key,u=.42,v=.5)
+assert after["velocityX"]>.1
+handoff = water("ControlWater",id=key,action="diagnostic")
+assert not handoff["stats"]["bResident"]
+assert abs(handoff["stats"]["litres"]-gpu["stats"]["litres"])<0.001
+print(json.dumps(dict(spill=spill,source=result,resident=gpu,probe=probe),indent=2))
+if process.wait(timeout=90):
+    raise RuntimeError("Unreal exited with an error, see build/mcp.log")

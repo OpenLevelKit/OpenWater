@@ -1,0 +1,93 @@
+#pragma once
+
+#include "EditorSubsystem.h"
+#include "ToolsetCore/ToolsetProvider.h"
+#include "OpenWaterDomain.h"
+#include "OpenWaterToolset.generated.h"
+
+USTRUCT()
+struct FWaterReport
+{
+    GENERATED_BODY()
+    UPROPERTY() FString Error;
+    UPROPERTY() FString Id;
+    UPROPERTY() FString Scenario;
+    UPROPERTY() int32 Width = 0;
+    UPROPERTY() bool Running = false;
+    UPROPERTY() FOpenWaterStats Stats;
+    UPROPERTY() double DepthMetres = 0;
+    UPROPERTY() double VelocityX = 0;
+    UPROPERTY() double VelocityY = 0;
+    UPROPERTY() double BedMetres = 0;
+    UPROPERTY() FLinearColor Absorption = FLinearColor::Black;
+    UPROPERTY() FLinearColor Scattering = FLinearColor::Black;
+};
+
+USTRUCT()
+struct FWaterProbeReport
+{
+    GENERATED_BODY()
+    UPROPERTY() FString Error;
+    UPROPERTY() int32 Ticket=0;
+    UPROPERTY() bool Ready=false;
+    UPROPERTY() double Seconds=0;
+    UPROPERTY() double DepthMetres=0;
+    UPROPERTY() double VelocityX=0;
+    UPROPERTY() double VelocityY=0;
+    UPROPERTY() double BedMetres=0;
+};
+
+/** OpenWater depth simulation, level editing and measurement. Uses PIE when active. */
+UCLASS()
+class UOpenWaterToolset : public UEditorSubsystem, public IToolsetProvider
+{
+    GENERATED_BODY()
+public:
+    void Initialize(FSubsystemCollectionBase& Collection) override;
+    void Deinitialize() override;
+
+    /** List OpenWater actors in the active world. Use returned Id for all other calls. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
+    static TArray<FWaterReport> ListWater();
+
+    /** Create a paused domain at world centimetres. Scenario is sink, drain, breach, beach, river, lake or dam. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport CreateWater(const FString& Scenario, int32 Width=64, float X=0, float Y=0, float Z=0);
+
+    /** Reset an existing domain to a preset and width (32 to 256). Clears runtime edits. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport ConfigureWater(const FString& Id, const FString& Scenario, int32 Width=64);
+
+    /** Inspect litres, mass error and one point at normalized coordinates. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
+    static FWaterReport InspectWater(const FString& Id, float U=0.5f, float V=0.5f);
+
+    /** With ticket=0 queue a resident sample at normalized U,V. Poll the returned ticket until ready. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
+    static FWaterProbeReport ProbeWater(const FString& Id, int32 Ticket=0, float U=0.5f, float V=0.5f);
+
+    /** Set absorption and scattering in RGB inverse centimetres on the resident material. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWaterOptics(const FString& Id, float AbsorbRed, float AbsorbGreen, float AbsorbBlue,
+        float ScatterRed, float ScatterGreen, float ScatterBlue);
+
+    /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), diagnostic (leave resident), cancel_probe, break, reset, pause or play. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport ControlWater(const FString& Id, const FString& Action, float Seconds=0.033333f);
+
+    /** Apply an outward (negative inward) radial velocity pulse to wet cells without adding water. Speed up to 4 m/s. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport ImpulseWater(const FString& Id, float U, float V, float RadiusMetres, float SpeedMetresPerSecond);
+
+    /** Paint a disk of depth rate in normalized XY. Negative drains, zero clears. Range -2 to 2 metres/s. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport PaintFlow(const FString& Id, float U, float V, float Radius, float MetresPerSecond);
+
+    /** Set the play backend and preview tint. Unsupported GPU targets fall back to CPU. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWaterPreview(const FString& Id, bool UseGPU, float Red, float Green, float Blue);
+
+    /** Bake complete visibility collision below the grid into a custom preset. Units are local metres. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport BakeWaterTerrain(const FString& Id, float Spacing, float Level, float HalfRange=20);
+};
