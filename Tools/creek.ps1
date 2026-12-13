@@ -9,6 +9,7 @@ param(
     [string]$EngineRoot=$env:UE_59_ROOT,
     [ValidateRange(0,3)][int]$Camera=0,
     [ValidateRange(0,2)][int]$Optics=0,
+    [ValidateRange(1,100)][int]$Runs=1,
     [ValidateRange(32,512)][int[]]$Widths=@(64,128,192,256,512),
     [switch]$SkipBuild
 )
@@ -26,6 +27,7 @@ try {
     if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture') { throw 'Only Profile, Capture and Play take custom heights.' }
     # Normalize case for log checks and keep custom runs away from reference images.
     $Scene=if ($Scene -eq 'Shore') { 'Shore' } else { 'Creek' }
+    if ($Runs -ne 1 -and $Action -ne 'Profile') { throw 'Runs applies to Profile.' }
     $SizeX=[int]($Height*16/9)
     $Bin="$EngineRoot\Engine\Binaries\Win64"
     $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
@@ -86,20 +88,30 @@ try {
     if ($Action -eq 'Profile') {
         $Options+='-ExecCmds=r.ScreenPercentage 100,r.DynamicRes.OperationMode 0'
         foreach ($Width in $Widths) {
-            $Log="$OutputDir/profile-$Width.log"
-            & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterProfile "-WaterWidth=$Width" -csvGpuStats -csvCaptureFrames=360 > $Log 2>&1
-            if ($LASTEXITCODE) { throw "Check $Log" }
-            Assert-WaterLabRender @Settings -Log $Log
-            $Trace=Get-Content $Log -Raw
-            if ($Trace -notmatch 'WaterLab: Profile scheduled=([0-9.]+) seconds=([0-9.]+)' -or
-                [Math]::Abs([double]$Matches[1]-[double]$Matches[2]) -gt .001) { throw "Solver behind schedule in $Log" }
-            if (!$Trace.Contains("WaterLab: View $Scene $SizeX x $Height, camera=$Camera, optics=$Optics") -or
-                !$Trace.Contains("WaterLab: Grid $Width x") -or
-                $Trace -notmatch 'Writing CSV to file\s*:\s*([^\r\n]+\.csv)') { throw "Invalid capture in $Log" }
-            $File=$Matches[1].Trim()
-            if (![System.IO.Path]::IsPathRooted($File)) { $File=Join-Path $Bin $File }
-            python Tools/profile.py $File $Width "$OutputDir/profile-$Width.json" $Log
-            if ($LASTEXITCODE) { throw "Missing GPU stats for grid width $Width" }
+            $Records=@()
+            $Base="$OutputDir/profile-$Width"
+            foreach ($Run in 1..$Runs) {
+                $Prefix=if ($Runs -eq 1) { $Base } else { "$Base-run$Run" }
+                $Log="$Prefix.log"
+                & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterProfile "-WaterWidth=$Width" -csvGpuStats -csvCaptureFrames=360 > $Log 2>&1
+                if ($LASTEXITCODE) { throw "Check $Log" }
+                Assert-WaterLabRender @Settings -Log $Log
+                $Trace=Get-Content $Log -Raw
+                if ($Trace -notmatch 'WaterLab: Profile scheduled=([0-9.]+) seconds=([0-9.]+)' -or
+                    [Math]::Abs([double]$Matches[1]-[double]$Matches[2]) -gt .001) { throw "Solver behind schedule in $Log" }
+                if (!$Trace.Contains("WaterLab: View $Scene $SizeX x $Height, camera=$Camera, optics=$Optics") -or
+                    !$Trace.Contains("WaterLab: Grid $Width x") -or
+                    $Trace -notmatch 'Writing CSV to file\s*:\s*([^\r\n]+\.csv)') { throw "Invalid capture in $Log" }
+                $File=$Matches[1].Trim()
+                if (![System.IO.Path]::IsPathRooted($File)) { $File=Join-Path $Bin $File }
+                python Tools/profile.py $File $Width "$Prefix.json" $Log
+                if ($LASTEXITCODE) { throw "Missing GPU stats for grid width $Width" }
+                $Records+="$Prefix.json"
+            }
+            if ($Runs -gt 1) {
+                python Tools/profile.py --combine "$Base.json" @Records
+                if ($LASTEXITCODE) { throw "Inconsistent runs for width $Width" }
+            }
         }
         return
     }

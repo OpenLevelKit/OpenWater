@@ -6,6 +6,7 @@ import re
 import statistics
 
 from check_render import patch, read_frame
+from unreal_log import read_log
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "Shore"
@@ -65,7 +66,7 @@ def appearance():
 
 
 def main():
-    log = (OUT / "Swash.log").read_text(encoding="utf-8-sig",errors="replace")
+    log = read_log(OUT / "Swash.log")
     if ("WaterLab: Nanite proxies 379/379, resident=1" not in log or
         "WaterLab: Grid 384 x 288" not in log or
         re.search(r"LogTemp: Error:|Failed to compile Material|Assertion failed|Ensure condition failed",log)):

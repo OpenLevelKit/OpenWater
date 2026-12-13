@@ -8,6 +8,8 @@ from pathlib import Path
 import statistics
 import sys
 
+from unreal_log import read_log
+
 def profile(path, width):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -28,7 +30,7 @@ def profile(path, width):
                 first_frame=100, sample_frames=len(rows), milliseconds=results)
 
 def metadata(path):
-    text = path.read_text(encoding="utf-8-sig",errors="replace")
+    text = read_log(path)
     def match(pattern):
         found = re.search(pattern,text)
         if not found:
@@ -58,11 +60,40 @@ def metadata(path):
         settings.update(waves=waves,sunset=bool(int(sunset)))
     return settings
 
+def combine(captures):
+    """Median of run medians and p95s. Never pool frames with different settings."""
+    if len(captures) < 2:
+        raise ValueError("Supply at least two captures")
+    metadata = [{k: v for k,v in capture.items() if k != "milliseconds"} for capture in captures]
+    template = metadata[0]
+    if "settings" not in template or any(record != template for record in metadata[1:]):
+        raise ValueError("Mixed settings or missing metadata in profile series")
+    passes = [capture["milliseconds"] for capture in captures]
+    if any(record.keys() != passes[0].keys() for record in passes[1:]):
+        raise ValueError("GPU passes differ between captures")
+    result = {}
+    for name in passes[0]:
+        stats = {}
+        for key in ("median", "p95"):
+            values = [record[name][key] for record in passes]
+            if not all(math.isfinite(v) and v > 0 for v in values):
+                raise ValueError(f"Invalid {name} {key} in profile series")
+            stats[key] = round(statistics.median(values), 5)
+        result[name] = stats
+    return dict(**template, runs=len(passes), aggregation="median of runs",
+                milliseconds=result, per_run_milliseconds=passes)
+
+
 if __name__ == "__main__":
-    capture, width, output, *log = sys.argv[1:]
-    summary = profile(Path(capture), int(width))
-    if log:
-        summary["settings"]=metadata(Path(log[0]))
+    if sys.argv[1] == "--combine":
+        output, *inputs = sys.argv[2:]
+        captures = [json.loads(Path(path).read_text(encoding="utf-8")) for path in inputs]
+        summary = combine(captures)
+    else:
+        capture, width, output, *log = sys.argv[1:]
+        summary = profile(Path(capture), int(width))
+        if log:
+            summary["settings"] = metadata(Path(log[0]))
     Path(output).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(width, "x", summary["height"], "solver median / p95 ms",
+    print(summary["width"], "x", summary["height"], "solver median / p95 ms",
           summary["milliseconds"]["GPU/OpenWaterSolver"])
