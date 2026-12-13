@@ -22,8 +22,9 @@ float3 ShortWaves(float2 p,float depth)
 float2 FineSlope(float2 p,float2 flow,float depth)
 {
     float speed=length(flow);
-    // Band-limit to the receiving texture, independent of the camera.
-    float footprint=Pitch*.5;
+    // Filter between the ray spacing and receiver spacing. Each receiver
+    // integrates four subpixel rays before material filtering.
+    float footprint=Pitch*.32;
     #include "/Plugin/OpenWater/OpenWaterRipples.ush"
     return ripple*(.48+min(speed,1.6))*smoothstep(.002,.14,depth);
 }
@@ -93,7 +94,11 @@ void ResolveCS(uint3 id : SV_DispatchThreadID)
     float4 c=Water.SampleLevel(WaterSampler,uv,0);
     float foam=Detail.SampleLevel(WaterSampler,uv,0).r;
     float2 edge=min(uv,1-uv)*MapSize*(Pitch*.5);
-    float border=smoothstep(0,.12+c.x*length(Travel.xy),min(edge.x,edge.y));
+    // No photons arrive from outside this patch. Taper on the scale of
+    // the refracted path to avoid a straight cutoff in a deeper channel.
+    float extent=min(MapSize.x,MapSize.y)*(.5*Pitch);
+    float reach=min(.2*extent,2.7*c.x*length(Travel.xy));
+    float border=smoothstep(0,.12+reach,min(edge.x,edge.y));
     float wet=smoothstep(.015,.18,c.x)*(1-smoothstep(2,5,c.x));
     float weight=border*wet*smoothstep(.04,.36,-Travel.z)*(1-saturate(foam));
     // Four uniform rays per texel have unit mean power before masking.

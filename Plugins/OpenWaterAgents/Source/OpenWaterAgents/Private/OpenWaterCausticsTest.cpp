@@ -79,6 +79,36 @@ bool FWaterCausticTest::RunTest(const FString&)
     TestTrue(TEXT("Optical changes preserve the entire state"),State.size()==Cells.size() &&
         FMemory::Memcmp(State.data(),Cells.data(),State.size()*sizeof(OpenWater::Cell))==0);
 
+    // Same lighting, geometry and clock. Only the second run disturbs the pool.
+    auto Flash=[this,Pool,&Read,&Bed](bool Pulse,TArray<FFloat16Color>& Pixels)
+    {
+        if (!Pool->LoadTerrain(W,.0625f,.8f,Bed) || !Pool->SetWaterCaustics(FVector::DownVector,.8f) ||
+            !Pool->SetResidentSurface(true)) return false;
+        if (Pulse && !Pool->AddWaterImpulse(.5f,.5f,.72f,2.2f)) return false;
+        for (int32 I=0;I<6;++I)
+        {
+            if (!Pool->AdvanceResident(1.f/30)) return false;
+        }
+        if (!Pool->SyncWaterSnapshot()) return false;
+        TestTrue(TEXT("Matched ray clock"),FMath::Abs(Pool->GetWaterStats().Seconds-.2)<.0001);
+        return Read(Pixels);
+    };
+    TArray<FFloat16Color> Quiet,Pulse;
+    if (!TestTrue(TEXT("Impulse control"),Flash(false,Quiet) && Flash(true,Pulse))) return false;
+    double NearChange=0,FarChange=0;
+    int32 NearCount=0,FarCount=0;
+    for (int32 I=0;I<Quiet.Num();++I)
+    {
+        const double R2=FMath::Square(I%(2*W)+.5-W)+FMath::Square(I/(2*W)+.5-H);
+        const double D=FMath::Abs(Quiet[I].R.GetFloat()-Pulse[I].R.GetFloat());
+        if (R2<48*48) { NearChange+=D; ++NearCount; }
+        if (R2>96*96) { FarChange+=D; ++FarCount; }
+    }
+    NearChange/=NearCount;
+    FarChange/=FarCount;
+    UE_LOG(LogTemp,Display,TEXT("Projected impulse near=%.7f far=%.7f"),NearChange,FarChange);
+    TestTrue(TEXT("Only the disturbed part of the pool responds"),NearChange>.03 && FarChange<.001);
+
     TestTrue(TEXT("Dry basin"),Pool->LoadTerrain(W,.0625f,0,Bed));
     TestTrue(TEXT("Configure before initialization"),Pool->SetWaterCaustics(FVector::DownVector,1));
     if (!TestTrue(TEXT("Restore resident projection"),Pool->SetResidentSurface(true)) || !Read(Dry)) return false;
