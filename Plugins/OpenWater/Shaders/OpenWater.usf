@@ -19,6 +19,25 @@ float4 WaveDrive; // peak acceleration, angular frequency, band metres, phase at
 float WaveLag;
 float TimedBreach; // relative deadline. Positive disables the event.
 
+#ifndef OPENWATER_POUR
+#define OPENWATER_POUR 0
+#endif
+#if OPENWATER_POUR
+float4 PourBounds; // min.xy, max.xy in continuous cell coordinates
+float4 PourWindow; // first and last impact on the batch clock, m/s depth, m/s horizontal
+float PourSignal;  // speed on impact, also caps the first dry-pool step
+
+float ImpactTime(float start, float end)
+{
+    return max(0,min(end,PourWindow.y)-max(start,PourWindow.x));
+}
+float ImpactArea(float2 cell)
+{
+    float2 span=saturate(min(cell+1,PourBounds.zw)-max(cell,PourBounds.xy));
+    return span.x*span.y;
+}
+#endif
+
 float2 Velocity(float4 c)
 {
     return c.x > 1.e-6 ? c.yz / c.x : float2(0,0);
@@ -68,7 +87,11 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
     // End a substep exactly at the breach, including when an earlier batch
     // could not process all the time the game requested.
     float endTime=(TimedBreach<=0 && cell.Aux.z<TimedBreach) ? TimedBreach : Duration;
-    float dt=min(endTime-cell.Aux.z,0.42*Pitch/max(0.001,asfloat(signal)));
+    float speed=max(0.001,asfloat(signal));
+#if OPENWATER_POUR
+    if (cell.Aux.z<PourWindow.y) speed=max(speed,PourSignal);
+#endif
+    float dt=min(endTime-cell.Aux.z,0.42*Pitch/speed);
     if (dt>0)
     {
         float4 a=cell.State;
@@ -99,6 +122,15 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
                 cell.State.y+=depth*dt*WaveDrive.x*cos(phase)*w*w;
             }
         }
+#if OPENWATER_POUR
+        float contact=ImpactTime(cell.Aux.z,cell.Aux.z+dt);
+        if (contact>0)
+        {
+            float landing=contact*PourWindow.z*ImpactArea(float2(i%Width,i/Width));
+            cell.State.xy+=float2(landing,landing*PourWindow.w);
+            cell.Aux.y+=landing;
+        }
+#endif
         cell.Aux.yzw+=float3(max(0,change),dt,max(0,-change));
     }
     if (TimedBreach<=0 && cell.Aux.z>=TimedBreach && cell.State.w==0.25 &&
@@ -205,6 +237,13 @@ float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v)
     float bore=smoothstep(.27,1.55,length(slope))*smoothstep(.85,5.5,-dx.x-dy.y);
     float emission=(2.9*shallow+4.8*crest+28*bore)*smoothstep(.18,.95,speed);
     float foam=1-(1-carried*exp2(-dt*1.25))*exp2(-emission*dt);
+#if OPENWATER_POUR
+    // Vertical impact aerates the receiving cells. Use completed time,
+    // including recovered solver debt, and leave the volume ledger alone.
+    float contact=ImpactTime(debt-dt,debt);
+    float aeration=5*PourSignal*saturate(PourWindow.z)*ImpactArea(xy);
+    foam=1-(1-foam)*exp2(-contact*aeration);
+#endif
     foam*=smoothstep(.001,.008,c.x);
     float wet=c.x>.003 ? 1 : max(0,prior.g-.14*dt);
     float waterMark=prior.g>0 ? prior.b-.018*dt : c.w+c.x;

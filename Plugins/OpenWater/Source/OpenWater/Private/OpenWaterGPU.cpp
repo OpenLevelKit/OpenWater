@@ -22,11 +22,18 @@ struct FPacket
 };
 static_assert(sizeof(FPacket)==32);
 
+// Domains without a pour keep the original solver and surface kernels.
+class FWaterHasPour : SHADER_PERMUTATION_BOOL("OPENWATER_POUR");
+
 class FWaterStepCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterStepCS);
     SHADER_USE_PARAMETER_STRUCT(FWaterStepCS, FGlobalShader);
+    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour>;
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
+        SHADER_PARAMETER(FVector4f,PourBounds)
+        SHADER_PARAMETER(FVector4f,PourWindow)
+        SHADER_PARAMETER(float,PourSignal)
         SHADER_PARAMETER(uint32,Count)
         SHADER_PARAMETER(uint32,Width)
         SHADER_PARAMETER(float,Pitch)
@@ -74,7 +81,11 @@ class FWaterSurfaceCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterSurfaceCS);
     SHADER_USE_PARAMETER_STRUCT(FWaterSurfaceCS,FGlobalShader);
+    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour>;
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
+        SHADER_PARAMETER(FVector4f,PourBounds)
+        SHADER_PARAMETER(FVector4f,PourWindow)
+        SHADER_PARAMETER(float,PourSignal)
         SHADER_PARAMETER(uint32,Count)
         SHADER_PARAMETER(uint32,Width)
         SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<WaterCell>,InputCells)
@@ -144,6 +155,33 @@ struct FWaterBatch
     float BreakAt=1.f;
     FVector4f Impulse{0,0,0,0};
     bool bWaiting=false;
+
+    FWaterStepCS::FPermutationDomain Permutation;
+    FVector4f Bounds{0,0,0,0};
+    FVector4f Window{0,0,0,0};
+    float Signal=0;
+
+    FWaterBatch(const OpenWater::Grid& Grid,double ReferenceTime,float InDuration,int32 InSteps)
+        : Duration(InDuration),Steps(InSteps),WaveDrive(WaveParams(Grid,ReferenceTime)),WaveLag(Grid.waves.delay)
+    {
+        const auto& Pour=Grid.pour;
+        Permutation.Set<FWaterHasPour>(Pour.source.flow>0);
+        if (Pour.source.flow>0)
+        {
+            Bounds=FVector4f(Pour.x0,Pour.y0,Pour.x1,Pour.y1);
+            Window=FVector4f(float(Pour.FirstImpact()-ReferenceTime),float(Pour.LastImpact()-ReferenceTime),
+                Pour.depthRate,Pour.source.speed);
+            Signal=Pour.signal;
+        }
+    }
+
+    template<typename T>
+    void BindPour(T& Pass) const
+    {
+        Pass.PourBounds=Bounds;
+        Pass.PourWindow=Window;
+        Pass.PourSignal=Signal;
+    }
 };
 
 FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Width,float Pitch,
@@ -171,7 +209,7 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
     if (!Batch.Steps) return Input;
 
     auto* Output=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FPacket),N),TEXT("OpenWater.B"));
-    TShaderMapRef<FWaterStepCS> Integrate(Map);
+    TShaderMapRef<FWaterStepCS> Integrate(Map,Batch.Permutation);
     for (int32 I=0;I<Batch.Steps;++I)
     {
         auto* S=Graph.AllocParameters<FWaterStepCS::FParameters>();
@@ -179,6 +217,7 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
         S->Width=Width;
         S->Pitch=Pitch;
         S->Drag=Drag;
+        Batch.BindPour(*S);
         S->WaveDrive=Batch.WaveDrive;
         S->WaveLag=Batch.WaveLag;
         S->Duration=Batch.Duration;
@@ -211,14 +250,14 @@ TSharedPtr<FWaterGPUJob,ESPMode::ThreadSafe> FWaterGPUJob::Dispatch(const OpenWa
     for (int32 I=0;I<Job->Count;++I) Data.Add(FPacket{Grid.cells[I],Grid.rates[I],0,0,0});
 
     ENQUEUE_RENDER_COMMAND(OpenWaterSimulate)(
-        [Job,Data=MoveTemp(Data),Duration,Steps,WaveDrive=WaveParams(Grid,Grid.time),
-            WaveLag=Grid.waves.delay,Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag](FRHICommandListImmediate& RHICmdList)
+        [Job,Data=MoveTemp(Data),Batch=FWaterBatch(Grid,Grid.time,Duration,Steps),
+            Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag](FRHICommandListImmediate& RHICmdList)
         {
             FRDGBuilder Graph(RHICmdList);
             const uint32 N=Data.Num();
             const uint32 Bytes=N*sizeof(FPacket);
             auto* Input=CreateStructuredBuffer(Graph,TEXT("OpenWater.A"),sizeof(FPacket),N,Data.GetData(),Bytes);
-            Input=Simulate(Graph,Input,N,Width,Pitch,Drag,{Duration,Steps,WaveDrive,WaveLag});
+            Input=Simulate(Graph,Input,N,Width,Pitch,Drag,Batch);
             AddEnqueueCopyPass(Graph,&Job->Readback,Input,Bytes);
             Graph.Execute();
         });
@@ -289,14 +328,16 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
     }
     bDirty=false;
     Scheduled+=Seconds;
-    const bool bWaiting=Grid.scene==OpenWater::Scene::Breach && !Grid.broken;
-    const float BreakAt=bWaiting && Scheduled>=.5 ? float(.5-Scheduled) : 1.f;
-    const bool bRead=Scheduled>=NextMeter || (bWaiting && Scheduled>=.5);
+    FWaterBatch Batch(Grid,Scheduled,0,Steps);
+    Batch.FrameSeconds=Seconds;
+    Batch.Impulse=Impulse;
+    Batch.bWaiting=Grid.scene==OpenWater::Scene::Breach && !Grid.broken;
+    Batch.BreakAt=Batch.bWaiting && Scheduled>=.5 ? float(.5-Scheduled) : 1.f;
+    const bool bRead=Scheduled>=NextMeter || Batch.BreakAt<=0;
     if (bRead) NextMeter=Scheduled+0.25;
     ENQUEUE_RENDER_COMMAND(OpenWaterResident)(
-        [Owner=AsShared(),Initial=MoveTemp(Initial),Updates=MoveTemp(Updates),Seconds,Steps,Target,History,N,Impulse,
-            WaveDrive=WaveParams(Grid,Scheduled),WaveLag=Grid.waves.delay,
-            Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag,bRead,Time=Scheduled,BreakAt,bWaiting](FRHICommandListImmediate& Cmd)
+        [Owner=AsShared(),Initial=MoveTemp(Initial),Updates=MoveTemp(Updates),Batch,Target,History,N,
+            Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag,bRead,Time=Scheduled](FRHICommandListImmediate& Cmd)
         {
             if (Owner->bReading && Owner->Meter.IsReady())
             {
@@ -313,8 +354,8 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
             const FIntVector Groups((N+127)/128,1,1);
             auto* Map=GetGlobalShaderMap(GMaxRHIFeatureLevel);
             {
-                RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSolver,"OpenWater.Solver %u cells x %d",N,Steps);
-                Input=Simulate(Graph,Input,N,Width,Pitch,Drag,{0,Steps,WaveDrive,WaveLag,Seconds,BreakAt,Impulse,bWaiting},Updates);
+                RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSolver,"OpenWater.Solver %u cells x %d",N,Batch.Steps);
+                Input=Simulate(Graph,Input,N,Width,Pitch,Drag,Batch,Updates);
             }
             if (Target && History)
             {
@@ -328,12 +369,13 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                 S->HistorySampler=TStaticSamplerState<SF_Bilinear,AM_Clamp,AM_Clamp,AM_Clamp>::GetRHI();
                 S->HistoryOutput=Graph.CreateUAV(Detail);
                 S->Pitch=Pitch;
-                S->FrameSeconds=Seconds;
+                S->FrameSeconds=Batch.FrameSeconds;
+                Batch.BindPour(*S);
                 S->Count=N;
                 S->Width=Width;
                 S->InputCells=Graph.CreateSRV(Input);
                 S->Surface=Graph.CreateUAV(Texture);
-                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Surface"),TShaderMapRef<FWaterSurfaceCS>(Map),S,Groups);
+                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Surface"),TShaderMapRef<FWaterSurfaceCS>(Map,Batch.Permutation),S,Groups);
                 Graph.SetTextureAccessFinal(Texture,ERHIAccess::SRVMask);
                 Graph.SetTextureAccessFinal(Detail,ERHIAccess::SRVMask);
             }

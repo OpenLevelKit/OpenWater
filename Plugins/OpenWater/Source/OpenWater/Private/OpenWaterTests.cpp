@@ -24,11 +24,12 @@ class FWaterCompareCommand : public IAutomationLatentCommand
     FAutomationTestBase* Test;
     OpenWater::Grid GPU, CPU;
     int32 Index, Slots;
+    bool bPour;
     double Started = 0;
     TSharedPtr<FWaterGPUJob,ESPMode::ThreadSafe> Job;
 public:
-    FWaterCompareCommand(FAutomationTestBase* InTest,int32 I,int32 InSlots=32)
-        : Test(InTest),Index(I),Slots(InSlots) {}
+    FWaterCompareCommand(FAutomationTestBase* InTest,int32 I,int32 InSlots=32,bool bWithPour=false)
+        : Test(InTest),Index(I),Slots(InSlots),bPour(bWithPour) {}
     bool Update() override
     {
         if (!Job)
@@ -36,7 +37,13 @@ public:
             GPU.Reset(OpenWater::Scene(Index),67); // deliberately partial final group
             if (Index==2) GPU.BreakWall();
             if (Index==5) { GPU.time=7200.25; GPU.SetWaveMaker({2,3,2,1.1f}); }
-            if (GPU.scene==OpenWater::Scene::Custom)
+            if (bPour)
+            {
+                GPU.time=7200.375;
+                GPU.dx=1.6f/GPU.width;
+                GPU.StartPour({.23f,.481f,.046f,.37f,.021f,.00013f,.029f});
+            }
+            else if (GPU.scene==OpenWater::Scene::Custom)
             {
                 // No initial signal anywhere. Even a source in the last partial
                 // group must reach the final buffer when the first step finishes.
@@ -66,7 +73,11 @@ public:
         Test->TestTrue(TEXT("CPU/GPU fields agree"),Error<0.0001f);
         Test->TestTrue(TEXT("GPU duration"),FMath::Abs(GPU.time-CPU.time)<1.e-6);
         Test->TestTrue(TEXT("GPU mass"),FMath::Abs(GPU.Volume()+GPU.removed-GPU.initial-GPU.added)<(GPU.initial+GPU.added)*2.e-5);
-        if (GPU.scene==OpenWater::Scene::Custom)
+        if (bPour)
+        {
+            Test->TestTrue(TEXT("Short diagnostic pour completed"),GPU.added>0 && FMath::Abs(GPU.added-CPU.added)<1.e-9);
+        }
+        else if (GPU.scene==OpenWater::Scene::Custom)
         {
             Test->TestTrue(TEXT("Dry source filled"),FMath::Abs(GPU.cells.back().h-.014f)<1.e-6f);
             Test->TestTrue(TEXT("Dry source ledger"),FMath::Abs(GPU.added-CPU.added)<1.e-8);
@@ -134,9 +145,60 @@ bool FWaterComputeTest::RunTest(const FString&)
     for (int32 I=0;I<7;++I) ADD_LATENT_AUTOMATION_COMMAND(FWaterCompareCommand(this,I));
     for (int32 Count : {1,2,3,4,15,16})
         ADD_LATENT_AUTOMATION_COMMAND(FWaterCompareCommand(this,int32(OpenWater::Scene::Custom),Count));
+    ADD_LATENT_AUTOMATION_COMMAND(FWaterCompareCommand(this,int32(OpenWater::Scene::Custom),32,true));
     ADD_LATENT_AUTOMATION_COMMAND(FWaterBreachSequence(this));
     return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterPourTest,"OpenWater.GPU.Pour",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FWaterPourTest::RunTest(const FString&)
+{
+    if (!FWaterGPUJob::Supported()) return false;
+    for (bool Cup : {true,false})
+    {
+        OpenWater::Grid GPU;
+        GPU.Reset(OpenWater::Scene::Custom,67);
+        GPU.dx=(Cup ? 1.6f : 16.f)/GPU.width;
+        GPU.time=7200.375;
+        const OpenWater::PourSource Source=Cup ? OpenWater::PourSource{.2f,.473f,.19f,.54f,.023f,.00035f,.521f}
+            : OpenWater::PourSource{.21f,.474f,1.22625f,1.75f,1.83f,.62f,.821f};
+        if (!TestTrue(TEXT("Begin finite pour"),GPU.StartPour(Source))) return false;
+        const double Total=double(Source.flow)*Source.seconds;
+        auto CPU=GPU;
+        auto Stream=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+        double MaxDepth=0,MaxMass=0;
+        // Restrict the frame spanning first contact, then recover the debt.
+        const int32 Stall=Cup ? 3 : 9;
+        for (int32 Frame=0;Frame<32;++Frame)
+        {
+            Stream->Advance(GPU,.05f,Frame==Stall ? 1 : 32,nullptr);
+            if (!TestTrue(TEXT("Pour snapshot"),Stream->Snapshot(GPU))) return false;
+            const double Lag=Stream->Scheduled-GPU.time;
+            TestTrue(TEXT("Pour backlog"),Frame==Stall ? Lag>.001 : FMath::Abs(Lag)<1.e-5);
+            CPU.Advance(GPU.time-CPU.time,64);
+            const auto Volumes=GPU.pour.Volumes(GPU.time);
+            const double Balance=GPU.Volume()+GPU.removed+Volumes.stored+Volumes.airborne-Total;
+            MaxMass=FMath::Max(MaxMass,FMath::Abs(Balance)/Total);
+            TestTrue(TEXT("Airborne water excluded from inflow"),FMath::Abs(GPU.added-Volumes.landed)<Total*2.e-5);
+            double Difference=0;
+            for (size_t I=0;I<GPU.cells.size();++I)
+            {
+                const auto& C=GPU.cells[I];
+                if (!(C.h>=0 && FMath::IsFinite(C.h+C.qx+C.qy))) return false;
+                Difference+=FMath::Abs(C.h-CPU.cells[I].h);
+            }
+            MaxDepth=FMath::Max(MaxDepth,Difference*GPU.dx*GPU.dx/Total);
+        }
+        TestTrue(TEXT("Delivery complete"),FMath::Abs(GPU.added-Total)<Total*2.e-5);
+        TestTrue(TEXT("Pour volume conserved"),MaxMass<2.e-5);
+        TestTrue(TEXT("Pour field matches reference"),MaxDepth<.001);
+        AddInfo(FString::Printf(TEXT("Pour %s relative depth L1 %.8g, volume error %.8g"),
+            Cup ? TEXT("cup") : TEXT("falls"),MaxDepth,MaxMass));
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSwashTest,"OpenWater.GPU.Swash",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FWaterSwashTest::RunTest(const FString&)
