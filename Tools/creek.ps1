@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects')][string]$Action='Play',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash')][string]$Action='Play',
     [ValidateSet('Creek','Shore')][string]$Scene='Creek',
     [ValidateRange(90,3600)][int]$Frame,
     [string]$EngineRoot=$env:UE_59_ROOT,
@@ -17,6 +17,10 @@ try {
     }
     if (!$EngineRoot) { $EngineRoot="$env:ProgramFiles\Epic Games\UE_5.9" }
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
+    if ($Action -eq 'Swash') {
+        $Scene='Shore'
+        if ($Camera -or $Optics -or $Frame) { throw 'Swash uses the default view and an automatic capture schedule.' }
+    }
     $Bin="$EngineRoot\Engine\Binaries\Win64"
     $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=1920","-ResY=1080","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     $Movie="OpenWater.mp4"
@@ -34,6 +38,19 @@ try {
     }
     New-Item -ItemType Directory -Force build/$Scene | Out-Null
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
+    if ($Action -eq 'Swash') {
+        New-Item -ItemType Directory -Force Saved/ShoreSeries | Out-Null
+        $Start=[DateTime]::UtcNow
+        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterSwash > build/Shore/Swash.log 2>&1
+        if ($LASTEXITCODE) { throw 'See build/Shore/Swash.log' }
+        foreach ($Index in 4..13) {
+            $Path='Saved/ShoreSeries/Frame{0:D4}.png' -f ($Index*45)
+            if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
+        }
+        python Tools/check_shore.py
+        if ($LASTEXITCODE) { throw 'Shore regression failed' }
+        return
+    }
     if ($Action -eq 'Reel') {
         New-Item -ItemType Directory -Force Saved/${Scene}Film | Out-Null
         $Start=[DateTime]::UtcNow
@@ -53,6 +70,8 @@ try {
             & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterProfile "-WaterWidth=$Width" -csvGpuStats -csvCaptureFrames=360 -csvCategories=GPU > $Log 2>&1
             if ($LASTEXITCODE) { throw "Check $Log" }
             $Trace=Get-Content $Log -Raw
+            if ($Trace -notmatch 'WaterLab: Profile scheduled=([0-9.]+) seconds=([0-9.]+)' -or
+                [Math]::Abs([double]$Matches[1]-[double]$Matches[2]) -gt .001) { throw "Solver behind schedule in $Log" }
             if (!$Trace.Contains("WaterLab: Nanite proxies $Proxies/$Proxies, resident=1") -or
                 !$Trace.Contains("WaterLab: Grid $Width x") -or
                 $Trace -notmatch 'Writing CSV to file\s*:\s*([^\r\n]+\.csv)') { throw "Invalid capture in $Log" }

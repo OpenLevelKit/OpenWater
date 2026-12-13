@@ -8,8 +8,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1] / "build" / "Creek"
 NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple", "Tannins", "Coffee"]
 
-def image(name):
-    path = ROOT / (name + ".png")
+def read_frame(path):
     with path.open("rb") as stream:
         header = stream.read(24)
     if header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1920, 1080):
@@ -17,8 +16,11 @@ def image(name):
     frame = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-vf",
         "scale=320:180:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"])
     if len(frame) != 320*180*3:
-        raise ValueError(f"Invalid frame for {name}")
+        raise ValueError(f"Invalid frame for {path.name}")
+    return frame
 
+def image(name):
+    frame = read_frame(ROOT / (name + ".png"))
     def box(x, y, width, height):
         return b"".join(frame[(i*320+x)*3:(i*320+x+width)*3] for i in range(y,y+height))
 

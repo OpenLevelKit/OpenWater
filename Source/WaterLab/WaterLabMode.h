@@ -32,6 +32,10 @@ private:
     bool bReel=false;
     bool bFrozen=false;
     bool bProfile=false;
+    bool bSwash=false;
+    int32 ProbeTicket=0;
+    double ProbeTime=0;
+    void SampleShowcase();
     bool bRipple=false;
     bool bFallback=false;
     int32 Optics=0;

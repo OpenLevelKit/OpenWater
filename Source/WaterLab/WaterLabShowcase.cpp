@@ -45,13 +45,14 @@ void AWaterLabHUD::BuildShowcase()
             Rock->SetMaterial(0,Instance);
         }
     }
+    bSwash=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSwash"));
     bProfile=FParse::Param(FCommandLine::Get(),TEXT("WaterProfile"));
     FParse::Value(FCommandLine::Get(),TEXT("WaterOptics="),Optics);
     SelectOptics(Optics);
     FParse::Value(FCommandLine::Get(),TEXT("WaterCamera="),Shot);
     bReel=FParse::Param(FCommandLine::Get(),TEXT("WaterReel"));
     bRipple=FParse::Param(FCommandLine::Get(),TEXT("WaterRipple"));
-    if (!(bReel || bCapture || bProfile))
+    if (!(bReel || bCapture || bProfile || bSwash))
     {
         PlayerOwner->bShowMouseCursor=true;
         FInputModeGameAndUI Input;
@@ -157,7 +158,7 @@ void AWaterLabHUD::TickShowcase()
     if (bRipple && bReel && Frames==217)
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
-        Domain->AdvanceResident((bCapture || bReel || bProfile) ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
+        Domain->AdvanceResident((bCapture || bReel || bProfile || bSwash) ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
     if (Offshore && !bFrozen)
         Offshore->SetScalarParameterValue(TEXT("WaterTime"),float(Domain->GetWaterStats().ScheduledSeconds));
     if (++Frames==90)
@@ -173,7 +174,15 @@ void AWaterLabHUD::TickShowcase()
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite proxies %d/%d, resident=%d, time=%.4f, volume=%.4f"),
             Count,Rocks.Num(),Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
     }
-    if (bReel)
+    if (bSwash || bProfile) SampleShowcase();
+    if (bSwash)
+    {
+        if (Frames>=180 && Frames<=585 && Frames%45==0)
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
+                FString::Printf(TEXT("ShoreSeries/Frame%04d.png"),Frames),false,false);
+        if (Frames>675 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+    }
+    else if (bReel)
     {
         const int32 Frame=Frames-(bShore ? 150 : 0);
         if (Frame>0 && Frame<=600 && (Frame-1)%150>=30)
@@ -190,4 +199,44 @@ void AWaterLabHUD::TickShowcase()
         if (Frames==CaptureFrame) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/(bShore ? TEXT("Shore.png") : TEXT("Creek.png")),false,false);
         if (Frames>CaptureFrame+10 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
+}
+
+void AWaterLabHUD::SampleShowcase()
+{
+    // Reuse the public nonblocking probes. Profiling takes one sample after
+    // the measured frames. The shore test follows the 2 cm depth contour.
+    constexpr int32 Count=64;
+    constexpr double Start=12.,Spacing=.16;
+    if (ProbeTicket)
+    {
+        TArray<FVector4> Samples;
+        double Time=0;
+        const auto State=Domain->PollWaterProbes(ProbeTicket,Samples,Time);
+        if (State==EOpenWaterProbeState::Pending) return;
+        ProbeTicket=0;
+        if (State!=EOpenWaterProbeState::Ready || Samples.Num()!=(bSwash ? Count : 1))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Showcase probe failed"));
+            return;
+        }
+        if (bSwash)
+        {
+            double Front=0;
+            for (int32 I=0;I<Count;++I)
+                if (Samples[I].X>.02) Front=Start+I*Spacing;
+            const auto Stats=Domain->GetWaterStats();
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Swash scheduled=%.6f seconds=%.6f front=%.3f relativeError=%.9g"),
+                ProbeTime,Time,Front,Stats.ErrorLitres/FMath::Max(1.,Stats.Litres));
+        }
+        else
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Profile scheduled=%.6f seconds=%.6f"),ProbeTime,Time);
+    }
+    if (bSwash ? (Frames>660 || Frames%6!=0) : Frames!=365) return;
+    TArray<FVector2D> Points;
+    if (bSwash)
+        for (int32 I=0;I<Count;++I) Points.Emplace((Start+Spacing*I)/24.,.5);
+    else Points.Emplace(.5,.5);
+    ProbeTime=Domain->GetWaterStats().ScheduledSeconds;
+    ProbeTicket=Domain->RequestWaterProbes(Points);
+    if (!ProbeTicket) UE_LOG(LogTemp,Error,TEXT("Could not request showcase probe"));
 }
