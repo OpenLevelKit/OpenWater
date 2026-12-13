@@ -189,10 +189,10 @@ FWaterReport UOpenWaterToolset::ImpulseWater(const FString& Id,float U,float V,f
 }
 
 FWaterReport UOpenWaterToolset::PourWater(const FString& Id,float U,float V,float DropMetres,float SpeedMetresPerSecond,
-    float WidthMetres,float LitresPerSecond,float DurationSeconds)
+    float WidthMetres,float LitresPerSecond,float DurationSeconds,float ReceivingPlaneMetres)
 {
     auto* Actor=FindWater(Id);
-    if (!Actor || !Actor->StartWaterPour(U,V,DropMetres,SpeedMetresPerSecond,WidthMetres,LitresPerSecond,DurationSeconds))
+    if (!Actor || !Actor->StartWaterPour(U,V,DropMetres,SpeedMetresPerSecond,WidthMetres,LitresPerSecond,DurationSeconds,ReceivingPlaneMetres))
         return Failure(TEXT("Check Id, positive source settings, space for the landing or a pour still in progress."));
     const auto UV=Actor->GetWaterStats().PourImpactUV;
     return Report(Actor,float(UV.X),float(UV.Y));

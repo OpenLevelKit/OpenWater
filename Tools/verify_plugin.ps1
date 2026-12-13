@@ -18,6 +18,7 @@ try {
     & "$EngineRoot\Engine\Build\BatchFiles\RunUAT.bat" BuildPlugin "-Plugin=$Descriptor" "-Package=$Output" -TargetPlatforms=Win64 -StrictIncludes -NoP4 -utf8output > $Log 2>&1
     if ($LASTEXITCODE) { throw "Isolated plugin build failed. Check $Log" }
     foreach ($File in 'OpenWater.uplugin','Binaries/Win64/UnrealEditor-OpenWater.dll',
+                      'Content/Materials/M_OpenWaterSheet.uasset','Content/Materials/M_OpenWaterSpray.uasset',
                       'Content/Materials/M_OpenWaterPreview.uasset','Content/Materials/RT_Field.uasset',
                       'Content/Materials/M_OpenWater.uasset','Shaders/OpenWater.usf') {
         if (!(Test-Path -LiteralPath "$Output/$File" -PathType Leaf)) { throw "Missing $File in $Output" }

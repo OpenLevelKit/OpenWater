@@ -167,7 +167,7 @@ public:
     /** Emit a finite horizontal sheet along local +X. UV specifies the lip. Drop ends at a fixed receiving plane. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Pour")
     bool StartWaterPour(float U, float V, float DropMetres, float SpeedMetresPerSecond,
-        float WidthMetres, float LitresPerSecond, float DurationSeconds);
+        float WidthMetres, float LitresPerSecond, float DurationSeconds, float ReceivingPlaneMetres = 0);
     /** Set a disk source in normalized XY. Negative metres per second drain the disk. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetFlow(float U, float V, float Radius, float MetresPerSecond);
@@ -193,6 +193,18 @@ private:
     TObjectPtr<class UMaterialInstanceDynamic> WaterMID;
     UPROPERTY()
     TObjectPtr<UMaterialInterface> WaterMaterial;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> SheetMaterial;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> SprayMaterial;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> SheetMID;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> SprayMID;
+    float PourPlaneMetres=0;
+    void RebuildPourMesh();
+    void UpdatePourMesh(double Clock);
+    void UpdatePourTint();
     FOpenWaterStats Latest;
     bool LeaveResident();
     double Backlog = 0;

@@ -23,6 +23,12 @@ AOpenWaterDomain::AOpenWaterDomain()
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
             TEXT("/OpenWater/Materials/M_OpenWater.M_OpenWater"));
         WaterMaterial = Water.Object;
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sheet(
+            TEXT("/OpenWater/Materials/M_OpenWaterSheet.M_OpenWaterSheet"));
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Spray(
+            TEXT("/OpenWater/Materials/M_OpenWaterSpray.M_OpenWaterSpray"));
+        SheetMaterial=Sheet.Object;
+        SprayMaterial=Spray.Object;
     }
 }
 
@@ -85,6 +91,7 @@ bool AOpenWaterDomain::SetWaterOptics(FLinearColor InAbsorption,FLinearColor InS
     if (!Valid(InAbsorption) || !Valid(InScattering)) return false;
     Absorption=InAbsorption;
     Scattering=InScattering;
+    UpdatePourTint();
     if (WaterMID)
     {
         WaterMID->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Absorption);
@@ -257,6 +264,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     Resident->Advance(Grid,Seconds,Steps,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
     Latest.bSamplesStale|=Seconds>0;
     WaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
+    UpdatePourMesh(Resident->Scheduled);
     return true;
 }
 
@@ -382,8 +390,9 @@ bool AOpenWaterDomain::SetWaveMaker(float PeakAcceleration,float PeriodSeconds,f
 }
 
 bool AOpenWaterDomain::StartWaterPour(float U,float V,float DropMetres,float SpeedMetresPerSecond,
-    float WidthMetres,float LitresPerSecond,float DurationSeconds)
+    float WidthMetres,float LitresPerSecond,float DurationSeconds,float ReceivingPlaneMetres)
 {
+    if (!(FMath::Abs(ReceivingPlaneMetres)<=10000.f)) return false;
     // Start after already scheduled work. Never replace an older pour until
     // the completed clock confirms that the last packet has reached the pool.
     if (Resident && Grid.pour.Pending(Latest.Seconds)) return false;
@@ -391,6 +400,8 @@ bool AOpenWaterDomain::StartWaterPour(float U,float V,float DropMetres,float Spe
     const double Start=Resident ? Resident->Scheduled : Grid.time;
     if (!Grid.pour.Begin(Source,Start,Grid.width,Grid.height,Grid.dx)) return false;
     Pending.Reset();
+    PourPlaneMetres=ReceivingPlaneMetres;
+    RebuildPourMesh();
     return true;
 }
 
@@ -559,4 +570,6 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
         }
         else Mesh->UpdateMeshSection(Layer,Vertices,Normals,UVs,Colors,{});
     }
+    if (Rebuild) RebuildPourMesh();
+    else UpdatePourMesh(Grid.time);
 }

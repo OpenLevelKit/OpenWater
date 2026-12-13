@@ -87,7 +87,7 @@ public:
     /** Start one finite sheet from the specified UV towards +X. Set drop to the receiving plane, speed in m/s, width in m, discharge in L/s and finite duration in s. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport PourWater(const FString& Id, float U, float V, float DropMetres, float SpeedMetresPerSecond,
-        float WidthMetres, float LitresPerSecond, float DurationSeconds);
+        float WidthMetres, float LitresPerSecond, float DurationSeconds, float ReceivingPlaneMetres=0);
 
     /** Set visual wind waves in metres, 0 to 0.12. Zero disables the effect. Probes still read the simulated depth. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

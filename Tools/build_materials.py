@@ -1,6 +1,7 @@
 """Rebuild the original UE5.9 WaterLab material graphs from source."""
 import unreal as u
 import os
+import textwrap
 from pathlib import Path
 
 lib = u.EditorAssetLibrary
@@ -56,6 +57,15 @@ def custom(title,code,n=3,**inputs):
              output_type=getattr(u.CustomMaterialOutputType,'CMOT_FLOAT'+str(n)))
     for name,src in inputs.items(): link(src,obj,name)
     return obj
+
+def shader(name):
+    root=Path(__file__).parent
+    source=(root/(name+".hlsl")).read_text()
+    include='    #include "ValueNoise.hlsl"'
+    if include in source:
+        noise=textwrap.indent((root/"ValueNoise.hlsl").read_text().rstrip(),"    ")
+        source=source.replace(include,noise)
+    return source
 
 def finish():
     m.layout_material_expressions(mat)
@@ -113,7 +123,7 @@ return max(.45*Base,splash*sampleValue.g*inside);
     finish()
 
 def wind_waves(params):
-    code=(Path(__file__).parent/"WindWaves.hlsl").read_text()
+    code=shader("WindWaves")
     height=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.0)
     return custom("Wind chop and derivatives",code,WindHeight=height,**params)
 
@@ -135,10 +145,10 @@ def water():
     lift=custom("Free surface in cm","return float3(0,0,100*(S.x+S.w+Wind.z));",S=state,Wind=wind)
     link(lift,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
-    code=(Path(__file__).parent/"WaterNormal.hlsl").read_text()
+    code=shader("WaterNormal")
     link(custom("Flow-driven wave slopes",code,Wind=wind,**params),mp.MP_NORMAL)
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-    code=(Path(__file__).parent/"Foam.hlsl").read_text()
+    code=shader("Foam")
     foam=custom("Advected whitewater",code,1,S=state,History=history,Coord=uv,Pitch=pitch,Clock=clock)
     link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)
     link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
@@ -147,11 +157,67 @@ def water():
     for pin,default in [("ScatteringCoefficients",(.00028,.00082,.00072)),("AbsorptionCoefficients",(.008,.0037,.0047)),("ColorScaleBehindWater",(1.,1.,1.))]:
         color=node("VectorParameter",parameter_name=pin,default_value=u.LinearColor(*default,1))
         if pin=="ColorScaleBehindWater":
-            code=(Path(__file__).parent/"Caustic.hlsl").read_text()
+            code=shader("Caustic")
             color=custom("Ripple focusing",code,Base=color,S=state,**params)
         link(color,output,pin)
     link(constant(.24),output,"PhaseG")
     mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    finish()
+
+def pour_inputs():
+    history=node('TextureObjectParameter',parameter_name="SurfaceHistory",
+        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    clock=node("ScalarParameter",parameter_name="PourAge",default_value=1.)
+    age=custom("Completed emission time",
+        "return Clock+min(0,Texture2DSampleLevel(History,HistorySampler,float2(.5,.5),0).a);",
+        1,Clock=clock,History=history)
+    dims=node("VectorParameter",parameter_name="SheetDimensions",default_value=u.LinearColor(1,.75,.1,1))
+    duration=node("ScalarParameter",parameter_name="PourDuration",default_value=60.)
+    return dict(Age=age,Dims=dims,Duration=duration)
+
+def sheet():
+    begin("M_OpenWaterSheet",plugin)
+    mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_MASKED,two_sided=True))
+    inputs=pour_inputs()
+    coord=node("TextureCoordinate")
+    film=custom("Falling strands",shader("Pour"),4,Coord=coord,**inputs)
+    motion=custom("Launch variation",shader("PourMotion"),
+        Coord=coord,Age=inputs["Age"],Dims=inputs["Dims"])
+    link(link(motion,node('Transform')),mp.MP_WORLD_POSITION_OFFSET)
+    tint=node("VectorParameter",parameter_name="SheetTint",default_value=u.LinearColor(.04,.18,.19,1))
+    link(custom("Aerated sheet","return lerp(.37*Tint,float3(.33,.37,.39),F.x);",F=film,Tint=tint),mp.MP_BASE_COLOR)
+    link(custom("Internal scattering","return .033*Tint+.037*F.x;",F=film,Tint=tint),mp.MP_EMISSIVE_COLOR)
+    link(custom("Strand roughness","return .126+.225*F.x;",1,F=film),mp.MP_ROUGHNESS)
+    link(custom("Strand coverage","return F.y;",1,F=film),mp.MP_OPACITY_MASK)
+    link(custom("Strand slopes","return normalize(float3(F.zw,1));",F=film),mp.MP_NORMAL)
+    link(constant(.28),mp.MP_SPECULAR)
+    finish()
+
+def spray():
+    begin("M_OpenWaterSpray",plugin)
+    mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+        shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True))
+    seed=node("VertexColor")
+    flight=custom("Ballistic spray",shader("Spray"),4,Seed=seed,**pour_inputs())
+    local=custom("Ballistic offset","return F.xyz;",F=flight)
+    drift=link(local,node("Transform"))
+    eye=link(node("CameraPositionWS"),node("Subtract"),"A")
+    link(node("WorldPosition"),eye,"B")
+    coord=node("TextureCoordinate")
+    offset=custom("Face the view","""
+float3 ray=normalize(Eye-Travel);
+float3 right=normalize(cross(ray,abs(ray.z)>.99 ? float3(0,1,0) : float3(0,0,1)));
+float3 up=cross(right,ray);
+float2 p=2*UV-1;
+return Travel+F.w*(p.x*right+p.y*up*lerp(1.57,1,step(.5,Seed.b)));
+""",Eye=eye,Travel=drift,F=flight,UV=coord,Seed=seed)
+    link(offset,mp.MP_WORLD_POSITION_OFFSET)
+    link(custom("Soft droplets","""
+float2 p=UV*2-1;
+float r=saturate(1-dot(p,p));
+return r*lerp(.44,.042*r,step(.5,Seed.b));
+""",1,UV=coord,Seed=seed),mp.MP_OPACITY)
+    link(custom("Spray light","return float3(.88,.95,1)*lerp(.84,.51,step(.5,Seed.b));",Seed=seed),mp.MP_EMISSIVE_COLOR)
     finish()
 
 def shore():
@@ -218,7 +284,7 @@ def offshore():
                 Coord=node('TextureCoordinate'),
                 Pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.0625),
                 Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.0))
-    code=(Path(__file__).parent/"Offshore.hlsl").read_text()
+    code=shader("Offshore")
     wind=wind_waves(params)
     swell=custom("Continue the boundary height",code,Footprint=constant(0),**params)
     link(custom("Wave height in cm","return float3(0,0,100*(S.z+Wind.z));",S=swell,Wind=wind),mp.MP_WORLD_POSITION_OFFSET)
@@ -237,7 +303,7 @@ def offshore():
     finish()
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"creek":scene,"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"sheet":sheet,"spray":spray,"creek":scene,"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()
