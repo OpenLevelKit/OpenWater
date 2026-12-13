@@ -76,7 +76,17 @@ OpenWaterSolver includes preparation, the CFL signal reductions and integration.
 
 The fused kernel lowered median solver time by 22–41% on this machine. Whole-frame changes were mixed. At 64 × 48 the median GPU frame time rose by 0.181 ms despite a solver saving of 0.0042 ms. Lighting and drawing dominate this scene. These figures cannot establish an FPS advantage over other products or predict mobile and console results. See [comparison methodology](ReferenceReview.md).
 
-In the camera 0 image test, disabling the water reflection pass changed the mean absolute RGB channel value by 37.42 levels out of 255 in the water patch and 0.08 in the tree patch. Repeating the clear scene changed the water by 1.51 levels. This comparison measures how visible the effect is in one view.
+## Image checks
+
+The 0.3 camera 0 captures use 1920 × 1080 output on the same desktop GPU. The table gives mean absolute RGB differences from the Lumen render in levels out of 255. Every capture uses the same fixed simulation steps within its scene. The [image tests](../Tools/check_render.py) measure the water and land separately after downsampling to 320 × 180.
+
+| Change | Forest Creek water | Forest Creek land | Tidepool Cove water | Tidepool Cove land |
+| --- | ---: | ---: | ---: | ---: |
+| Same settings, new process | 0.20 | 0.12 | 0.01 | 0.02 |
+| Water reflections off | 35.22 | 0.11 | 59.41 | 0.02 |
+| Nanite fallback meshes | 0.77 | 0.62 | 1.08 | 6.31 |
+
+These values help distinguish a visible setting change from run-to-run variation. They do not measure physical accuracy. The shore test also checks an area below the incoming crest. The wet bed used to glint through the water, creating repeated bright patches. The sand material now fades the exposed film's specular response between 4 and 105 mm of water depth. At the same pre-adjustment light angle the patch's bright fraction dropped from 27.3% to zero. The test allows up to 9% under the default lighting.
 
 ## Rebuild art assets
 
