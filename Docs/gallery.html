@@ -175,15 +175,14 @@ function choose(){
       if(!preview) watch.textContent='Play film · '+Math.round(film.duration)+' s'
     }
     film.src=clip
-    if(!dive){
-      const available=new Image()
-      available.onload=()=>{
-        if(current!==s) return
-        compare.href=path+'compare.html'
-        compare.hidden=false
-      }
-      available.src=path+'NoReflections.png'
+    const available=new Image()
+    const comparison=path+(dive?'Dive/':'')
+    available.onload=()=>{
+      if(current!==s) return
+      compare.href=comparison+'compare.html'
+      compare.hidden=false
     }
+    available.src=comparison+(dive?'NoBed/Samples/Frame0082.png':'NoReflections.png')
   }
 }
 film.onended=showPoster

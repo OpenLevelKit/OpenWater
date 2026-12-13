@@ -303,28 +303,25 @@ try {
         if ($LASTEXITCODE) { throw 'Check the underwater controls in build/Shore/Dive/Off' }
     }
     if ($Action -eq 'Compare') {
-        $Page=Get-Content Tools/compare.html -Raw -Encoding UTF8
-        if (!$Caustics) {
-            $Page=$Page.Replace('</select>','<option value="Caustics">Projected sunlight</option></select>')
+        $Titles=@{Creek='Forest Creek'; Falls='Fern Falls'; Inlet='Driftwood Inlet'; Survey='Survey Launch'; Shore='Tidepool Cove'}
+        $Variants=[ordered]@{NoLoad='Hull pressure off'; NoSpray='Spray off'; NoReflections='Water reflections off'
+            SSR='Screen-space reflections'; NoGI='Lumen indirect lighting off'; Fallback='Nanite fallback meshes'
+            Caustics='Projected sunlight'; NoWind='Wind waves off'}
+        $Modes=[ordered]@{}
+        foreach ($Key in $Variants.Keys) {
+            if ($Cases.Contains($Key)) { $Modes[$Key]=$Variants[$Key] }
         }
         if ($Scene -eq 'Creek' -and !$Vulkan -and !$Caustics) {
-            $Modes=[ordered]@{Portable='CPU grid / desktop lighting'; MobilePreview='CPU grid / Windows ES3.1 preview'}
-            foreach ($Mode in $Modes.Keys) {
-                if (Test-Path "$OutputDir/$Mode/Clear.png") {
-                    $Option='<option value="{0}/Clear">{1}</option>' -f $Mode,$Modes[$Mode]
-                    $Page=$Page.Replace('</select>',$Option+'</select>')
-                }
+            $CPU=[ordered]@{Portable='CPU grid / desktop lighting'; MobilePreview='CPU grid / Windows ES3.1 preview'}
+            foreach ($Mode in $CPU.Keys) {
+                if (Test-Path "$OutputDir/$Mode/Clear.png") { $Modes["$Mode/Clear"]=$CPU[$Mode] }
             }
         }
-        if ($Coast) {
-            $Title=if ($Scene -eq 'Inlet') { 'Driftwood Inlet' } elseif ($Scene -eq 'Survey') { 'Survey Launch' } else { 'Tidepool Cove' }
-            $Page=$Page.Replace('Forest Creek',$Title).Replace('pines, rocks and fallen timber','pines and rocks')
-            $Page=$Page.Replace('</select>','<option value="NoWind">Wind waves off</option></select>')
-        }
-        if ($Scene -eq 'Survey') {
-            $Page=$Page.Replace('<select id="mode">','<select id="mode"><option value="NoLoad">Hull pressure off</option><option value="NoSpray">Spray off</option>')
-        }
-        if ($Scene -eq 'Falls') { $Page=$Page.Replace('Forest Creek','Fern Falls') }
+        $Meshes=if ($Coast) { 'pines and rocks' } else { 'pines, rocks and fallen timber' }
+        $Config=@{title=$Titles[$Scene]; file='Lumen'; label='Lumen + Nanite'; modes=$Modes
+            description="The water uses a displaced grid. Nanite renders $Meshes."}
+        $Page=Get-Content Tools/compare.html -Raw -Encoding UTF8
+        $Page=$Page.Replace('__CONFIG__',($Config | ConvertTo-Json -Compress))
         Set-Content -Path "$OutputDir/compare.html" -Encoding UTF8 -Value $Page
         Get-Item $OutputDir/compare.html
     }

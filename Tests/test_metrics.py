@@ -11,7 +11,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
-from check_dive import check as check_views, check_entry, check_reel, compare as view_change
+from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
 from check_falls import FRAMES, ledger
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
@@ -209,6 +209,17 @@ class CaptureTests(unittest.TestCase):
         image[start:start+3*9] = bytes([184,212,226])*9
         with self.assertRaisesRegex(ValueError, "rock"):
             check_entry(image)
+
+    def test_localized_bed_reflection(self):
+        dark = bytes(320*180*3)
+        light = bytes([20])*len(dark)
+        offset = 320*90*3
+        reflected = dark[:offset]+light[offset:]
+        self.assertEqual(check_reflection(dark,reflected), dict(reflection=20,sky=0))
+        with self.assertRaisesRegex(ValueError,"Missing"):
+            check_reflection(dark,dark)
+        with self.assertRaisesRegex(ValueError,"sky"):
+            check_reflection(dark,light)
 
     def test_waterline_controls(self):
         row = 320*3

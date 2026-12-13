@@ -23,6 +23,18 @@ To inspect a crossing, replay the same camera and simulated time while writing o
 
 The first dive used to refract a strip of sky through a rock at frame 82. The effect now feathers a 2.5 mm interval on each side of the waterline and ramps the screen offset over the first 12 cm of water travel. At 320 × 180 the affected patch went from 53 sky samples out of 63 to zero, matching the control. The [test](../Tools/check_dive.py) allows up to six. Run `python Tools/validate.py --suite dynamics` to exercise the crossing as well as the fixed-height checks.
 
+### Compare the underside of the crest
+
+```powershell
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -NoBed -SampleFrames 82
+python Tools/check_dive.py --reflection
+```
+
+Open `build/Shore/Dive/compare.html`. The slider compares the reflected sand with the ambient approximation at the same instant. For more controls, sample frame 82 with `-NoView` and `-Caustics` separately and rerun the Python command. The [gallery](gallery.html) links the local comparison alongside the dive film.
+
+At 1920 × 1080, D3D12 SM6, the mean absolute RGB difference at 320 × 180 was 7.39 levels out of 255 below the crest and zero in a clear patch of sky. The regression requires at least 2 below the crest and at most 1.5 in the sky. This checks the location of the change. Slide between the images to judge its appearance.
+
 ## Adding the effect to a domain
 
 Use an upright actor with unit scale. Translation and yaw are supported. Call **Set Underwater View** in Blueprint or [SetUnderwaterView](Automation.md) through Unreal MCP. It is off by default. The actor registers a [post-process material](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-materials-in-unreal-engine) when a resident surface exists. Disabling the effect removes that pass. Switching to CPU removes the pass and keeps the preference for the next resident surface. Set Water Optics controls absorption and scattering above and below.
@@ -60,7 +72,11 @@ On Win64 UE 5.9.0, D3D12 SM6, desktop GPU, the following 2560 × 1440 runs used 
 | +54 cm | 0.0512 ms | 0.0728 ms | +0.0216 ms |
 | −65 cm | 0.0515 ms | 0.1495 ms | +0.0980 ms |
 
-The previous version spent 0.0787 ms above and 0.14465 ms underwater. Skipping wind evaluation when the camera is well above the surface reduced the former. The current shader spends slightly longer on the submerged case, which includes the caustic and edge corrections. These measurements do not predict the cost of the entire frame.
+The previous version spent 0.0787 ms above and 0.14465 ms underwater. Skipping wind evaluation when the camera is well above the surface reduced the former. These initial runs predate the optional seabed reflection and near-camera refinements. These measurements do not predict the cost of the entire frame.
+
+### Incremental bed reflection cost
+
+With the same GPU and resolution, camera 65 cm below the surface, the updated crossing shader ran eight times in ABBA BAAB order. A used `-NoBed` and B used the 1.54 m sand tile. Virtual shadows were active with [non-Nanite HZB disabled](Rendering.md#shadow-diagnostics). The median of the four 240-frame medians for the whole post-processing stage was 0.1561 ms with ambient light and 0.1580 ms with sand. The median of run p95s was 0.1737 and 0.4562 ms respectively. Total GPU run medians varied from 3.57 to 6.79 ms and the solver p95 also varied widely (0.046 to 1.54 ms) on the shared workstation. The profiles do not establish a reliable whole-frame cost.
 
 ## Limits
 

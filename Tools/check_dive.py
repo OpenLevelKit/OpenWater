@@ -1,15 +1,20 @@
-"""Measure three matched views above, across and below a quiescent free surface."""
+"""Measure fixed views and a moving waterline crossing in Tidepool Cove."""
 import argparse
 import json
+from pathlib import Path
 import statistics
 
 from check_render import ROOT, patch, read_frame
 
 
-def compare(control, treated):
+def difference(control, treated):
     if len(control) != 320*180*3 or len(treated) != len(control):
         raise ValueError("Expected matched RGB frames")
-    change = bytes(abs(a-b) for a,b in zip(control, treated))
+    return bytes(abs(a-b) for a,b in zip(control, treated))
+
+
+def compare(control, treated):
+    change = difference(control, treated)
     rows = [statistics.mean(patch(change,0,y,320,1)) for y in range(180)]
     return dict(frame=statistics.mean(rows), top=statistics.mean(rows[:85]),
                 bottom=statistics.mean(rows[105:]), changed_rows=sum(d>5 for d in rows))
@@ -35,6 +40,32 @@ def check_entry(entering):
     return sky
 
 
+def check_reflection(control, reflected):
+    # Frame 82 looks up through the interface. Check the reflection under
+    # the crest and the unobstructed sky, which should stay unchanged.
+    delta = difference(control,reflected)
+    wet = statistics.mean(patch(delta,176,90,88,30))
+    sky = statistics.mean(patch(delta,4,3,69,35))
+    if wet < 2:
+        raise ValueError(f"Missing bed reflection ({wet:.2f})")
+    if sky > 1.5:
+        raise ValueError(f"Bed reflection changed the sky ({sky:.2f})")
+    return dict(reflection=wet,sky=sky)
+
+
+def reflection_page(folder):
+    frame = "Samples/Frame0082"
+    modes = {"NoBed/"+frame:"Ambient only"}
+    for path,name in (("NoView/","Underwater optics off"),("../Projected/Dive/","Projected sunlight")):
+        if (folder/(path+frame+".png")).is_file():
+            modes[path+frame] = name
+    config = dict(title="Under the surface",file=frame,label="Seabed reflection",modes=modes,
+                  description="Look just below the crest on the right. An estimated sand reflection "
+                              "fills the part of the bottom outside the camera view.")
+    template = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")
+    (folder/"compare.html").write_text(template.replace("__CONFIG__",json.dumps(config)),encoding="utf-8")
+
+
 def check_reel(bottom, surfacing, submerged):
     # The final sunset dive once let a bright cyan patch of distant sky
     # through at the grid boundary. Measure its extent in a downscaled frame.
@@ -53,15 +84,26 @@ def check_reel(bottom, surfacing, submerged):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--reel",action="store_true")
-    if parser.parse_args().reel:
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--reel",action="store_true")
+    mode.add_argument("--reflection",action="store_true")
+    args = parser.parse_args()
+    dive = ROOT / "Shore" / "Dive"
+    if args.reflection:
+        frame = Path("Samples/Frame0082.png")
+        result = check_reflection(read_frame(dive/"NoBed"/frame),read_frame(dive/frame))
+        (dive/"bed.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+        reflection_page(dive)
+        print("Bed reflection passed",result)
+        return
+    if args.reel:
         frames = ROOT.parent / "Saved" / "DiveFilm"
         result = check_reel(*(read_frame(frames/f"Frame{f:04d}.png") for f in (150,306,345)))
         result["sky_in_rock"] = check_entry(read_frame(frames/"Frame0082.png"))
-        (ROOT/"Shore"/"Dive"/"motion.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+        (dive/"motion.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
         print("Waterline film passed",result)
         return
-    folder = ROOT / "Shore" / "Dive" / "Off"
+    folder = dive / "Off"
     views = {z: compare(read_frame(folder/f"Eye{z}-Control.png"), read_frame(folder/f"Eye{z}.png"))
              for z in (54,0,-65)}
     views["caustics"] = compare(read_frame(folder/"Eye-65.png"), read_frame(folder/"Eye-65-Caustics.png"))

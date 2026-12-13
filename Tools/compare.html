@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Forest Creek · WaterLab</title>
+<title>WaterLab</title>
 <style>
 :root { color-scheme:dark; font: 16px system-ui,sans-serif; background:#081614; color:#e2f2ed }
 body { max-width: 1640px; margin:auto; padding:clamp(12px,3vw,42px) }
@@ -24,28 +24,33 @@ a {color:#82dac5}
 </style>
 </head>
 <body>
-<header><div><small>OpenWater / UE 5.9</small><h1>Forest Creek</h1></div>
+<header><div><small>OpenWater / UE 5.9</small><h1 id="title"></h1></div>
 <div class="options"><label for="mode">Compare with</label>
-<select id="mode"><option value="NoReflections">Water reflections off</option><option value="SSR">Screen-space reflections</option><option value="NoGI">Lumen indirect lighting off</option><option value="Fallback">Nanite fallback meshes</option></select>
+<select id="mode"></select>
 <button type="button" id="swap">Swap sides</button></div></header>
 <section id="frame" style="--split:50%">
-<img id="other" src="NoReflections.png" alt="Alternative render">
-<img id="reference" src="Lumen.png" alt="Single Layer Water with Lumen and Nanite">
+<img id="other" alt="">
+<img id="reference" alt="">
 <div id="divider"></div>
 </section>
-<footer><span id="a">Lumen + Nanite</span><span id="b" aria-live="polite">Water reflections off</span></footer>
+<footer><span id="a"></span><span id="b" aria-live="polite"></span></footer>
 <input id="position" type="range" aria-label="Image divider" min="0" max="100" value="50" step=".1">
-<p>Drag across the image or use the arrow keys. Both sides use the same camera and simulation step at 1920 × 1080. <span id="description">The water uses a displaced grid. Nanite renders pines, rocks and fallen timber.</span></p>
+<p>Drag across the image or use the arrow keys. Both sides use the same camera and simulation step at <span id="size"></span>. <span id="description"></span></p>
+<script id="config" type="application/json">__CONFIG__</script>
 <script>
 const el=id=>document.getElementById(id);
 let flipped=false;
 const frame=el('frame'), mode=el('mode'), range=el('position');
-const desktop=el('description').textContent;
+const config=JSON.parse(el('config').textContent);
+el('title').textContent=config.title;
+document.title=config.title+' · WaterLab';
+for(const [file,label] of Object.entries(config.modes)) mode.add(new Option(label,file));
+el('reference').onload=({target})=>{el('size').textContent=target.naturalWidth+' × '+target.naturalHeight};
 function images(){
-  const files=['Lumen',mode.value], labels=['Lumen + Nanite',mode.selectedOptions[0].textContent];
+  const files=[config.file,mode.value], labels=[config.label,mode.selectedOptions[0].textContent];
   el('description').textContent=mode.value.endsWith('/Clear')
     ? 'The CPU grid uses 64 × 48 cells and conventional meshes. The mobile preview changes lighting and optics too. Both renders were made on Windows.'
-    : desktop;
+    : config.description;
   if(flipped){files.reverse();labels.reverse()}
   el('reference').src=files[0]+'.png'; el('other').src=files[1]+'.png';
   el('reference').alt=el('a').textContent=labels[0];

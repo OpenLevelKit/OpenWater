@@ -37,6 +37,9 @@ def plan(suites, skip_build=False):
         yield "dive-frames", ps[:-1] + ["-Command",
                 "./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345"]
         yield "dive-crossing", python + ["Tools/check_dive.py", "--reel"]
+        yield "dive-ambient", ps[:-1] + ["-Command",
+                "./Tools/creek.ps1 Reel -Underwater -SkipBuild -NoBed -SampleFrames 82"]
+        yield "dive-reflection", python + ["Tools/check_dive.py", "--reflection"]
     for suite in ("appearance", "vulkan"):
         if suite not in suites:
             continue
