@@ -24,6 +24,16 @@ def patch(frame, x, y, width, height):
     return b"".join(frame[(i*320+x)*3:(i*320+x+width)*3] for i in range(y,y+height))
 
 
+def check_deck(frame, case):
+    """The white deck must be lit in the daylight camera 0 capture at frame 90."""
+    pixels = patch(frame, 93, 71, 46, 19)
+    bright = sum(min(rgb) > 166 for rgb in struct.iter_unpack("BBB", pixels))
+    dark = sum(max(rgb) < 32 for rgb in struct.iter_unpack("BBB", pixels))
+    if bright < 170 or dark >= 100:
+        raise ValueError(f"Check deck lighting in {case} (bright={bright}, dark={dark})")
+    return dict(bright=bright, dark=dark)
+
+
 def image(scene, name, folder=None):
     frame = read_frame((folder or ROOT / scene) / (name + ".png"))
     if scene == "Shore":
@@ -62,6 +72,9 @@ def main():
         cases.extend(["NoLoad","NoSpray"])
     frames = {key: image(scene, key, folder) for key in cases}
     report = {key: metrics(frames["Lumen"], value) for key,value in frames.items()}
+    if scene == "Survey":
+        for key in cases:
+            report[key]["deck"] = check_deck(frames[key]["frame"], key)
     if scene == "Shore":
         # Fixed shallow patch beneath the approaching crest. Sand with an air
         # specular lobe here used to produce a bright repeating grid.

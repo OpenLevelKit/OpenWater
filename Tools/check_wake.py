@@ -2,7 +2,7 @@
 import json
 import statistics
 
-from check_render import ROOT, patch, read_frame
+from check_render import ROOT, check_deck, patch, read_frame
 from unreal_log import read_log, telemetry
 
 FRAMES = [15,45,69,90,114,144]
@@ -47,11 +47,15 @@ def check_cells(loaded, no_spray):
 
 def images():
     changes = []
+    cases = ("SurveyControl", "SurveySeries", "SurveyNoSpray")
     for frame in FRAMES:
-        pair = [read_frame(ROOT.parent/"Saved"/case/f"Frame{frame:04d}.png")
-                for case in ("SurveyControl","SurveySeries")]
+        shots = [read_frame(ROOT.parent/"Saved"/case/f"Frame{frame:04d}.png")
+                 for case in cases]
+        if frame == 90:
+            for case, shot in zip(cases, shots, strict=True):
+                check_deck(shot, case)
         # Fixed camera. The track and its surrounding water span the centre.
-        crops = (patch(img,30,42,260,100) for img in pair)
+        crops = (patch(img,30,42,260,100) for img in shots[:2])
         changes.append(statistics.mean(abs(x-y) for x,y in zip(*crops)))
     if changes[0] > 2 or min(changes[2:4]) < max(.6,changes[0]*2):
         raise ValueError(f"Check the launch controls and moving wave field {changes}")

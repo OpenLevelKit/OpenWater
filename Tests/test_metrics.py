@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check as check_views, check_reel, compare as view_change
 from check_falls import FRAMES, ledger
 from check_inlet import analyse as exchange
+from check_render import check_deck
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from profile import combine, compare, profile
@@ -18,6 +19,16 @@ from unreal_log import read_log
 
 
 class CaptureTests(unittest.TestCase):
+    def test_deck_lighting(self):
+        lit = bytearray([200] * (320*180*3))
+        self.assertEqual(check_deck(lit, "control"), {"bright": 46*19, "dark": 0})
+        for value in (5, 145):
+            for row in range(71, 89):
+                start = (row*320 + 93)*3
+                lit[start:start+46*3] = bytes([value] * (46*3))
+            with self.assertRaisesRegex(ValueError, "deck lighting"):
+                check_deck(lit, "unlit")
+
     def test_window_and_nearest_rank(self):
         names = ("GPU/OpenWaterSolver", "GPU/OpenWaterSurface", "GPU/SingleLayerWaterDepthPrepass",
                  "GPU/SingleLayerWater", "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/NaniteBasePass", "GPU/ShadowDepths",
