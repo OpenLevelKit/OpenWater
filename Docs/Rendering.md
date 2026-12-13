@@ -1,0 +1,85 @@
+# Forest Creek and the resident water renderer
+
+[Forest Creek](../Source/WaterLab/WaterLabCreek.cpp) is a reproducible 24 × 18 m scene. The default water field has 192 × 144 cells with 12.5 cm pitch. The terrain defines a curved channel, ten shallow obstacles, an upstream source and a downstream withdrawal. The remaining perimeter reflects water. Rock collision is approximate. The small decorative stones, trees and fallen timber do not each displace water.
+
+## Try it
+
+From the project root on Windows with UE 5.9 and a D3D12 SM6 GPU, run `./Tools/creek.ps1 Play`. The first launch may compile shaders. Use `-SkipBuild` after a successful editor build.
+
+| Input | Result |
+| --- | --- |
+| C or `-Camera 0` through `-Camera 3` | Switch between four creek views |
+| L | Cycle water reflections through the project default, screen space and disabled |
+| N | Toggle Nanite and fallback proxies for the rock and timber components |
+| O or `-Optics 0` through `-Optics 2` | Clear, tannin-stained or coffee optics |
+| Left mouse button | Push the water outward under the cursor. The ray intersects the starting water plane. A dry patch has no response |
+| P | Trigger a fixed impulse visible in the first view |
+| Space | Freeze the simulation and material wave clock |
+
+`./Tools/creek.ps1 Compare -SkipBuild` launches five separate processes. Open `build/Creek/compare.html` to slide between the results. Each run requests 1/30 s per frame and captures the same frame at 1920 × 1080. The script checks the actor's resident state, render proxy types, project settings and console variables in the log. These checks can catch renderer configuration errors. They do not judge the artistic quality of the images.
+
+| File | Change from Lumen.png |
+| --- | --- |
+| SSR.png | Force water screen-space reflections with r.Water.SingleLayer.Reflection 3 |
+| NoReflections.png | Disable that water reflection pass with r.Water.SingleLayer.Reflection 0 |
+| NoGI.png | Disable Lumen diffuse indirect lighting, leave reflections enabled |
+| Fallback.png | Request conventional fallback geometry for rock and wood only |
+
+To check interactions and optics, run `./Tools/creek.ps1 Effects -SkipBuild`. It captures Clear.png, Ripple.png, Tannins.png and Coffee.png. With both Compare and Effects rendered at their defaults, use `python Tools/check_render.py` with FFmpeg installed. This camera-specific smoke test checks repeatability, localized reflection changes, diffuse lighting, a visible wave and basic hue and attenuation trends. Keep the same camera, lighting and resolution when comparing runs. The metrics are saved in build/Creek/appearance.json.
+
+The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. The sample counted 369 Nanite proxies for 367 rock placements and two logs, and zero for those components in the fallback capture. The pines and ferns use conventional geometry. The liquid uses a displaced procedural grid. Copying the plugin to another project does not change that project's rendering settings.
+
+Epic describes [Single Layer Water](https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine) and [Lumen's mirror reflection constraint for this shading model](https://dev.epicgames.com/documentation/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine). The comparison uses the host's Lumen settings. It does not establish hardware ray tracing or path-traced ground truth. Expect some shimmer at grazing angles and changes to reflections near screen edges.
+
+Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg on PATH to capture 480 frames in four moving shots. Each shot includes a separate 30-frame warm-up. The first two shots trigger simulated impulses. Allow about 2 GB for intermediate PNGs under Saved/CreekFilm. The result is a 16-second 1080p H.264 movie in build/Creek. Playback cadence is independent of rendering speed.
+
+## How it works
+
+1. Set **Use GPU** and **Resident Surface** on an Open Water Domain, or call Set Resident Surface with true. Set up the terrain first. Keep the actor upright and at unit scale. The diagnostic renderer remains available when the resident backend is unavailable. Supports Resident Surface checks compute, filtering and typed UAV stores. Check the activation return value and bResident.
+2. [OpenWaterGPU.cpp](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterGPU.cpp) uploads the starting field once. The render graph keeps a pooled structured buffer between submissions. Each step reduces the fastest signal, computes a stable timestep, then swaps buffers. See [numerics](Numerics.md). A change to sources or the wall uploads rate and elevation pairs, 8 bytes per cell.
+3. [SurfaceCS](../Plugins/OpenWater/Shaders/OpenWater.usf) writes WaterField, a linear RGBA32F texture. R contains water depth in metres, G and B are local X and Y velocity in m/s and A is bed height in metres. UVs point to cell centres. The material offsets each grid vertex by 100 × (R + A) centimetres in Z and masks dry pixels.
+4. SurfaceHistory is an RGBA16F texture for advected foam coverage, wetness, recent high water in metres and an internal timing offset. The persistent state uses 32 bytes per cell, WaterField uses 16 and SurfaceHistory uses 8. A scratch field adds 32 during integration and a temporary history copy uses another 8. At 192 × 144 this totals 2.53 MiB before resource alignment, mesh buffers, staging and graph overhead.
+5. A 16-byte GPU summary is requested approximately every quarter second of scheduled time, more often while resolving a delayed breach. The CPU sees delayed totals. A [probe](Automation.md) returns 16 bytes per requested point plus 16 bytes for timing. A blocking snapshot copies the whole 32-byte-per-cell state on demand or when switching away from the resident backend. Keep full snapshots out of Tick.
+
+## Water appearance
+
+The [material generator](../Tools/build_materials.py) builds M_OpenWater under the plugin content root. The graph uses depth-dependent Single Layer Water absorption and scattering, [normal detail](../Tools/WaterNormal.hlsl) from free-surface slopes and a filtered gravity-capillary wave spectrum. Short waves use two overlapping advection phases to follow the current without stretching the detail indefinitely. [Light concentration](../Tools/Caustic.hlsl) is an artistic change to transmitted color. The compute shader traces back along the velocity field to move a scalar foam layer. Compression, shear and shallow fast flow generate foam. Coverage decays with a nominal 0.8 s half-life. [Foam detail](../Tools/Foam.hlsl) adds small, filtered bubble patterns to the surface. A wet mark recedes at 0.018 m/s and fades on a dry cell over about seven seconds. The showcase's rock and timber materials use that data plus a baseline darkening at the waterline. These presentation fields do not change the water mass.
+
+An engine test reads the history texture of a 64 × 48 pool. A 2 m/s pulse must produce peak foam above 0.03 after five 30 Hz frames, dropping below a quarter of that peak after 105 more. The local SM6 run gave 0.2413 and 0.0208. The test also checks finite bounded values, retained wetness after draining, eventual drying and clear state on reset.
+
+Set Water Optics takes linear RGB coefficients in inverse centimetres. Increasing absorption attenuates that channel faster with distance. Example starting points in the demo are shown below. These are art settings. Coffee still uses the shallow water dynamics.
+
+| Look | Absorption RGB | Scattering RGB |
+| --- | --- | --- |
+| Clear creek | 0.008, 0.0037, 0.0047 | 0.00028, 0.00082, 0.00072 |
+| Tannins | 0.004, 0.013, 0.033 | 0.002, 0.001, 0.0006 |
+| Coffee | 0.052, 0.13, 0.21 | 0.0038, 0.0018, 0.0008 |
+
+## Local measurements
+
+Win64, UE 5.9.0 Development editor in game mode, D3D12 SM6, desktop GPU, offscreen 1920 × 1080, camera 0, Lumen and Nanite. Run `./Tools/creek.ps1 Profile -SkipBuild` with Python 3. Each run takes 240 CSV profiler samples at frame indices 100 through 339. The workload requests 1/30 simulated second per frame. The 95th percentile uses nearest rank. All times below are milliseconds. The number of passes includes copies after the stable solver has reached the target time.
+
+| Grid | Substep slots | Integration median | Integration p95 | Surface + history median | Whole GPU frame median | Whole GPU frame p95 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 × 48 | 3 | 0.0111 | 0.0116 | 0.0043 | 3.604 | 4.733 |
+| 128 × 96 | 4 | 0.0154 | 0.0177 | 0.0046 | 3.626 | 4.782 |
+| 192 × 144 | 5 | 0.0214 | 0.0230 | 0.0051 | 3.642 | 4.914 |
+| 256 × 192 | 6 | 0.0269 | 0.0348 | 0.0060 | 3.664 | 4.862 |
+
+OpenWaterIntegrate measures the signal reduction and step loop. OpenWaterSurface includes the history copy, foam advection, wetness update and texture writes. They exclude CPU submission, preparation, summary readbacks and water drawing. On the 192-wide run Unreal also reported medians of 0.052 ms for SingleLayerWaterDepthPrepass, 0.084 ms for SingleLayerWater, 0.549 ms for scene-wide LumenReflections and 5.363 ms for FrameTime. Timers can overlap. Use the whole-frame metrics separately. The camera, geometry, GPU and warm shader cache all affect results. These measurements do not predict mobile or console performance.
+
+In the camera 0 image test, disabling the water reflection pass changed the mean absolute RGB channel value by 37.42 levels out of 255 in the water patch and 0.08 in the tree patch. Repeating the clear scene changed the water by 1.51 levels. This comparison measures how visible the effect is in one view.
+
+## Rebuild art assets
+
+The source project contains the required uassets. To rebuild them, first back up any edited generated graphs. The following example expects UE_59_ROOT to contain Engine. It uses Blender 5.3 and UE editor Python. Fetching the [source scans](ThirdParty.md) needs an internet connection and access to Poly Haven. The import skips assets already present. The graph builder replaces expressions on its named materials. Unreal may log a missing Single Layer Water input while the graph is being assembled. Check the completed graph in a fresh process using Compare. That script rejects material compile failures.
+
+```powershell
+./Tools/lab.ps1 Build
+python Tools/fetch_scene.py
+blender -b -t 4 -P Tools/prepare_meshes.py
+$editor = "$env:UE_59_ROOT/Engine/Binaries/Win64/UnrealEditor-Cmd.exe"
+& $editor "$PWD/WaterLab.uproject" -unattended -RenderOffscreen "-ExecutePythonScript=$PWD/Tools/import_scene.py"
+& $editor "$PWD/WaterLab.uproject" -unattended -RenderOffscreen -AllowCommandletRendering -run=pythonscript "-script=$PWD/Tools/build_materials.py"
+./Tools/creek.ps1 Compare -SkipBuild
+```

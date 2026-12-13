@@ -1,0 +1,69 @@
+# OpenWater for Unreal Engine 5.9
+
+OpenWater is a GPU-resident shallow water simulator and Single Layer Water renderer for Unreal Engine 5.9. Try the forest creek with Lumen and Nanite, or break a sink and measure the spill on the floor. Use C++, Blueprint or Unreal MCP to set up an experiment.
+
+**Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
+
+![Forest Creek in Unreal with Lumen reflections and Nanite boulders](Docs/forest-creek.jpg)
+
+## Run Forest Creek on Windows
+
+Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Forest Creek.cmd** or run the following in the repository root.
+
+```powershell
+./Tools/creek.ps1 Play
+```
+
+**Click** the stream to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks and wood between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **Space** pauses the simulation.
+
+The launcher prefers an existing cooked game in Saved/StagedBuilds/Windows. After code changes, use the PowerShell command above to build and run the latest source or `./Tools/standalone.ps1` to cook, stage and test a fresh Win64 Development package.
+
+For a fixed-camera test, run `./Tools/creek.ps1 Compare -SkipBuild` and open `build/Creek/compare.html`. Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg to make a 16-second 1080p flythrough. See the [rendering guide](Docs/Rendering.md) for data flow, material sources, GPU timings and limitations.
+
+The launcher looks for the registered 5.9 installation, then the standard Epic Games directory. Set `$env:UE_59_ROOT` to the folder containing Engine to override it. Use `./Tools/lab.ps1 Editor` to work in the editor. The default map is empty by design. Press Play to spawn the diagnostic sample, or place an Open Water Domain actor yourself.
+
+## Run the simulation lab
+
+Double-click **Play WaterLab.cmd** or run `./Tools/lab.ps1 Play`. The lab shows the simulation clock and volume ledger alongside a simplified mesh.
+
+![The diagnostic GPU preview after the raised sink opens onto a tiled floor](Docs/breach.png)
+
+| Key | Action |
+| --- | --- |
+| 1, 2, 3 | Still sink, draining sink, automatic break after half a second |
+| 4, 5 | Beach run-up and retreat, river around a rock into a wider basin |
+| 6, 7 | Lake at rest, dam break |
+| Space, R | Pause or resume, reset |
+| B, F | Break the sink now, hold to fill |
+| G, C | Toggle compute on supported hardware, switch water and coffee colors |
+
+The default CPU path is useful for repeatable small-domain experiments. Try `./Tools/lab.ps1 Play -Scene 4 -GPU` for the diagnostic compute version of the river. Command-line scene numbers are zero-based. The preview uses procedural geometry and illustrative vertex colors. Foam highlights and coffee color are visual effects. The liquid dynamics stay the same.
+
+## Use the plugin in your project
+
+1. Copy [Plugins/OpenWater](Plugins/OpenWater) into a UE 5.9 C++ project's Plugins directory. Omit Binaries and Intermediate. Enable OpenWater, regenerate project files if needed and build the editor target.
+2. Add **Open Water Domain**. Choose a preset, import an elevation array or sample simple collision. For the displaced water material, enable **Use GPU** and **Resident Surface**. Keep the actor upright and at unit scale. Press Play.
+3. For agent control, optionally add [OpenWaterAgents](Plugins/OpenWaterAgents) to editor targets. It registers eleven native tools through Epic's experimental ToolsetRegistry. Follow the [Blueprint, terrain and MCP guide](Docs/Automation.md).
+
+## Verify changes
+
+| Command | What it does |
+| --- | --- |
+| `./Tools/test.ps1` | Compile the independent C++ test runner and run 21 scenario checks, a radial impulse test and analytical refinement at four resolutions |
+| `./Tools/lab.ps1 Test` | Build Win64 game and editor, run Unreal automation including GPU parity, resident simulation, asynchronous probes and terrain tests |
+| `./Tools/lab.ps1 Test -SkipBuild -SM5` | Repeat the simulation, history and editor tests on D3D11 SM5 |
+| `./Tools/lab.ps1 MCP -SkipBuild` | Exercise the native protocol in a disposable editor with Python 3 |
+| `./Tools/creek.ps1 Effects -SkipBuild` | Render the reference creek, a wave, tannins and coffee. After Compare, run `python Tools/check_render.py` with FFmpeg |
+| `./Tools/creek.ps1 Profile -SkipBuild` | Record 240 GPU timing samples at each of four grid widths using UE's CSV profiler and Python 3 |
+| `./Tools/lab.ps1 Capture -GPU -SkipBuild` | Render a live GPU frame to Saved/Lab.png |
+| `./Tools/film.ps1 -SkipBuild` | Record 630 deterministic CPU frames under Saved/Film and encode build/WaterLab.mp4 with FFmpeg |
+
+Use `python Tools/package.py` to make a runtime plugin zip and the complete source archive with the demo. Both include the MIT license. The archive builder checks the manifests, relative documentation links and zip integrity.
+
+The CPU tests also run with a C++20 compiler on other hosts using the [CI commands](.github/workflows/solver.yml). The Unreal automation report goes to a fresh build/report-* directory. See [math, tolerances and local results](Docs/Numerics.md).
+
+## Development status
+
+The 0.2.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, waterfalls, ocean coupling and pouring. The water is a single-valued height field. The showcase uses Nanite on the surrounding rocks and logs and a displaced procedural mesh for the water.
+
+Contributions from humans and agents are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) or the [OpenWater skill](.agents/skills/openwater/SKILL.md).

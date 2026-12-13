@@ -1,0 +1,63 @@
+# Solver and regression contract
+
+## What the grid solves
+
+Each cell stores depth h, horizontal discharge q = h(u,v), and bed elevation z. Units are metres, seconds and cubic metres. The actor converts positions to Unreal centimetres and reports volumes in litres. Each step updates the two-dimensional Saint-Venant system under constant gravity 9.81 m/s². A column has one bed and one free surface. Airborne flow, vertical jets, overhangs and trapped air are outside this model.
+
+At each face reconstruct both depths against the higher of the two beds. Keep the original wet velocity. Use zero velocity at depths up to 10⁻⁶ m. For each outward normal, calculate a local Lax–Friedrichs (Rusanov) flux using the larger of |normal velocity| + √(g h) on the two reconstructed sides. The pressure and bed source combine to give g(hᵣ² − hₗ²)/4 along that normal. The omitted constant cell pressure sums to zero across opposite faces. A stationary lake should remain stationary, including at a dry bank.
+
+Use explicit Euler with a step of at most 0.42 × cell size divided by the maximum axis signal speed. The signal has a 0.001 m/s lower bound. Bound source withdrawals by available water. Inflow enters at zero momentum. Drains remove the same fraction of local momentum as depth. Divide the remaining momentum by 1 + drag × dt. Dry cells retain residual depth and carry zero momentum. The rectangular perimeter reflects normal velocity. River inflow and outflow are painted interior strips.
+
+The mass residual is current volume + drained − initial − added. We compute it independently of the surface renderer. Breaking a wall lowers the bed without deleting a water column. The raised sink and low floor are adjacent columns, so the spill does not resolve the vertical trajectory through air.
+
+The formulation draws on [Audusse et al., hydrostatic reconstruction](https://www.math.ntnu.no/conservation/2003/044.html) and the dry-bed analytical solution described by [Delestre et al., SWASHES](https://arxiv.org/abs/1110.0288). The numerical and shader code was written for this project.
+
+## Backend tradeoffs
+
+[CPU reference](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterGrid.h) uses two arrays, first-order finite volumes and a global stability bound. First order is deliberately diffusive. Sharp fronts and the exact size of a narrow gap depend on resolution. The simulation uses single precision, with double precision totals. Avoid very large local elevations.
+
+[GPU shader](../Plugins/OpenWater/Shaders/OpenWater.usf) runs through [Unreal RDG](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterGPU.cpp). Each substep clears a scalar, reduces signal speeds in groups of 128, then reads neighbors from the previous buffer and writes to the other buffer. No float atomics on water mass. Two modes use this kernel.
+
+- **Diagnostic GPU** estimates the batch count from the last CPU field. It caps a batch at 32 substeps and accumulated time at 150 ms. Each batch uploads and returns 32 bytes per cell each way. The actor rebuilds the preview mesh on the CPU. Reset and edits discard outdated jobs.
+- **GPU resident** uploads once. The per-cell clock stores simulated time relative to the scheduled end of a batch. Unfinished work carries over as a negative offset. Each positive request schedules a bounded number of passes, using 2.8 m/s for the sink group or 5.5 m/s for the other scenes as a workload estimate. Actual steps use the measured CFL bound. Once the target is reached, extra passes only copy state. A timed breach splits a step at 0.5 simulated seconds, even if scheduled time is already past the break. A paused field only advances when asked. The renderer, data movement and sparse probe API are detailed in [Rendering](Rendering.md).
+
+All paths can lag real time. Use small requests, monitor the returned clock and avoid queuing time faster than the solver can consume it. User edits take effect on the next submission. They do not include a timestamp for replay.
+
+## Tests
+
+`Tools/test.ps1` builds the same C++ grid without Unreal. It runs 32×24, 64×48 and 96×72 at 30 output samples/s. Each run asserts finite nonnegative state, elapsed time and relative volume error below 2 × 10⁻⁵. The thresholds below are for these fixed scenarios.
+
+| Case | Acceptance check |
+| --- | --- |
+| Sink | No drain, combined depth and discharge drift below 10⁻⁵ |
+| Drain | Over 20% removed by 4 s, no spill |
+| Breach | No pre-break leak, wall opens at 0.5 s, over 10% on the far floor at 4 s |
+| Beach | Shore volume beyond 72% of width peaks above 0.08 m³ and falls below 80% of peak by 8 s |
+| River | Inflow, removal and positive downstream momentum beyond the rock |
+| Lake | Uneven bed, dry bank, same rest tolerance as sink |
+| Dam | Front transports over 5% of initial volume beyond 72% of width at 4 s |
+
+An impulse test pushes a 0.5 m deep flat pool at 1.5 m/s peak speed with a 1.4 m radius. For normalized distance r in [0,1], the velocity increment is radial with magnitude (25√5/16) × speed × r × (1 − r²)². Only wet-cell discharges change. Check the starting volume exactly, net horizontal momentum on the symmetric pool, depression after 0.2 s, volume balance and a second impulse over dry ground. The GPU test compares the initial discharge and the evolving wave on a nonuniform bed.
+
+A separate frictionless dam test compares against Ritter's dry-bed solution at one second, before either signal reaches the walls. For ξ = (x − 8)/t and c = √g with a one-metre column, analytical depth in metres is clamp((2c − ξ)/(3c), 0, 1)². Mean absolute depth error must fall by more than 10% with each doubling and end under 2 cm.
+
+| Width | Observed mean absolute depth error |
+| --- | --- |
+| 32 | 2.90 cm |
+| 64 | 2.18 cm |
+| 128 | 1.51 cm |
+| 256 | 0.98 cm |
+
+In the December 13, 2026 local MSVC run the worst relative volume residual was 2.13 × 10⁻⁷. The 64×48 drain removed 16.8 L of 36.17 L in 4 s. Volumes vary with the rasterized basin and drain.
+
+`Tools/lab.ps1 Test` runs the engine tests. GPU parity compares 67×50 fields for seven cases over a single batch up to 0.14 s, including a partial final thread group and an already-open breach. It requires the sum of absolute differences in h, qx, qy and z in each cell below 10⁻⁴, matching duration within 10⁻⁶ seconds and the same mass tolerance. The cell sum mixes units and is a numerical diagnostic. On Windows D3D12 with a high-end desktop GPU the largest observed sum was 3.58 × 10⁻⁷ on SM6. This is short-run agreement. Long-duration drift, frame time and other hardware require separate measurements.
+
+A second GPU test advances a 64×48 sink in twenty 0.1 s batches. It opens the wall at 0.5 s, checks the volume and clock each batch, then tests for a wet floor and a relative integrated absolute depth difference under 0.001. The local SM6 result was 4.32 × 10⁻⁷.
+
+**Resident regression.** For each of seven presets at 67×50, submit 40 batches of 0.05 s with a 21-pass budget. Change a source to a drain in the lake and open the wall in the breach. Compare one final full-field snapshot against the CPU integration. The normalized integrated absolute depth error must be below 0.001, the duration error below 10⁻⁵ s and the relative volume and source ledger errors below 2 × 10⁻⁵. The largest normalized depth difference in the final local tests was 3.46 × 10⁻⁷ on D3D12 SM6 and 3.61 × 10⁻⁷ on D3D11 SM5. A separate actor test requests 0.8 s with a one-substep budget and requires a closed wall while the actual clock is below 0.5 s. It then restores the budget and checks that the wall opens and the floor wets.
+
+**Probe regression.** Queue 6 and 64 points including duplicates and boundary cells in a dam break, intentionally limit work to two steps, advance again before reading, and compare the ordered depth, velocity, bed and original timestamp with the CPU at 10⁻⁵ tolerance.
+
+## Reproduce an individual case
+
+After building, run `./build/water.exe breach 64 120 build/breach.f32`. The arguments are case, width, number of 1/30 s intervals and optional dump path. Output is one JSON line. The raw dump contains frame zero followed by 120 frames without headers. Each frame uses row-major float32 quadruples (h, qx, qy, bed), native byte order. The reported CPU milliseconds include the solver only. Avoid large dump files on limited storage.

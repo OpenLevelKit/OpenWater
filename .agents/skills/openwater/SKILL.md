@@ -1,0 +1,25 @@
+---
+name: openwater
+description: Build, test or control the OpenWater Unreal Engine 5.9 fluid plugin through Blueprint, native Unreal MCP or the portable solver. Use for WaterLab scenarios, terrain, drains, CPU and GPU regressions, and contributions to this free MIT-licensed project.
+---
+
+# OpenWater
+
+Work from the repository containing WaterLab.uproject. See [MIT and sponsorship terms](../../../Docs/Licensing.md) before describing commercial rights. MIT allows free personal and commercial use. Donations and sponsorships are optional. Keep implementation independent of proprietary assets and code.
+
+## Controlling an editor
+
+Use the selected project's Unreal MCP connection. Discover `OpenWaterAgents.OpenWaterToolset` via `list_toolsets`, then use `describe_toolsets` with `include_schemas` for exact names. In search mode use `call_tool` with `toolset_name`, `tool_name` and `arguments`. Inspect `structuredContent.returnValue.error` as well as MCP errors. Prefer an existing matching domain from ListWater. PIE takes precedence over the editor world, so refresh IDs after transitions.
+
+- To measure a spill, create a paused `sink` at width 64, call ControlWater with action `break`, then `step` for 0.25 seconds. InspectWater at u=0.64 and v=0.5 should show positive depth and near-zero volume error. See [the live client](../../../Tools/mcp_smoke.py).
+- A step may consume less time than requested. Compare returned seconds and stop on no progress. Pause ticking before deterministic comparisons. Use `step` for CPU work. Select `resident` for the GPU surface and request `gpu_step` in 0.05 s increments. Query ProbeWater at u,v, then pass its ticket until ready. While bSamplesStale is true, InspectWater reads an older CPU copy. Use `sync` only when a full blocking copy is warranted. See [controls](../../../Docs/Automation.md).
+- Use ImpulseWater for a radial kick without changing volume. The radius is in metres. PaintFlow uses a normalized radius and a signed depth rate. Check the volume ledger after a sequence of either.
+- BakeWaterTerrain replaces initial conditions and requires visibility collision under every point. Use it only for requested edits. Flow brushes affect the current simulation and reset on reconstruction. Do not save a level or publish a patch without authorization.
+
+## Working on rendering
+
+Launch `./Tools/creek.ps1 Play` for Forest Creek. Use the mouse or P for a wave, C to change view, O for optics, L for reflections and N for rock and timber geometry. Use SetWaterOptics to change extinction coefficients in inverse centimetres. Review [rendering](../../../Docs/Rendering.md) before editing shader graphs. Compare matching frames with `./Tools/creek.ps1 Compare -SkipBuild` and collect GPU timestamps with `./Tools/creek.ps1 Profile -SkipBuild`. Run `./Tools/creek.ps1 Effects -SkipBuild` at default settings after Compare and use `python Tools/check_render.py` with FFmpeg to verify the rendered differences. Keep captures and raw profiles out of source packages.
+
+## Changing the solver
+
+Run `./Tools/test.ps1` for the portable suite. Use `./Tools/lab.ps1 Test` for the Win64 editor, game and RHI checks, then `./Tools/lab.ps1 MCP -SkipBuild` for protocol changes. Consult [numerics](../../../Docs/Numerics.md) for units and thresholds. Report which configurations actually ran. Submit a minimal reproducible case with changes to wetting, mass accounting or timing.

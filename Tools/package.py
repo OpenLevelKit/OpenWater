@@ -1,0 +1,94 @@
+"""Create project and drop-in runtime source archives from an explicit allowlist.
+
+Run from any checkout or extracted source folder with Python 3.10+. No engine,
+raw asset downloads, saved state, machine profiles or compiled binaries ship.
+"""
+import json
+from pathlib import Path
+import re
+from urllib.parse import unquote
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / "build"
+PLUGIN = Path("Plugins/OpenWater")
+AGENTS = Path("Plugins/OpenWaterAgents")
+ALLOWED = [
+    "LICENSE", "README.md", "CONTRIBUTING.md", "AGENTS.md", "llms.txt",
+    "Play Forest Creek.cmd", "Play WaterLab.cmd", "WaterLab.uproject",
+    ".gitignore", ".gitattributes", ".github/pull_request_template.md",
+    ".github/workflows/solver.yml", ".agents/skills/openwater/SKILL.md",
+    "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
+    "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
+    "Docs/*.md", "Docs/breach.png", "Docs/forest-creek.jpg", "Tests/*.cpp",
+    "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",
+    "Tools/*.py", "Tools/*.hlsl", "Tools/*.ps1", "Tools/compare.html",
+    "Plugins/OpenWater/Shaders/*.usf", "Plugins/OpenWater/Content/Materials/*.uasset"
+]
+for plugin in PLUGIN, AGENTS:
+    ALLOWED.append(f"{plugin.as_posix()}/{plugin.name}.uplugin")
+    ALLOWED.append(f"{plugin.as_posix()}/LICENSE")
+    ALLOWED.extend(f"{plugin.as_posix()}/Source/**/*.{ext}" for ext in ("h", "cpp", "cs"))
+
+def manifest():
+    files = set()
+    for pattern in ALLOWED:
+        found = list(ROOT.glob(pattern))
+        if not found:
+            raise RuntimeError(f"Missing input {pattern}")
+        for path in found:
+            if not path.is_file() or not path.resolve().is_relative_to(ROOT) or path.is_symlink():
+                raise RuntimeError(f"Unexpected input {path}")
+            files.add(path.relative_to(ROOT))
+    for path in files:
+        source = ROOT / path
+        if path.suffix in (".jpg", ".png", ".uasset"):
+            if source.stat().st_size < 100:
+                raise RuntimeError(f"Empty asset {path}")
+            continue
+        body = source.read_text(encoding="utf-8-sig")
+        if path.suffix in (".uplugin", ".uproject"):
+            json.loads(body)
+        if path.name == "LICENSE" and body != (ROOT/"LICENSE").read_text(encoding="utf-8-sig"):
+            raise RuntimeError(f"License mismatch in {path}")
+        if path.suffix == ".md" or path.name == "llms.txt":
+            for link in re.findall(r"\]\(([^)]+)\)", body):
+                if link.startswith(("https://", "http://", "#")):
+                    continue
+                target = (source.parent / unquote(link.split("#")[0])).resolve().relative_to(ROOT)
+                if target not in files and not any(target in member.parents for member in files):
+                    raise RuntimeError(f"{path} has a missing relative link {link}")
+    return sorted(files)
+
+def package(files, runtime):
+    name = "plugin" if runtime else "source"
+    archive = OUT / f"OpenWater-0.2-{name}.zip"
+    temp = archive.with_suffix(".tmp")
+    with zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
+        for path in files:
+            local = path
+            if runtime:
+                if PLUGIN not in path.parents:
+                    continue
+                local = path.relative_to(PLUGIN)
+            bundle.write(ROOT / path, "OpenWater/" + local.as_posix())
+    with zipfile.ZipFile(temp) as bundle:
+        names = bundle.namelist()
+        prefix = "OpenWater/" if runtime else "OpenWater/Plugins/OpenWater/"
+        required = ["LICENSE", "OpenWater.uplugin", "Content/Materials/M_OpenWater.uasset",
+                    "Content/Materials/RT_Field.uasset", "Shaders/OpenWater.usf",
+                    "Source/OpenWater/Public/OpenWaterDomain.h"]
+        if bundle.testzip() or any(prefix + item not in names for item in required):
+            raise RuntimeError(f"Invalid {name} archive")
+        if any(re.search(r"/(Saved|Binaries|Intermediate|build|DerivedDataCache)/", n) for n in names):
+            raise RuntimeError("Generated folder in archive")
+        if runtime and any("WaterLab" in n or "OpenWaterAgents" in n for n in names):
+            raise RuntimeError("Host or editor asset in runtime plugin")
+    temp.replace(archive)
+    print(f"{archive.name}    {len(names)} files    {archive.stat().st_size:,} bytes")
+
+if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
+    entries = manifest()
+    package(entries, True)
+    package(entries, False)

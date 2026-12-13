@@ -1,0 +1,60 @@
+# Blueprint and agent controls
+
+## First domain
+
+Enable OpenWater, add an **Open Water Domain** actor to a level and choose a preset and a width from 32 to 256. The grid is floor(3 × width / 4) cells high. X and Y are actor-local, with (0,0) at the negative corner. Use unit scale to match the metres reported by the solver. The preview mesh has no collision. The CPU and diagnostic GPU paths use Surface Material or the diagnostic vertex colors. Enable Use GPU and Resident Surface for the plugin's Single Layer Water material.
+
+In Blueprint, call Configure, Set Flow, Break Sink, Advance Water, Sample Water, Get Water Stats, Set Liquid Tint and Reset Water. A paused domain can still step. Set Flow paints a normalized disk of signed vertical depth rate, bounded to ±2 m/s. It overwrites rates inside the disk. A zero rate clears it. Add Water Impulse pushes outward for a positive speed or inward for a negative one. Its radius is in metres, from one cell width to the domain width, and peak speed has magnitude up to 4 m/s. A pulse adds horizontal momentum to wet cells without adding volume. It can be applied while paused. Sample Water returns depth, X velocity, Y velocity and bed elevation in SI units. Coordinates outside the normalized square return zero. Stats use litres and seconds.
+
+Editing construction properties, reloading a level or starting play resets the simulation. Runtime brushes, broken walls and elapsed time are transient. Preset, resolution, initial terrain, tint and play settings can be saved with the actor.
+
+## GPU state and probes
+
+Call **Set Resident Surface** with true to initialize the field immediately. Check the return value. A running actor advances each Tick. To control time manually, pause the actor and call **Advance Resident** with 0 to 1 seconds. Use zero to push a brush or initialize a surface. Success means the work was queued. A frame can leave time outstanding when the CFL limit requires more than Max Resident Steps. The default is 16. Get Water Stats returns delayed GPU totals in litres and elapsed seconds. **Sample Water** and GetGrid use the last CPU snapshot. Check bSamplesStale.
+
+For gameplay, call **Request Water Probes** with 1 to 64 normalized XY pairs on the active resident field. A positive ticket reserves the domain's single pending batch. A zero ticket means unavailable, busy or invalid input. Poll **Poll Water Probes** once per frame with that ticket. Pending never waits on the GPU. Ready consumes the ticket and returns the actual sample time and ordered (depth, velocity X, velocity Y, bed) vectors. For the local surface height in centimetres use 100 × (depth + bed). Unavailable means the request was canceled, failed or already consumed. Cancel Water Probes, a reset or leaving the backend discards the batch. Each probe uses its containing cell, clamped at u or v equal to 1.
+
+**Sync Water Snapshot** blocks on the GPU and refreshes the entire CPU copy. Use it for validation or a handoff. Set Resident Surface with false performs that handoff and leaves the Use GPU preference intact. Advance Water also transfers back for a CPU step. Set Water Optics accepts two linear RGB coefficient triples in inverse centimetres. See [rendering](Rendering.md) for the defaults and the meaning of the channels.
+
+## Your own terrain
+
+1. Place the domain with local Z along gravity's opposite direction. Use width 64 and Cell Metres 0.25 for a 16 × 12 m footprint.
+2. For data import, call Load Terrain with width, cell spacing, local water level and row-major float elevations in metres. Use index y × width + x. Any cell below the water plane starts wet. A wrong array size or invalid value fails without replacing the previous state.
+3. For collision, call Sample Terrain in Blueprint or BakeWaterTerrain through MCP. The first simple visibility hit from above wins, including unintended roofs and props. Every sample must hit. One missing point cancels the entire bake. The brush ignores the domain itself. This is a synchronous setup operation, up to 65,536 traces. Keep it out of Tick.
+4. Inspect the result at several points. A flat bed at −0.25 m and level 0 gives 0.25 m of water. Save the actor only when the edit is wanted. Re-bake after changing resolution or geometry. Custom with missing or mismatched samples starts dry. Hiding the bed assumes the actual geometry occludes the recessed dry mesh.
+
+## Unreal MCP
+
+WaterLab enables the editor-only OpenWaterAgents plugin. For another UE 5.9 project copy it alongside OpenWater and enable it only in editor targets. Use Epic's native Unreal MCP connection. Check Output Log for the server URL and port for the intended editor. On the tested build the local HTTP endpoint defaulted to `http://127.0.0.1:8000/mcp`. Use a trusted local client. The editor may expose other tools with project write access.
+
+In tool search mode, call `list_toolsets`, then `describe_toolsets` with `{"toolset_names":["OpenWaterAgents.OpenWaterToolset"],"include_schemas":true}`. Use the returned schema. An example `call_tool` payload follows.
+
+```json
+{
+  "toolset_name": "OpenWaterAgents.OpenWaterToolset",
+  "tool_name": "CreateWater",
+  "arguments": {"scenario":"sink","width":64,"x":0,"y":0,"z":0}
+}
+```
+
+Read `structuredContent.returnValue`, including its error field. Domain reports contain the actor ID, scenario, width, running state, stats, optical coefficients and a CPU point sample. ProbeWater returns a ticket with its own sample and timestamp.
+
+| Tool | Behavior |
+| --- | --- |
+| ListWater | Enumerate domains in PIE when active, otherwise in the editor world |
+| CreateWater | Spawn paused at world centimetres |
+| ConfigureWater | Set scenario and width, resetting state |
+| InspectWater | Read stats and sample u,v in [0,1] |
+| ControlWater | Use step, reset, play, pause, break, resident, gpu_step, sync, diagnostic or cancel_probe. Play needs a ticking game world |
+| ProbeWater | Queue one live GPU sample with u,v and ticket=0. Poll with the same id and returned ticket until ready |
+| SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
+| ImpulseWater | Apply a single pulse at u,v with radiusMetres and speedMetresPerSecond. A valid pulse over dry ground has no effect |
+| PaintFlow | Set u,v,radius and metresPerSecond for a temporary source or drain |
+| SetWaterPreview | Set useGPU and linear red, green, blue in [0,1] |
+| BakeWaterTerrain | Supply spacing, level and optional halfRange in local metres |
+
+Pause for a repeatable experiment. Use `step` for CPU work in (0,1] seconds. For live GPU data call `resident`, then repeat `gpu_step` with seconds=0.05. Use ProbeWater for a point without a full copy. Only use `sync` if an exact full-field snapshot is needed, then `diagnostic` to return to the diagnostic renderer. Check the simulated clock and stop if progress stalls. The bGPUActive flag describes the configured backend, bResident describes a live persistent field.
+
+Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, breaks the wall, measures the spill, switches to a lake, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. The native automation suite additionally checks baking against a known collision box.
+
+See [Epic's UE 5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes) for the wider editor toolset system. Treat this integration as experimental.
