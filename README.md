@@ -6,7 +6,7 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 ![Daylight on the beach at Tidepool Cove, rendered in WaterLab with Lumen and Nanite](Docs/tidepool-cove.jpg)
 
-[Watch the waves in daylight and at sunset](Docs/tidepool-motion.webp) · 8 seconds of in-engine footage
+[Watch the waves in daylight and at sunset](Docs/tidepool-motion.webp) · [Follow the launch through the cove](Docs/survey-motion.webp) · 8 seconds each
 
 ## Run the showcases on Windows
 

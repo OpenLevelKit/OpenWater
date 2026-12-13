@@ -1,5 +1,9 @@
 # Wakes from moving pressure
 
+![The survey launch lifts its bow over its wake at Tidepool Cove](survey-launch.jpg)
+
+[Watch the daylight and sunset passes](survey-motion.webp) · 8 seconds rendered in WaterLab
+
 Use **Start Water Wake** on an Open Water Domain to drive a traveling wave through a river or pool. The wake changes the momentum stored on the grid. It can deflect around terrain, reach the shore and keep traveling after the source stops. A dry basin stays dry. No inlet or drain is involved.
 
 ## Prescribing a path
@@ -74,6 +78,8 @@ python Tools/check_render.py --scene Survey
 ```
 
 The first command starts three fresh game processes at 30 simulation frames per second and writes `build/Survey/wake.json`. At six fixed times the test takes blocking snapshots. It verifies track position, pressure timing, zero added or removed water, residual volume error and the wave more than 1.6 m behind the centre. It compares CRC32 checksums of all 110,592 cells between the spray-on and spray-off passages on the same GPU. Each cell contains depth, both momentum components and bed elevation. Checksums are compared within the run. They need not be portable across drivers or devices.
+
+Still captures, the reel and the three controls give the renderer 150 frames to settle before the simulation clock starts. At frame 90 each control and appearance test also checks the sunlit deck. In the 46 × 19 patch of the reduced image, at least 170 pixels must have all channels above 166 and fewer than 100 can have all channels below 32. This caught a dark deck on a first Vulkan capture even though the frame as a whole looked similar.
 
 UE 5.9.0 on Windows, desktop GPU, D3D12 SM6, 384 × 288 grid at 6.25 cm spacing, 0.235 m peak head and 1920 × 1080 output gave these results.
 
