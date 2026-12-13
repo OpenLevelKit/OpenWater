@@ -2,10 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "PixelFormat.h"
 #include "OpenWaterGrid.h"
 #include "OpenWaterDomain.generated.h"
 
 class UProceduralMeshComponent;
+struct FWaterOutput;
 
 UENUM(BlueprintType)
 enum class EOpenWaterPreset : uint8 { Sink, Drain, Breach, Beach, River, Lake, Dam, Custom };
@@ -234,6 +236,8 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> UnderwaterMID;
     void UpdateViewTransform();
     void ReleaseView();
+    FWaterOutput GetWaterOutput() const;
+    class UTextureRenderTarget2D* MakeWaterTarget(EPixelFormat Format,int32 Scale=1);
     void ReleaseSurface();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> SheetMaterial;

@@ -25,6 +25,14 @@ struct FWaterMeterSample
     double Seconds,Depth,AddedDepth,RemovedDepth;
 };
 
+// Capture the destinations together when submitting a batch. Empty output
+// advances only the numerical state, e.g. for probes and reference tests.
+struct FWaterOutput
+{
+    class FTextureRenderTargetResource* Field=nullptr;
+    class FTextureRenderTargetResource* History=nullptr;
+};
+
 // The render thread owns State and the telemetry readback. No per-frame
 // field transfer. The game thread explicitly requests a snapshot on handoff.
 struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSafe>
@@ -43,8 +51,8 @@ struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSaf
     bool bInitialized = false;
     TQueue<FWaterMeterSample,EQueueMode::Spsc> Reports;
 
-    void Advance(const OpenWater::Grid& Grid, float Seconds, int32 Steps, class FTextureRenderTargetResource* Target,
-        class FTextureRenderTargetResource* History=nullptr,FVector4f Impulse=FVector4f(0,0,0,0));
+    void Advance(const OpenWater::Grid& Grid, float Seconds, int32 Steps, FWaterOutput Output={},
+        FVector4f Impulse=FVector4f(0,0,0,0));
     bool Snapshot(OpenWater::Grid& Grid);
 };
 

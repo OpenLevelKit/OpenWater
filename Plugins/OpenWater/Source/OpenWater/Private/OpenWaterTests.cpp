@@ -172,7 +172,7 @@ bool FWaterPourTest::RunTest(const FString&)
         const int32 Stall=Cup ? 3 : 9;
         for (int32 Frame=0;Frame<32;++Frame)
         {
-            Stream->Advance(GPU,.05f,Frame==Stall ? 1 : 32,nullptr);
+            Stream->Advance(GPU,.05f,Frame==Stall ? 1 : 32);
             if (!TestTrue(TEXT("Pour snapshot"),Stream->Snapshot(GPU))) return false;
             const double Lag=Stream->Scheduled-GPU.time;
             TestTrue(TEXT("Pour backlog"),Frame==Stall ? Lag>.001 : FMath::Abs(Lag)<1.e-5);
@@ -226,7 +226,7 @@ bool FWaterWakeTest::RunTest(const FString&)
         {
             // Start with a deliberate short budget. Check the completed
             // solution at t=1.5 and again after the moving pressure is gone.
-            Stream->Advance(GPU,.0625f,Frame==1 ? 1 : 16,nullptr);
+            Stream->Advance(GPU,.0625f,Frame==1 ? 1 : 16);
             CPU.Advance(.0625,16);
             if (Frame!=24 && Frame!=45) continue;
             if (!Stream->Snapshot(GPU)) return false;
@@ -305,7 +305,7 @@ bool FWaterOceanTest::RunTest(const FString&)
         const int32 Frames=bPulse ? 32 : bRiver ? 256 : bTide ? 96 : 8;
         for (int32 Frame=0;Frame<Frames;++Frame)
         {
-            Stream->Advance(GPU,.125f,16,nullptr);
+            Stream->Advance(GPU,.125f,16);
             CPU.Advance(.125,32);
         }
         if (!TestTrue(TEXT("Open edge snapshot"),Stream->Snapshot(GPU))) return false;
@@ -375,7 +375,7 @@ bool FWaterLedgerTest::RunTest(const FString&)
     };
     for (int32 Frame=1;Frame<=1200;++Frame)
     {
-        Stream->Advance(GPU,.125f,12,nullptr);
+        Stream->Advance(GPU,.125f,12);
         if (Frame%100) continue;
         if (!TestTrue(TEXT("Ledger snapshot"),Stream->Snapshot(GPU))) return false;
         TestTrue(TEXT("No clock debt"),FMath::Abs(Stream->Scheduled-GPU.time)<1.e-5);
@@ -430,7 +430,7 @@ bool FWaterSwashTest::RunTest(const FString&)
         const int32 Steps=B==0 ? 1 : 12;
         Target+=.1f;
         CPU.Advance(Target-CPU.time,Steps);
-        Stream->Advance(GPU,.1f,Steps,nullptr);
+        Stream->Advance(GPU,.1f,Steps);
         if (B%4!=3) continue;
         if (!TestTrue(TEXT("Swash snapshot"),Stream->Snapshot(GPU))) return false;
         TestTrue(TEXT("Clock caught up"),FMath::Abs(GPU.time-Target)<1.e-5 && FMath::Abs(CPU.time-Target)<1.e-5);
@@ -481,7 +481,7 @@ bool FWaterResidentTest::RunTest(const FString&)
                 Stream->bDirty=true;
             }
             CPU.Advance(.05f,21);
-            Stream->Advance(GPU,.05f,21,nullptr);
+            Stream->Advance(GPU,.05f,21);
         }
         TestTrue(TEXT("CPU copy untouched during playback"),GPU.time==0 && GPU.added==0 && GPU.removed==0);
         if (!TestTrue(TEXT("Explicit snapshot"),Stream->Snapshot(GPU))) return false;
@@ -504,8 +504,8 @@ bool FWaterResidentTest::RunTest(const FString&)
     Reference.Reset(OpenWater::Scene::Lake,67);
     Sample=Reference;
     auto Surface=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
-    Surface->Advance(Sample,0,0,nullptr);
-    Surface->Advance(Sample,0,0,nullptr,nullptr,FVector4f(.32f,.47f,1.25f,1.8f));
+    Surface->Advance(Sample,0,0);
+    Surface->Advance(Sample,0,0,{},FVector4f(.32f,.47f,1.25f,1.8f));
     if (!TestTrue(TEXT("Impulse snapshot"),Surface->Snapshot(Sample))) return false;
     TestTrue(TEXT("Impulse adds no water"),Sample.Volume()==Sample.initial);
     TestTrue(TEXT("Impulse adds no time"),Sample.time==0);
@@ -523,7 +523,7 @@ bool FWaterResidentTest::RunTest(const FString&)
         }
     }
     TestTrue(TEXT("Impulse generates momentum"),Peak>.1f);
-    Surface->Advance(Sample,.2f,40,nullptr);
+    Surface->Advance(Sample,.2f,40);
     Reference.Advance(.2f,40);
     if (!TestTrue(TEXT("Ripple snapshot"),Surface->Snapshot(Sample))) return false;
     double Difference=0;
@@ -551,14 +551,14 @@ public:
             Start=FPlatformTime::Seconds();
             CPU.Reset(OpenWater::Scene::Dam,67);
             auto Stream=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
-            Stream->Advance(CPU,1.f,2,nullptr); // intentionally under budget
+            Stream->Advance(CPU,1.f,2); // intentionally under budget
             Indices={0,1,33,34,67*50-1,33};
             if (Batch==1)
                 while (Indices.Num()<64) Indices.Add((Indices.Num()*53)%(67*50));
             Job=MakeShared<FWaterProbeJob,ESPMode::ThreadSafe>();
             Job->Dispatch(Stream,Indices);
             // Advance again before polling. The probe must sample the earlier frame.
-            Stream->Advance(CPU,.1f,16,nullptr);
+            Stream->Advance(CPU,.1f,16);
             CPU.Advance(1,2);
             return false;
         }

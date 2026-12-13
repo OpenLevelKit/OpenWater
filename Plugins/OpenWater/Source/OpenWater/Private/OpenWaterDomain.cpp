@@ -174,7 +174,7 @@ int32 AOpenWaterDomain::RequestWaterProbes(const TArray<FVector2D>& Points)
         const int32 Y=FMath::Min(Grid.height-1,int32(float(Point.Y)*Grid.height));
         ProbeIndices.Add(Y*Grid.width+X);
     }
-    if (Resident->bDirty) Resident->Advance(Grid,0,0,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
+    if (Resident->bDirty) Resident->Advance(Grid,0,0,GetWaterOutput());
     Probe=MakeShared<FWaterProbeJob,ESPMode::ThreadSafe>();
     Probe->Dispatch(Resident,MoveTemp(ProbeIndices));
     ProbeSerial=ProbeSerial==MAX_int32 ? 1 : ProbeSerial+1;
@@ -202,7 +202,7 @@ bool AOpenWaterDomain::SyncWaterSnapshot()
 {
     if (!Resident) return true;
     const bool WasBroken=Grid.broken;
-    if (Resident->bDirty) Resident->Advance(Grid,0,0,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
+    if (Resident->bDirty) Resident->Advance(Grid,0,0,GetWaterOutput());
     if (!Resident->Snapshot(Grid)) return false;
     if (WasBroken!=Grid.broken) Refresh(true);
     Latest.Seconds=Grid.time;
@@ -211,6 +211,27 @@ bool AOpenWaterDomain::SyncWaterSnapshot()
     Latest.RemovedLitres=1000*Grid.removed;
     Latest.bSamplesStale=false;
     return true;
+}
+
+UTextureRenderTarget2D* AOpenWaterDomain::MakeWaterTarget(EPixelFormat Format,int32 Scale)
+{
+    auto* Texture=NewObject<UTextureRenderTarget2D>(this);
+    Texture->bCanCreateUAV=true;
+    Texture->Filter=TF_Bilinear;
+    Texture->AddressX=TA_Clamp;
+    Texture->AddressY=TA_Clamp;
+    Texture->ClearColor=FLinearColor::Transparent;
+    Texture->InitCustomFormat(Grid.width*Scale,Grid.height*Scale,Format,true);
+    Texture->UpdateResourceImmediate(true);
+    return Texture;
+}
+
+FWaterOutput AOpenWaterDomain::GetWaterOutput() const
+{
+    FWaterOutput Out;
+    Out.Field=WaterField->GameThread_GetRenderTargetResource();
+    Out.History=SurfaceHistory->GameThread_GetRenderTargetResource();
+    return Out;
 }
 
 void AOpenWaterDomain::ReleaseSurface()
@@ -239,21 +260,8 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     {
         Pending.Reset();
         Backlog=0;
-        WaterField=NewObject<UTextureRenderTarget2D>(this);
-        WaterField->bCanCreateUAV=true;
-        WaterField->Filter=TF_Bilinear;
-        WaterField->AddressX=TA_Clamp;
-        WaterField->AddressY=TA_Clamp;
-        WaterField->InitCustomFormat(Grid.width,Grid.height,PF_A32B32G32R32F,true);
-        WaterField->UpdateResourceImmediate(true);
-        SurfaceHistory=NewObject<UTextureRenderTarget2D>(this);
-        SurfaceHistory->bCanCreateUAV=true;
-        SurfaceHistory->Filter=TF_Bilinear;
-        SurfaceHistory->AddressX=TA_Clamp;
-        SurfaceHistory->AddressY=TA_Clamp;
-        SurfaceHistory->ClearColor=FLinearColor::Transparent;
-        SurfaceHistory->InitCustomFormat(Grid.width,Grid.height,PF_FloatRGBA,true);
-        SurfaceHistory->UpdateResourceImmediate(true);
+        WaterField=MakeWaterTarget(PF_A32B32G32R32F);
+        SurfaceHistory=MakeWaterTarget(PF_FloatRGBA);
         WaterMID=UMaterialInstanceDynamic::Create(WaterMaterial,this);
         WaterMID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
         WaterMID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
@@ -289,7 +297,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     if (Grid.pour.Pending(Latest.Seconds)) Signal=FMath::Max(Signal,Grid.pour.signal);
     const int32 Steps=Seconds>0 ? FMath::Clamp(FMath::CeilToInt(Seconds*Signal/(0.42f*Grid.dx))+1,1,
         FMath::Clamp(MaxResidentSteps,1,64)) : 0;
-    Resident->Advance(Grid,Seconds,Steps,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
+    Resident->Advance(Grid,Seconds,Steps,GetWaterOutput());
     Latest.bSamplesStale|=Seconds>0;
     Latest.SubstepSlots=Steps;
     WaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
@@ -398,7 +406,7 @@ bool AOpenWaterDomain::AddWaterImpulse(float U,float V,float RadiusMetres,float 
     if (!Grid.CanImpulse(U,V,RadiusMetres,SpeedMetresPerSecond)) return false;
     if (Resident)
     {
-        Resident->Advance(Grid,0,0,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource(),
+        Resident->Advance(Grid,0,0,GetWaterOutput(),
             FVector4f(U,V,RadiusMetres,SpeedMetresPerSecond));
         Latest.bSamplesStale=true;
     }

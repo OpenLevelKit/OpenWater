@@ -392,7 +392,7 @@ bool FWaterResident::CollectMeter()
     return true;
 }
 
-void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Steps,FTextureRenderTargetResource* Target,FTextureRenderTargetResource* History,FVector4f Impulse)
+void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Steps,FWaterOutput Output,FVector4f Impulse)
 {
     const uint32 N=uint32(Grid.cells.size());
     TArray<FPacket> Initial;
@@ -421,7 +421,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
     const bool bRead=Scheduled>=NextMeter || Batch.BreakAt<=0;
     if (bRead) NextMeter=Scheduled+0.25;
     ENQUEUE_RENDER_COMMAND(OpenWaterResident)(
-        [Owner=AsShared(),Initial=MoveTemp(Initial),Updates=MoveTemp(Updates),Batch,Target,History,N,
+        [Owner=AsShared(),Initial=MoveTemp(Initial),Updates=MoveTemp(Updates),Batch,Output,N,
             Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag,bRead,Time=Scheduled](FRHICommandListImmediate& Cmd)
         {
             Owner->CollectMeter();
@@ -434,11 +434,11 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                 RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSolver,"OpenWater.Solver %u cells x %d",N,Batch.Steps);
                 Input=Simulate(Graph,Input,N,Width,Pitch,Drag,Batch,Updates);
             }
-            if (Target && History)
+            if (Output.Field && Output.History)
             {
                 RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSurface,"OpenWater.Surface");
-                auto* Texture=Graph.RegisterExternalTexture(CreateRenderTarget(Target->GetRenderTargetTexture(),TEXT("OpenWater.Surface")));
-                auto* Detail=Graph.RegisterExternalTexture(CreateRenderTarget(History->GetRenderTargetTexture(),TEXT("OpenWater.History")));
+                auto* Texture=Graph.RegisterExternalTexture(CreateRenderTarget(Output.Field->GetRenderTargetTexture(),TEXT("OpenWater.Surface")));
+                auto* Detail=Graph.RegisterExternalTexture(CreateRenderTarget(Output.History->GetRenderTargetTexture(),TEXT("OpenWater.History")));
                 auto* Prior=Graph.CreateTexture(Detail->Desc,TEXT("OpenWater.PreviousHistory"));
                 AddCopyTexturePass(Graph,Detail,Prior);
                 auto* S=Graph.AllocParameters<FWaterSurfaceCS::FParameters>();
@@ -487,7 +487,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
 bool FWaterResident::Snapshot(OpenWater::Grid& Grid)
 {
     if (!bInitialized) return false;
-    if (bDirty) Advance(Grid,0,0,nullptr);
+    if (bDirty) Advance(Grid,0,0);
     TArray<FPacket> Data;
     FVector2d Integrated{0,0};
     const int32 Count=int32(Grid.cells.size());
