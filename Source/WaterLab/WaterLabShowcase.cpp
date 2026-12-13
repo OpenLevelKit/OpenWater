@@ -339,7 +339,8 @@ void AWaterLabHUD::SampleShowcase()
                 ProbeTime,Time,Front,Stats.ErrorLitres/FMath::Max(1.,Stats.Litres));
         }
         else
-            UE_LOG(LogTemp,Display,TEXT("WaterLab: Profile scheduled=%.6f seconds=%.6f"),ProbeTime,Time);
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Profile scheduled=%.6f seconds=%.6f slots=%d"),
+                ProbeTime,Time,Domain->GetWaterStats().SubstepSlots);
     }
     if (bSwash ? (Frames>660 || Frames%6!=0) : Frames!=365) return;
     TArray<FVector2D> Points;

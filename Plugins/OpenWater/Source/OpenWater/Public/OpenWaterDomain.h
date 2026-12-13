@@ -22,6 +22,9 @@ struct OPENWATER_API FOpenWaterStats
     /** Requested clock for the resident surface. Seconds is the latest completed sample. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double ScheduledSeconds = 0;
+    /** Dispatch budget, including any unused substep slots, for the latest resident batch. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    int32 SubstepSlots = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double Litres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")

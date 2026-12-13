@@ -25,8 +25,18 @@ def profile(path, width):
             raise RuntimeError(f"Missing timestamps for {name}")
         results[name] = dict(median=round(statistics.median(values), 5),
                              p95=values[math.ceil(.95 * len(values)) - 1])
+    # The meter runs periodically. Including idle zeros would erase its cost.
+    name = "GPU/OpenWaterMeter"
+    if name in rows[0]:
+        values = sorted(float(row[name] or 0) for row in rows)
+        if any(not math.isfinite(v) or v < 0 for v in values):
+            raise RuntimeError("Invalid meter timings")
+        active = [v for v in values if v > 0]
+        if len(active) < 10:
+            raise RuntimeError("Insufficient meter timings")
+        results[name] = dict(median=round(statistics.median(active), 5),
+                             p95=active[math.ceil(.95 * len(active)) - 1], active_frames=len(active))
     return dict(width=width, height=width*3//4, cell_metres=24/width,
-                substep_slots=min(16, math.ceil((5.5 / 30) / (.42 * (24/width))) + 1),
                 first_frame=100, sample_frames=len(rows), milliseconds=results)
 
 def metadata(path):
@@ -37,7 +47,10 @@ def metadata(path):
             raise ValueError(f"Missing {pattern} in {path.name}")
         return found.groups()
     scene,x,y,camera,optics = match(r"WaterLab: View (\w+) (\d+) x (\d+), camera=(\d), optics=(\d)")
-    scheduled,completed = map(float,match(r"WaterLab: Profile scheduled=([\d.]+) seconds=([\d.]+)"))
+    scheduled,completed,slots = match(r"WaterLab: Profile scheduled=([\d.]+) seconds=([\d.]+) slots=(\d+)")
+    scheduled,completed = float(scheduled),float(completed)
+    if not 1 <= int(slots) <= 64:
+        raise ValueError("Invalid resident substep budget")
     scale = float(match(r"WaterLab: r.ScreenPercentage=([\d.]+)")[0])
     dynamic = int(match(r"WaterLab: r.DynamicRes.OperationMode=(\d+)")[0])
     if scale!=100 or dynamic!=0 or abs(scheduled-completed)>.001:
@@ -48,7 +61,7 @@ def metadata(path):
         "r.Lumen.Reflections.Allow","r.Lumen.DiffuseIndirect.Allow","r.DynamicGlobalIlluminationMethod",
         "r.Water.SingleLayer.Reflection","r.ReflectionMethod","r.Nanite")):
         raise ValueError("Expected the default Lumen and Nanite settings")
-    settings = dict(scene=scene,camera=int(camera),optics=int(optics),output=[int(x),int(y)],
+    settings = dict(scene=scene,substep_slots=int(slots),camera=int(camera),optics=int(optics),output=[int(x),int(y)],
                     screen_percent=scale,dynamic_resolution=False,
                     engine=match(r"LogInit: Engine Version: (\S+)")[0],
                     gpu=match(r"LogRHI:\s+Name: ([^\r\n]+)")[0].strip(),
@@ -118,6 +131,9 @@ if __name__ == "__main__":
         summary = profile(Path(capture), int(width))
         if log:
             summary["settings"] = metadata(Path(log[0]))
+            summary["substep_slots"] = summary["settings"].pop("substep_slots")
+            if "GPU/OpenWaterMeter" not in summary["milliseconds"]:
+                raise ValueError("Missing OpenWater meter GPU timer")
     Path(output).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(summary["width"], "x", summary["height"], "solver median / p95 ms",
           summary["milliseconds"]["GPU/OpenWaterSolver"])

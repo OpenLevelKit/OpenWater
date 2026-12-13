@@ -14,6 +14,7 @@ namespace
 {
 DECLARE_GPU_STAT_NAMED(OpenWaterSolver,TEXT("OpenWaterSolver"));
 DECLARE_GPU_STAT_NAMED(OpenWaterSurface,TEXT("OpenWaterSurface"));
+DECLARE_GPU_STAT_NAMED(OpenWaterMeter,TEXT("OpenWaterMeter"));
 
 struct FPacket
 {
@@ -381,6 +382,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
             }
             if (bRead && !Owner->bReading)
             {
+                RDG_EVENT_SCOPE_STAT(Graph,OpenWaterMeter,"OpenWater.Meter");
                 auto* Summary=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector4f),1),TEXT("OpenWater.Totals"));
                 auto* T=Graph.AllocParameters<FWaterTotalsCS::FParameters>();
                 T->Count=N;

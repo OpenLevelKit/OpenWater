@@ -263,6 +263,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         FMath::Clamp(MaxResidentSteps,1,64)) : 0;
     Resident->Advance(Grid,Seconds,Steps,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
     Latest.bSamplesStale|=Seconds>0;
+    Latest.SubstepSlots=Steps;
     WaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     UpdatePourMesh(Resident->Scheduled);
     return true;

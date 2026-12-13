@@ -199,6 +199,57 @@ bool FWaterPourTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterLedgerTest,"OpenWater.GPU.Ledger",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FWaterLedgerTest::RunTest(const FString&)
+{
+    if (!FWaterGPUJob::Supported()) return false;
+    OpenWater::Grid GPU;
+    GPU.Reset(OpenWater::Scene::Custom,65);
+    GPU.dx=.1f;
+    for (auto& Cell : GPU.cells) Cell.h=.25f;
+    GPU.initial=GPU.Volume();
+    const double Area=double(GPU.dx)*GPU.dx;
+    constexpr float Flow=.08f;
+    constexpr double Start=28800.375;
+    GPU.time=Start;
+    if (!GPU.StartPour({.19f,.5f,.21f,.64f,.8f,Flow,150.f})) return false;
+    for (int32 Y=18;Y<30;++Y)
+    for (int32 X=47;X<51;++X) GPU.rates[Y*GPU.width+X]=float(-Flow/(48*Area));
+    auto Stream=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+    double Peak=0,PeakMeter=0;
+    int32 Reports=0;
+    auto Error=[&](double T,double Added,double Removed,double Volume)
+    {
+        const double ExpectedIn=GPU.pour.Volumes(T).landed;
+        const double ExpectedOut=(T-Start)*Flow;
+        const double Scale=FMath::Max(GPU.initial,ExpectedOut);
+        return FMath::Max3(FMath::Abs(Added-ExpectedIn),FMath::Abs(Removed-ExpectedOut),
+            FMath::Abs(Volume+Removed-Added-GPU.initial))/Scale;
+    };
+    for (int32 Frame=1;Frame<=1200;++Frame)
+    {
+        Stream->Advance(GPU,.125f,12,nullptr);
+        if (Frame%100) continue;
+        if (!TestTrue(TEXT("Ledger snapshot"),Stream->Snapshot(GPU))) return false;
+        TestTrue(TEXT("No clock debt"),FMath::Abs(Stream->Scheduled-GPU.time)<1.e-5);
+        Peak=FMath::Max(Peak,Error(GPU.time,GPU.added,GPU.removed,GPU.Volume()));
+        TPair<double,FVector4f> Report;
+        while (Stream->Reports.Dequeue(Report))
+        {
+            ++Reports;
+            const auto& R=Report.Value;
+            PeakMeter=FMath::Max(PeakMeter,Error(Report.Key+R.W,R.Y*Area,R.Z*Area,R.X*Area));
+        }
+    }
+    AddInfo(FString::Printf(TEXT("Ledger 150 s, %d reports, snapshot error %.8g, meter error %.8g"),
+        Reports,Peak,PeakMeter));
+    TestTrue(TEXT("Repeated meter samples"),Reports>10);
+    TestTrue(TEXT("Meter agrees with integrated supply"),PeakMeter<2.e-5);
+    TestTrue(TEXT("Snapshots conserve long flow"),Peak<2.e-5);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSwashTest,"OpenWater.GPU.Swash",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FWaterSwashTest::RunTest(const FString&)

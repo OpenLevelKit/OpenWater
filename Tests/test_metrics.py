@@ -16,21 +16,22 @@ from unreal_log import read_log
 class CaptureTests(unittest.TestCase):
     def test_window_and_nearest_rank(self):
         names = ("GPU/OpenWaterSolver", "GPU/OpenWaterSurface", "GPU/SingleLayerWaterDepthPrepass",
-                 "GPU/SingleLayerWater", "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPUTime", "FrameTime")
+                 "GPU/SingleLayerWater", "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPUTime", "FrameTime", "GPU/OpenWaterMeter")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "frames.csv"
             with path.open("w", newline="", encoding="utf-8-sig") as stream:
                 writer = csv.writer(stream)
                 writer.writerow(names)
                 for index in range(339):
-                    writer.writerow([index] * len(names))
+                    writer.writerow([index] * (len(names)-1)+[index if index%8==0 else 0])
             with self.assertRaisesRegex(RuntimeError, "Short capture"):
                 profile(path, 384)
             with path.open("a", newline="") as stream:
-                csv.writer(stream).writerow([339] * len(names))
+                csv.writer(stream).writerow([339] * (len(names)-1)+[0])
             summary = profile(path, 384)
             self.assertEqual(summary["sample_frames"], 240)
             self.assertEqual(summary["milliseconds"]["GPUTime"], {"median":219.5,"p95":327})
+            self.assertEqual(summary["milliseconds"]["GPU/OpenWaterMeter"], {"median":220,"p95":328,"active_frames":30})
 
     def test_matched_runs(self):
         normal = {"settings":{"scene":"Shore","output":[2560,1440]},
