@@ -57,16 +57,21 @@ Set Water Optics takes linear RGB coefficients in inverse centimetres. Increasin
 
 ## Local measurements
 
-Win64, UE 5.9.0 Development editor in game mode, D3D12 SM6, desktop GPU, offscreen 1920 × 1080, camera 0, Lumen and Nanite. Run `./Tools/creek.ps1 Profile -SkipBuild` with Python 3. Each run takes 240 CSV profiler samples at frame indices 100 through 339. The workload requests 1/30 simulated second per frame. The 95th percentile uses nearest rank. All times below are milliseconds. The number of passes includes copies after the stable solver has reached the target time. The profiler now captures GPU/OpenWaterSolver, including preparation and the integration loop, at widths 64, 128, 192, 256 and 512. Select a subset with `-Widths 192,512`. The earlier four-width measurements below used the narrower GPU/OpenWaterIntegrate scope.
+The Forest Creek test compares the solver at `d3ab0cc` to the fused reduction at `228be52`. The scene, solver timestep budget and visual features were unchanged. Win64 UE 5.9.0 Development editor in game mode, D3D12 SM6, desktop GPU, offscreen 1920 × 1080, camera 0, Lumen and Nanite. These measurements isolate the kernel change before adding the wave maker.
 
-| Grid | Substep slots | Integration median | Integration p95 | Surface + history median | Whole GPU frame median | Whole GPU frame p95 |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 64 × 48 | 3 | 0.0111 | 0.0116 | 0.0043 | 3.604 | 4.733 |
-| 128 × 96 | 4 | 0.0154 | 0.0177 | 0.0046 | 3.626 | 4.782 |
-| 192 × 144 | 5 | 0.0214 | 0.0230 | 0.0051 | 3.642 | 4.914 |
-| 256 × 192 | 6 | 0.0269 | 0.0348 | 0.0060 | 3.664 | 4.862 |
+Run `./Tools/creek.ps1 Profile -SkipBuild` with Python 3 after building each version. Use `-Widths 192,512` for a subset. Each grid runs in a fresh process at 1/30 simulated second requested per frame. The CSV profiler supplies 240 samples from frame indices 100 through 339. We ran the entire matrix three times per version, in baseline then optimized order. The table reports the median of the three run medians and the median of the three nearest-rank p95 values. Times are in milliseconds. Slot counts include copy-only slots after completion. An asynchronous summary at frame 90 reported 2.667 simulated seconds on the 512-wide run. The summary lags by design and is not a per-frame measure of completed work.
 
-OpenWaterIntegrate measures the signal reduction and step loop. OpenWaterSurface includes the history copy, foam advection, wetness update and texture writes. They exclude CPU submission, preparation, summary readbacks and water drawing. On the 192-wide run Unreal also reported medians of 0.052 ms for SingleLayerWaterDepthPrepass, 0.084 ms for SingleLayerWater, 0.549 ms for scene-wide LumenReflections and 5.363 ms for FrameTime. Timers can overlap. Use the whole-frame metrics separately. The camera, geometry, GPU and warm shader cache all affect results. These measurements do not predict mobile or console performance.
+| Grid | Slots | Solver before | Solver after | Solver reduction | Solver p95 after | Surface after | GPU frame before | GPU frame after | GPU frame p95 after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 64 × 48 | 3 | 0.01350 | 0.00930 | 31.1% | 0.00980 | 0.00430 | 3.683 | 3.864 | 4.972 |
+| 128 × 96 | 4 | 0.01850 | 0.01090 | 41.1% | 0.01150 | 0.00460 | 3.691 | 3.721 | 4.949 |
+| 192 × 144 | 5 | 0.02370 | 0.01420 | 40.1% | 0.01480 | 0.00510 | 3.742 | 3.668 | 4.984 |
+| 256 × 192 | 6 | 0.03090 | 0.01840 | 40.5% | 0.01900 | 0.00590 | 3.722 | 3.693 | 5.013 |
+| 512 × 384 | 11 | 0.09010 | 0.06990 | 22.4% | 0.07050 | 0.00840 | 3.790 | 3.782 | 5.088 |
+
+OpenWaterSolver includes preparation, the CFL signal reductions and integration. OpenWaterSurface includes a history copy, foam advection, wetness and texture output. CPU submission, summary readbacks and water drawing are separate. At 192 × 144 the optimized run medians were 0.051 ms for SingleLayerWaterDepthPrepass, 0.084 ms for SingleLayerWater, 0.552 ms for scene-wide LumenReflections and 6.155 ms for FrameTime. Timers can overlap.
+
+The fused kernel lowered median solver time by 22–41% on this machine. Whole-frame changes were mixed. At 64 × 48 the median GPU frame time rose by 0.181 ms despite a solver saving of 0.0042 ms. Lighting and drawing dominate this scene. These figures cannot establish an FPS advantage over other products or predict mobile and console results. See [comparison methodology](ReferenceReview.md).
 
 In the camera 0 image test, disabling the water reflection pass changed the mean absolute RGB channel value by 37.42 levels out of 255 in the water patch and 0.08 in the tree patch. Repeating the clear scene changed the water by 1.51 levels. This comparison measures how visible the effect is in one view.
 
