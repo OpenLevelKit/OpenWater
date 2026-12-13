@@ -6,12 +6,16 @@ param(
     [ValidateRange(0,6)][int]$Scene=2,
     [switch]$GPU,
     [switch]$SM5,
+    [switch]$Vulkan,
     [switch]$MobilePreview,
     [switch]$SkipBuild
 )
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
+    if ($Vulkan -and ($SM5 -or $MobilePreview -or $Action -ne 'Test')) {
+        throw 'Vulkan uses SM6 in Test. Omit SM5 and MobilePreview.'
+    }
     if ($MobilePreview -and ($SM5 -or $Action -notin 'Play','Capture')) {
         throw 'MobilePreview uses D3D11 ES3.1 with Play or Capture. Omit SM5.'
     }
@@ -29,6 +33,9 @@ try {
         }
     }
     $Options=@($Project,'-NoSplash','-NoP4','-NoLiveCoding')
+    if ($Vulkan) {
+        $Options+=@('-vulkan','-sm6','-ini:Engine:[/Script/WindowsTargetPlatform.WindowsTargetSettings]:VulkanTargetedShaderFormats=SF_VULKAN_SM6')
+    }
     if ($SM5) { $Options+=@('-d3d11','-sm5') }
     if ($MobilePreview) { $Options+=@('-d3d11','-FeatureLevelES31') }
     $SceneOptions=@('-game',"-WaterScene=$Scene",'-Windowed','-ResX=1280','-ResY=720')
@@ -79,17 +86,20 @@ try {
     $Report="$PWD\build\report-$([DateTime]::UtcNow.Ticks)"
     & $Editor @Options '-ExecCmds=Automation RunTests OpenWater.' '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$Report" > build/automation.log 2>&1
     if ($LASTEXITCODE -or !(Test-Path "$Report\index.json")) { throw 'See build/automation.log' }
-    if ($SM5 -and !(Select-String -Quiet -Path build/automation.log -Pattern 'RHI D3D11 with Feature Level SM5')) {
-        throw 'D3D11 SM5 verification failed. Check build/automation.log.'
+    $Backend=if ($Vulkan) { 'Vulkan' } elseif ($SM5) { 'D3D11' } else { 'D3D12' }
+    $Level=if ($SM5) { 'SM5' } else { 'SM6' }
+    if (!(Select-String -Quiet -Path build/automation.log -Pattern "RHI $Backend with Feature Level $Level is supported and will be used")) {
+        throw "$Backend $Level verification failed. Check build/automation.log."
     }
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
-    foreach ($Required in 'OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Swash','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.Editor.Tools','OpenWater.Simulation.Conservation') {
+    foreach ($Required in 'OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.Editor.Tools','OpenWater.Simulation.Conservation') {
         if (!($Results.tests | Where-Object { $_.fullTestPath -eq $Required -and $_.state -eq 'Success' })) {
             throw "Missing or failed $Required in $Report"
         }
     }
     if (!(Select-String -Quiet -Path build/automation.log -Pattern 'Crest foam') -or
+        !(Select-String -Quiet -Path build/automation.log -Pattern 'Wake oblique frame 45') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Ocean river relative depth L1') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Ledger 150 s') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Pour falls relative depth L1') -or
