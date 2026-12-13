@@ -5,6 +5,7 @@
 - [Quick start and tested features](README.md)
 - [Survey Launch, boat pressure, wakes and spray controls](Docs/Wakes.md)
 - [Driftwood Inlet, river discharge and an open tidal boundary](Docs/Ocean.md)
+- [GPU caustics, sunlight controls and measurements](Docs/Caustics.md)
 - [Underwater views, light and waterline crossings](Docs/Underwater.md)
 - [Fern Falls, GPU waterfall, finite pours and delivery regression](Docs/Falls.md)
 - [Tidepool Cove, playable waves, lighting controls and shoreline regression](Docs/Shore.md)

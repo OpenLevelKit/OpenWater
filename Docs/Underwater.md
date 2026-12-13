@@ -38,7 +38,9 @@ The [moving light on the bottom](https://developer.nvidia.com/gpugems/gpugems/pa
 
 ### Timing and image results
 
-In the six controls, the above-water pair changed on 0 of 180 downsampled rows, the split view on 85 and the submerged pair on all 180. The row threshold is a mean absolute difference of five levels per channel. These counts use a still horizontal surface at the initial level.
+A seventh view at −65 cm uses [projected sunlight](Caustics.md). Its lower half must change more than the upper half. A single GPU light map feeds both views of the interface.
+
+In the original six controls, the above-water pair changed on 0 of 180 downsampled rows, the split view on 85 and the submerged pair on all 180. The row threshold is a mean absolute difference of five levels per channel. These counts use a still horizontal surface at the initial level.
 
 On Win64 UE 5.9.0, D3D12 SM6, desktop GPU, the following 2560 × 1440 runs used the 384 × 288 grid, Rolling waves, Lumen and Nanite. For each case take the median of three independent 240-frame medians. `GPU/Postprocessing` covers the entire post-processing stage. These differences estimate the incremental cost of the effect. They include run-to-run variation.
 
