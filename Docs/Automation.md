@@ -48,6 +48,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | ControlWater | Use step, reset, play, pause, break, resident, gpu_step, sync, diagnostic or cancel_probe. Play needs a ticking game world |
 | ProbeWater | Queue one live GPU sample with u,v and ticket=0. Poll with the same id and returned ticket until ready |
 | SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
+| PourWater | Release a finite sheet from the lip at u,v along local +X. Supply dropMetres, speedMetresPerSecond, widthMetres, litresPerSecond and durationSeconds |
 | ImpulseWater | Apply a single pulse at u,v with radiusMetres and speedMetresPerSecond. A valid pulse over dry ground has no effect |
 | SetWindWaves | Set maxHeightMetres in [0,0.12] to bound visual displacement. Zero disables wind waves. Inspect windHeightMetres to read the setting |
 | SetWaveMaker | Supply peakAcceleration in [0,8] m/s², periodSeconds in [0.5,30], bandMetres from two cells to half the grid width, and phaseLag in [−2π,2π] radians across Y. Zero acceleration stops the forcing |
@@ -56,6 +57,10 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | BakeWaterTerrain | Supply spacing, level and optional halfRange in local metres |
 
 Set Wind Waves adds short waves to the rendered surface. They do not change simulated depth or velocity. The default is zero in the runtime plugin.
+
+For a small pour, create a paused sink at width 64 and enable resident mode. Call PourWater with u=0.22, v=0.5, dropMetres=0.19, speedMetresPerSecond=0.54, widthMetres=0.023, litresPerSecond=0.35 and durationSeconds=0.521. The equivalent Blueprint call is Start Water Pour. The flight takes about 0.197 s. Advance three 0.05 s steps and sync for a deterministic test. About 52.5 mL should be airborne with no new inflow. Advance another thirteen steps and sync. The added amount should now be 182.35 mL. See [the mass balance](Numerics.md#finite-pours).
+
+The stats fields pourStoredLitres, pourAirborneLitres and pourLandedLitres describe the current or last source at the reported completed time. Compare the expected landed amount with the measured addedLitres after accounting for any other inlets. Use pourFirstImpactSeconds for the absolute simulation time and pourImpactUV for the landing centre. A new pour requires the previous one to have finished on the confirmed clock. Reset clears it. The lip must be on the grid and the entire impact patch must land inside it. Valid ranges are 0.01–50 m drop, 0.05–10 m/s speed, at least 0.005 m width, 0.001–10,000 L/s flow and 0.001–3,600 s duration. The discharge divided by launch speed and width must fit the drop.
 
 For a wave experiment, create a paused lake at width 64. Pass its ID to SetWaveMaker with peakAcceleration 2, periodSeconds 4, bandMetres 3 and phaseLag 0.5. Step 0.12 s and inspect u=0.09, v=0.5. Expect a positive X velocity and no volume source. A report includes waveAcceleration, wavePeriodSeconds, waveBandMetres and wavePhaseLag. When disabled, waveAcceleration is zero. To run on the GPU use the same controls below.
 

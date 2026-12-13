@@ -2,15 +2,28 @@
 
 ## What the grid solves
 
-Each cell stores depth h, horizontal discharge q = h(u,v), and bed elevation z. Units are metres, seconds and cubic metres. The actor converts positions to Unreal centimetres and reports volumes in litres. Each step updates the two-dimensional Saint-Venant system under constant gravity 9.81 m/s². A column has one bed and one free surface. Airborne flow, vertical jets, overhangs and trapped air are outside this model.
+Each cell stores depth h, horizontal discharge q = h(u,v), and bed elevation z. Units are metres, seconds and cubic metres. The actor converts positions to Unreal centimetres and reports volumes in litres. Each step updates the two-dimensional Saint-Venant system under constant gravity 9.81 m/s². A column has one bed and one free surface. The grid cannot represent an overhang, trapped air or a vertical jet. A separate finite source can deliver water across an air gap.
 
 At each face reconstruct both depths against the higher of the two beds. Keep the original wet velocity. Use zero velocity at depths up to 10⁻⁶ m. For each outward normal, calculate a local Lax–Friedrichs (Rusanov) flux using the larger of |normal velocity| + √(g h) on the two reconstructed sides. The pressure and bed source combine to give g(hᵣ² − hₗ²)/4 along that normal. The omitted constant cell pressure sums to zero across opposite faces. A stationary lake should remain stationary, including at a dry bank.
 
-Use explicit Euler with a step of at most 0.42 × cell size divided by the maximum axis signal speed. The signal has a 0.001 m/s lower bound. Bound source withdrawals by available water. Inflow enters at zero momentum. Drains remove the same fraction of local momentum as depth. Divide the remaining momentum by 1 + drag × dt. Dry cells retain residual depth and carry zero momentum. The rectangular perimeter reflects normal velocity. River inflow and outflow are painted interior strips.
+Use explicit Euler with a step of at most 0.42 × cell size divided by the maximum axis signal speed. The signal has a 0.001 m/s lower bound. Bound source withdrawals by available water. Painted inflow enters at zero momentum. Drains remove the same fraction of local momentum as depth. Divide the remaining momentum by 1 + drag × dt. Dry cells retain residual depth and carry zero momentum. The rectangular perimeter reflects normal velocity. River inflow and outflow are painted interior strips.
 
 The mass residual is current volume + drained − initial − added. We compute it independently of the surface renderer. Breaking a wall lowers the bed without deleting a water column. The raised sink and low floor are adjacent columns, so the spill does not resolve the vertical trajectory through air.
 
 The formulation draws on [Audusse et al., hydrostatic reconstruction](https://www.math.ntnu.no/conservation/2003/044.html) and the dry-bed analytical solution described by [Delestre et al., SWASHES](https://arxiv.org/abs/1110.0288). The numerical and shader code was written for this project.
+
+## Finite pours
+
+A [prescribed source](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterPour.h) releases a horizontal sheet along local +X at speed U with width W and flow Q. It runs for D seconds. The initial stored volume is QD. For a drop H to a fixed receiving plane the [drag-free trajectory](https://www.nasa.gov/aeronautics/aeronautics-stem/bga/ballistic-flight-equations/) has flight time T = √(2H/g), range UT and downward impact speed gT. The clock starts when the lip opens.
+
+- Released volume at t is Q × clamp(t, 0, D). Landed volume is Q × clamp(t − T, 0, D).
+- The balance outside the pool is stored = QD − released and airborne = released − landed. The simulation counts only the deposited depth in its inflow ledger. For one pour without other sources, pool volume + drained + stored + airborne should equal initial pool volume + QD.
+- The receiving rectangle has width W and streamwise length max(2Δx, Q/(WU), 0.1H). This length is a spreading assumption. For each substep, deposit Q times its overlap with [T, T + D], weighted by the fraction of the rectangle covered by each cell. Reject a rectangle crossing the domain edge. Add U times the incoming depth to X discharge after drag. The pool dissipates vertical momentum. A visual foam source responds to the impact.
+- The signal speed for a pending pour includes the impact speed √(U² + 2gH) so a dry pool can take small enough steps before the water arrives. GPU time windows use batch-relative seconds. The integration and history passes have a separate permutation for poured water. Ordinary water domains omit that calculation.
+
+This tests delivery from a finite reservoir. The emitter stays fixed during release. The landing plane does not move with the water surface. There is no upstream grid withdrawal, moving lip, free-flight collision detection or three-dimensional mixing. The CPU tests cover a 182.35 mL pour and a 509.02 L waterfall at widths 32, 65 and 128. The first-contact test checks horizontal momentum and the centroid to within half a cell per axis. Storage, airborne water, landings and the actual receiving grid are checked separately.
+
+The Win64 GPU test on UE 5.9.0 and desktop GPU starts at 7200.375 s. It allows just one step in the batch crossing first impact and verifies recovery on the next batch. For the narrow pour, the largest depth L1 error normalized by supply was 9.76 × 10⁻⁷ on D3D12 SM6 and 9.19 × 10⁻⁷ on D3D11 SM5. For the waterfall both were below 1.06 × 10⁻⁷. The largest relative balance error across both cases and backends was 1.08 × 10⁻⁷ or lower. A separate editor test checks foam before and after contact and verifies the 180 L delivery into a wet pool.
 
 ## Backend tradeoffs
 
