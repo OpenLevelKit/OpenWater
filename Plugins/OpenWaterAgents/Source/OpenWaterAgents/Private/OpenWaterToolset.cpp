@@ -62,6 +62,7 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.CausticStrength=Actor->CausticStrength;
     R.CausticsActive=Actor->CausticField!=nullptr;
     R.SunTravel=Actor->SunTravel;
+    R.PortableActive=Actor->IsPortableSurfaceActive();
     R.WaveAcceleration=Waves.acceleration;
     R.WavePeriodSeconds=Waves.period;
     R.WaveBandMetres=Waves.band;
@@ -200,6 +201,11 @@ FWaterReport UOpenWaterToolset::ControlWater(const FString& Id,const FString& Ac
     else if (Action==TEXT("resident") || Action==TEXT("diagnostic"))
     {
         if (!Actor->SetResidentSurface(Action==TEXT("resident"))) return Failure(TEXT("Surface backend unavailable."));
+        if (Action==TEXT("diagnostic") && Actor->bPortableSurface) Actor->SetPortableSurface(false);
+    }
+    else if (Action==TEXT("portable"))
+    {
+        if (!Actor->SetPortableSurface(true)) return Failure(TEXT("Check the portable material and remove any custom water override."));
     }
     else if (Action==TEXT("gpu_step"))
     {

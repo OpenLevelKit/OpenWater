@@ -17,6 +17,7 @@ struct FWaterReport
     UPROPERTY() FOpenWaterStats Stats;
     UPROPERTY() bool UnderwaterEnabled = false;
     UPROPERTY() bool UnderwaterActive = false;
+    UPROPERTY() bool PortableActive = false;
     UPROPERTY() float WindHeightMetres = 0;
     UPROPERTY() float CausticStrength = 0;
     UPROPERTY() bool CausticsActive = false;
@@ -92,7 +93,7 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetUnderwaterView(const FString& Id, bool Enabled);
 
-    /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), diagnostic (leave resident), cancel_probe, break, reset, pause or play. */
+    /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), portable (CPU with water material), diagnostic (preview colors), cancel_probe, break, reset, pause or play. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport ControlWater(const FString& Id, const FString& Action, float Seconds=0.033333f);
 

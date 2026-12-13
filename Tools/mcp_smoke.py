@@ -140,7 +140,12 @@ wave = water("ControlWater",id=key,action="sync")
 assert abs(wave["stats"]["litres"]-gpu["stats"]["litres"])<1.e-6
 after = water("InspectWater",id=key,u=.42,v=.5)
 assert after["velocityX"]>.1
+portable = water("ControlWater",id=key,action="portable")
+assert portable["portableActive"] and not portable["stats"]["bResident"] and not portable["stats"]["bGPUActive"]
+assert abs(portable["stats"]["litres"]-wave["stats"]["litres"])<.001
+assert abs(portable["stats"]["seconds"]-wave["stats"]["seconds"])<1.e-5
 handoff = water("ControlWater",id=key,action="diagnostic")
+assert not handoff["portableActive"]
 assert not handoff["stats"]["bResident"] and not handoff["underwaterActive"]
 assert handoff["underwaterEnabled"] and not handoff["causticsActive"]
 assert abs(handoff["stats"]["litres"]-gpu["stats"]["litres"])<0.001
