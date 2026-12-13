@@ -1,0 +1,37 @@
+name: OpenWater solver
+on:
+  push:
+    branches: [main]
+  pull_request:
+concurrency:
+  group: solver-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  solver:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        compiler: [g++, clang++]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build portable test runner
+        run: |
+          ${{ matrix.compiler }} -std=c++20 -O2 -Wall -Wextra -Werror -pedantic \
+            -IPlugins/OpenWater/Source/OpenWater/Public Tests/water.cpp -o water
+      - name: Run scenario and analytical tests
+        run: ./water
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and run with MSVC
+        shell: pwsh
+        run: ./Tools/test.ps1
+      - name: Validate and assemble source archives
+        run: python Tools/package.py
