@@ -271,6 +271,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         Refresh(true);
     }
     float Signal=Grid.scene<=OpenWater::Scene::Breach ? 2.8f : 5.5f;
+    if (Grid.ocean.open) Signal=FMath::Max(Signal,Grid.OceanSignal());
     if (Grid.pour.Pending(Latest.Seconds)) Signal=FMath::Max(Signal,Grid.pour.signal);
     const int32 Steps=Seconds>0 ? FMath::Clamp(FMath::CeilToInt(Seconds*Signal/(0.42f*Grid.dx))+1,1,
         FMath::Clamp(MaxResidentSteps,1,64)) : 0;
@@ -395,6 +396,11 @@ bool AOpenWaterDomain::AddWaterImpulse(float U,float V,float RadiusMetres,float 
     return true;
 }
 
+bool AOpenWaterDomain::SetOceanEdge(bool Open,float MeanMetres,float AmplitudeMetres,float PeriodSeconds)
+{
+    return Grid.SetOcean({Open,MeanMetres,AmplitudeMetres,PeriodSeconds});
+}
+
 bool AOpenWaterDomain::SetWaveMaker(float PeakAcceleration,float PeriodSeconds,float BandMetres,float PhaseLag)
 {
     return Grid.SetWaveMaker({PeakAcceleration,PeriodSeconds,BandMetres,PhaseLag});
@@ -472,6 +478,8 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
         Info.bGPUActive=bUseGPU && CanUseGPU();
     }
     Info.bBroken=Grid.broken;
+    Info.bOpenOcean=Grid.ocean.open;
+    Info.SeaLevelMetres=Grid.ocean.open ? Grid.ocean.Level(Info.Seconds) : 0;
     Info.ErrorLitres=Info.Litres+Info.RemovedLitres-Info.AddedLitres-1000*Grid.initial;
     const auto& Pour=Grid.pour;
     if (Pour.source.flow>0)

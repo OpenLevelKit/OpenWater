@@ -199,6 +199,89 @@ bool FWaterPourTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterOceanTest,"OpenWater.GPU.Ocean",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FWaterOceanTest::RunTest(const FString&)
+{
+    if (!FWaterGPUJob::Supported()) return false;
+    enum class EScenario { Pulse, River, Tide, Dry };
+    for (auto Scenario : {EScenario::Pulse,EScenario::River,EScenario::Tide,EScenario::Dry})
+    {
+        const bool bPulse=Scenario==EScenario::Pulse, bRiver=Scenario==EScenario::River;
+        const bool bTide=Scenario==EScenario::Tide;
+        const TCHAR* Name=bPulse ? TEXT("pulse") : bRiver ? TEXT("river") : bTide ? TEXT("tide") : TEXT("dry");
+        OpenWater::Grid GPU;
+        GPU.Reset(OpenWater::Scene::Custom,bPulse ? 96 : bRiver ? 64 : 65);
+        GPU.dx=bPulse ? .25f : .125f;
+        GPU.time=43200.375;
+        if (bPulse) GPU.drag=0;
+        for (int32 Y=0;Y<GPU.height;++Y)
+        for (int32 X=0;X<GPU.width;++X)
+        {
+            auto& C=GPU.cells[Y*GPU.width+X];
+            if (bPulse)
+            {
+                const float P=((X+.5f)*GPU.dx-6)/1.15f;
+                C.h=1+.02f*FMath::Exp(-P*P);
+                C.qx=-2*C.h*(FMath::Sqrt(OpenWater::Gravity*C.h)-FMath::Sqrt(OpenWater::Gravity));
+                C.bed=-1;
+            }
+            else if (bRiver)
+            {
+                C={.5f,0,0,-.5f};
+                if (X==GPU.width-2) GPU.rates[Y*GPU.width+X]=.4f;
+            }
+            else if (bTide)
+            {
+                C.bed=(Y-34)*.015625f;
+                C.h=FMath::Max(0.f,-C.bed);
+            }
+        }
+        GPU.initial=GPU.Volume();
+        if (!GPU.SetOcean({true,Scenario==EScenario::Dry ? 1.f : 0.f,bTide ? .17f : 0.f,6.f})) return false;
+        // Exercise the combined shader path with a second, delayed supply.
+        if (bTide && !GPU.StartPour({.63f,.32f,.19f,.8f,.44f,.008f,.70f})) return false;
+        auto Stream=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+        auto CPU=GPU;
+        const int32 Frames=bPulse ? 32 : bRiver ? 256 : bTide ? 96 : 8;
+        for (int32 Frame=0;Frame<Frames;++Frame)
+        {
+            Stream->Advance(GPU,.125f,16,nullptr);
+            CPU.Advance(.125,32);
+        }
+        if (!TestTrue(TEXT("Open edge snapshot"),Stream->Snapshot(GPU))) return false;
+        TestTrue(TEXT("Open edge clock"),FMath::Abs(GPU.time-CPU.time)<1.e-5);
+        const double Scale=GPU.initial+GPU.added;
+        if (!(Scale>0)) return false;
+        double Delta=0;
+        for (size_t I=0;I<GPU.cells.size();++I)
+        {
+            const auto& C=GPU.cells[I];
+            if (!(C.h>=0 && FMath::IsFinite(C.h+C.qx+C.qy))) return false;
+            Delta+=FMath::Abs(C.h-CPU.cells[I].h);
+        }
+        const double L1=Delta*GPU.dx*GPU.dx/Scale;
+        const double Residual=FMath::Abs(GPU.Volume()+GPU.removed-Scale)/Scale;
+        const double Exchange=FMath::Max(FMath::Abs(GPU.added-CPU.added),FMath::Abs(GPU.removed-CPU.removed))/Scale;
+        const double Supply=bRiver ? 9.6 : 0;
+        const double Net=GPU.removed-GPU.added+Supply;
+        AddInfo(FString::Printf(TEXT("Ocean %s relative depth L1 %.8g balance %.8g exchange %.8g net %.8g"),
+            Name,L1,Residual,Exchange,Net));
+        TestTrue(TEXT("Ocean field matches CPU"),L1<.001);
+        TestTrue(TEXT("Ocean balance"),Residual<2.e-5);
+        TestTrue(TEXT("Ocean transport matches CPU"),Exchange<2.e-5);
+        if (bRiver) TestTrue(TEXT("River reaches the ocean"),Net>.65*Supply && Net<1.05*Supply);
+        if (bPulse)
+        {
+            double Peak=0;
+            for (const auto& C : GPU.cells) Peak=FMath::Max(Peak,FMath::Abs(C.h-1.));
+            TestTrue(TEXT("Pulse leaves the grid"),Peak<.001 && Net>0);
+        }
+        if (bTide) TestTrue(TEXT("Tidal exchange"),GPU.added>.2 && GPU.removed>.2);
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterLedgerTest,"OpenWater.GPU.Ledger",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FWaterLedgerTest::RunTest(const FString&)

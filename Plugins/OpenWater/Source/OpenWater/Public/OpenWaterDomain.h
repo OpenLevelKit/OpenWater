@@ -34,6 +34,10 @@ struct OPENWATER_API FOpenWaterStats
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double ErrorLitres = 0;
     /** Finite source volumes at Seconds. Landed water already contributes to AddedLitres. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
+    bool bOpenOcean = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
+    double SeaLevelMetres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
     double PourStoredLitres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
@@ -171,6 +175,9 @@ public:
     /** Push wet cells outwards (negative inwards) without adding liquid. Speed in [-4,4] m/s. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool AddWaterImpulse(float U, float V, float RadiusMetres, float SpeedMetresPerSecond);
+    /** Replace the negative X wall by a reservoir. Level is local Z. Amplitude is half the tidal range. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Ocean")
+    bool SetOceanEdge(bool Open, float MeanMetres=0, float AmplitudeMetres=0, float PeriodSeconds=12);
     /** Drive a strip along the negative X edge. Acceleration in m/s², phase lag in radians across Y. Zero acceleration stops it. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetWaveMaker(float PeakAcceleration, float PeriodSeconds=4.4f, float BandMetres=4.5f, float PhaseLag=0);

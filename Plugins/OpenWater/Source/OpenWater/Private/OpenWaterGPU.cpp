@@ -25,12 +25,13 @@ static_assert(sizeof(FPacket)==32);
 
 // Domains without a pour keep the original solver and surface kernels.
 class FWaterHasPour : SHADER_PERMUTATION_BOOL("OPENWATER_POUR");
+class FWaterHasOcean : SHADER_PERMUTATION_BOOL("OPENWATER_OCEAN");
 
 class FWaterStepCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterStepCS);
     SHADER_USE_PARAMETER_STRUCT(FWaterStepCS, FGlobalShader);
-    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour>;
+    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour,FWaterHasOcean>;
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
         SHADER_PARAMETER(FVector4f,PourBounds)
         SHADER_PARAMETER(FVector4f,PourWindow)
@@ -43,6 +44,8 @@ class FWaterStepCS : public FGlobalShader
         SHADER_PARAMETER(float,Drag)
         SHADER_PARAMETER(FVector4f,WaveDrive)
         SHADER_PARAMETER(float,WaveLag)
+        SHADER_PARAMETER(FVector4f,OceanStage)
+        SHADER_PARAMETER(float,OceanSignal)
         SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<WaterCell>,InputCells)
         SHADER_PARAMETER(uint32,StepIndex)
         SHADER_PARAMETER(uint32,StepCount)
@@ -168,12 +171,15 @@ struct FWaterBatch
     int32 Steps;
     FVector4f WaveDrive;
     float WaveLag;
+    FVector4f OceanStage{0,0,0,0};
+    float OceanSignal=0;
     float FrameSeconds=0;
     float BreakAt=1.f;
     FVector4f Impulse{0,0,0,0};
     bool bWaiting=false;
 
-    FWaterStepCS::FPermutationDomain Permutation;
+    FWaterStepCS::FPermutationDomain StepPermutation;
+    FWaterSurfaceCS::FPermutationDomain SurfacePermutation;
     FVector4f Bounds{0,0,0,0};
     FVector4f Window{0,0,0,0};
     float Signal=0;
@@ -182,7 +188,16 @@ struct FWaterBatch
         : Duration(InDuration),Steps(InSteps),WaveDrive(WaveParams(Grid,ReferenceTime)),WaveLag(Grid.waves.delay)
     {
         const auto& Pour=Grid.pour;
-        Permutation.Set<FWaterHasPour>(Pour.source.flow>0);
+        const auto& Sea=Grid.ocean;
+        StepPermutation.Set<FWaterHasOcean>(Sea.open);
+        if (Sea.open)
+        {
+            OceanStage=FVector4f(Sea.mean,Sea.amplitude,UE_TWO_PI/Sea.period,
+                float(OpenWater::CyclePhase(ReferenceTime,Sea.period)));
+            OceanSignal=Grid.OceanSignal();
+        }
+        StepPermutation.Set<FWaterHasPour>(Pour.source.flow>0);
+        SurfacePermutation.Set<FWaterHasPour>(Pour.source.flow>0);
         if (Pour.source.flow>0)
         {
             Bounds=FVector4f(Pour.x0,Pour.y0,Pour.x1,Pour.y1);
@@ -226,7 +241,7 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
     if (!Batch.Steps) return Input;
 
     auto* Output=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FPacket),N),TEXT("OpenWater.B"));
-    TShaderMapRef<FWaterStepCS> Integrate(Map,Batch.Permutation);
+    TShaderMapRef<FWaterStepCS> Integrate(Map,Batch.StepPermutation);
     for (int32 I=0;I<Batch.Steps;++I)
     {
         auto* S=Graph.AllocParameters<FWaterStepCS::FParameters>();
@@ -237,6 +252,8 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
         Batch.BindPour(*S);
         S->WaveDrive=Batch.WaveDrive;
         S->WaveLag=Batch.WaveLag;
+        S->OceanStage=Batch.OceanStage;
+        S->OceanSignal=Batch.OceanSignal;
         S->Duration=Batch.Duration;
         S->TimedBreach=Batch.BreakAt;
         S->InputCells=Graph.CreateSRV(Input);
@@ -398,7 +415,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                 S->Width=Width;
                 S->InputCells=Graph.CreateSRV(Input);
                 S->Surface=Graph.CreateUAV(Texture);
-                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Surface"),TShaderMapRef<FWaterSurfaceCS>(Map,Batch.Permutation),S,Groups);
+                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Surface"),TShaderMapRef<FWaterSurfaceCS>(Map,Batch.SurfacePermutation),S,Groups);
                 Graph.SetTextureAccessFinal(Texture,ERHIAccess::SRVMask);
                 Graph.SetTextureAccessFinal(Detail,ERHIAccess::SRVMask);
             }

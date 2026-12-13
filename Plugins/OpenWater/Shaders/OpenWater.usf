@@ -19,6 +19,14 @@ float4 WaveDrive; // peak acceleration, angular frequency, band metres, phase at
 float WaveLag;
 float TimedBreach; // relative deadline. Positive disables the event.
 
+#ifndef OPENWATER_OCEAN
+#define OPENWATER_OCEAN 0
+#endif
+#if OPENWATER_OCEAN
+float4 OceanStage; // mean, amplitude, angular frequency, phase at clock zero
+float OceanSignal;
+#endif
+
 #ifndef OPENWATER_POUR
 #define OPENWATER_POUR 0
 #endif
@@ -91,6 +99,9 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
 #if OPENWATER_POUR
     if (cell.Aux.z<PourWindow.y) speed=max(speed,PourSignal);
 #endif
+#if OPENWATER_OCEAN
+    speed=max(speed,OceanSignal);
+#endif
     float dt=min(endTime-cell.Aux.z,0.42*Pitch/speed);
     if (dt>0)
     {
@@ -98,10 +109,28 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
         float4 wallX=a*float4(1,-1,1,1), wallY=a*float4(1,1,-1,1);
         float4 l=wallX, r=wallX, b=wallY, t=wallY;
         if (i%Width>0) l=InputCells[i-1].State;
+#if OPENWATER_OCEAN
+        else
+        {
+            float phase=OceanStage.w+OceanStage.z*(cell.Aux.z+.5*dt);
+            float level=OceanStage.x+OceanStage.y*sin(phase);
+            l=float4(max(0,level-a.w),0,0,a.w);
+        }
+#endif
         if (i%Width+1<Width) r=InputCells[i+1].State;
         if (i>=Width) b=InputCells[i-Width].State;
         if (i+Width<Count) t=InputCells[i+Width].State;
-        float3 fx=Flux(a,l,float2(-1,0))+Flux(a,r,float2(1,0));
+        float3 left=Flux(a,l,float2(-1,0));
+#if OPENWATER_OCEAN
+        if (i%Width==0)
+        {
+            // Use the exact flux already applied by the finite-volume update.
+            float outward=left.x*(dt/Pitch);
+            cell.Aux.y+=max(0,-outward);
+            cell.Aux.w+=max(0,outward);
+        }
+#endif
+        float3 fx=left+Flux(a,r,float2(1,0));
         float3 fy=Flux(a,b,float2(0,-1))+Flux(a,t,float2(0,1));
         float3 next=a.xyz-(dt/Pitch)*(fx+fy);
         float h=max(0.0,next.x);
