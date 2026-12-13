@@ -338,6 +338,63 @@ static void riverMouth()
     check(exportVolume>.65*supply && exportVolume<1.05*supply,"river discharge reaches ocean");
 }
 
+static void wakePass(int n)
+{
+    Grid g;
+    g.Reset(Scene::Custom,n);
+    g.dx=16.f/n;
+    g.drag=0;
+    for (auto& c:g.cells) c={.5f,0,0,-.5f};
+    g.initial=g.Volume();
+    WakeSource track{.25f,.5f,.75f,.5f,2,2.4f,1,.24f};
+    auto begin=[&](WakeSource p) {return g.wake.Begin(p,g.time,g.width,g.height,g.dx);};
+    auto bad=track;
+    bad.head=-.2f;
+    check(!begin(bad),"negative pressure head");
+    bad=track;
+    bad.beam=3*g.dx;
+    check(!begin(bad),"under-resolved load");
+    bad=track;
+    bad.u0=NAN;
+    check(!begin(bad),"invalid path");
+    bad=track;
+    bad.seconds=.1f;
+    check(!begin(bad),"unresolved speed");
+    check(begin(track) && !begin(track),"single active track");
+    check(g.StableStep()*4<.421f*g.dx,"moving pressure step");
+    Grid reverse=g;
+    std::swap(track.u0,track.u1);
+    reverse.wake={};
+    check(reverse.wake.Begin(track,0,n,g.height,g.dx),"reverse track");
+    g.Advance(1.5,2048);
+    reverse.Advance(1.5,2048);
+    check(std::abs(g.wake.Progress(g.time)-.75f)<1.e-6,"wake clock");
+    float peak=0,trough=0,mirror=0,astern=0,ahead=0;
+    for (int y=0;y<g.height;++y)
+    for (int x=0;x<n;++x)
+    {
+        Cell c=g.cells[y*n+x], back=reverse.cells[(y+1)*n-1-x];
+        check(std::isfinite(c.h) && c.h>=0 && std::isfinite(c.qx+c.qy),"finite wake");
+        peak=std::max(peak,c.h-.5f);
+        trough=std::max(trough,.5f-c.h);
+        mirror=std::max({mirror,std::abs(c.h-back.h),std::abs(c.qx+back.qx),std::abs(c.qy-back.qy)});
+        const float px=(x+.5f)*g.dx,py=(y+.5f)*g.dx;
+        if (px>5 && px<8 && std::abs(py-6)>.6f) astern=std::max(astern,std::abs(c.h-.5f));
+        if (px>12) ahead=std::max(ahead,std::abs(c.h-.5f));
+    }
+    g.Advance(1.25,2048);
+    const double error=std::abs(g.Volume()-g.initial)/g.initial;
+    std::printf("{\"scene\":\"wake\",\"width\":%d,\"crest\":%.7g,\"trough\":%.7g,\"astern\":%.7g,"
+                "\"ahead\":%.7g,\"mirror\":%.7g,\"relative_error\":%.7g}\n",n,peak,trough,astern,ahead,mirror,error);
+    check(peak>.005 && trough>.005 && astern>.003f && astern>3*ahead,"trailing wake");
+    check(mirror<1.e-4 && error<2.e-5 && g.added==0 && g.removed==0,"symmetric conservative wake");
+    check(!g.wake.Pending(g.time) && begin(track),"track restart");
+    g.Reset(Scene::Custom,n);
+    check(!g.wake.Pending(0) && begin(track),"reset clears track");
+    g.Advance(2.5,2048);
+    check(g.Volume()==0 && g.time>2.49,"no dry wake");
+}
+
 int main(int argc, char** argv)
 {
     if (argc==1)
@@ -348,6 +405,7 @@ int main(int argc, char** argv)
         for (int n : {48,96,160}) oceanPulse(n);
         oceanTide();
         riverMouth();
+        for (int n : {64,128,192}) wakePass(n);
         for (int n : {32,65,128}) { pour(n,false); pour(n,true); }
         for (int n : {32,64,96})
             for (int i=0;i<7;++i) run(Scene(i),n,i==int(Scene::Beach)?240:120,nullptr,true);

@@ -1,11 +1,10 @@
 #pragma once
+#include "OpenWaterTypes.h"
 #include <algorithm>
 #include <cmath>
 
 namespace OpenWater
 {
-inline constexpr float Gravity = 9.81f;
-
 // A finite sheet issued horizontally along local +X. The lip centre is
 // normalized to the grid. All other inputs are metres, seconds and m^3/s.
 struct PourSource

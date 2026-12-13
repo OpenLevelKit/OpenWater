@@ -1,18 +1,13 @@
 #pragma once
 #include "OpenWaterPour.h"
+#include "OpenWaterTypes.h"
+#include "OpenWaterWake.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
 
 namespace OpenWater
 {
-// SI units. q = depth times velocity. Also the GPU buffer layout.
-struct Cell { float h = 0, qx = 0, qy = 0, bed = 0; };
-static_assert(sizeof(Cell) == 4 * sizeof(float));
-enum class Scene { Sink, Drain, Breach, Beach, River, Lake, Dam, Custom };
-inline constexpr const char* Names[] = {"sink","drain","breach","beach","river","lake","dam","custom"};
-inline constexpr float Dry = 1.e-6f;
-
 inline double CyclePhase(double seconds,float period)
 {
     return 6.283185307179586 * std::fmod(seconds,double(period)) / period;
@@ -86,6 +81,7 @@ public:
     WaveMaker waves;
     OceanEdge ocean;
     Pour pour;
+    Wake wake;
     std::vector<Cell> cells;
     std::vector<float> rates; // m/s
 
@@ -102,6 +98,7 @@ public:
         waves = {};
         ocean = {};
         pour = {};
+        wake = {};
         width = std::clamp(resolution, 16, 1024);
         height = width * 3 / 4;
         const bool sink = preset <= Scene::Breach;
@@ -235,6 +232,7 @@ public:
     float StableStep() const
     {
         float speed = std::max(OceanSignal(),pour.Pending(time) ? pour.signal : 0.001f);
+        if (wake.Pending(time)) speed=std::max(speed,wake.signal);
         for (const Cell& c : cells)
         {
             const float v = c.h > Dry ? std::max(std::abs(c.qx), std::abs(c.qy)) / c.h : 0;
@@ -293,6 +291,7 @@ public:
                 }
             }
         }
+        if (wake.Pending(time)) wake.Apply(scratch,width,height,dx,time,dt);
         if (pour.Pending(time))
         {
             const double begin=std::max(time,pour.FirstImpact());
