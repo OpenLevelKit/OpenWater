@@ -59,6 +59,7 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 | `./Tools/test.ps1` | Compile the independent C++ test runner and run 21 scenario checks, a radial impulse, repeated beach run-up and analytical refinement at four resolutions |
 | `./Tools/lab.ps1 Test` | Build Win64 game and editor, run Unreal automation including GPU parity, resident simulation, asynchronous probes and terrain tests |
 | `./Tools/lab.ps1 Test -SkipBuild -SM5` | Repeat the simulation, history and editor tests on D3D11 SM5 |
+| `./Tools/lab.ps1 Capture -MobilePreview -GPU -SkipBuild` | Request GPU simulation in a Windows D3D11 ES3.1 preview, verify the CPU fallback, water balance and rendered view |
 | `./Tools/lab.ps1 MCP -SkipBuild` | Exercise the native protocol in a disposable editor with Python 3 |
 | `./Tools/creek.ps1 Swash -SkipBuild` | Track the shore with 64 GPU probes, check repeated run-up and retreat, visible foam changes, volume and simulation time |
 | `./Tools/creek.ps1 Effects -SkipBuild` | Render the reference creek, a wave, tannins and coffee. After Compare, run `python Tools/check_render.py` with FFmpeg |

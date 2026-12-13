@@ -6,11 +6,15 @@ param(
     [ValidateRange(0,6)][int]$Scene=2,
     [switch]$GPU,
     [switch]$SM5,
+    [switch]$MobilePreview,
     [switch]$SkipBuild
 )
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
+    if ($MobilePreview -and ($SM5 -or $Action -notin 'Play','Capture')) {
+        throw 'MobilePreview uses D3D11 ES3.1 with Play or Capture. Omit SM5.'
+    }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     $Engine="$EngineRoot\Engine"
     $Project="$PWD\WaterLab.uproject"
@@ -26,6 +30,7 @@ try {
     }
     $Options=@($Project,'-NoSplash','-NoP4','-NoLiveCoding')
     if ($SM5) { $Options+=@('-d3d11','-sm5') }
+    if ($MobilePreview) { $Options+=@('-d3d11','-FeatureLevelES31') }
     $SceneOptions=@('-game',"-WaterScene=$Scene",'-Windowed','-ResX=1280','-ResY=720')
     if ($GPU) { $SceneOptions+='-WaterGPU' }
     if ($Action -eq 'Build') { return }
@@ -43,8 +48,31 @@ try {
     }
     if ($Action -eq 'Capture') {
         $Start=[DateTime]::UtcNow
+        $Options+=@('-ForceRes','-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
         & $Editor @Options @SceneOptions -WaterCapture -UseFixedTimeStep -FPS=30 > build/capture.log 2>&1
         if ($LASTEXITCODE -or (Get-Item Saved/Lab.png).LastWriteTimeUtc -lt $Start) { throw 'See build/capture.log' }
+        if ($MobilePreview) {
+            $Trace=Get-Content build/capture.log -Raw
+            if ($Trace -notmatch 'RHI D3D11 with Feature Level ES3_1 is supported and will be used' -or
+                $Trace -notmatch 'WaterLab: Lab (\w+) 32x24 gpu=0 resident=0 seconds=([0-9.]+) litres=([0-9.]+) error=([-0-9.]+) broken=([01])') {
+                throw 'Missing ES3.1 or CPU fallback in build/capture.log'
+            }
+            $ExpectedScene=@('Sink','Drain','Breach','Beach','River','Lake','Dam')[$Scene]
+            if ($Matches[1] -ne $ExpectedScene -or [double]$Matches[2] -lt .8 -or [double]$Matches[3] -le 0 -or
+                [Math]::Abs([double]$Matches[4]) -gt [double]$Matches[3]*.00002 -or
+                ($Scene -eq 2 -and $Matches[5] -ne '1')) { throw "Unexpected simulation result $($Matches[0])" }
+            Write-Output $Matches[0]
+        }
+        # A cold shader cache can produce a correctly sized image with only the HUD.
+        Add-Type -AssemblyName System.Drawing
+        $Frame=[System.Drawing.Bitmap]::new("$PWD/Saved/Lab.png")
+        try {
+            $Lit=0
+            foreach ($U in 0..19) { foreach ($V in 0..11) {
+                if ($Frame.GetPixel(260+40*$U,190+30*$V).GetBrightness() -gt .075) { ++$Lit }
+            } }
+            if ($Frame.Width -ne 1280 -or $Frame.Height -ne 720 -or $Lit -lt 100) { throw 'Incomplete WaterLab view' }
+        } finally { $Frame.Dispose() }
         Get-Item Saved/Lab.png
         return
     }

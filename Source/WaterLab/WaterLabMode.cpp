@@ -21,7 +21,11 @@ void AWaterLabHUD::BeginPlay()
 {
     Super::BeginPlay();
     for (TActorIterator<AOpenWaterDomain> It(GetWorld());It;++It) { Domain=*It; break; }
-    if (!Domain) Domain=GetWorld()->SpawnActor<AOpenWaterDomain>();
+    if (!Domain)
+    {
+        Domain=GetWorld()->SpawnActor<AOpenWaterDomain>();
+        if (!Domain->CanUseGPU()) Domain->Resolution=AOpenWaterDomain::MinResolution;
+    }
     View=GetWorld()->SpawnActor<ACameraActor>();
     View->GetCameraComponent()->FieldOfView=46;
     View->GetCameraComponent()->bConstrainAspectRatio=false;
@@ -29,13 +33,19 @@ void AWaterLabHUD::BeginPlay()
     PlayerOwner->SetViewTarget(View);
     bShore=FParse::Param(FCommandLine::Get(),TEXT("WaterShore"));
     bShowcase=bShore || FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
+    int32 Scene=int32(Domain->Preset);
+    if (bShowcase && !Domain->CanUseGPU(true))
+    {
+        Scene=int32(bShore ? EOpenWaterPreset::Beach : EOpenWaterPreset::River);
+        bShowcase=false;
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Resident surface unavailable, using the diagnostic scene"));
+    }
     if (bShowcase)
     {
         bCapture=FParse::Param(FCommandLine::Get(),TEXT("WaterCapture"));
         BuildShowcase();
         return;
     }
-    int32 Scene=int32(Domain->Preset);
     FParse::Value(FCommandLine::Get(),TEXT("WaterScene="),Scene);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterGPU"))) Domain->bUseGPU=true;
     Select(FMath::Clamp(Scene,0,7));
@@ -144,7 +154,13 @@ void AWaterLabHUD::DrawHUD()
     }
     else if (bCapture)
     {
-        if (++Frames==45) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Lab.png"),false,false);
+        if (++Frames==45)
+        {
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Lab %s %dx%d gpu=%d resident=%d seconds=%.6f litres=%.6f error=%.8f broken=%d"),
+                *Name,Domain->Resolution,Domain->GetGrid().height,Info.bGPUActive,Info.bResident,Info.Seconds,
+                Info.Litres,Info.ErrorLitres,Info.bBroken);
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Lab.png"),false,false);
+        }
         if (Frames>55 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
 }

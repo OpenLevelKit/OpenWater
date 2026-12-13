@@ -6,11 +6,23 @@ The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchr
 
 | Target | Evidence | Next check |
 | --- | --- | --- |
-| Windows UE 5.9.0 | Win64 Development editor and cooked standalone creek. D3D12 SM6 and D3D11 SM5 simulation tests on desktop GPU. Five D3D12 grid profiles | Check an older GPU, longer play sessions and a Shipping build |
-| Android and iOS | CPU grid is portable C++20. No device builds tested | Start with 32×24 at a capped update rate. Measure thermal throttling, memory and battery on physical devices. Compare baked flow maps |
+| Windows UE 5.9.0 | Win64 Development editor and cooked creek, cove and sunset. Isolated plugin built for Win64 Editor, Game Development and Shipping. D3D12 SM6 and D3D11 SM5 simulation tests on a desktop GPU | Check an older GPU, longer play sessions and Shipping gameplay |
+| Android and iOS | Portable CPU solver and Windows ES3.1 preview. No device builds tested | Start with 32×24 at a capped update rate. Measure thermal throttling, memory and battery on physical devices. Compare baked flow maps |
 | Xbox and PlayStation | No platform builds or certification results | Establish supported Unreal versions, platform SDK access and device-specific budgets with licensed developers. Treat PS4 as a separate feasibility question |
-| Lumen and Nanite | Five fixed-camera renders, Lumen reflection and indirect lighting controls, render proxies verified for Nanite and fallback rocks and logs | Test older drivers, temporal stability, distance-field precision and mapped terrain collision |
+| Lumen and Nanite | Fixed-camera tests for the creek and beach. Lumen reflection and indirect lighting controls. Nanite and fallback proxies checked for rocks, timber and pines | Test older drivers, temporal stability, distance-field precision and mapped terrain collision |
 | Other RHIs | Shader permutations gated at SM5 or above | Run parity on Vulkan and Metal. Check shader support and fallback selection on device |
+
+## Windows mobile preview
+
+`./Tools/lab.ps1 Capture -MobilePreview -GPU -SkipBuild` requests GPU diagnostics in a Windows D3D11 ES3.1 preview world. The renderer check requires ES3.1 in the engine log. The simulation check requires the CPU path, a 32 × 24 grid, time progress, positive volume and relative volume error below 0.00002. Capture waits for shader compilation and samples the view between the HUD bars to reject a blank scene. To exercise each diagnostic case after a build, run the following in PowerShell.
+
+```powershell
+0..6 | ForEach-Object { ./Tools/lab.ps1 Capture -MobilePreview -GPU -SkipBuild -Scene $_ }
+```
+
+All seven cases rendered and passed on Windows with UE 5.9.0 and a high-end desktop GPU. At 1.433333 s the 32 × 24 sink breach held 36.186876 L with 0.00000020 L of ledger error. The river held 23033.903050 L with −0.00177417 L of error. The Windows ES3.1 preview covers renderer compatibility and fallback selection only.
+
+The plugin's `CanUseGPU` checks the current world and hardware. Pass true to require the resident surface, material and supported texture formats. WaterLab uses a small grid on new domains when compute is unavailable. Existing actors keep their chosen resolution. The diagnostic preview uses a simple unlit material and CPU vertex colors. The [desktop mobile preview](https://dev.epicgames.com/documentation/en-us/unreal-engine/unreal-engine-creating-mobile-games) cannot measure phone GPU time, memory, battery or thermal constraints.
 
 ## Next engineering milestones
 
