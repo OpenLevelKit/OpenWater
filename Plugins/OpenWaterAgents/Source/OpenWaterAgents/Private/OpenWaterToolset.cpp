@@ -387,7 +387,7 @@ bool FWaterToolTest::RunTest(const FString&)
         Bed.Init(-.18f,64*48);
         Actor->LoadTerrain(64,.125f,0,Bed);
         Actor->AdvanceResident(0);
-        auto ReadFoam=[this,Actor]()
+        auto ReadFoam=[this,Actor](int32 MinX=0,int32 MaxX=64)
         {
             TArray<FFloat16Color> Pixels;
             auto* Target=Actor->SurfaceHistory->GameThread_GetRenderTargetResource();
@@ -397,8 +397,9 @@ bool FWaterToolTest::RunTest(const FString&)
                 return -1.f;
             }
             float Peak=0;
-            for (const auto& C : Pixels)
+            for (int32 I=0;I<Pixels.Num();++I)
             {
+                const auto& C=Pixels[I];
                 const float Foam=C.R.GetFloat();
                 if (!(Foam>=0 && Foam<=1 && C.G.GetFloat()>=0 && C.G.GetFloat()<=1 &&
                     FMath::IsFinite(C.B.GetFloat()) && FMath::IsFinite(C.A.GetFloat())))
@@ -406,7 +407,7 @@ bool FWaterToolTest::RunTest(const FString&)
                     AddError(TEXT("Surface history out of bounds"));
                     return -1.f;
                 }
-                Peak=FMath::Max(Peak,Foam);
+                if (I%64>=MinX && I%64<MaxX) Peak=FMath::Max(Peak,Foam);
             }
             return Peak;
         };
@@ -424,6 +425,24 @@ bool FWaterToolTest::RunTest(const FString&)
         Actor->ResetWater();
         Actor->AdvanceResident(0);
         TestTrue(TEXT("Reset clears history"),ReadFoam()==0);
+        // A fast passage must leave aeration astern, with no production ahead
+        // of the moving field. Compare a deep, flat basin with the dry case.
+        TArray<float> Channel;
+        Channel.Init(-1.2f,64*48);
+        Actor->LoadTerrain(64,.125f,0,Channel);
+        TestTrue(TEXT("Pressurize channel"),Actor->StartWaterWake(.25f,.5f,.75f,.5f,1,2.4f,1,.24f));
+        for (int32 I=0;I<24;++I) Actor->AdvanceResident(1.f/32);
+        const float Trail=ReadFoam(17,27),Ahead=ReadFoam(56,64);
+        AddInfo(FString::Printf(TEXT("Wake foam trail %.6f, ahead %.6f"),Trail,Ahead));
+        TestTrue(TEXT("Wake leaves a trail"),Trail>.2f && Ahead==0);
+        TestTrue(TEXT("Check wake volume"),Actor->SyncWaterSnapshot() && FMath::Abs(Actor->GetWaterStats().ErrorLitres)<.2);
+        Channel.Init(0,64*48);
+        Actor->LoadTerrain(64,.125f,0,Channel);
+        TestTrue(TEXT("Dry passage"),Actor->StartWaterWake(.25f,.5f,.75f,.5f,1,2.4f,1,.24f));
+        for (int32 I=0;I<8;++I) Actor->AdvanceResident(1.f/32);
+        TestTrue(TEXT("No dry wake"),ReadFoam()==0);
+        Actor->LoadTerrain(64,.125f,0,Bed);
+        Actor->AdvanceResident(0);
         TestFalse(TEXT("Reject pour outside pool"),T::PourWater(R.Id,.99f,.5f,1,2,1,300,.6f).Error.IsEmpty());
         const auto Pour=T::PourWater(R.Id,.2f,.5f,1,2,1,300,.6f);
         TestTrue(TEXT("Accept pour"),Pour.Error.IsEmpty() && FMath::Abs(Pour.Stats.PourStoredLitres-180)<.001);

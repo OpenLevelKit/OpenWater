@@ -50,6 +50,55 @@ float2 WakeImpulse(float2 position, float time, float dt)
     float scale=6*9.81*WakeShape.z*max(0,end-begin)*envelope*w*w;
     return scale*(gradient.x*t+gradient.y*n);
 }
+
+// Approximate unresolved aeration at the shoulders of a fast moving load.
+// xy is extra transverse transport of surface bubbles, z is their source
+// integrated over the completed interval and w is dilution due to spreading.
+float4 WakeAeration(float2 position,float2 velocity,float2 slope,float depth,float time,float dt)
+{
+    float age=time-WakeWindow.x;
+    [branch] if (age<=0 || dt<=0 || depth<=.001) return 0;
+    float2 t=WakeTrack.zw, n=float2(-t.y,t.x);
+    float2 r=position-WakeTrack.xy;
+    float along=dot(r,t), transverse=dot(r,n);
+    float2 radius=rsqrt(WakeShape.xy);
+    float speed=WakeWindow.z;
+    float passage=along/speed;
+    float since=age-.5*dt-passage;
+    // Bound spreading by the local shallow-water speed. Let the outer
+    // bands drift apart while the centre follows the resolved current.
+    float sideSpeed=min(.40*speed,.55*sqrt(9.81*depth));
+    float span=1.8*radius.y+sideSpeed*clamp(since,0,2);
+    [branch] if (abs(transverse)>span || since< -1.4*radius.x/speed-dt || since>2+dt) return 0;
+    float wave=smoothstep(.28,.82,max(0,speed-dot(velocity,t))*rsqrt(2*9.81*radius.x));
+    float steepness=saturate(2*WakeShape.z/radius.y);
+    float edge=saturate((abs(transverse)/radius.y-.32)/.58);
+    float separation=edge*edge*(3-2*edge);
+    float ageWeight=smoothstep(-.18,.06,since)*(1-smoothstep(.15,2,since));
+    float reach=1-smoothstep(.67*span,span,abs(transverse));
+    float spread=sideSpeed*ageWeight*reach*wave*steepness;
+    float2 drift=n*sign(transverse)*separation*spread;
+    // A backwards sample alone stretches a full-density strip across
+    // the stern. Account for the positive divergence of the two bands.
+    // Mix the spreading bubbles with slower foam entrained in the water.
+    float dilution=.34*spread*6*edge*(1-edge)/(.58*radius.y);
+    // Intersect the frame with the pressure footprint's trip over this
+    // cell. A delayed frame must not skip a section of the foam trail.
+    float begin=max(max(0,age-dt),(along-1.4*radius.x)/speed);
+    float end=min(min(WakeWindow.y,age),(along+1.4*radius.x)/speed);
+    [branch] if (abs(transverse)>1.8*radius.y || end<=begin) return float4(drift,0,dilution);
+    float sampleTime=.5*(begin+end);
+    float2 p=float2(along-speed*sampleTime,transverse)/radius;
+    float strength=smoothstep(0,WakeShape.w,min(sampleTime,WakeWindow.y-sampleTime));
+    float motion=smoothstep(.025,.21,abs(dot(velocity,n))+.65*length(slope));
+    float side=abs(p.y)+.56*smoothstep(.24,1.27,p.x);
+    float shoulder=smoothstep(.31,.83,side)*(1-smoothstep(.91,1.65,side));
+    shoulder*=1-smoothstep(.32,1.35,abs(p.x));
+    float stern=(1-smoothstep(.08,.64,abs(p.y)))*(1-smoothstep(.08,.52,abs(p.x+.87)));
+    float source=shoulder*(.15+1.38*motion)+stern*(.39+.88*motion);
+    float dose=4.2*speed/radius.y*source*wave*steepness*strength*(end-begin);
+    return float4(drift,dose,dilution);
+}
 #endif
 
 #ifndef OPENWATER_POUR
@@ -282,8 +331,6 @@ float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v)
     float4 prior=PreviousHistory.Load(int3(xy,0));
     float debt=InputCells[i].Aux.z;
     float dt=FrameSeconds>0 ? max(0,FrameSeconds+debt-prior.a) : 0;
-    float2 uv=(xy+.5-dt*v/Pitch)/float2(Width,Count/Width);
-    float carried=PreviousHistory.SampleLevel(HistorySampler,uv,0).r;
     float4 l=InputCells[xy.x>0 ? i-1:i].State;
     float4 r=InputCells[xy.x+1<Width ? i+1:i].State;
     float4 b=InputCells[i>=Width ? i-Width:i].State;
@@ -300,14 +347,24 @@ float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v)
                         min(t.x,b.x)>.004 ? (t.x+t.w)-(b.x+b.w) : 0)*(.5/Pitch);
     float bore=smoothstep(.27,1.55,length(slope))*smoothstep(.85,5.5,-dx.x-dy.y);
     float emission=(2.9*shallow+4.8*crest+28*bore)*smoothstep(.18,.95,speed);
-    float foam=1-(1-carried*exp2(-dt*1.25))*exp2(-emission*dt);
+    float dose=emission*dt;
+    float decay=1.25;
+#if OPENWATER_WAKE
+    float4 bubbles=WakeAeration((xy+.5)*Pitch,v,slope,c.x,debt,dt);
+    dose+=bubbles.z;
+    v+=bubbles.xy;
+    decay+=1.442695*bubbles.w;
+#endif
+    float2 uv=(xy+.5-dt*v/Pitch)/float2(Width,Count/Width);
+    float carried=PreviousHistory.SampleLevel(HistorySampler,uv,0).r;
 #if OPENWATER_POUR
     // Vertical impact aerates the receiving cells. Use completed time,
     // including recovered solver debt, and leave the volume ledger alone.
     float contact=ImpactTime(debt-dt,debt);
     float aeration=5*PourSignal*saturate(PourWindow.z)*ImpactArea(xy);
-    foam=1-(1-foam)*exp2(-contact*aeration);
+    dose+=contact*aeration;
 #endif
+    float foam=1-(1-carried*exp2(-dt*decay))*exp2(-dose);
     foam*=smoothstep(.001,.008,c.x);
     float wet=c.x>.003 ? 1 : max(0,prior.g-.14*dt);
     float waterMark=prior.g>0 ? prior.b-.018*dt : c.w+c.x;

@@ -89,8 +89,11 @@ class FWaterSurfaceCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterSurfaceCS);
     SHADER_USE_PARAMETER_STRUCT(FWaterSurfaceCS,FGlobalShader);
-    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour>;
+    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour,FWaterHasWake>;
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
+        SHADER_PARAMETER(FVector4f,WakeTrack)
+        SHADER_PARAMETER(FVector4f,WakeShape)
+        SHADER_PARAMETER(FVector4f,WakeWindow)
         SHADER_PARAMETER(FVector4f,PourBounds)
         SHADER_PARAMETER(FVector4f,PourWindow)
         SHADER_PARAMETER(float,PourSignal)
@@ -193,9 +196,12 @@ struct FWaterBatch
         : Duration(InDuration),Steps(InSteps),WaveDrive(WaveParams(Grid,ReferenceTime)),WaveLag(Grid.waves.delay)
     {
         const auto& Wake=Grid.wake;
-        const bool bWake=Wake.Pending(FMath::Max(Confirmed,Grid.time));
+        const double Completed=FMath::Max(Confirmed,Grid.time);
+        const bool bWake=Wake.Pending(Completed);
+        const bool bTrail=Wake.source.head>0 && Completed<Wake.End()+2.;
         StepPermutation.Set<FWaterHasWake>(bWake);
-        if (bWake)
+        SurfacePermutation.Set<FWaterHasWake>(bTrail);
+        if (bTrail)
         {
             const auto& S=Wake.source;
             WakeTrack=FVector4f(Wake.x,Wake.y,Wake.tx,Wake.ty);
@@ -223,8 +229,11 @@ struct FWaterBatch
     }
 
     template<typename T>
-    void BindPour(T& Pass) const
+    void BindSources(T& Pass) const
     {
+        Pass.WakeTrack=WakeTrack;
+        Pass.WakeShape=WakeShape;
+        Pass.WakeWindow=WakeWindow;
         Pass.PourBounds=Bounds;
         Pass.PourWindow=Window;
         Pass.PourSignal=Signal;
@@ -264,14 +273,11 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
         S->Width=Width;
         S->Pitch=Pitch;
         S->Drag=Drag;
-        Batch.BindPour(*S);
+        Batch.BindSources(*S);
         S->WaveDrive=Batch.WaveDrive;
         S->WaveLag=Batch.WaveLag;
         S->OceanStage=Batch.OceanStage;
         S->OceanSignal=Batch.OceanSignal;
-        S->WakeTrack=Batch.WakeTrack;
-        S->WakeShape=Batch.WakeShape;
-        S->WakeWindow=Batch.WakeWindow;
         S->Duration=Batch.Duration;
         S->TimedBreach=Batch.BreakAt;
         S->InputCells=Graph.CreateSRV(Input);
@@ -428,7 +434,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                 S->HistoryOutput=Graph.CreateUAV(Detail);
                 S->Pitch=Pitch;
                 S->FrameSeconds=Batch.FrameSeconds;
-                Batch.BindPour(*S);
+                Batch.BindSources(*S);
                 S->Count=N;
                 S->Width=Width;
                 S->InputCells=Graph.CreateSRV(Input);
