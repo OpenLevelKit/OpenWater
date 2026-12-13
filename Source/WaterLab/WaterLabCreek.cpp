@@ -22,6 +22,8 @@ void FWaterLabScene::BuildCreek(bool bFalls)
     };
     if (bFalls)
     {
+        RockA=Material(TEXT("FallsRock01"));
+        RockB=Material(TEXT("FallsRock02"));
         Islands[0]={-565,-213,89,108};
         Islands[1]={-398,-154,61,68};
         Islands[5]={-780,170,91,96};

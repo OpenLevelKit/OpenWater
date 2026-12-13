@@ -79,9 +79,38 @@ def preview():
     link(node("VertexColor"),mp.MP_EMISSIVE_COLOR)
     finish()
 
-def scene():
-    for name in ["rock_moss_set_01","rock_moss_set_02","rock_face_02","fern_02","river_small_rocks","dead_tree_trunk_02","pine_sapling_small_bark","pine_sapling_small_twig"]:
-        begin("M_"+name)
+def gorge_detail(p,d,n,r,wet):
+    # Transform's default basis is tangent to world, including Nanite meshes.
+    basis=[link(constant(axis),node("Transform")) for axis in [(1.,0.,0.),(0.,1.,0.),(0.,0.,1.)]]
+    def layer(suffix,sampler,normal=False):
+        tex=node("TextureObject",texture=lib.load_asset(scans+"mossy_rock_"+suffix),sampler_type=sampler)
+        return custom("Cliff "+suffix,shader("CliffDetail"),Map=tex,P=p,Axis=basis[2],NormalMode=constant(float(normal)))
+    moss=layer("D",st.SAMPLERTYPE_COLOR)
+    slopes=layer("N",st.SAMPLERTYPE_NORMAL,True)
+    rough=layer("R",st.SAMPLERTYPE_LINEAR_COLOR)
+    detail=custom("Rock grain","""
+float2 fine=float2(dot(U,G),dot(V,G));
+return normalize(float3(N.xy+.73*fine,N.z));
+""",U=basis[0],V=basis[1],G=slopes,N=n)
+    link(detail,mp.MP_NORMAL)
+    base=custom("Lichen","""
+float cover=saturate(.47+.25*Axis.z+.095*sin(.021*P.x+.013*P.y));
+float3 tint=lerp(float3(.68,.75,.72),float3(.51,.77,.46),saturate(cover+.075));
+return lerp(D*tint,Moss*1.28,cover)*(.77+saturate(dot(Moss,float3(.56,.85,.42))));
+""",P=p,D=d,Moss=moss,Axis=basis[2])
+    damp=custom("Falls spray zone","""
+float nearFalls=length(P.xy-float2(-651,9))+.15*abs(P.z-182);
+float rain=(1-smoothstep(112,339,nearFalls))*(1-smoothstep(337,411,P.z));
+return max(W,saturate(1.5*rain*(1.23-R.x*.64)));
+""",1,W=wet,P=p,R=rough)
+    return base,rough,damp
+
+def scene(falls=False):
+    names=["rock_moss_set_01","rock_moss_set_02"]
+    if not falls:
+        names+=["rock_face_02","fern_02","river_small_rocks","dead_tree_trunk_02","pine_sapling_small_bark","pine_sapling_small_twig"]
+    for name in names:
+        begin("M_FallsRock"+name[-2:] if falls else "M_"+name)
         if name.startswith(("rock","dead","pine_sapling_small")):
             m.set_material_usage(mat,u.MaterialUsage.MATUSAGE_NANITE)
         def sample(suffix,sampler):
@@ -90,7 +119,7 @@ def scene():
         d=sample("D",st.SAMPLERTYPE_COLOR)
         n=sample("N",st.SAMPLERTYPE_NORMAL)
         r=sample("R",st.SAMPLERTYPE_LINEAR_COLOR)
-        link(n,mp.MP_NORMAL)
+        if not falls: link(n,mp.MP_NORMAL)
         if name in ("fern_02","pine_sapling_small_twig"):
             mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_MASKED,two_sided=True,
                 shading_model=u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE))
@@ -112,9 +141,11 @@ float waterMark=sampleValue.b*100+2.0*sin(P.x*.15+sin(P.y*.2));
 float splash=1-smoothstep(1,19,P.z-waterMark);
 return max(.45*Base,splash*sampleValue.g*inside);
 """,1,P=p,Base=wet,History=history)
+            if falls: d,r,wet=gorge_detail(p,d,n,r,wet)
             link(custom("Wet albedo","return D*lerp(0.62,0.26,W);",D=d,W=wet),mp.MP_BASE_COLOR)
             link(custom("Wet roughness","return lerp(clamp(R.x,0.42,0.9),0.29,W);",1,R=r,W=wet),mp.MP_ROUGHNESS)
         finish()
+    if falls: return
     begin("M_Forest")
     mat.set_editor_properties(dict(shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True,is_sky=True))
     sky=node("TextureSample",texture=lib.load_asset(scans+"monbachtal_riverbank"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
@@ -310,7 +341,7 @@ def offshore():
     finish()
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"sheet":sheet,"spray":spray,"creek":scene,"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"sheet":sheet,"spray":spray,"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

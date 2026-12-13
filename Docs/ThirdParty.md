@@ -4,6 +4,7 @@ The WaterLab demonstration uses [Poly Haven CC0 assets](https://polyhaven.com/li
 
 - [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01)
 - [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02)
+- [Mossy Rock](https://polyhaven.com/a/mossy_rock) adds fine surface detail to the gorge in Fern Falls.
 - [Rock Face 02](https://polyhaven.com/a/rock_face_02) was imported for look development and is unused in the final scene.
 - [Pine Sapling Small](https://polyhaven.com/a/pine_sapling_small)
 - [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02)

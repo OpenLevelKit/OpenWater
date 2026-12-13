@@ -28,6 +28,7 @@ def fetch(pair):
 scenes = {
     "creek": ["rock_moss_set_01","rock_moss_set_02","rock_face_02","fern_02",
               "river_small_rocks","monbachtal_riverbank","pine_sapling_small","dead_tree_trunk_02"],
+    "falls": ["mossy_rock"],
     "shore": ["coast_sand_01","secluded_beach","qwantani_sunset_puresky"],
 }
 parser = argparse.ArgumentParser(description=__doc__)
@@ -48,8 +49,9 @@ for name in (scenes[args.scene] if args.scene else sum(scenes.values(), [])):
         continue
     if "fbx" in files:
         assets[name+".fbx"]=files["fbx"]["2k"]["fbx"]
+    resolution="1k" if name=="mossy_rock" else "2k"
     for typ,suffix in [("Diffuse","D"),("nor_dx","N"),("Rough","R"),("Alpha","A")]:
         if typ in files:
-            assets[name+"_"+suffix+".jpg"]=files[typ]["2k"]["jpg"]
+            assets[name+"_"+suffix+".jpg"]=files[typ][resolution]["jpg"]
 with ThreadPoolExecutor(3) as pool:
     list(pool.map(fetch,assets.items()))
