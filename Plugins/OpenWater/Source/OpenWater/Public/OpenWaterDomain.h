@@ -33,11 +33,12 @@ struct OPENWATER_API FOpenWaterStats
     double RemovedLitres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double ErrorLitres = 0;
-    /** Finite source volumes at Seconds. Landed water already contributes to AddedLitres. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
     bool bOpenOcean = false;
+    /** Prescribed exterior stage at the completed clock, in local metres. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
     double SeaLevelMetres = 0;
+    /** Finite source volumes at Seconds. Landed water already contributes to AddedLitres. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
     double PourStoredLitres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")

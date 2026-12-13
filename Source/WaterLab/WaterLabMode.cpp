@@ -31,7 +31,8 @@ void AWaterLabHUD::BeginPlay()
     View->GetCameraComponent()->bConstrainAspectRatio=false;
     PlayerOwner->bAutoManageActiveCameraTarget=false;
     PlayerOwner->SetViewTarget(View);
-    bShore=FParse::Param(FCommandLine::Get(),TEXT("WaterShore"));
+    bInlet=FParse::Param(FCommandLine::Get(),TEXT("WaterInlet"));
+    bShore=bInlet || FParse::Param(FCommandLine::Get(),TEXT("WaterShore"));
     bFalls=!bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterFalls"));
     bShowcase=bShore || bFalls || FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
     int32 Scene=int32(Domain->Preset);

@@ -1,6 +1,7 @@
 """Regression checks for the image and performance test inputs. No Unreal install required."""
 import copy
 import csv
+import math
 from pathlib import Path
 import sys
 import tempfile
@@ -9,6 +10,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check as check_views, compare as view_change
 from check_falls import FRAMES, ledger
+from check_inlet import analyse as exchange
 from check_shore import analyse, samples
 from profile import combine, compare, profile
 from unreal_log import read_log
@@ -70,6 +72,21 @@ class CaptureTests(unittest.TestCase):
             samples(log.replace("front=18","front=nan"))
         with self.assertRaisesRegex(ValueError, "unordered"):
             analyse(rows[:5] + rows[10:])
+
+    def test_open_sea_delivery(self):
+        lines = ["WaterLab: Inlet supply=2.9 initial=248 amplitude=0.16 period=18"]
+        for t in range(1,55):
+            level = .16*math.sin(math.tau*t/18)
+            lines.append(f"WaterLab: Exchange frame={30*t} scheduled={t} seconds={t} level={level} "
+                         f"pool=248 added={8*t} removed={8*t} error=0 river=2.9 sea={4 if t%2 else -4}")
+        log = "\n".join(lines)
+        self.assertAlmostEqual(exchange(log)["last_two_tides_net_export_m3"], 104.4)
+        for field, bad in [("frame=60 ", "frame=30 "), ("level=0.", "level=1."),
+                           ("scheduled=1 ", "scheduled=0 "), ("sea=-4", "sea=4"),
+                           ("river=2.9", "river=-2.9"), ("pool=248", "pool=247"),
+                           ("added=8 ", "added=1 "), ("error=0", "error=inf")]:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                exchange(log.replace(field, bad))
 
     def test_waterline_controls(self):
         row = 320*3

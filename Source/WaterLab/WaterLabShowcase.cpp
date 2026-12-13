@@ -50,7 +50,12 @@ void AWaterLabHUD::BuildShowcase()
     FWaterLabScene Scene(GetWorld(),Domain,bFallback);
     if (bShore)
     {
-        Scene.BuildShore();
+        if (bInlet)
+        {
+            Scene.BuildInlet();
+            WaveIndex=2; // Gentle
+        }
+        else Scene.BuildShore();
         FString Setting;
         if (FParse::Value(FCommandLine::Get(),TEXT("WaterWaves="),Setting))
         {
@@ -64,7 +69,7 @@ void AWaterLabHUD::BuildShowcase()
     WetProps=MoveTemp(Scene.WetProps);
     Pines=MoveTemp(Scene.Pines);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
-    CaptureFrame=bShore ? 343 : 135;
+    CaptureFrame=bInlet ? 486 : bShore ? 343 : 135;
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
     CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
     if (!Domain->AdvanceResident(0))
@@ -98,6 +103,7 @@ void AWaterLabHUD::BuildShowcase()
         FParse::Value(FCommandLine::Get(),TEXT("WaterDiveZ="),DiveHeight);
         Domain->SetUnderwaterView(!FParse::Param(FCommandLine::Get(),TEXT("WaterNoView")));
     }
+    bExchange=bInlet && FParse::Param(FCommandLine::Get(),TEXT("WaterExchange"));
     bSwash=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSwash"));
     bProfile=FParse::Param(FCommandLine::Get(),TEXT("WaterProfile"));
     FParse::Value(FCommandLine::Get(),TEXT("WaterOptics="),Optics);
@@ -105,7 +111,7 @@ void AWaterLabHUD::BuildShowcase()
     FParse::Value(FCommandLine::Get(),TEXT("WaterCamera="),Shot);
     bReel=FParse::Param(FCommandLine::Get(),TEXT("WaterReel"));
     bRipple=FParse::Param(FCommandLine::Get(),TEXT("WaterRipple"));
-    if (!(bReel || bCapture || bProfile || bSwash || bDelivery))
+    if (!(bReel || bCapture || bProfile || bSwash || bDelivery || bExchange))
     {
         PlayerOwner->bShowMouseCursor=true;
         FInputModeGameAndUI Input;
@@ -140,6 +146,11 @@ void AWaterLabHUD::FrameShowcase()
         {{785,-281,139},{320,77,9},{-73,94,-37},64},
         {{619,-202,978},{277,42,-24},{-168,176,-121},64},
         {{270,-358,115},{-150,96,-4},{-145,101,-46},66}};
+    static const FShot Inlet[]={
+        {{883,-130,318},{-113,80,-32},{-183,95,-73},75},
+        {{510,-3,103},{-195,-125,-18},{-155,-21,-41},71},
+        {{831,317,871},{26,-58,-116},{-293,-189,-181},68},
+        {{-306,-80,90},{490,-76,80},{159,4,-44},69}};
     // Keep each dive inside the solved field. Cameras descend on the
     // outward shots and emerge looking across the headland and setting sun.
     static const FShot Dive[]={
@@ -148,7 +159,7 @@ void AWaterLabHUD::FrameShowcase()
         {{-510,31,-63},{-87,719,-12},{92,153,171},96},
         {{-465,107,-56},{-1276,-337,62},{-172,-86,181},90}};
     Shot=FMath::Clamp(Shot,0,3);
-    const FShot& Camera=bDive ? Dive[Shot] : bShore ? Shore[Shot] : bFalls ? Falls[Shot] : Creek[Shot];
+    const FShot& Camera=bDive ? Dive[Shot] : bInlet ? Inlet[Shot] : bShore ? Shore[Shot] : bFalls ? Falls[Shot] : Creek[Shot];
     View->GetCameraComponent()->FieldOfView=Camera.Fov;
     float T=0;
     if (bReel) T=FMath::Clamp((Frames%150-30)/119.f,0.f,1.f);
@@ -156,7 +167,7 @@ void AWaterLabHUD::FrameShowcase()
     if (bDive) T=FMath::SmoothStep(0.f,1.f,T);
     const FVector Eye=Camera.Eye+T*Camera.Travel;
     FRotator Aim=(Camera.Target-Eye).Rotation();
-    if (bSunset && Shot!=2 && !bDive) Aim.Pitch+=6;
+    if (bSunset && Shot!=2 && !bDive && !(bInlet && Shot==3)) Aim.Pitch+=6;
     View->SetActorLocationAndRotation(Eye,Aim);
 }
 
@@ -258,11 +269,11 @@ void AWaterLabHUD::TickShowcase()
         }
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(bReel ? 71 : CaptureFrame-8)))
-        Domain->AddWaterImpulse(bShore ? .61f : bFalls ? .431f : .727f,.48f,1.02f,2.45f);
+        Domain->AddWaterImpulse(bInlet ? .662f : bShore ? .61f : bFalls ? .431f : .727f,.48f,1.02f,2.45f);
     if (bRipple && bReel && Frames==217)
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
-        Domain->AdvanceResident((bCapture || bReel || bProfile || bSwash || bDelivery) ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
+        Domain->AdvanceResident((bCapture || bReel || bProfile || bSwash || bDelivery || bExchange) ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
     if (Offshore)
     {
         Offshore->SetScalarParameterValue(TEXT("WindHeightMetres"),Domain->WindHeightMetres);
@@ -292,6 +303,7 @@ void AWaterLabHUD::TickShowcase()
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite proxies %d/%d, resident=%d, time=%.4f, volume=%.4f"),
             CountNanite(WetProps),WetProps.Num(),Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
     }
+    if (bExchange) { CheckExchange(); return; }
     if (bDelivery) { CheckDelivery(); return; }
     if (bSwash || bProfile) SampleShowcase();
     if (bSwash)

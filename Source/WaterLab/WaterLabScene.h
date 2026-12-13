@@ -16,6 +16,7 @@ public:
 
     void BuildCreek(bool bFalls);
     void BuildShore();
+    void BuildInlet();
     class UMaterialInstanceDynamic* AddOffshore();
 
 private:
@@ -40,6 +41,7 @@ private:
     UStaticMeshComponent* Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
         FRotator Rot,FVector Scale,EGroup Group=EGroup::Other);
     void AddFalls();
+    void SetSand(int32 Width,float Spacing,const TArray<float>& Bed);
     void Stone(FVector P,float Radius,float Height);
     int32 GridWidth(int32 Default) const;
 };

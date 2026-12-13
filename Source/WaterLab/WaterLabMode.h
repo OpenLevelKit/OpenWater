@@ -29,8 +29,9 @@ private:
     int32 Shot=0;
     bool bShowcase=false;
     bool bShore=false;
+    bool bInlet=false;
     bool bFalls=false;
-    const TCHAR* ShowcaseName() const { return bShore ? TEXT("Shore") : bFalls ? TEXT("Falls") : TEXT("Creek"); }
+    const TCHAR* ShowcaseName() const { return bInlet ? TEXT("Inlet") : bShore ? TEXT("Shore") : bFalls ? TEXT("Falls") : TEXT("Creek"); }
     FWaterLabLighting Lighting;
     bool bSunset=false;
     int32 WaveIndex=0;
@@ -40,6 +41,8 @@ private:
     bool bFrozen=false;
     bool bProfile=false;
     bool bSwash=false;
+    bool bExchange=false;
+    void CheckExchange();
     bool bDive=false;
     float DiveHeight=0;
     bool bDelivery=false;
