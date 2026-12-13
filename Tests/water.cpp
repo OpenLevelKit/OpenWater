@@ -1,0 +1,155 @@
+#include "OpenWaterGrid.h"
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <fstream>
+
+using namespace OpenWater;
+static void check(bool pass, const char* message)
+{
+    if (!pass) { std::fprintf(stderr, "FAILED %s\n", message); std::exit(1); }
+}
+
+static double region(const Grid& g, float from)
+{
+    double sum = 0;
+    for (int i = 0; i < int(g.cells.size()); ++i)
+        if ((i % g.width + 0.5f) / g.width >= from) sum += g.cells[i].h;
+    return sum*g.dx*g.dx;
+}
+
+static void run(Scene scene, int n, int frames, const char* dump, bool test)
+{
+    Grid g;
+    g.Reset(scene,n);
+    const auto before = g.cells;
+    std::ofstream out;
+    if (dump)
+    {
+        out.open(dump, std::ios::binary);
+        check(bool(out), "open output");
+    }
+    double peakShore = 0, restError = 0, maxError = 0, elapsed = 0;
+    int steps = 0;
+    for (int frame = 0; frame <= frames; ++frame)
+    {
+        if (frame)
+        {
+            auto start = std::chrono::steady_clock::now();
+            steps += g.Advance(1./30., 2048);
+            elapsed += std::chrono::duration<double>(std::chrono::steady_clock::now()-start).count();
+            check(std::abs(g.time - frame/30.) < 1.e-4, "simulation time");
+        }
+        if (dump)
+        {
+            out.write(reinterpret_cast<const char*>(g.cells.data()), g.cells.size()*sizeof(Cell));
+            check(bool(out), "write output");
+        }
+        for (size_t i=0; i<g.cells.size(); ++i)
+        {
+            Cell c = g.cells[i];
+            check(c.h >= 0 && std::isfinite(c.h) && std::isfinite(c.qx) && std::isfinite(c.qy), "finite nonnegative state");
+            restError = std::max(restError, double(std::abs(c.h-before[i].h)+std::hypot(c.qx,c.qy)));
+        }
+        maxError = std::max(maxError, std::abs(g.Volume()+g.removed-g.initial-g.added)/g.initial);
+        peakShore = std::max(peakShore,region(g,0.72f));
+        if (test && scene==Scene::Breach && frame <= 15) check(region(g,0.62f)==0, "early leak");
+        if (test && scene==Scene::Drain) check(g.Volume() <= g.initial+1.e-7, "drain creates water");
+    }
+    std::printf("{\"scene\":\"%s\",\"width\":%d,\"height\":%d,\"seconds\":%.6f,\"steps\":%d,"
+        "\"cpu_ms\":%.3f,\"initial_m3\":%.9g,\"remaining_m3\":%.9g,\"added_m3\":%.9g,\"removed_m3\":%.9g,"
+        "\"max_relative_error\":%.5g,\"peak_shore_m3\":%.6g,\"final_shore_m3\":%.6g,\"change\":%.7g}\n",
+        Names[int(scene)],n,g.height,g.time,steps,elapsed*1000,g.initial,g.Volume(),g.added,g.removed,
+        maxError,peakShore,region(g,0.72f),restError);
+    if (!test) return;
+    check(maxError < 2.e-5, "mass ledger");
+    switch (scene)
+    {
+        case Scene::Lake:
+        case Scene::Sink: check(restError < 1.e-5 && g.removed == 0, "still water drift"); break;
+        case Scene::Drain: check(g.removed > 0.2*g.initial && region(g,0.62f)==0, "drain"); break;
+        case Scene::Breach: check(g.broken && region(g,0.62f)>0.1*g.initial, "floor spill"); break;
+        case Scene::Beach: check(peakShore>0.08 && region(g,0.72f)<0.8*peakShore, "run-up and retreat"); break;
+        case Scene::River: check(g.added>0 && g.removed>0 && g.cells[(g.height/2)*n+int(n*0.6f)].qx>0, "river"); break;
+        case Scene::Dam: check(region(g,0.72f)>0.05*g.initial, "dam front"); break;
+        case Scene::Custom: break;
+    }
+}
+
+// Ritter's frictionless dry-bed dam break, before either signal reaches a wall.
+static void convergence()
+{
+    double previous=1;
+    for (int n : {32,64,128,256})
+    {
+        Grid g;
+        g.Reset(Scene::Dam,n);
+        g.drag=0;
+        g.Advance(1,1024);
+        double error=0;
+        const double c=std::sqrt(double(Gravity));
+        for (int x=0;x<n;++x)
+        {
+            const double xi=((x+0.5)*g.dx-8)/g.time;
+            const double root=std::clamp((2*c-xi)/(3*c),0.,1.);
+            error+=std::abs(g.cells[x+n*(g.height/2)].h-root*root)/n;
+        }
+        std::printf("{\"scene\":\"ritter\",\"width\":%d,\"mean_depth_error_m\":%.6g}\n",n,error);
+        check(std::abs(g.time-1)<1.e-6 && error<0.9*previous,"dam-break refinement");
+        previous=error;
+    }
+    check(previous<0.02,"dam-break accuracy");
+}
+
+static void impulse()
+{
+    Grid g;
+    g.Reset(Scene::Custom,96);
+    for (auto& c : g.cells) c.h=.5f;
+    g.initial=g.Volume();
+    check(!g.Impulse(-.1f,.5f,1,1) && !g.Impulse(.5f,.5f,.1f,1) &&
+          !g.Impulse(.5f,.5f,2,5), "reject invalid impulse");
+    check(g.Impulse(.5f,.5f,1.4f,1.5f), "impulse");
+    check(g.Volume()==g.initial && g.added==0 && g.removed==0, "impulse changed volume");
+    double totalX=0,totalY=0,peak=0;
+    for (const auto& c : g.cells)
+    {
+        totalX+=c.qx;
+        totalY+=c.qy;
+        peak=std::max(peak,double(std::hypot(c.qx,c.qy)/c.h));
+    }
+    check(std::hypot(totalX,totalY)<1.e-5 && peak>1.4 && peak<=1.5001,"balanced peak impulse");
+    g.Advance(.2,256);
+    const double depression=.5-g.cells[(g.height/2)*g.width+g.width/2].h;
+    check(depression>.02 && std::abs(g.Volume()-g.initial)<2.e-5*g.initial,"propagating impulse");
+    g.Reset(Scene::Dam,96);
+    g.Impulse(.95f,.5f,.75f,-1);
+    for (const auto& c : g.cells)
+        check(c.qx==0 && c.qy==0,"dry impulse");
+    std::printf("{\"scene\":\"impulse\",\"peak_speed_mps\":%.6g,\"depression_m\":%.6g}\n",peak,depression);
+}
+
+int main(int argc, char** argv)
+{
+    if (argc==1)
+    {
+        convergence();
+        impulse();
+        for (int n : {32,64,96})
+            for (int i=0;i<7;++i) run(Scene(i),n,i==int(Scene::Beach)?240:120,nullptr,true);
+        return 0;
+    }
+    if (argc==4 || argc==5)
+    {
+        int n = std::atoi(argv[2]), frames = std::atoi(argv[3]);
+        for (int i=0;i<7;++i)
+            if (argv[1]==std::string(Names[i]) && n>=16 && n<=512 && frames>=0 && frames<=1800)
+            {
+                run(Scene(i),n,frames,argc==5?argv[4]:nullptr,false);
+                return 0;
+            }
+    }
+    std::fprintf(stderr, "usage: water [scene width frame_count [output.f32]]\n");
+    return 2;
+}

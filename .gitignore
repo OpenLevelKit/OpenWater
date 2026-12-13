@@ -1,0 +1,17 @@
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+*.suo
+*.VC.db
+__pycache__/
+build/
+.vscode/
+.idea/
+*.code-workspace
+.venv/
+# WaterLab uses raw key events. UE generates this defaults-only file on launch.
+/Config/DefaultInput.ini
+*.log

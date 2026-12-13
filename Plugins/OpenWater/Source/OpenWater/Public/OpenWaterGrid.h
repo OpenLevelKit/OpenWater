@@ -1,0 +1,216 @@
+#pragma once
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace OpenWater
+{
+// SI units. q = depth times velocity. Also the GPU buffer layout.
+struct Cell { float h = 0, qx = 0, qy = 0, bed = 0; };
+static_assert(sizeof(Cell) == 4 * sizeof(float));
+enum class Scene { Sink, Drain, Breach, Beach, River, Lake, Dam, Custom };
+inline constexpr const char* Names[] = {"sink","drain","breach","beach","river","lake","dam","custom"};
+inline constexpr float Gravity = 9.81f, Dry = 1.e-6f;
+
+class Grid
+{
+    std::vector<Cell> scratch;
+    struct Flux { float mass, x, y; };
+
+    // Hydrostatic reconstruction truncates both columns at the higher bed.
+    static Flux Face(Cell a, Cell b, float nx, float ny)
+    {
+        const float ha = std::max(0.f, a.h - std::max(0.f, b.bed - a.bed));
+        const float hb = std::max(0.f, b.h - std::max(0.f, a.bed - b.bed));
+        if (ha == 0 && hb == 0) return {};
+        const float ia = a.h > Dry ? 1.f / a.h : 0.f;
+        const float ib = b.h > Dry ? 1.f / b.h : 0.f;
+        const float ua = (a.qx * nx + a.qy * ny) * ia;
+        const float ub = (b.qx * nx + b.qy * ny) * ib;
+        const float speed = std::max(std::abs(ua) + std::sqrt(Gravity * ha),
+                                     std::abs(ub) + std::sqrt(Gravity * hb));
+        const float fa = 0.5f * ha * (ua + speed);
+        const float fb = 0.5f * hb * (ub - speed);
+        // Bed source combined with pressure. Local constant pressure cancels
+        // over opposite faces, giving zero at lake-at-rest.
+        const float pressure = 0.25f * Gravity * (hb * hb - ha * ha);
+        return {fa + fb, fa * (a.qx * ia) + fb * (b.qx * ib) + nx * pressure,
+                         fa * (a.qy * ia) + fb * (b.qy * ib) + ny * pressure};
+    }
+
+    Cell Neighbor(int x, int y, Cell self) const
+    {
+        if (x < 0 || x >= width) self.qx = -self.qx;
+        else if (y < 0 || y >= height) self.qy = -self.qy;
+        else return cells[y * width + x];
+        return self;
+    }
+
+public:
+    int width = 0, height = 0;
+    float dx = 0, drag = 0.9f;
+    double time = 0, initial = 0, added = 0, removed = 0;
+    bool broken = false;
+    Scene scene = Scene::Sink;
+    std::vector<Cell> cells;
+    std::vector<float> rates; // m/s
+
+    double Volume() const
+    {
+        double sum = 0;
+        for (const Cell& c : cells) sum += c.h;
+        return sum * dx * dx;
+    }
+
+    void Reset(Scene preset, int resolution = 64)
+    {
+        scene = preset;
+        width = std::clamp(resolution, 16, 1024);
+        height = width * 3 / 4;
+        const bool sink = preset <= Scene::Breach;
+        dx = (sink ? 1.6f : 16.f) / width;
+        drag = sink ? 1.4f : 0.25f;
+        time = added = removed = 0;
+        broken = false;
+        cells.assign(width * height, {});
+        scratch.resize(cells.size());
+        rates.assign(cells.size(), 0);
+        for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+        {
+            const int i = y * width + x;
+            Cell& c = cells[i];
+            const float u = (x + 0.5f) / width, v = (y + 0.5f) / height;
+            const float r = std::max(std::abs(u - 0.36f), std::abs(v - 0.5f));
+            if (sink)
+            {
+                if (r < 0.2f)
+                {
+                    c.bed = 0.08f + 0.1f * r;
+                    c.h = 0.205f - c.bed;
+                }
+                else if (r < 0.25f) c.bed = 0.25f;
+                if (preset == Scene::Drain && r < 0.055f) rates[i] = -0.16f;
+            }
+            else if (preset == Scene::River)
+            {
+                const float cross = std::abs(v - 0.5f - 0.08f * std::sin(7.f * u));
+                c.bed = std::max(0.f, 0.9f - u) + std::max(0.f, cross - 0.13f)
+                    * std::clamp(30.f * (0.8f - u), 0.f, 5.f);
+                if (std::hypot(u - 0.4f, v - 0.5f) < 0.053f) c.bed += 0.82f;
+                c.h = std::max(0.f, std::max(0.32f, 1.13f - u) - c.bed);
+                if (u < 0.07f && cross < 0.1f) rates[i] = 0.38f;
+                if (u > 0.95f) rates[i] = -0.06f;
+            }
+            else if (preset == Scene::Dam) c.h = u < 0.5f ? 1.f : 0;
+            else if (preset != Scene::Custom)
+            {
+                c.bed = std::max(0.f, (u - 0.27f) * 2.f);
+                if (preset == Scene::Lake) c.bed += 0.12f * std::sin(12.f * v);
+                c.h = std::max(0.f, 0.88f - c.bed);
+                if (preset == Scene::Beach)
+                {
+                    const float s = (u - 0.31f) / 0.075f;
+                    const float pulse = 0.48f * std::exp(-s*s);
+                    c.h += pulse;
+                    c.qx = pulse * 3.f;
+                }
+            }
+        }
+        initial = Volume();
+    }
+
+    bool BreakWall()
+    {
+        if (broken || scene > Scene::Breach || cells.empty()) return false;
+        for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+        {
+            Cell& c = cells[y * width + x];
+            if (x >= width / 2 && std::abs((y + 0.5f) / height - 0.5f) < 0.075f && c.bed == 0.25f)
+                c.bed = 0;
+        }
+        broken = true;
+        return true;
+    }
+
+    bool CanImpulse(float u, float v, float radius, float speed) const
+    {
+        return !cells.empty() && u>=0 && u<=1 && v>=0 && v<=1 &&
+               radius>=dx && radius<=dx*width && std::abs(speed)<=4 && speed!=0;
+    }
+
+    // Smooth radial velocity increment. The profile r(1-r^2)^2 peaks at
+    // r=1/sqrt(5), so multiply by 25*sqrt(5)/16 to normalize its peak.
+    bool Impulse(float u, float v, float radius, float speed)
+    {
+        if (!CanImpulse(u,v,radius,speed)) return false;
+        for (int i=0;i<int(cells.size());++i)
+        {
+            Cell& c=cells[i];
+            if (c.h<=Dry) continue;
+            const float x=((i%width+.5f)-u*width)*dx/radius;
+            const float y=((i/width+.5f)-v*height)*dx/radius;
+            const float w=1-(x*x+y*y);
+            if (w<=0) continue;
+            const float momentum=3.4938562f*c.h*speed*w*w;
+            c.qx+=x*momentum;
+            c.qy+=y*momentum;
+        }
+        return true;
+    }
+
+    float StableStep() const
+    {
+        float speed = 0.001f;
+        for (const Cell& c : cells)
+        {
+            const float v = c.h > Dry ? std::max(std::abs(c.qx), std::abs(c.qy)) / c.h : 0;
+            speed = std::max(speed, v + std::sqrt(Gravity * c.h));
+        }
+        return 0.42f * dx / speed;
+    }
+
+    // Caller must respect StableStep. Closed domain with reflecting boundaries.
+    void Step(float dt)
+    {
+        const float lambda = dt / dx;
+        for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+        {
+            const int i = y * width + x;
+            const Cell a = cells[i];
+            const Flux l = Face(a, Neighbor(x-1,y,a), -1,0);
+            const Flux r = Face(a, Neighbor(x+1,y,a), 1,0);
+            const Flux b = Face(a, Neighbor(x,y-1,a), 0,-1);
+            const Flux t = Face(a, Neighbor(x,y+1,a), 0,1);
+            const float h = std::max(0.f, a.h - lambda * ((l.mass+r.mass)+(b.mass+t.mass)));
+            const float change = std::max(-h, rates[i] * dt);
+            const double volume = double(change) * dx * dx;
+            if (volume > 0) added += volume;
+            else removed -= volume;
+            const float depth = h + change;
+            float scale = depth > Dry ? 1.f / (1.f + drag * dt) : 0;
+            if (change < 0) scale *= depth / h;
+            scratch[i] = {depth, (a.qx - lambda * ((l.x+r.x)+(b.x+t.x))) * scale,
+                          (a.qy - lambda * ((l.y+r.y)+(b.y+t.y))) * scale, a.bed};
+        }
+        cells.swap(scratch);
+        time += dt;
+    }
+
+    int Advance(double seconds, int budget = 128)
+    {
+        const double end = time + seconds;
+        int steps = 0;
+        while (!cells.empty() && time + 1.e-8 < end && steps < budget)
+        {
+            if (scene == Scene::Breach && !broken && time >= 0.5 - 1.e-8) BreakWall();
+            const double target = scene == Scene::Breach && !broken ? std::min(end, 0.5) : end;
+            Step(std::min(StableStep(), float(target - time)));
+            ++steps;
+        }
+        return steps;
+    }
+};
+}
