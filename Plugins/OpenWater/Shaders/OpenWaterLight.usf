@@ -1,0 +1,102 @@
+#include "/Engine/Public/Platform.ush"
+
+// Sunlight travels towards the water. All distances are in domain metres.
+// Sample the same height, wind and gravity-capillary waves as the material.
+Texture2D<float4> Water;
+Texture2D<float4> Detail;
+SamplerState WaterSampler;
+float Pitch;
+float Clock;
+float WindHeight;
+float3 Travel;
+uint2 MapSize;
+
+float3 ShortWaves(float2 p,float depth)
+{
+    if (WindHeight<=0) return 0;
+    float fade=smoothstep(.06,.64,depth);
+    #include "/Plugin/OpenWater/OpenWaterWind.ush"
+    return wave;
+}
+
+float2 FineSlope(float2 p,float2 flow,float depth)
+{
+    float speed=length(flow);
+    // Band-limit to the receiving texture, independent of the camera.
+    float footprint=Pitch*.5;
+    #include "/Plugin/OpenWater/OpenWaterRipples.ush"
+    return ripple*(.48+min(speed,1.6))*smoothstep(.002,.14,depth);
+}
+
+float Elevation(float2 uv)
+{
+    float4 c=Water.SampleLevel(WaterSampler,uv,0);
+    return c.x+c.w;
+}
+
+RWStructuredBuffer<uint> Energy;
+
+void Deposit(int2 pixel,uint weight)
+{
+    if (weight>0 && all(uint2(pixel)<MapSize))
+        InterlockedAdd(Energy[pixel.y*MapSize.x+pixel.x],weight);
+}
+
+[numthreads(8,8,1)]
+void RefractCS(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy>=2*MapSize)) return;
+    float2 texel=2.0/float2(MapSize);
+    float2 uv=(float2(id.xy)+.5)*(.25*texel);
+    float4 c=Water.SampleLevel(WaterSampler,uv,0);
+    if (c.x<.002) return;
+
+    float2 dx=float2(texel.x,0);
+    float2 dy=float2(0,texel.y);
+    float2 slope=float2(Elevation(uv+dx)-Elevation(uv-dx),
+                        Elevation(uv+dy)-Elevation(uv-dy))/(2*Pitch);
+    float2 extent=Pitch/texel;
+    float3 wind=ShortWaves((uv-.5)*extent,c.x);
+    slope=slope*rsqrt(1+dot(slope,slope))+wind.xy+FineSlope(uv*extent,c.yz,c.x);
+    float3 n=normalize(float3(-slope,1));
+    if (dot(Travel,n)>=0) return;
+    float3 ray=refract(Travel,n,1.0/1.333);
+    if (ray.z>=-.02) return;
+
+    // Start with a horizontal receiver, then correct once for the bed
+    // sampled at the projected hit. A steep bank can shadow itself.
+    float2 stepUV=ray.xy/(-ray.z*extent);
+    float2 first=uv+stepUV*max(0,c.x+wind.z);
+    float drop=c.w+c.x+wind.z-Water.SampleLevel(WaterSampler,first,0).w;
+    if (drop<=0) return;
+    float2 pixel=(uv+stepUV*drop)*MapSize-.5;
+    if (any(pixel< -1) || any(pixel>=float2(MapSize))) return;
+
+    // The four integer bilinear weights sum to 1024. Even a single-bin
+    // focus of all 16*512*384 rays fits in an unsigned 32-bit accumulator.
+    int2 lo=int2(floor(pixel));
+    uint2 t=uint2(frac(pixel)*32+.5);
+    Deposit(lo,(32-t.x)*(32-t.y));
+    Deposit(lo+int2(1,0),t.x*(32-t.y));
+    Deposit(lo+int2(0,1),(32-t.x)*t.y);
+    Deposit(lo+1,t.x*t.y);
+}
+
+StructuredBuffer<uint> Received;
+RWTexture2D<float4> Illumination;
+
+[numthreads(8,8,1)]
+void ResolveCS(uint3 id : SV_DispatchThreadID)
+{
+    if (any(id.xy>=MapSize)) return;
+    float2 uv=(float2(id.xy)+.5)/MapSize;
+    float4 c=Water.SampleLevel(WaterSampler,uv,0);
+    float foam=Detail.SampleLevel(WaterSampler,uv,0).r;
+    float2 edge=min(uv,1-uv)*MapSize*(Pitch*.5);
+    float border=smoothstep(0,.12+c.x*length(Travel.xy),min(edge.x,edge.y));
+    float wet=smoothstep(.015,.18,c.x)*(1-smoothstep(2,5,c.x));
+    float weight=border*wet*smoothstep(.04,.36,-Travel.z)*(1-saturate(foam));
+    // Four uniform rays per texel have unit mean power before masking.
+    float power=Received[id.y*MapSize.x+id.x]*(1./4096.);
+    Illumination[id.xy]=float4(min(6.,power),c.x+c.w,c.w,weight);
+}

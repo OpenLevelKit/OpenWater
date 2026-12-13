@@ -31,6 +31,11 @@ struct FWaterOutput
 {
     class FTextureRenderTargetResource* Field=nullptr;
     class FTextureRenderTargetResource* History=nullptr;
+    class FTextureRenderTargetResource* Caustics=nullptr;
+    FVector3f SunTravel=FVector3f(0,0,-1);
+    float WindHeight=0;
+
+    void ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGTextureRef Detail,float Pitch,float Clock) const;
 };
 
 // The render thread owns State and the telemetry readback. No per-frame

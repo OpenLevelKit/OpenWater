@@ -181,6 +181,11 @@ def wind_waves(params):
     height=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.0)
     return custom("Wind chop and derivatives",code,WindHeight=height,**params)
 
+def caustics():
+    return dict(Projection=node("TextureObjectParameter",parameter_name="CausticField",
+                    texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR),
+                Strength=node("ScalarParameter",parameter_name="CausticStrength",default_value=0.))
+
 def water():
     begin("M_OpenWater",plugin)
     output=node("SingleLayerWaterMaterialOutput")
@@ -212,7 +217,9 @@ def water():
         color=node("VectorParameter",parameter_name=pin,default_value=u.LinearColor(*default,1))
         if pin=="ColorScaleBehindWater":
             code=shader("Caustic")
-            color=custom("Ripple focusing",code,Base=color,S=state,**params)
+            axis=node("VectorParameter",parameter_name="DomainX",default_value=u.LinearColor(1,0,0,1))
+            color=custom("Ripple focusing",code,Base=color,S=state,Axis=axis,ToEye=node("CameraVectorWS"),
+                         **params,**caustics())
         link(color,output,pin)
     link(constant(.24),output,"PhaseG")
     mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
@@ -372,7 +379,7 @@ def underwater():
         ToEye=node("CameraVectorWS"),Axis=axis,Point=near,
         Field=field,History=texture("SurfaceHistory"),Pitch=pitch,WindHeight=wind,Clock=clock,
         Absorb=vector("AbsorptionCoefficients",(.008,.0037,.0047)),
-        Scatter=vector("ScatteringCoefficients",(.00028,.00082,.00072)))
+        Scatter=vector("ScatteringCoefficients",(.00028,.00082,.00072)),**caustics())
     link(image,mp.MP_EMISSIVE_COLOR)
     finish()
 

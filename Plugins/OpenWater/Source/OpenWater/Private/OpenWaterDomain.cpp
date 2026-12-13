@@ -226,11 +226,19 @@ UTextureRenderTarget2D* AOpenWaterDomain::MakeWaterTarget(EPixelFormat Format,in
     return Texture;
 }
 
-FWaterOutput AOpenWaterDomain::GetWaterOutput() const
+FWaterOutput AOpenWaterDomain::GetWaterOutput()
 {
     FWaterOutput Out;
     Out.Field=WaterField->GameThread_GetRenderTargetResource();
     Out.History=SurfaceHistory->GameThread_GetRenderTargetResource();
+    if (CausticField)
+    {
+        Out.Caustics=CausticField->GameThread_GetRenderTargetResource();
+        Out.SunTravel=FVector3f(GetActorQuat().UnrotateVector(SunTravel));
+        Out.WindHeight=WindHeightMetres;
+        const FVector Forward=GetActorForwardVector();
+        WaterMID->SetVectorParameterValue(TEXT("DomainX"),FLinearColor(Forward.X,Forward.Y,0));
+    }
     return Out;
 }
 
@@ -242,6 +250,7 @@ void AOpenWaterDomain::ReleaseSurface()
     WaterMID=nullptr;
     WaterField=nullptr;
     SurfaceHistory=nullptr;
+    CausticField=nullptr;
 }
 
 bool AOpenWaterDomain::LeaveResident()
@@ -268,6 +277,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         WaterMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
         SetWaterOptics(Absorption,Scattering);
         SetWindWaves(WindHeightMetres);
+        SetWaterCaustics(SunTravel,CausticStrength);
         Latest=GetWaterStats();
         Latest.bResident=true;
         Resident=MakeShared<FWaterResident,ESPMode::ThreadSafe>();

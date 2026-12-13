@@ -436,23 +436,26 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
             }
             if (Output.Field && Output.History)
             {
-                RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSurface,"OpenWater.Surface");
                 auto* Texture=Graph.RegisterExternalTexture(CreateRenderTarget(Output.Field->GetRenderTargetTexture(),TEXT("OpenWater.Surface")));
                 auto* Detail=Graph.RegisterExternalTexture(CreateRenderTarget(Output.History->GetRenderTargetTexture(),TEXT("OpenWater.History")));
-                auto* Prior=Graph.CreateTexture(Detail->Desc,TEXT("OpenWater.PreviousHistory"));
-                AddCopyTexturePass(Graph,Detail,Prior);
-                auto* S=Graph.AllocParameters<FWaterSurfaceCS::FParameters>();
-                S->PreviousHistory=Prior;
-                S->HistorySampler=TStaticSamplerState<SF_Bilinear,AM_Clamp,AM_Clamp,AM_Clamp>::GetRHI();
-                S->HistoryOutput=Graph.CreateUAV(Detail);
-                S->Pitch=Pitch;
-                S->FrameSeconds=Batch.FrameSeconds;
-                Batch.BindSources(*S);
-                S->Count=N;
-                S->Width=Width;
-                S->InputCells=Graph.CreateSRV(Input);
-                S->Surface=Graph.CreateUAV(Texture);
-                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Surface"),TShaderMapRef<FWaterSurfaceCS>(Map,Batch.SurfacePermutation),S,Groups);
+                {
+                    RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSurface,"OpenWater.Surface");
+                    auto* Prior=Graph.CreateTexture(Detail->Desc,TEXT("OpenWater.PreviousHistory"));
+                    AddCopyTexturePass(Graph,Detail,Prior);
+                    auto* S=Graph.AllocParameters<FWaterSurfaceCS::FParameters>();
+                    S->PreviousHistory=Prior;
+                    S->HistorySampler=TStaticSamplerState<SF_Bilinear,AM_Clamp,AM_Clamp,AM_Clamp>::GetRHI();
+                    S->HistoryOutput=Graph.CreateUAV(Detail);
+                    S->Pitch=Pitch;
+                    S->FrameSeconds=Batch.FrameSeconds;
+                    Batch.BindSources(*S);
+                    S->Count=N;
+                    S->Width=Width;
+                    S->InputCells=Graph.CreateSRV(Input);
+                    S->Surface=Graph.CreateUAV(Texture);
+                    FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Surface"),TShaderMapRef<FWaterSurfaceCS>(Map,Batch.SurfacePermutation),S,Groups);
+                }
+                if (Output.Caustics) Output.ProjectLight(Graph,Texture,Detail,Pitch,float(Time));
                 Graph.SetTextureAccessFinal(Texture,ERHIAccess::SRVMask);
                 Graph.SetTextureAccessFinal(Detail,ERHIAccess::SRVMask);
             }

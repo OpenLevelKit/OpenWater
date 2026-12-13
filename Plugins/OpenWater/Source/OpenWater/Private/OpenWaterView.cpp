@@ -4,6 +4,35 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
+void AOpenWaterDomain::BindCaustics()
+{
+    for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get()})
+    {
+        if (!Instance) continue;
+        // Release any old projection without leaving an unbound sampler.
+        Instance->SetTextureParameterValue(TEXT("CausticField"),CausticField ? CausticField.Get() : SurfaceHistory.Get());
+        Instance->SetScalarParameterValue(TEXT("CausticStrength"),CausticField ? CausticStrength : 0.f);
+    }
+}
+
+bool AOpenWaterDomain::SetWaterCaustics(FVector LightDirection,float Strength)
+{
+    if (!(Strength>=0 && Strength<=1) || LightDirection.ContainsNaN()) return false;
+    if (Strength>0)
+    {
+        if (!LightDirection.Normalize() || !(LightDirection.Z<0)) return false;
+        SunTravel=LightDirection;
+    }
+    CausticStrength=Strength;
+    if (!WaterMID) return true;
+    if (Strength==0) CausticField=nullptr;
+    else if (!CausticField) CausticField=MakeWaterTarget(PF_FloatRGBA,2);
+    BindCaustics();
+    // A paused domain should show the new lighting without advancing its clock.
+    if (CausticField && Resident) Resident->Advance(Grid,0,0,GetWaterOutput());
+    return true;
+}
+
 void AOpenWaterDomain::ReleaseView()
 {
     if (UnderwaterPass) UnderwaterPass->DestroyComponent();
@@ -39,6 +68,7 @@ bool AOpenWaterDomain::SetUnderwaterView(bool Enabled)
     UpdateViewTransform();
     SetWaterOptics(Absorption,Scattering);
     SetWindWaves(WindHeightMetres);
+    BindCaustics();
 
     // Do the vertical and horizontal bounds tests against the live height
     // field on the GPU. No camera probe, CPU wait or project configuration.

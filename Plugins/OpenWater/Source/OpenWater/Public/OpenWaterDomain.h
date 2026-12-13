@@ -108,6 +108,17 @@ public:
     float WindHeightMetres = 0;
     UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
     bool SetWindWaves(float MaxHeightMetres);
+    /** Direction sunlight travels in world space, e.g. a directional light's forward vector. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
+    FVector SunTravel=FVector(0,0,-1);
+    /** Zero uses the inexpensive artistic pattern. A positive value enables GPU light projection. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics",meta=(ClampMin="0",ClampMax="1"))
+    float CausticStrength=0;
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool SetWaterCaustics(FVector LightDirection,float Strength);
+    /** Twice the grid resolution. RGBA16F = relative power, surface Z, bed Z, contribution weight. */
+    UPROPERTY(Transient, BlueprintReadOnly, Category="OpenWater|Optics")
+    TObjectPtr<class UTextureRenderTarget2D> CausticField;
     /** Enable the waterline post process for views inside this domain while GPU resident. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
     bool bUnderwaterView = false;
@@ -236,7 +247,8 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> UnderwaterMID;
     void UpdateViewTransform();
     void ReleaseView();
-    FWaterOutput GetWaterOutput() const;
+    FWaterOutput GetWaterOutput();
+    void BindCaustics();
     class UTextureRenderTarget2D* MakeWaterTarget(EPixelFormat Format,int32 Scale=1);
     void ReleaseSurface();
     UPROPERTY()

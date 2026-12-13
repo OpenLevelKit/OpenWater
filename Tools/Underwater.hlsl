@@ -114,30 +114,42 @@ else
     // this test a sky disc beyond the edge can shine through the seabed.
     float atEdge=smoothstep(extent-.35,extent,distanceToScene);
     float2 p=sampleUV*Pitch/texel;
-    #include "CausticPattern.hlsl"
-    // For overhead light and small slopes, the refracted ray shifts by
-    // (1 - 1/n) * depth * grad(height). Its area scale is the determinant
-    // of I + (1 - 1/n) * depth * Hessian(height). Estimate this locally at
-    // the receiver. Limit the gain at a focus and fade unresolved ripples.
-    float4 cell=Texture2DSampleLevel(Field,FieldSampler,sampleUV,0);
-    float submersion=clamp(cell.w+cell.x-Point.z-dir.z*path,0,2);
     float footprint=max(length(ddx(p)),length(ddy(p)));
-    float3 curvature=0;
-    float2 d=float2(.8,.6);
-    float k=8.4;
-    [unroll] for (int w=0;w<7;++w)
-    {
-        float phase=k*dot(d,p)-sqrt(9.81*k)*Clock+w*9.53;
-        float gain=(1-smoothstep(.35,1.8,k*footprint))*(1.12+.14*w);
-        curvature+=float3(d.x*d.x,d.x*d.y,d.y*d.y)*(gain*sin(phase));
-        d=mul(float2x2(-.738,-.675,.675,-.738),d);
-        k*=1.33;
-    }
-    float3 J=float3(1,0,1)-.25*submersion*curvature;
-    float focus=rcp(.24+abs(J.x*J.z-J.y*J.y));
     float clarity=exp(-30*(Absorb.g+Scatter.g));
     float sunlight=clarity*(1-smoothstep(3,9,path))*(1-atEdge);
-    float floorLight=1+sunlight*((light-.16)*.49+(focus-.995)*.61);
+    float floorLight=1;
+    [branch] if (Strength>0)
+    {
+        float4 hit=Texture2DSampleLevel(Projection,ProjectionSampler,sampleUV,0);
+        float belowSurface=hit.g-Point.z-dir.z*path;
+        float filter=1-smoothstep(.24*Pitch,Pitch,footprint);
+        float covered=smoothstep(.01,.11,belowSurface);
+        floorLight+=sunlight*Strength*filter*covered*hit.a*(hit.r-1);
+    }
+    else
+    {
+        #include "CausticPattern.hlsl"
+        // For overhead light and small slopes, the refracted ray shifts by
+        // (1 - 1/n) * depth * grad(height). Its area scale is the determinant
+        // of I + (1 - 1/n) * depth * Hessian(height). Estimate this locally at
+        // the receiver. Limit the gain at a focus and fade unresolved ripples.
+        float4 cell=Texture2DSampleLevel(Field,FieldSampler,sampleUV,0);
+        float submersion=clamp(cell.w+cell.x-Point.z-dir.z*path,0,2);
+        float3 curvature=0;
+        float2 d=float2(.8,.6);
+        float k=8.4;
+        [unroll] for (int w=0;w<7;++w)
+        {
+            float phase=k*dot(d,p)-sqrt(9.81*k)*Clock+w*9.53;
+            float gain=(1-smoothstep(.35,1.8,k*footprint))*(1.12+.14*w);
+            curvature+=float3(d.x*d.x,d.x*d.y,d.y*d.y)*(gain*sin(phase));
+            d=mul(float2x2(-.738,-.675,.675,-.738),d);
+            k*=1.33;
+        }
+        float3 J=float3(1,0,1)-.25*submersion*curvature;
+        float focus=rcp(.24+abs(J.x*J.z-J.y*J.y));
+        floorLight+=sunlight*((light-.16)*.49+(focus-.995)*.61);
+    }
     source=lerp(source*floorLight,ambient,atEdge);
 }
 float3 color=transmittance*source+ambient*(1-transmittance);
