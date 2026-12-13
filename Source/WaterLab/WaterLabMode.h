@@ -42,6 +42,7 @@ private:
     double Departure=1;
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Launch;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> LaunchMID;
+    static FBox2D SurveyClearance();
     void BuildLaunch();
     void UpdateLaunch();
     void CheckWake();
@@ -50,6 +51,8 @@ private:
     int32 WaveIndex=0;
     const TCHAR* SelectWaves(int32 Index);
     int32 CaptureFrame=135;
+    float PulseU=.727f;
+    float WindOnMetres=.093f;
     bool bFrozen=false;
     void CheckExchange();
     bool bDive=false;

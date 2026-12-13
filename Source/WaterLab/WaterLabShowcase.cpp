@@ -51,15 +51,25 @@ void AWaterLabHUD::BuildShowcase()
         if (Showcase==EShowcase::Inlet)
         {
             Scene.BuildInlet();
+            CaptureFrame=486;
+            PulseU=.662f;
             WaveIndex=2; // Gentle
         }
         else
         {
-            Scene.BuildShore();
+            Scene.BuildShore(Showcase==EShowcase::Survey ? SurveyClearance() : FBox2D(ForceInit));
             if (Showcase==EShowcase::Survey)
             {
                 WaveIndex=4; // Off, isolate the wake
-                Domain->SetWindWaves(.016f);
+                WindOnMetres=.016f;
+                Domain->SetWindWaves(WindOnMetres);
+                CaptureFrame=90;
+                PulseU=.187f;
+            }
+            else
+            {
+                CaptureFrame=343;
+                PulseU=.61f;
             }
         }
         FString Setting;
@@ -71,11 +81,14 @@ void AWaterLabHUD::BuildShowcase()
         const TCHAR* Waves=SelectWaves(WaveIndex);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Waves %s, sunset=%d"),Waves,bSunset);
     }
-    else Scene.BuildCreek(Showcase==EShowcase::Falls);
+    else
+    {
+        Scene.BuildCreek(Showcase==EShowcase::Falls);
+        if (Showcase==EShowcase::Falls) PulseU=.431f;
+    }
     WetProps=MoveTemp(Scene.WetProps);
     Pines=MoveTemp(Scene.Pines);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
-    CaptureFrame=Showcase==EShowcase::Survey ? 90 : Showcase==EShowcase::Inlet ? 486 : IsCoast() ? 343 : 135;
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
     CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
     if (!Domain->AdvanceResident(0))
@@ -190,8 +203,11 @@ void AWaterLabHUD::FrameShowcase()
     if (bDive) T=FMath::SmoothStep(0.f,1.f,T);
     const FVector Eye=Camera.Eye+T*Camera.Travel;
     FVector Target=Camera.Target;
-    if (Showcase==EShowcase::Survey && !bDive && Launch && (Shot==1 || Shot==3))
-        Target.Y=.84*Launch->GetRelativeLocation().Y;
+    if (Showcase==EShowcase::Survey && !bDive && Launch)
+    {
+        if (Shot==1 || Shot==3) Target.Y=.84*Launch->GetRelativeLocation().Y;
+        if (Shot==0 && IsReel()) Target.Y+=FMath::Lerp(-68.f,180.f,T);
+    }
     FRotator Aim=(Target-Eye).Rotation();
     if (bSunset && Shot!=2 && !bDive && Showcase!=EShowcase::Survey && !(Showcase==EShowcase::Inlet && Shot==3)) Aim.Pitch+=6;
     View->SetActorLocationAndRotation(Eye,Aim);
@@ -215,8 +231,13 @@ void AWaterLabHUD::SelectOptics(int32 Index)
 void AWaterLabHUD::TickShowcase()
 {
     // Let streaming and temporal lighting settle while the source clock is
-    // paused. The first measurement must still see an airborne leading edge.
-    if ((Playback==ERun::Delivery || Playback==ERun::Wake) && CaptureWarmup<150) { ++CaptureWarmup; return; }
+    // paused. Keep both the leading edge of the fall and the hull on their marks.
+    const bool bWarmHull=Showcase==EShowcase::Survey && (Playback==ERun::Capture || IsReel());
+    if ((Playback==ERun::Delivery || Playback==ERun::Wake || bWarmHull) && CaptureWarmup<150)
+    {
+        ++CaptureWarmup;
+        return;
+    }
     auto Notify=[](const TCHAR* Message)
     {
         if (GEngine) GEngine->AddOnScreenDebugMessage(728,2.f,FColor::White,Message);
@@ -244,7 +265,7 @@ void AWaterLabHUD::TickShowcase()
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::W))
     {
-        Domain->SetWindWaves(Domain->WindHeightMetres>0 ? 0 : .093f);
+        Domain->SetWindWaves(Domain->WindHeightMetres>0 ? 0 : WindOnMetres);
         Notify(Domain->WindHeightMetres>0 ? TEXT("Wind waves on") : TEXT("Wind waves off"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::L))
@@ -300,7 +321,7 @@ void AWaterLabHUD::TickShowcase()
         }
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(IsReel() ? 71 : CaptureFrame-8)))
-        Domain->AddWaterImpulse(Showcase==EShowcase::Survey ? .187f : Showcase==EShowcase::Inlet ? .662f : IsCoast() ? .61f : Showcase==EShowcase::Falls ? .431f : .727f,.48f,1.02f,2.45f);
+        Domain->AddWaterImpulse(PulseU,.48f,1.02f,2.45f);
     if (bRipple && IsReel() && Frames==217)
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)

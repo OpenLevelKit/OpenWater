@@ -190,6 +190,13 @@ struct FLaunchMesh
 };
 }
 
+FBox2D AWaterLabHUD::SurveyClearance()
+{
+    // Both ends need room for the entire hull to swing through 180 degrees.
+    const double Radius=.5*FMath::Sqrt(HullLength*HullLength+HullBeam*HullBeam)+.75;
+    return FBox2D(100*FVector2D(ChannelX-Radius,-HalfRun-Radius),100*FVector2D(ChannelX+Radius,HalfRun+Radius));
+}
+
 void AWaterLabHUD::BuildLaunch()
 {
     auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/WaterLab/Materials/M_Launch"));

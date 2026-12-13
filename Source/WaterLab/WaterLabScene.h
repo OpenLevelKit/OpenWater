@@ -16,7 +16,7 @@ public:
 
     void RegisterProps();
     void BuildCreek(bool bFalls);
-    void BuildShore();
+    void BuildShore(const FBox2D& Channel);
     void BuildInlet();
     class UMaterialInstanceDynamic* AddOffshore();
 
@@ -44,6 +44,6 @@ private:
         FRotator Rot,FVector Scale,EGroup Group=EGroup::Other,UMaterialInterface* Leaves=nullptr);
     void AddFalls();
     void SetSand(int32 Width,float Spacing,const TArray<float>& Bed);
-    void Stone(FVector P,float Radius,float Height);
+    void Stone(FVector P,float Radius,float Height,const FBox2D& Channel=FBox2D(ForceInit));
     int32 GridWidth(int32 Default) const;
 };

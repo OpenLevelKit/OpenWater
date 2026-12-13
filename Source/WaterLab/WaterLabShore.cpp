@@ -27,7 +27,7 @@ double Beach(double X,double Y)
 }
 }
 
-void FWaterLabScene::BuildShore()
+void FWaterLabScene::BuildShore(const FBox2D& Channel)
 {
     Random.Initialize(3621);
     for (const auto& R : Reef)
@@ -41,9 +41,9 @@ void FWaterLabScene::BuildShore()
             const float X=-1360+I*158+Rand(-72,72);
             const float Y=Side*Rand(865,1045);
             const double Hill=FMath::Clamp((X+1200)/1700.,0.,1.);
-            Stone(FVector(X,Y,Rand(-82,12)),Rand(131,220),Rand(108,166)+90*Hill);
-            Stone(FVector(X,Y*.88,Rand(-73,8)),Rand(38,123),Rand(41,112));
-            Stone(FVector(X,Y*1.55,Rand(-90,0)),Rand(270,460),Rand(185,292)+215*Hill);
+            Stone(FVector(X,Y,Rand(-82,12)),Rand(131,220),Rand(108,166)+90*Hill,Channel);
+            Stone(FVector(X,Y*.88,Rand(-73,8)),Rand(38,123),Rand(41,112),Channel);
+            Stone(FVector(X,Y*1.55,Rand(-90,0)),Rand(270,460),Rand(185,292)+215*Hill,Channel);
         }
     }
     for (int32 I=0;I<14;++I)
