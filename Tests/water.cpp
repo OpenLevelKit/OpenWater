@@ -177,6 +177,64 @@ static void swash()
     std::printf("{\"scene\":\"swash\",\"cycles\":%d,\"peak_front_m\":%.3f,\"max_relative_error\":%.6g}\n",cycles,peak,maxError);
 }
 
+static void pour(int resolution, bool cup)
+{
+    Grid g;
+    g.Reset(Scene::Custom,resolution);
+    g.dx=(cup ? 1.6f : 16.f)/g.width;
+    g.time=7200.375;
+    const double start=g.time;
+    const PourSource source=cup ? PourSource{.2f,.473f,.19f,.54f,.023f,.00035f,.521f}
+                                : PourSource{.21f,.474f,1.22625f,1.75f,1.83f,.62f,.821f};
+    const double flight=std::sqrt(2*double(source.drop)/9.81);
+    const double total=double(source.flow)*source.seconds;
+    auto bad=source;
+    bad.u=.9999f;
+    check(!g.StartPour(bad),"reject out-of-domain impact");
+    bad=source;
+    bad.width=0;
+    check(!g.StartPour(bad),"reject invalid lip width");
+    bad=source;
+    bad.speed=NAN;
+    check(!g.StartPour(bad),"reject nonfinite speed");
+    check(g.StartPour(source) && !g.StartPour(source),"do not overwrite water in flight");
+    g.Advance(flight-.0001,2048);
+    auto v=g.pour.Volumes(g.time);
+    check(g.Volume()==0 && g.added==0 && v.airborne>0 && v.landed==0,"no early deposit");
+    g.Advance(.0003);
+    double x=0,y=0,depth=0,q=0;
+    for (int i=0;i<int(g.cells.size());++i)
+    {
+        const auto c=g.cells[i];
+        depth+=c.h;
+        x+=c.h*(i%g.width+.5);
+        y+=c.h*(i/g.width+.5);
+        q+=c.qx;
+    }
+    check(depth>0 && std::abs(q/depth-source.speed)<1.e-6,"first impact momentum");
+    check(std::abs(x/depth-(source.u*g.width+source.speed*flight/g.dx))<=.501 &&
+          std::abs(y/depth-source.v*g.height)<=.501,"ballistic impact centre");
+    double peak=0;
+    for (int i=0;i<36;++i)
+    {
+        g.Advance(i%2 ? .037 : .023,2048);
+        v=g.pour.Volumes(g.time);
+        const double expected=source.flow*std::clamp(g.time-start-flight,0.,double(source.seconds));
+        check(std::abs(g.added-expected)<total*2.e-6,"timed landing volume");
+        check(v.stored>=0 && v.airborne>=0 && v.landed>=0,"nonnegative volumes");
+        const double error=g.Volume()+g.removed+v.stored+v.airborne-total;
+        peak=std::max(peak,std::abs(error)/total);
+        for (const auto& c:g.cells)
+            check(std::isfinite(c.h+c.qx+c.qy) && c.h>=0,"finite receiving pool");
+    }
+    check(peak<2.e-5 && v.airborne==0 && v.stored==0,"finite supply conservation");
+    check(g.StartPour(source),"allow second pour after delivery");
+    g.Reset(Scene::Lake);
+    check(!g.pour.Pending(g.time) && g.pour.source.flow==0,"reset cancels pour");
+    std::printf("{\"scene\":\"%s\",\"width\":%d,\"flight_s\":%.7f,\"litres\":%.7f,\"max_relative_error\":%.6g}\n",
+                cup?"cup":"falls",resolution,flight,1000*total,peak);
+}
+
 int main(int argc, char** argv)
 {
     if (argc==1)
@@ -184,6 +242,7 @@ int main(int argc, char** argv)
         convergence();
         impulse();
         swash();
+        for (int n : {32,65,128}) { pour(n,false); pour(n,true); }
         for (int n : {32,64,96})
             for (int i=0;i<7;++i) run(Scene(i),n,i==int(Scene::Beach)?240:120,nullptr,true);
         return 0;

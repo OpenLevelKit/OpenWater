@@ -1,4 +1,5 @@
 #pragma once
+#include "OpenWaterPour.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -10,7 +11,7 @@ struct Cell { float h = 0, qx = 0, qy = 0, bed = 0; };
 static_assert(sizeof(Cell) == 4 * sizeof(float));
 enum class Scene { Sink, Drain, Breach, Beach, River, Lake, Dam, Custom };
 inline constexpr const char* Names[] = {"sink","drain","breach","beach","river","lake","dam","custom"};
-inline constexpr float Gravity = 9.81f, Dry = 1.e-6f;
+inline constexpr float Dry = 1.e-6f;
 
 // A smooth, periodically forced strip at the negative X boundary.
 // Acceleration changes momentum only. Phase delay is across the whole Y span.
@@ -65,6 +66,7 @@ public:
     bool broken = false;
     Scene scene = Scene::Sink;
     WaveMaker waves;
+    Pour pour;
     std::vector<Cell> cells;
     std::vector<float> rates; // m/s
 
@@ -79,6 +81,7 @@ public:
     {
         scene = preset;
         waves = {};
+        pour = {};
         width = std::clamp(resolution, 16, 1024);
         height = width * 3 / 4;
         const bool sink = preset <= Scene::Breach;
@@ -148,6 +151,11 @@ public:
         return true;
     }
 
+    bool StartPour(PourSource source)
+    {
+        return pour.Begin(source,time,width,height,dx);
+    }
+
     bool SetWaveMaker(WaveMaker next)
     {
         if (cells.empty()) return false;
@@ -186,7 +194,7 @@ public:
 
     float StableStep() const
     {
-        float speed = 0.001f;
+        float speed = pour.Pending(time) ? pour.signal : 0.001f;
         for (const Cell& c : cells)
         {
             const float v = c.h > Dry ? std::max(std::abs(c.qx), std::abs(c.qy)) / c.h : 0;
@@ -235,6 +243,12 @@ public:
                 }
             }
         }
+        if (pour.Pending(time))
+        {
+            const double begin=std::max(time,pour.FirstImpact());
+            const double end=std::min(time+dt,pour.LastImpact());
+            if (end>begin) Deposit(float(end-begin));
+        }
         cells.swap(scratch);
         time += dt;
     }
@@ -251,6 +265,26 @@ public:
             ++steps;
         }
         return steps;
+    }
+
+private:
+    // Integrate the overlap of a space-time rectangle. Only horizontal
+    // momentum survives mixing with the receiving water.
+    void Deposit(float seconds)
+    {
+        for (int y=int(pour.y0); y<pour.y1; ++y)
+        {
+            const float dy=std::min(float(y+1),pour.y1)-std::max(float(y),pour.y0);
+            for (int x=int(pour.x0); x<pour.x1; ++x)
+            {
+                const float span=std::min(float(x+1),pour.x1)-std::max(float(x),pour.x0);
+                const float depth=pour.depthRate*seconds*dy*span;
+                Cell& c=scratch[y*width+x];
+                c.h+=depth;
+                c.qx+=depth*pour.source.speed;
+                added+=double(depth)*dx*dx;
+            }
+        }
     }
 };
 }
