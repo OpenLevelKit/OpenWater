@@ -93,6 +93,11 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport ImpulseWater(const FString& Id, float U, float V, float RadiusMetres, float SpeedMetresPerSecond);
 
+    /** Move a pressure footprint in a straight line from StartUV to EndUV. Length and beam are full axes in metres, beam >= 4 cells. Head sets peak pressure in metres of water. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport StartWaterWake(const FString& Id, float StartU, float StartV, float EndU, float EndV,
+        float DurationSeconds, float LengthMetres, float BeamMetres, float HeadMetres);
+
     /** Start one finite sheet from the specified UV towards +X. Set drop to the receiving plane, speed in m/s, width in m, discharge in L/s and finite duration in s. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport PourWater(const FString& Id, float U, float V, float DropMetres, float SpeedMetresPerSecond,

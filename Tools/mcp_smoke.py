@@ -166,6 +166,16 @@ for _ in range(10):
 tide = water("ControlWater",id=key,action="sync")["stats"]
 assert abs(tide["seaLevelMetres"]-.96)<1.e-6 and tide["addedLitres"]>10 and abs(tide["errorLitres"])<.1
 assert not water("SetOceanEdge",id=key,enabled=False)["stats"]["bOpenOcean"]
-print(json.dumps(dict(spill=spill,source=result,resident=gpu,probe=probe,delivery=delivery,tide=tide),indent=2))
+water("ConfigureWater",id=key,scenario="lake",width=64)
+water("ControlWater",id=key,action="resident")
+track = water("StartWaterWake",id=key,startU=.25,startV=.5,endU=.75,endV=.5,durationSeconds=2,
+              lengthMetres=2.4,beamMetres=1,headMetres=.24)
+assert track["stats"]["bWakeActive"]
+for _ in range(20):
+    water("ControlWater",id=key,action="gpu_step",seconds=.05)
+wake = water("ControlWater",id=key,action="sync")["stats"]
+assert abs(wake["wakeProgress"]-.5)<1.e-5 and abs(wake["errorLitres"])<.1
+assert wake["addedLitres"]==wake["removedLitres"]==0
+print(json.dumps(dict(spill=spill,source=result,resident=gpu,probe=probe,delivery=delivery,tide=tide,wake=wake),indent=2))
 if process.wait(timeout=90):
     raise RuntimeError("Unreal exited with an error, see build/mcp.log")

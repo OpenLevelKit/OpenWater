@@ -208,6 +208,15 @@ FWaterReport UOpenWaterToolset::ImpulseWater(const FString& Id,float U,float V,f
     return Report(Actor,U,V);
 }
 
+FWaterReport UOpenWaterToolset::StartWaterWake(const FString& Id,float StartU,float StartV,float EndU,float EndV,
+    float DurationSeconds,float LengthMetres,float BeamMetres,float HeadMetres)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->StartWaterWake(StartU,StartV,EndU,EndV,DurationSeconds,LengthMetres,BeamMetres,HeadMetres))
+        return Failure(TEXT("Check Id, UVs, speed <=20 m/s, beam >=4 cells, length >=beam, positive head <=half the beam and no active track."));
+    return Report(Actor,StartU,StartV);
+}
+
 FWaterReport UOpenWaterToolset::PourWater(const FString& Id,float U,float V,float DropMetres,float SpeedMetresPerSecond,
     float WidthMetres,float LitresPerSecond,float DurationSeconds,float ReceivingPlaneMetres)
 {
@@ -308,6 +317,10 @@ bool FWaterToolTest::RunTest(const FString&)
     TestFalse(TEXT("Refuse invalid tide"),T::SetOceanEdge(R.Id,true,0,-.1f).Error.IsEmpty());
     TestEqual(TEXT("Keep prior tide"),T::InspectWater(R.Id).OceanPeriodSeconds,7.f);
     TestFalse(TEXT("Close ocean"),T::SetOceanEdge(R.Id,false).Stats.bOpenOcean);
+    TestFalse(TEXT("Reject thin wake"),T::StartWaterWake(R.Id,.25f,.5f,.75f,.5f,2,2,.025f,.01f).Error.IsEmpty());
+    TestTrue(TEXT("Accept track"),T::StartWaterWake(R.Id,.25f,.5f,.75f,.5f,2,2.4f,1,.24f).Stats.bWakeActive);
+    TestFalse(TEXT("Reject simultaneous track"),T::StartWaterWake(R.Id,.25f,.5f,.75f,.5f,2,2.4f,1,.24f).Error.IsEmpty());
+    TestFalse(TEXT("Clear wake"),T::ControlWater(R.Id,TEXT("reset")).Stats.bWakeActive);
     TestFalse(TEXT("Reject narrow wave strip"),T::SetWaveMaker(R.Id,1,3,.1f).Error.IsEmpty());
     TestTrue(TEXT("Wave maker"),T::SetWaveMaker(R.Id,2,3,3,.35f).WaveAcceleration==2);
     TestTrue(TEXT("Wave phase"),T::InspectWater(R.Id).WavePhaseLag==.35f);
