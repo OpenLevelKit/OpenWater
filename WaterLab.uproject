@@ -1,0 +1,11 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.9",
+  "Modules": [{"Name":"WaterLab","Type":"Runtime","LoadingPhase":"Default"}],
+  "Plugins": [
+    {"Name":"AndroidFileServer","Enabled":false},
+    {"Name":"OpenWater","Enabled":true},
+    {"Name":"OpenWaterAgents","Enabled":true,"TargetAllowList":["Editor"]},
+    {"Name":"AutomationTestToolset","Enabled":true,"TargetAllowList":["Editor"]}
+  ]
+}

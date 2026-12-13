@@ -1,0 +1,86 @@
+[CmdletBinding()]
+param(
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects')][string]$Action='Play',
+    [string]$EngineRoot=$env:UE_59_ROOT,
+    [ValidateRange(0,3)][int]$Camera=0,
+    [ValidateRange(0,2)][int]$Optics=0,
+    [switch]$SkipBuild
+)
+$ErrorActionPreference='Stop'
+Push-Location "$PSScriptRoot/.."
+try {
+    if (!$EngineRoot) {
+        $EngineRoot=(Get-ItemProperty 'HKCU:\Software\Epic Games\Unreal Engine\Builds' -ErrorAction SilentlyContinue).'5.9'
+    }
+    if (!$EngineRoot) { $EngineRoot="$env:ProgramFiles\Epic Games\UE_5.9" }
+    if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
+    $Bin="$EngineRoot\Engine\Binaries\Win64"
+    $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=1920","-ResY=1080","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
+    if ($Action -eq 'Play') {
+        & "$Bin\UnrealEditor.exe" @Options
+        return
+    }
+    New-Item -ItemType Directory -Force build/Creek | Out-Null
+    $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
+    if ($Action -eq 'Reel') {
+        New-Item -ItemType Directory -Force Saved/CreekFilm | Out-Null
+        $Start=[DateTime]::UtcNow
+        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterReel -WaterRipple > build/Creek/reel.log 2>&1
+        if ($LASTEXITCODE -or @(Get-ChildItem Saved/CreekFilm -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Start).Count -ne 480) {
+            throw 'Expected 480 frames. Check build/Creek/reel.log'
+        }
+        ffmpeg -v error -y -framerate 30 -i Saved/CreekFilm/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart build/Creek/OpenWater.mp4
+        if ($LASTEXITCODE) { throw 'ffmpeg failed' }
+        Get-Item build/Creek/OpenWater.mp4
+        return
+    }
+    if ($Action -eq 'Profile') {
+        foreach ($Width in 64,128,192,256) {
+            $Log="build/Creek/profile-$Width.log"
+            & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterProfile "-WaterWidth=$Width" -csvGpuStats -csvCaptureFrames=360 -csvCategories=GPU > $Log 2>&1
+            if ($LASTEXITCODE) { throw "Check $Log" }
+            $Trace=Get-Content $Log -Raw
+            if (!$Trace.Contains("WaterLab: Nanite proxies 369/369, resident=1") -or
+                !$Trace.Contains("WaterLab: Grid $Width x") -or
+                $Trace -notmatch 'Writing CSV to file\s*:\s*([^\r\n]+\.csv)') { throw "Invalid capture in $Log" }
+            $File=$Matches[1].Trim()
+            if (![System.IO.Path]::IsPathRooted($File)) { $File=Join-Path $Bin $File }
+            python Tools/profile.py $File $Width "build/Creek/profile-$Width.json"
+            if ($LASTEXITCODE) { throw "Missing GPU stats for grid width $Width" }
+        }
+        return
+    }
+    $Cases=[ordered]@{Lumen=@()}
+    if ($Action -eq 'Effects') {
+        $Options=@($Options | Where-Object {$_ -notlike '-WaterOptics=*'})
+        $Cases=[ordered]@{Clear=@();Ripple=@('-WaterRipple');Tannins=@('-WaterOptics=1');Coffee=@('-WaterOptics=2')}
+    }
+    if ($Action -eq 'Compare') {
+        $Cases['SSR']=@('-ExecCmds=r.Water.SingleLayer.Reflection 3')
+        $Cases['NoReflections']=@('-ExecCmds=r.Water.SingleLayer.Reflection 0')
+        $Cases['NoGI']=@('-ExecCmds=r.Lumen.DiffuseIndirect.Allow 0')
+        $Cases['Fallback']=@('-WaterFallback')
+    }
+    foreach ($Name in $Cases.Keys) {
+        $Extra=$Cases[$Name]
+        $Log="build/Creek/$Name.log"
+        $Start=[DateTime]::UtcNow
+        & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
+        if ($LASTEXITCODE -or (Get-Item Saved/Creek.png).LastWriteTimeUtc -lt $Start) { throw "Check $Log" }
+        $Trace=Get-Content $Log -Raw
+        $Expected=if ($Name -eq 'Fallback') {0} else {369}
+        $Mode=if ($Name -eq 'SSR') {3} elseif ($Name -eq 'NoReflections') {0} else {1}
+        $GI=if ($Name -eq 'NoGI') {0} else {1}
+        $Checks=@("r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","Nanite proxies $Expected/369, resident=1","r.Lumen.DiffuseIndirect.Allow=$GI","r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1")
+        foreach ($Check in $Checks) {
+            if (!$Trace.Contains("WaterLab: $Check")) { throw "Missing $Check in $Log" }
+        }
+        if ($Trace -match 'Failed to compile Material|missing usage flag Nanite|Assertion failed|Ensure condition failed|LogTemp: Error:') { throw "See $Log" }
+        Copy-Item Saved/Creek.png "build/Creek/$Name.png"
+        Write-Output "Verified $Name"
+    }
+    if ($Action -eq 'Compare') {
+        Copy-Item Tools/compare.html build/Creek/compare.html
+        Get-Item build/Creek/compare.html
+    }
+} finally { Pop-Location }

@@ -1,0 +1,46 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/HUD.h"
+#include <vector>
+#include "WaterLabMode.generated.h"
+
+UCLASS()
+class AWaterLabMode : public AGameModeBase
+{
+    GENERATED_BODY()
+public:
+    AWaterLabMode();
+};
+
+UCLASS()
+class AWaterLabHUD : public AHUD
+{
+    GENERATED_BODY()
+public:
+    virtual void BeginPlay() override;
+    virtual void DrawHUD() override;
+private:
+    UPROPERTY() TObjectPtr<class AOpenWaterDomain> Domain;
+    UPROPERTY() TObjectPtr<class ACameraActor> View;
+    int32 Frames=0;
+    int32 Shot=0;
+    bool bCreek=false;
+    bool bReel=false;
+    bool bFrozen=false;
+    bool bProfile=false;
+    bool bRipple=false;
+    bool bFallback=false;
+    int32 Optics=0;
+    void SelectOptics(int32 Index);
+    UPROPERTY()
+    TArray<TObjectPtr<class UStaticMeshComponent>> Rocks;
+    void BuildCreek();
+    void FrameCreek();
+    void TickCreek();
+    bool bCapture=false;
+    bool bFilm=false;
+    int32 FilmFrame=0;
+    std::vector<float> PreviousRates;
+    void Select(int32 Index);
+};

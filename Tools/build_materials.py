@@ -1,0 +1,144 @@
+"""Rebuild the original UE5.9 WaterLab material graphs from source."""
+import unreal as u
+from pathlib import Path
+
+lib = u.EditorAssetLibrary
+m = u.MaterialEditingLibrary
+tools = u.AssetToolsHelpers.get_asset_tools()
+host = "/Game/WaterLab/Materials"
+plugin = "/OpenWater/Materials"
+scans = "/Game/WaterLab/Scans/"
+mp = u.MaterialProperty
+st = u.MaterialSamplerType
+u.AssetRegistryHelpers.get_asset_registry().scan_paths_synchronous([host,plugin,scans.rstrip('/')], True)
+for d in [host,plugin]:
+    if not lib.does_directory_exist(d): lib.make_directory(d)
+
+def asset(d,name,cls,factory):
+    p=d+"/"+name
+    obj=lib.load_asset(p) if lib.does_asset_exist(p) else tools.create_asset(name,d,cls,factory)
+    if not obj: raise RuntimeError(p)
+    return obj
+
+def begin(name,d=host):
+    global mat,pos
+    mat=asset(d,name,u.Material,u.MaterialFactoryNew())
+    if name=="M_OpenWater":
+        mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_DEFAULT_LIT)
+    m.delete_all_material_expressions(mat)
+    pos=0
+    print("OW_MAT",name)
+
+def node(typ,**props):
+    global pos
+    n=m.create_material_expression(mat,getattr(u,'MaterialExpression'+typ),-750,pos)
+    pos+=220
+    if not n: raise RuntimeError(typ)
+    n.set_editor_properties(props)
+    return n
+
+def link(src,dst,pin='',output=''):
+    ok=m.connect_material_expressions(src,output,dst,pin) if isinstance(dst,u.MaterialExpression) else m.connect_material_property(src,output,dst)
+    if not ok: raise RuntimeError(f'Cannot connect {src} output {output} to {dst} input {pin}')
+    return dst
+
+def constant(x):
+    return node("Constant",r=x) if isinstance(x,(int,float)) else node("Constant3Vector",constant=u.LinearColor(*x,1))
+
+def custom(title,code,n=3,**inputs):
+    args=[]
+    for name in inputs:
+        item=u.CustomInput()
+        item.set_editor_property('input_name',name)
+        args.append(item)
+    obj=node("Custom",description=title,code=code,inputs=args,
+             output_type=getattr(u.CustomMaterialOutputType,'CMOT_FLOAT'+str(n)))
+    for name,src in inputs.items(): link(src,obj,name)
+    return obj
+
+def finish():
+    m.layout_material_expressions(mat)
+    m.recompile_material(mat)
+    if not lib.save_loaded_asset(mat,False): raise RuntimeError(mat.get_name())
+
+def scene():
+    for name in ["rock_moss_set_01","rock_moss_set_02","rock_face_02","fern_02","river_small_rocks","dead_tree_trunk_02","pine_sapling_small_bark","pine_sapling_small_twig"]:
+        begin("M_"+name)
+        if name.startswith(("rock","dead")):
+            m.set_material_usage(mat,u.MaterialUsage.MATUSAGE_NANITE)
+        def sample(suffix,sampler):
+            tex=lib.load_asset(scans+name+"_"+suffix)
+            return node("TextureSample",texture=tex,sampler_type=sampler)
+        d=sample("D",st.SAMPLERTYPE_COLOR)
+        n=sample("N",st.SAMPLERTYPE_NORMAL)
+        r=sample("R",st.SAMPLERTYPE_LINEAR_COLOR)
+        link(n,mp.MP_NORMAL)
+        if name in ("fern_02","pine_sapling_small_twig"):
+            mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_MASKED,two_sided=True,
+                shading_model=u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE))
+            link(sample("A",st.SAMPLERTYPE_LINEAR_COLOR),mp.MP_OPACITY_MASK,output="R")
+            link(d,mp.MP_SUBSURFACE_COLOR)
+            link(d,mp.MP_BASE_COLOR)
+            link(r,mp.MP_ROUGHNESS,output="R")
+        else:
+            p=node("WorldPosition")
+            wet=custom("Wetted rock","return 1-smoothstep(3,26,P.z+3*sin(P.x*.15+sin(P.y*.2)));",1,P=p)
+            if name.startswith(("rock_moss","dead")):
+                history=node("TextureObjectParameter",parameter_name="SurfaceHistory",
+                    texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+                wet=custom("Recent high water","""
+float2 uv=P.xy/float2(2400,1800)+.5;
+float4 sampleValue=Texture2DSampleLevel(History,HistorySampler,uv,0);
+float inside=all(uv>=0)&&all(uv<=1) ? 1 : 0;
+float waterMark=sampleValue.b*100+2.0*sin(P.x*.15+sin(P.y*.2));
+float splash=1-smoothstep(1,19,P.z-waterMark);
+return max(.45*Base,splash*sampleValue.g*inside);
+""",1,P=p,Base=wet,History=history)
+            link(custom("Wet albedo","return D*lerp(0.62,0.26,W);",D=d,W=wet),mp.MP_BASE_COLOR)
+            link(custom("Wet roughness","return lerp(clamp(R.x,0.42,0.9),0.29,W);",1,R=r,W=wet),mp.MP_ROUGHNESS)
+        finish()
+    begin("M_Forest")
+    mat.set_editor_properties(dict(shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True,is_sky=True))
+    sky=node("TextureSample",texture=lib.load_asset(scans+"monbachtal_riverbank"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    link(custom("Look direction","return -V;",V=node("CameraVectorWS")),sky,"UVs")
+    link(custom("Daylight","return 1.5*min(C,12);",C=sky),mp.MP_EMISSIVE_COLOR)
+    finish()
+
+def water():
+    begin("M_OpenWater",plugin)
+    output=node("SingleLayerWaterMaterialOutput")
+    mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
+    placeholder=asset(plugin,'RT_Field',u.TextureRenderTarget2D,u.TextureRenderTargetFactoryNew())
+    placeholder.set_editor_properties(dict(size_x=8,size_y=8,render_target_format=u.TextureRenderTargetFormat.RTF_RGBA32F))
+    lib.save_loaded_asset(placeholder,False)
+    field=node('TextureObjectParameter',parameter_name="WaterField",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    uv=node('TextureCoordinate')
+    pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=0.1)
+    clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.0)
+    params=dict(Field=field,Coord=uv,Pitch=pitch,Clock=clock)
+    state=custom("Depth and current","return Texture2DSampleLevel(Field,FieldSampler,Coord,0);",4,Field=field,Coord=uv)
+    lift=custom("Free surface in cm","return float3(0,0,100*(S.x+S.w));",S=state)
+    link(lift,mp.MP_WORLD_POSITION_OFFSET)
+    link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
+    code=(Path(__file__).parent/"WaterNormal.hlsl").read_text()
+    link(custom("Flow-driven wave slopes",code,**params),mp.MP_NORMAL)
+    history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    code=(Path(__file__).parent/"Foam.hlsl").read_text()
+    foam=custom("Advected whitewater",code,1,S=state,History=history,Coord=uv,Pitch=pitch,Clock=clock)
+    link(custom("Surface froth","return F * float3(.65,.8,.81);",F=foam),mp.MP_BASE_COLOR)
+    link(custom("Interface coverage","return .018+.72*F;",1,F=foam),mp.MP_OPACITY)
+    link(custom("Microsurface","return .066+.42*F;",1,F=foam),mp.MP_ROUGHNESS)
+    link(constant(0.255),mp.MP_SPECULAR)
+    for pin,default in [("ScatteringCoefficients",(.00028,.00082,.00072)),("AbsorptionCoefficients",(.008,.0037,.0047)),("ColorScaleBehindWater",(1.,1.,1.))]:
+        color=node("VectorParameter",parameter_name=pin,default_value=u.LinearColor(*default,1))
+        if pin=="ColorScaleBehindWater":
+            code=(Path(__file__).parent/"Caustic.hlsl").read_text()
+            color=custom("Ripple focusing",code,Base=color,S=state,**params)
+        link(color,output,pin)
+    link(constant(.24),output,"PhaseG")
+    mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    finish()
+
+water()
+scene()
+print("OW_MATERIALS_COMPLETE")

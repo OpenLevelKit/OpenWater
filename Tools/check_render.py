@@ -1,0 +1,60 @@
+"""Camera 0 visual smoke tests. Requires FFmpeg, Compare and Effects at default settings."""
+import json
+from pathlib import Path
+import statistics
+import struct
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[1] / "build" / "Creek"
+NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple", "Tannins", "Coffee"]
+
+def image(name):
+    path = ROOT / (name + ".png")
+    with path.open("rb") as stream:
+        header = stream.read(24)
+    if header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1920, 1080):
+        raise ValueError(f"Expected a 1080p PNG at {path}")
+    frame = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-vf",
+        "scale=320:180:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"])
+    if len(frame) != 320*180*3:
+        raise ValueError(f"Invalid frame for {name}")
+
+    def box(x, y, width, height):
+        return b"".join(frame[(i*320+x)*3:(i*320+x+width)*3] for i in range(y,y+height))
+
+    return {"frame": frame, "water": box(125,113,60,51), "trees": box(99,6,118,45)}
+
+def metrics(reference, frame):
+    differences = {k: round(statistics.mean(abs(a-b) for a,b in zip(reference[k],frame[k])), 3)
+                   for k in reference}
+    rgb = [round(statistics.mean(frame["water"][c::3]), 2) for c in range(3)]
+    return dict(mean_abs_difference=differences, mean_water_rgb=rgb)
+
+def main():
+    frames = {key: image(key) for key in NAMES}
+    report = {key: metrics(frames["Lumen"], value) for key,value in frames.items()}
+    out = ROOT / "appearance.json"
+    out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+    def change(case, region="water"):
+        return report[case]["mean_abs_difference"][region]
+
+    # Broad differences, allowing small frame-to-frame variation in Lumen.
+    tests = {
+        "normal repeat": change("Clear","frame") < 4 and change("Clear") < 4,
+        "water reflection response": change("NoReflections") > max(5, 3*change("NoReflections","trees")),
+        "screen space response": change("SSR") > 1,
+        "indirect response": change("NoGI","frame") > 1,
+        "impulse response": change("Ripple") > max(1.2, 2*change("Clear")),
+        "tannin response": change("Tannins") > 8,
+        "coffee response": change("Coffee") > 8,
+        "clear hue": report["Clear"]["mean_water_rgb"][1] > report["Clear"]["mean_water_rgb"][0],
+        "tannin hue": report["Tannins"]["mean_water_rgb"][0] > report["Tannins"]["mean_water_rgb"][2],
+        "coffee attenuation": sum(report["Coffee"]["mean_water_rgb"]) < sum(report["Clear"]["mean_water_rgb"])
+    }
+    failed = [key for key,value in tests.items() if not value]
+    if failed:
+        raise SystemExit(f"{', '.join(failed)} failed. Review {out} and the corresponding images.")
+    print(f"{len(tests)} image checks passed. Metrics saved in {out}")
+
+if __name__ == "__main__":
+    main()
