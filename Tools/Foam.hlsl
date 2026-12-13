@@ -30,8 +30,10 @@ struct FSwashPattern
         float bubbles=lerp(holes,.5,smoothstep(.003,.018,footprint));
         float field=.5*broad+.28*mid+.16*f+.06*bubbles;
         float ridge=1-smoothstep(.02,.125,abs(mid+.41*(f-.5)-.5));
-        float lace=smoothstep(.52,.69,field+.36*(amount-.45)+.115*ridge);
-        float mixValue=saturate(.21*amount+lace*(.49+.32*bubbles+.1*f));
+        float lace=smoothstep(.495,.73,field+.245*(amount-.5)+.135*ridge);
+        // Small gaps stay visible inside dense patches. Filter them with the pixel footprint.
+        float gaps=smoothstep(.565,.87,bubbles+.33*(f-.5));
+        float mixValue=saturate(.17*amount+lace*(.68+.22*f))*(1-.79*gaps);
         float averaged=.8*smoothstep(.07,1,amount);
         return lerp(mixValue,averaged,smoothstep(.04,.145,footprint));
     }
@@ -42,15 +44,19 @@ float2 p=Coord*float2(width,height)*Pitch;
 float footprint=max(length(ddx(p)),length(ddy(p)));
 float density=Texture2DSampleLevel(History,HistorySampler,Coord,0).r;
 float edge=smoothstep(.003,.015,S.x)*(1-smoothstep(.02,.064,S.x))*smoothstep(.12,.6,length(S.yz));
-float amount=max(smoothstep(.025,.94,density),.62*edge);
+// As a film drains, first open holes in the raft, then let the damp bed show through.
+float film=smoothstep(.002,.065,S.x);
+float amount=max(smoothstep(.025,.94,density)*(.52+.48*film),.56*edge);
 [branch] if (amount<.003) return 0;
 FSwashPattern pattern;
 float phase=frac(Clock*.89);
 float foam=0;
+// Limit shear below the solver's grid scale without changing transported density.
+float2 drift=S.yz*rsqrt(1+dot(S.yz,S.yz)*.42);
 [unroll] for(int i=0;i<2;++i)
 {
     float t=frac(phase+float(i)*.5);
-    float2 q=p+float2(.91,.27)*(S.x+S.w)-S.yz*(t-.5)/.89+float(i)*2.63;
+    float2 q=p+float2(.91,.27)*(S.x+S.w)-drift*(t-.5)/.89+float(i)*2.63;
     foam+=pattern.Foam(q,amount,footprint)*(1-abs(2*t-1));
 }
-return foam*smoothstep(.003,.21,amount);
+return foam*smoothstep(.003,.21,amount)*smoothstep(.002,.024,S.x);
