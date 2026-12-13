@@ -69,8 +69,11 @@ void AWaterLabHUD::BuildShowcase()
     if (Domain->SurfaceHistory)
     {
         if (bShore) Offshore=Scene.AddOffshore();
-        if (auto* Sand=Cast<UMaterialInstanceDynamic>(Domain->BedMaterial))
-            Sand->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
+        if (auto* Bed=Cast<UMaterialInstanceDynamic>(Domain->BedMaterial))
+        {
+            Bed->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
+            if (bShore) Bed->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
+        }
         TMap<UMaterialInterface*,UMaterialInstanceDynamic*> WetMaterials;
         for (UStaticMeshComponent* Rock : Rocks)
         {

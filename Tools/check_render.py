@@ -45,6 +45,12 @@ def main():
     cases = NAMES + (["NoWind"] if scene == "Shore" else [])
     frames = {key: image(scene, key) for key in cases}
     report = {key: metrics(frames["Lumen"], value) for key,value in frames.items()}
+    if scene == "Shore":
+        # Fixed shallow patch beneath the approaching crest. Sand with an air
+        # specular lobe here used to produce a bright repeating grid.
+        sand = patch(frames["Lumen"]["frame"], 171, 101, 47, 22)
+        bright = sum(min(sand[i:i+3]) > 185 for i in range(0,len(sand),3))
+        report["Lumen"]["bright_shallows_fraction"] = round(3*bright/len(sand), 4)
     out = ROOT / scene / "appearance.json"
     out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     def change(case, region="water"):
@@ -65,6 +71,7 @@ def main():
         "coffee attenuation": sum(report["Coffee"]["mean_water_rgb"]) < sum(report["Clear"]["mean_water_rgb"])
     }
     if scene == "Shore":
+        tests["submerged sand glare"] = report["Lumen"]["bright_shallows_fraction"] < .09
         tests["wind response"] = change("NoWind") > max(3, 3*change("Clear"), 3*change("NoWind","land"))
     failed = [key for key,value in tests.items() if not value]
     if failed:

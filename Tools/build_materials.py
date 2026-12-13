@@ -164,6 +164,13 @@ return uv+.067*sin(1.06*uv.yx+.22*cos(uv))+.031*sin(uv*2.25);
     rough=sand("R",st.SAMPLERTYPE_LINEAR_COLOR,coords)
     history=node("TextureObjectParameter",parameter_name="SurfaceHistory",
         texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    field=node("TextureObjectParameter",parameter_name="WaterField",
+        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    submerged=custom("Water above sand","""
+float2 uv=P.xy/float2(2400,1800)+.5;
+float depth=Texture2DSampleLevel(Field,FieldSampler,saturate(uv),0).r;
+return smoothstep(.004,.105,depth);
+""",1,P=p,Field=field)
     wet=custom("Draining beach","""
 float2 uv=P.xy/float2(2400,1800)+.5;
 float4 H=Texture2DSampleLevel(History,HistorySampler,uv,0);
@@ -173,7 +180,10 @@ return smoothstep(.03,.98,H.g);
 float3 base=lerp(D,B,.18)*float3(1.58,1.43,1.28);
 return base*lerp(1,.42,W);
 """,D=grain,B=variation,W=wet),mp.MP_BASE_COLOR)
-    link(custom("Film smoothness","return lerp(clamp(R.x,.65,.94),.135+.08*R.x,W*W);",1,R=rough,W=wet),mp.MP_ROUGHNESS)
+    # A wet film glints in air. Under water the visible interface already carries that reflection.
+    link(custom("Film smoothness","return lerp(clamp(R.x,.65,.94),.135+.08*R.x,W*W*(1-D));",
+        1,R=rough,W=wet,D=submerged),mp.MP_ROUGHNESS)
+    link(custom("Submerged response","return lerp(.45,.025,D);",1,D=submerged),mp.MP_SPECULAR)
     link(custom("Sand normals","return normalize(float3(N.xy*lerp(.68,.23,W),N.z));",N=normal,W=wet),mp.MP_NORMAL)
     finish()
 
