@@ -189,6 +189,9 @@ public:
     /** Drive a strip along the negative X edge. Acceleration in m/s², phase lag in radians across Y. Zero acceleration stops it. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetWaveMaker(float PeakAcceleration, float PeriodSeconds=4.4f, float BandMetres=4.5f, float PhaseLag=0);
+    /** Add view-facing droplets on fast resident wakes. This leaves foam transport and physics unchanged. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater|Wake")
+    bool bWakeSpray=true;
     /** Move an elliptical pressure load between UV endpoints. Body dimensions and peak pressure head are in metres. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Wake")
     bool StartWaterWake(float StartU, float StartV, float EndU, float EndV, float DurationSeconds,
@@ -239,6 +242,11 @@ private:
     TObjectPtr<UMaterialInstanceDynamic> SheetMID;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> SprayMID;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> WakeSprayMaterial;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> WakeSprayMID;
+    void UpdateWakeSpray(bool bNewTrack=false);
     float PourPlaneMetres=0;
     void RebuildPourMesh();
     void UpdatePourMesh(double Clock);

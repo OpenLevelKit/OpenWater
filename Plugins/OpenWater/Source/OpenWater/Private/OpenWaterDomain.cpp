@@ -30,6 +30,9 @@ AOpenWaterDomain::AOpenWaterDomain()
             TEXT("/OpenWater/Materials/M_OpenWaterSheet.M_OpenWaterSheet"));
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Spray(
             TEXT("/OpenWater/Materials/M_OpenWaterSpray.M_OpenWaterSpray"));
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> WakeSpray(
+            TEXT("/OpenWater/Materials/M_OpenWaterWakeSpray.M_OpenWaterWakeSpray"));
+        WakeSprayMaterial=WakeSpray.Object;
         SheetMaterial=Sheet.Object;
         SprayMaterial=Spray.Object;
     }
@@ -283,6 +286,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     WaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     if (UnderwaterMID) UnderwaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     UpdatePourMesh(Resident->Scheduled);
+    UpdateWakeSpray();
     return true;
 }
 
@@ -416,6 +420,7 @@ bool AOpenWaterDomain::StartWaterWake(float StartU,float StartV,float EndU,float
     const OpenWater::WakeSource Source{StartU,StartV,EndU,EndV,DurationSeconds,LengthMetres,BeamMetres,HeadMetres};
     const double Start=Resident ? Resident->Scheduled : Grid.time;
     if (!Grid.wake.Begin(Source,Start,Grid.width,Grid.height,Grid.dx)) return false;
+    UpdateWakeSpray(true);
     Pending.Reset();
     return true;
 }
@@ -609,6 +614,10 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
         }
         else Mesh->UpdateMeshSection(Layer,Vertices,Normals,UVs,Colors,{});
     }
-    if (Rebuild) RebuildPourMesh();
+    if (Rebuild)
+    {
+        RebuildPourMesh();
+        UpdateWakeSpray(true);
+    }
     else UpdatePourMesh(Grid.time);
 }

@@ -215,13 +215,16 @@ def water():
     mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     finish()
 
-def pour_inputs():
+def completed_age(parameter):
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",
         texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-    clock=node("ScalarParameter",parameter_name="PourAge",default_value=1.)
-    age=custom("Completed emission time",
+    clock=node("ScalarParameter",parameter_name=parameter,default_value=1.)
+    return custom("Completed emission time",
         "return Clock+min(0,Texture2DSampleLevel(History,HistorySampler,float2(.5,.5),0).a);",
         1,Clock=clock,History=history)
+
+def pour_inputs():
+    age=completed_age("PourAge")
     dims=node("VectorParameter",parameter_name="SheetDimensions",default_value=u.LinearColor(1,.75,.1,1))
     duration=node("ScalarParameter",parameter_name="PourDuration",default_value=60.)
     water=node('TextureObjectParameter',parameter_name="WaterField",
@@ -251,12 +254,22 @@ def sheet():
     link(constant(.28),mp.MP_SPECULAR)
     finish()
 
-def spray():
-    begin("M_OpenWaterSpray",plugin)
+def spray(wake=False):
+    begin("M_OpenWaterWakeSpray" if wake else "M_OpenWaterSpray",plugin)
     mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
         shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True))
     seed=node("VertexColor")
-    flight=custom("Ballistic spray",shader("Spray"),4,Seed=seed,**pour_inputs())
+    if wake:
+        field=node("TextureObjectParameter",parameter_name="WaterField",
+            texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+        def param(name,default):
+            return node("VectorParameter",parameter_name=name,default_value=u.LinearColor(*default)), "RGBA"
+        flight=custom("Bow and stern spray",shader("WakeSpray"),4,Seed=seed,Field=field,
+            Track=param("WakeTrack",(.25,.5,1,0)),Shape=param("WakeShape",(2.4,1,.24,4)),
+            Age=completed_age("WakeAge"),Pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.1),
+            Duration=node("ScalarParameter",parameter_name="WakeDuration",default_value=2.))
+    else:
+        flight=custom("Ballistic spray",shader("Spray"),4,Seed=seed,**pour_inputs())
     local=custom("Ballistic offset","return F.xyz;",F=flight)
     drift=link(local,node("Transform"))
     eye=link(node("CameraPositionWS"),node("Subtract"),"A")
@@ -389,7 +402,7 @@ def offshore():
     finish()
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"underwater":underwater,"launch":launch,"sheet":sheet,"spray":spray,"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"underwater":underwater,"launch":launch,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

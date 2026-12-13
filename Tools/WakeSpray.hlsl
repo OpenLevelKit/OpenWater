@@ -1,0 +1,33 @@
+// Each quad starts at the domain origin. Derive a repeatable birth time
+// and local ballistic arc from its seed and the completed solver clock.
+uint width,height;
+Field.GetDimensions(width,height);
+float2 span=Pitch*float2(width,height);
+float2 t=Track.zw;
+float2 n=float2(-t.y,t.x)*(Seed.r>.5 ? 1 : -1);
+float3 pick=frac(Seed.rgr*float3(87.31,37.55,61.17)+Seed.grg*float3(29.15,13.82,11.41));
+float mist=step(.5,Seed.b);
+float stern=step(.72,pick.x);
+float speed=Shape.w;
+float breaking=smoothstep(.28,.82,speed*rsqrt(9.81*Shape.x))*saturate(4*Shape.z/Shape.y);
+float launch=min(3,min(.62*speed,sqrt(2*9.81*Shape.z)));
+float up=launch*(.28+.72*Seed.g*Seed.g)*lerp(1,.72,mist)*lerp(1,.68,stern);
+float life=max(.02,2*up/9.81);
+float phase=frac(Age/life+pick.y);
+float elapsed=phase*life;
+float born=Age-elapsed;
+float ramp=min(.25*Duration,.5*Shape.x/speed);
+float live=smoothstep(0,ramp,min(born,Duration-born));
+float x=Shape.x*lerp(.11+.29*pick.z,-.42-.09*pick.z,stern);
+float y=Shape.y*lerp(.51+.08*pick.y-.18*pick.z,.23*pick.y,stern);
+float2 launchXY=(Track.xy-.5)*span+t*(x+speed*born)+n*y;
+float2 uv=.5+launchXY/span;
+float4 c=Texture2DSampleLevel(Field,FieldSampler,saturate(uv),0);
+live*=(all(uv>=0) && all(uv<=1)) ? smoothstep(.004,.035,c.r) : 0;
+float2 drift=t*speed*lerp(.09+.39*pick.y,-.12-.23*pick.y,stern);
+drift+=n*launch*(.29+.72*pick.x)*lerp(1,.48,stern);
+float2 xy=launchXY+(drift+.22*clamp(c.yz,-3,3))*elapsed;
+float z=c.r+c.a+elapsed*(up-4.905*elapsed);
+float radius=lerp(.0016+.006*pick.z,.041+.115*pick.y,mist);
+float fade=smoothstep(0,.1,phase)*(1-smoothstep(.56,1,phase));
+return float4(100*float3(xy,z),100*radius*breaking*fade*live);

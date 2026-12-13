@@ -6,14 +6,14 @@
 
 namespace
 {
-constexpr int32 SheetSection=2, SpraySection=3;
+constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4;
 
-struct FPourGeometry
+struct FWaterGeometry
 {
     TArray<FVector> Positions,Normals;
     TArray<FVector2D> UVs,FieldUVs;
     const FVector2D InverseExtent;
-    explicit FPourGeometry(const OpenWater::Grid& Grid) : InverseExtent(1./(Grid.width*Grid.dx),1./(Grid.height*Grid.dx)) {}
+    explicit FWaterGeometry(const OpenWater::Grid& Grid) : InverseExtent(1./(Grid.width*Grid.dx),1./(Grid.height*Grid.dx)) {}
     TArray<FColor> Colors;
     TArray<FProcMeshTangent> Tangents;
     TArray<int32> Triangles;
@@ -42,7 +42,7 @@ void CreateSheet(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Materi
     const auto& S=Pour.source;
     const int32 Columns=FMath::Clamp(FMath::CeilToInt(S.width*42),12,160);
     const int32 Rows=FMath::Clamp(FMath::CeilToInt(34*(S.drop+float(S.speed*Pour.flight))),24,160);
-    FPourGeometry Sheet(Grid);
+    FWaterGeometry Sheet(Grid);
     for (int32 Row=0;Row<=Rows;++Row)
     {
         const double V=double(Row)/Rows, T=V*Pour.flight;
@@ -65,21 +65,17 @@ void CreateSheet(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Materi
 }
 
 void CreateSpray(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Material,
-    const OpenWater::Grid& Grid,FVector Landing)
+    const OpenWater::Grid& Grid,int32 Section,int32 Count,FVector Center,FVector2D Size)
 {
-    const auto& Pour=Grid.pour;
     FRandomStream Noise(40241);
-    const auto& S=Pour.source;
-    const int32 Count=FMath::Clamp(FMath::RoundToInt(1500*FMath::Sqrt(S.flow)),32,3600);
-    FPourGeometry Spray(Grid);
+    FWaterGeometry Spray(Grid);
     // Seed each quad once. Its local tangent basis is the domain's XYZ axes.
     // The material supplies the entire trajectory and billboard orientation.
     for (int32 Index=0;Index<Count;++Index)
     {
-        FVector P=Landing;
-        P.X+=Noise.FRandRange(-.5f,.5f)*(Pour.x1-Pour.x0)*Grid.dx;
-        P.Y+=Noise.FRandRange(-.5f,.5f)*S.width;
-        P.Z+=.01;
+        FVector P=Center;
+        P.X+=Noise.FRandRange(-.5f,.5f)*Size.X;
+        P.Y+=Noise.FRandRange(-.5f,.5f)*Size.Y;
         const FColor Seed(Noise.RandRange(0,255),Noise.RandRange(0,255),Index%7==0 ? 255 : 0);
         const int32 I=Spray.Positions.Num();
         for (int32 Corner=0;Corner<4;++Corner)
@@ -90,7 +86,7 @@ void CreateSpray(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Materi
         }
         Spray.Triangles.Append({I,I+2,I+1,I+1,I+2,I+3});
     }
-    Spray.Commit(Mesh,SpraySection,Material);
+    Spray.Commit(Mesh,Section,Material);
 }
 }
 
@@ -132,7 +128,8 @@ void AOpenWaterDomain::RebuildPourMesh()
         }
     }
     CreateSheet(*Mesh,SheetMID,Grid,Lip);
-    CreateSpray(*Mesh,SprayMID,Grid,Landing);
+    const int32 Count=FMath::Clamp(FMath::RoundToInt(1500*FMath::Sqrt(S.flow)),32,3600);
+    CreateSpray(*Mesh,SprayMID,Grid,SpraySection,Count,Landing+FVector(0,0,.01),FVector2D((Pour.x1-Pour.x0)*Grid.dx,S.width));
     UpdatePourMesh(Resident ? Resident->Scheduled : Grid.time);
 }
 
@@ -152,4 +149,44 @@ void AOpenWaterDomain::UpdatePourMesh(double Clock)
         SheetMID=nullptr;
         SprayMID=nullptr;
     }
+}
+
+void AOpenWaterDomain::UpdateWakeSpray(bool bNewTrack)
+{
+    // The first passage seeds the section. Further passages only change
+    // material parameters until the domain topology or backend changes.
+    const auto& Wake=Grid.wake;
+    const auto& S=Wake.source;
+    if (WakeSprayMID && (!Resident || !Mesh->GetProcMeshSection(WakeSection)))
+    {
+        Mesh->SetMaterial(WakeSection,nullptr);
+        WakeSprayMID=nullptr;
+    }
+    if (!Resident || !WakeSprayMaterial || !bWakeSpray || S.head<=0 || Latest.Seconds>Wake.End()+.65)
+    {
+        if (WakeSprayMID && Mesh->IsMeshSectionVisible(WakeSection))
+            Mesh->SetMeshSectionVisible(WakeSection,false);
+        return;
+    }
+    if (!WakeSprayMID)
+    {
+        WakeSprayMID=UMaterialInstanceDynamic::Create(WakeSprayMaterial,this);
+        CreateSpray(*Mesh,WakeSprayMID,Grid,WakeSection,2048,FVector::ZeroVector,FVector2D::ZeroVector);
+        bNewTrack=true;
+    }
+    if (!Mesh->IsMeshSectionVisible(WakeSection))
+    {
+        Mesh->SetMeshSectionVisible(WakeSection,true);
+        bNewTrack=true;
+    }
+    if (bNewTrack)
+    {
+        WakeSprayMID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
+        WakeSprayMID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
+        WakeSprayMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
+        WakeSprayMID->SetScalarParameterValue(TEXT("WakeDuration"),S.seconds);
+        WakeSprayMID->SetVectorParameterValue(TEXT("WakeTrack"),FLinearColor(S.u0,S.v0,Wake.tx,Wake.ty));
+        WakeSprayMID->SetVectorParameterValue(TEXT("WakeShape"),FLinearColor(S.length,S.beam,S.head,Wake.speed));
+    }
+    WakeSprayMID->SetScalarParameterValue(TEXT("WakeAge"),float(Resident->Scheduled-Wake.start));
 }
