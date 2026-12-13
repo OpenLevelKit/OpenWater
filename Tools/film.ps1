@@ -2,10 +2,7 @@ param([string]$EngineRoot=$env:UE_59_ROOT, [switch]$SkipBuild)
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
-    if (!$EngineRoot) {
-        $EngineRoot=(Get-ItemProperty 'HKCU:\Software\Epic Games\Unreal Engine\Builds' -ErrorAction SilentlyContinue).'5.9'
-    }
-    if (!$EngineRoot) { $EngineRoot="$env:ProgramFiles\Epic Games\UE_5.9" }
+    $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
     New-Item -ItemType Directory -Force Saved/Film,build | Out-Null
     $Start=[DateTime]::UtcNow

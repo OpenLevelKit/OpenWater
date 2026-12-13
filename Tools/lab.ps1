@@ -11,14 +11,10 @@ param(
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
-    if (!$EngineRoot) {
-        $EngineRoot=(Get-ItemProperty 'HKCU:\Software\Epic Games\Unreal Engine\Builds' -ErrorAction SilentlyContinue).'5.9'
-    }
-    if (!$EngineRoot) { $EngineRoot="$env:ProgramFiles\Epic Games\UE_5.9" }
+    $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     $Engine="$EngineRoot\Engine"
     $Project="$PWD\WaterLab.uproject"
     $Editor="$Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
-    if (!(Test-Path -LiteralPath $Editor)) { throw 'Set UE_59_ROOT to your UE_5.9 folder.' }
     New-Item -ItemType Directory -Force build | Out-Null
     if (!$SkipBuild) {
         $Targets=@('WaterLabEditor')

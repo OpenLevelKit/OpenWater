@@ -15,10 +15,7 @@ param(
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
-    if (!$EngineRoot) {
-        $EngineRoot=(Get-ItemProperty 'HKCU:\Software\Epic Games\Unreal Engine\Builds' -ErrorAction SilentlyContinue).'5.9'
-    }
-    if (!$EngineRoot) { $EngineRoot="$env:ProgramFiles\Epic Games\UE_5.9" }
+    $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
     if ($Action -eq 'Swash') {
         $Scene='Shore'
@@ -33,12 +30,10 @@ try {
     $Bin="$EngineRoot\Engine\Binaries\Win64"
     $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     $Movie="OpenWater.mp4"
-    $Proxies=369
     if ($Scene -eq 'Shore') {
         $Options+=@('-WaterShore',"-WaterWaves=$Waves")
         if ($Sunset) { $Options+='-WaterSunset' }
         $Movie="OpenWaterShore.mp4"
-        $Proxies=379
         if (!$PSBoundParameters.ContainsKey('Widths')) { $Widths=@(128,192,256,384,512) }
     }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
@@ -56,6 +51,8 @@ try {
         if ($Frame) { $OutputDir+="/Frame$Frame" }
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
+    . "$PSScriptRoot/render_checks.ps1"
+    $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves}
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Action -eq 'Swash') {
@@ -63,6 +60,7 @@ try {
         $Start=[DateTime]::UtcNow
         & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterSwash > build/Shore/Swash.log 2>&1
         if ($LASTEXITCODE) { throw 'See build/Shore/Swash.log' }
+        Assert-WaterLabRender @Settings -Log build/Shore/Swash.log
         foreach ($Index in 4..13) {
             $Path='Saved/ShoreSeries/Frame{0:D4}.png' -f ($Index*45)
             if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
@@ -79,6 +77,7 @@ try {
         if ($LASTEXITCODE -or @(Get-ChildItem Saved/${Scene}Film -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Start).Count -ne 480) {
             throw "Expected 480 frames. Check $OutputDir/reel.log"
         }
+        Assert-WaterLabRender @Settings -Log "$OutputDir/reel.log" -Reel
         ffmpeg -v error -y -framerate 30 -i Saved/${Scene}Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
         if ($LASTEXITCODE) { throw 'ffmpeg failed' }
         Get-Item $OutputDir/$Movie
@@ -90,11 +89,11 @@ try {
             $Log="$OutputDir/profile-$Width.log"
             & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterProfile "-WaterWidth=$Width" -csvGpuStats -csvCaptureFrames=360 > $Log 2>&1
             if ($LASTEXITCODE) { throw "Check $Log" }
+            Assert-WaterLabRender @Settings -Log $Log
             $Trace=Get-Content $Log -Raw
             if ($Trace -notmatch 'WaterLab: Profile scheduled=([0-9.]+) seconds=([0-9.]+)' -or
                 [Math]::Abs([double]$Matches[1]-[double]$Matches[2]) -gt .001) { throw "Solver behind schedule in $Log" }
             if (!$Trace.Contains("WaterLab: View $Scene $SizeX x $Height, camera=$Camera, optics=$Optics") -or
-                !$Trace.Contains("WaterLab: Nanite proxies $Proxies/$Proxies, resident=1") -or
                 !$Trace.Contains("WaterLab: Grid $Width x") -or
                 $Trace -notmatch 'Writing CSV to file\s*:\s*([^\r\n]+\.csv)') { throw "Invalid capture in $Log" }
             $File=$Matches[1].Trim()
@@ -122,15 +121,7 @@ try {
         $Start=[DateTime]::UtcNow
         & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
         if ($LASTEXITCODE -or (Get-Item Saved/$Scene.png).LastWriteTimeUtc -lt $Start) { throw "Check $Log" }
-        $Trace=Get-Content $Log -Raw
-        $Expected=if ($Name -eq 'Fallback') {0} else {$Proxies}
-        $Mode=if ($Name -eq 'SSR') {3} elseif ($Name -eq 'NoReflections') {0} else {1}
-        $GI=if ($Name -eq 'NoGI') {0} else {1}
-        $Checks=@("r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","Nanite proxies $Expected/$Proxies, resident=1","r.Lumen.DiffuseIndirect.Allow=$GI","r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1")
-        foreach ($Check in $Checks) {
-            if (!$Trace.Contains("WaterLab: $Check")) { throw "Missing $Check in $Log" }
-        }
-        if ($Trace -match 'Failed to compile Material|missing usage flag Nanite|Assertion failed|Ensure condition failed|LogTemp: Error:') { throw "See $Log" }
+        Assert-WaterLabRender @Settings -Log $Log -Variant $Name
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
     }
