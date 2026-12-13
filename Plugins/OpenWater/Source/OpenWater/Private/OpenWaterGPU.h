@@ -36,7 +36,7 @@ struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSaf
     FVector2d IntegratedDepth{0,0}; // Render thread only. Cleared intervals from completed readbacks.
     bool CollectMeter();
 
-    double Scheduled = 0;
+    double Scheduled = 0, Confirmed = 0;
     double AddedBase = 0, RemovedBase = 0;
     double NextMeter = 0;
     bool bDirty = false;

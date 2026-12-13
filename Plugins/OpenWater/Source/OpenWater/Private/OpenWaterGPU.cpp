@@ -23,15 +23,16 @@ struct FPacket
 };
 static_assert(sizeof(FPacket)==32);
 
-// Domains without a pour keep the original solver and surface kernels.
+// Compile away source terms when the domain does not use them.
 class FWaterHasPour : SHADER_PERMUTATION_BOOL("OPENWATER_POUR");
+class FWaterHasWake : SHADER_PERMUTATION_BOOL("OPENWATER_WAKE");
 class FWaterHasOcean : SHADER_PERMUTATION_BOOL("OPENWATER_OCEAN");
 
 class FWaterStepCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterStepCS);
     SHADER_USE_PARAMETER_STRUCT(FWaterStepCS, FGlobalShader);
-    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour,FWaterHasOcean>;
+    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour,FWaterHasOcean,FWaterHasWake>;
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
         SHADER_PARAMETER(FVector4f,PourBounds)
         SHADER_PARAMETER(FVector4f,PourWindow)
@@ -46,6 +47,9 @@ class FWaterStepCS : public FGlobalShader
         SHADER_PARAMETER(float,WaveLag)
         SHADER_PARAMETER(FVector4f,OceanStage)
         SHADER_PARAMETER(float,OceanSignal)
+        SHADER_PARAMETER(FVector4f,WakeTrack)
+        SHADER_PARAMETER(FVector4f,WakeShape)
+        SHADER_PARAMETER(FVector4f,WakeWindow)
         SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<WaterCell>,InputCells)
         SHADER_PARAMETER(uint32,StepIndex)
         SHADER_PARAMETER(uint32,StepCount)
@@ -173,6 +177,7 @@ struct FWaterBatch
     float WaveLag;
     FVector4f OceanStage{0,0,0,0};
     float OceanSignal=0;
+    FVector4f WakeTrack{0,0,0,0},WakeShape{0,0,0,0},WakeWindow{0,0,0,0};
     float FrameSeconds=0;
     float BreakAt=1.f;
     FVector4f Impulse{0,0,0,0};
@@ -184,9 +189,19 @@ struct FWaterBatch
     FVector4f Window{0,0,0,0};
     float Signal=0;
 
-    FWaterBatch(const OpenWater::Grid& Grid,double ReferenceTime,float InDuration,int32 InSteps)
+    FWaterBatch(const OpenWater::Grid& Grid,double ReferenceTime,float InDuration,int32 InSteps,double Confirmed=0)
         : Duration(InDuration),Steps(InSteps),WaveDrive(WaveParams(Grid,ReferenceTime)),WaveLag(Grid.waves.delay)
     {
+        const auto& Wake=Grid.wake;
+        const bool bWake=Wake.Pending(FMath::Max(Confirmed,Grid.time));
+        StepPermutation.Set<FWaterHasWake>(bWake);
+        if (bWake)
+        {
+            const auto& S=Wake.source;
+            WakeTrack=FVector4f(Wake.x,Wake.y,Wake.tx,Wake.ty);
+            WakeShape=FVector4f(4/(S.length*S.length),4/(S.beam*S.beam),S.head,Wake.ramp);
+            WakeWindow=FVector4f(float(Wake.start-ReferenceTime),S.seconds,Wake.speed,Wake.signal);
+        }
         const auto& Pour=Grid.pour;
         const auto& Sea=Grid.ocean;
         StepPermutation.Set<FWaterHasOcean>(Sea.open);
@@ -254,6 +269,9 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
         S->WaveLag=Batch.WaveLag;
         S->OceanStage=Batch.OceanStage;
         S->OceanSignal=Batch.OceanSignal;
+        S->WakeTrack=Batch.WakeTrack;
+        S->WakeShape=Batch.WakeShape;
+        S->WakeWindow=Batch.WakeWindow;
         S->Duration=Batch.Duration;
         S->TimedBreach=Batch.BreakAt;
         S->InputCells=Graph.CreateSRV(Input);
@@ -376,7 +394,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
     }
     bDirty=false;
     Scheduled+=Seconds;
-    FWaterBatch Batch(Grid,Scheduled,0,Steps);
+    FWaterBatch Batch(Grid,Scheduled,0,Steps,Confirmed);
     Batch.FrameSeconds=Seconds;
     Batch.Impulse=Impulse;
     Batch.bWaiting=Grid.scene==OpenWater::Scene::Breach && !Grid.broken;

@@ -271,6 +271,8 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         Refresh(true);
     }
     float Signal=Grid.scene<=OpenWater::Scene::Breach ? 2.8f : 5.5f;
+    Resident->Confirmed=Latest.Seconds;
+    if (Grid.wake.Pending(Latest.Seconds)) Signal=FMath::Max(Signal,Grid.wake.signal);
     if (Grid.ocean.open) Signal=FMath::Max(Signal,Grid.OceanSignal());
     if (Grid.pour.Pending(Latest.Seconds)) Signal=FMath::Max(Signal,Grid.pour.signal);
     const int32 Steps=Seconds>0 ? FMath::Clamp(FMath::CeilToInt(Seconds*Signal/(0.42f*Grid.dx))+1,1,
@@ -406,6 +408,18 @@ bool AOpenWaterDomain::SetWaveMaker(float PeakAcceleration,float PeriodSeconds,f
     return Grid.SetWaveMaker({PeakAcceleration,PeriodSeconds,BandMetres,PhaseLag});
 }
 
+bool AOpenWaterDomain::StartWaterWake(float StartU,float StartV,float EndU,float EndV,float DurationSeconds,
+    float LengthMetres,float BeamMetres,float HeadMetres)
+{
+    // Queued batches may still be resolving the previous track.
+    if (Resident && Grid.wake.Pending(Latest.Seconds)) return false;
+    const OpenWater::WakeSource Source{StartU,StartV,EndU,EndV,DurationSeconds,LengthMetres,BeamMetres,HeadMetres};
+    const double Start=Resident ? Resident->Scheduled : Grid.time;
+    if (!Grid.wake.Begin(Source,Start,Grid.width,Grid.height,Grid.dx)) return false;
+    Pending.Reset();
+    return true;
+}
+
 bool AOpenWaterDomain::StartWaterPour(float U,float V,float DropMetres,float SpeedMetresPerSecond,
     float WidthMetres,float LitresPerSecond,float DurationSeconds,float ReceivingPlaneMetres)
 {
@@ -478,6 +492,12 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
         Info.bGPUActive=bUseGPU && CanUseGPU();
     }
     Info.bBroken=Grid.broken;
+    const auto& Wake=Grid.wake;
+    Info.bWakeActive=Wake.Pending(Info.Seconds) && Info.Seconds>=Wake.start;
+    Info.WakeProgress=Wake.Progress(Info.Seconds);
+    const auto& Track=Wake.source;
+    Info.WakeUV=FVector2D(FMath::Lerp(Track.u0,Track.u1,Info.WakeProgress),
+        FMath::Lerp(Track.v0,Track.v1,Info.WakeProgress));
     Info.bOpenOcean=Grid.ocean.open;
     Info.SeaLevelMetres=Grid.ocean.open ? Grid.ocean.Level(Info.Seconds) : 0;
     Info.ErrorLitres=Info.Litres+Info.RemovedLitres-Info.AddedLitres-1000*Grid.initial;

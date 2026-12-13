@@ -199,6 +199,65 @@ bool FWaterPourTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterWakeTest,"OpenWater.GPU.Wake",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FWaterWakeTest::RunTest(const FString&)
+{
+    if (!FWaterGPUJob::Supported()) return false;
+    for (bool bCrossing : {false,true})
+    {
+        OpenWater::Grid GPU;
+        GPU.Reset(OpenWater::Scene::Custom,bCrossing ? 97 : 128);
+        GPU.dx=16.f/GPU.width;
+        GPU.time=43200.375;
+        GPU.drag=0;
+        for (auto& C:GPU.cells) C={.5f,0,0,-.5f};
+        GPU.initial=GPU.Volume();
+        const OpenWater::WakeSource Track{.25f,bCrossing ? .31f : .5f,.75f,bCrossing ? .72f : .5f,2,2.4f,1,.24f};
+        if (!GPU.wake.Begin(Track,GPU.time,GPU.width,GPU.height,GPU.dx)) return false;
+        if (bCrossing)
+        {
+            if (!GPU.SetOcean({true,0,.04f,6}) ||
+                !GPU.pour.Begin({.14f,.1f,.75f,1.3f,1,.02f,1.24f},GPU.time,GPU.width,GPU.height,GPU.dx)) return false;
+        }
+        auto Stream=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+        auto CPU=GPU;
+        for (int32 Frame=1;Frame<=45;++Frame)
+        {
+            // Start with a deliberate short budget. Check the completed
+            // solution at t=1.5 and again after the moving pressure is gone.
+            Stream->Advance(GPU,.0625f,Frame==1 ? 1 : 16,nullptr);
+            CPU.Advance(.0625,16);
+            if (Frame!=24 && Frame!=45) continue;
+            if (!Stream->Snapshot(GPU)) return false;
+            TestTrue(TEXT("Wake clock"),FMath::Abs(GPU.time-CPU.time)<1.e-5);
+            double Depth=0,Flux=0,Peak=0;
+            for (size_t I=0;I<GPU.cells.size();++I)
+            {
+                const auto& A=CPU.cells[I];
+                const auto& B=GPU.cells[I];
+                if (!(B.h>=0 && FMath::IsFinite(B.h+B.qx+B.qy))) return false;
+                Depth+=FMath::Abs(A.h-B.h);
+                Flux+=FMath::Abs(A.qx-B.qx)+FMath::Abs(A.qy-B.qy);
+                Peak=FMath::Max(Peak,FMath::Abs(double(B.h)-.5));
+            }
+            Depth/=GPU.cells.size();
+            Flux/=GPU.cells.size();
+            const double Error=FMath::Abs(GPU.Volume()+GPU.removed-GPU.initial-GPU.added)/GPU.initial;
+            AddInfo(FString::Printf(TEXT("Wake %s frame %d mean depth error %.8g flux error %.8g balance %.8g peak %.6f"),
+                bCrossing ? TEXT("oblique") : TEXT("axial"),Frame,Depth,Flux,Error,Peak));
+            TestTrue(TEXT("Wake elevation and momentum"),Depth<.0002 && Flux<.001);
+            TestTrue(TEXT("Wake balance"),Error<2.e-5);
+            if (!bCrossing)
+            {
+                TestTrue(TEXT("No wake volume sources"),GPU.added==0 && GPU.removed==0);
+                if (Frame==24) TestTrue(TEXT("Visible wave field"),Peak>.05);
+            }
+        }
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterOceanTest,"OpenWater.GPU.Ocean",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FWaterOceanTest::RunTest(const FString&)

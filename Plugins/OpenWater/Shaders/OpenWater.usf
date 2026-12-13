@@ -27,6 +27,31 @@ float4 OceanStage; // mean, amplitude, angular frequency, phase at clock zero
 float OceanSignal;
 #endif
 
+#ifndef OPENWATER_WAKE
+#define OPENWATER_WAKE 0
+#endif
+#if OPENWATER_WAKE
+float4 WakeTrack;  // initial xy in metres, unit tangent
+float4 WakeShape;  // inverse squared radii, pressure head in metres, ramp time
+float4 WakeWindow; // start on batch clock, duration, translation speed, CFL bound
+
+// The pressure gradient drives discharge, leaving the mass equation intact.
+float2 WakeImpulse(float2 position, float time, float dt)
+{
+    float begin=max(0,time-WakeWindow.x);
+    float end=min(WakeWindow.y,time-WakeWindow.x+dt);
+    float age=.5*(begin+end);
+    float2 t=WakeTrack.zw, n=float2(-t.y,t.x);
+    float2 relative=position-(WakeTrack.xy+t*(age*WakeWindow.z));
+    float2 p=float2(dot(relative,t),dot(relative,n));
+    float2 gradient=p*WakeShape.xy;
+    float w=saturate(1-dot(p,gradient));
+    float envelope=smoothstep(0,WakeShape.w,min(age,WakeWindow.y-age));
+    float scale=6*9.81*WakeShape.z*max(0,end-begin)*envelope*w*w;
+    return scale*(gradient.x*t+gradient.y*n);
+}
+#endif
+
 #ifndef OPENWATER_POUR
 #define OPENWATER_POUR 0
 #endif
@@ -102,6 +127,9 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
 #if OPENWATER_OCEAN
     speed=max(speed,OceanSignal);
 #endif
+#if OPENWATER_WAKE
+    if (cell.Aux.z-WakeWindow.x<WakeWindow.y) speed=max(speed,WakeWindow.w);
+#endif
     float dt=min(endTime-cell.Aux.z,0.42*Pitch/speed);
     if (dt>0)
     {
@@ -151,6 +179,13 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
                 cell.State.y+=depth*dt*WaveDrive.x*cos(phase)*w*w;
             }
         }
+#if OPENWATER_WAKE
+        if (depth>1.e-6 && cell.Aux.z-WakeWindow.x<WakeWindow.y)
+        {
+            float2 pos=(float2(i%Width,i/Width)+.5)*Pitch;
+            cell.State.yz+=depth*WakeImpulse(pos,cell.Aux.z,dt);
+        }
+#endif
 #if OPENWATER_POUR
         float contact=ImpactTime(cell.Aux.z,cell.Aux.z+dt);
         if (contact>0)

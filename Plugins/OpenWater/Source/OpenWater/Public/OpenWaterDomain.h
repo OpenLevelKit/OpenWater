@@ -38,6 +38,13 @@ struct OPENWATER_API FOpenWaterStats
     /** Prescribed exterior stage at the completed clock, in local metres. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
     double SeaLevelMetres = 0;
+    /** The active or most recently completed pressure track. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Wake")
+    bool bWakeActive = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Wake")
+    float WakeProgress = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Wake")
+    FVector2D WakeUV = FVector2D::ZeroVector;
     /** Finite source volumes at Seconds. Landed water already contributes to AddedLitres. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
     double PourStoredLitres = 0;
@@ -182,6 +189,10 @@ public:
     /** Drive a strip along the negative X edge. Acceleration in m/s², phase lag in radians across Y. Zero acceleration stops it. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetWaveMaker(float PeakAcceleration, float PeriodSeconds=4.4f, float BandMetres=4.5f, float PhaseLag=0);
+    /** Move an elliptical pressure load between UV endpoints. Body dimensions and peak pressure head are in metres. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Wake")
+    bool StartWaterWake(float StartU, float StartV, float EndU, float EndV, float DurationSeconds,
+        float LengthMetres, float BeamMetres, float HeadMetres);
     /** Emit a finite horizontal sheet along local +X. UV specifies the lip. Drop ends at a fixed receiving plane. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Pour")
     bool StartWaterPour(float U, float V, float DropMetres, float SpeedMetresPerSecond,
