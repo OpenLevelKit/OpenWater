@@ -6,11 +6,11 @@ The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchr
 
 | Target | Evidence | Next check |
 | --- | --- | --- |
-| Windows UE 5.9.0 | Win64 Development editor and cooked creek, cove and sunset. Isolated plugin built for Win64 Editor, Game Development and Shipping. D3D12 SM6, D3D11 SM5 and Vulkan SM6 simulation tests on a desktop GPU | Check an older GPU, longer play sessions and Shipping gameplay |
+| Windows UE 5.9.0 | Win64 Development editor and seven cooked views covering the creek, waterfall, inlet, launch, daylight cove, sunset and underwater. Isolated plugin built for Win64 Editor, Game Development and Shipping. D3D12 SM6, D3D11 SM5 and Vulkan SM6 simulation tests on a desktop GPU | Check an older GPU, longer play sessions and Shipping gameplay |
 | Android and iOS | Portable CPU solver and Windows ES3.1 preview. No device builds tested | Start with 32×24 at a capped update rate. Measure thermal throttling, memory and battery on physical devices. Compare baked flow maps |
 | Xbox and PlayStation | No platform builds or certification results | Establish supported Unreal versions, platform SDK access and device-specific budgets with licensed developers. Treat PS4 as a separate feasibility question |
-| Lumen and Nanite | Fixed-camera tests for the creek, waterfall and beach. Lumen reflection and indirect lighting controls. Nanite and fallback proxies checked for rocks, timber and pines | Test older drivers, temporal stability, distance-field precision and mapped terrain collision |
-| Other RHIs | Shader permutations gated at SM5 or above | Run parity on Vulkan and Metal. Check shader support and fallback selection on device |
+| Lumen and Nanite | Fixed-camera tests for the creek, waterfall, inlet, launch and beach. Lumen reflection and indirect lighting controls. Nanite and fallback proxies checked for rocks, timber and pines | Test older drivers, temporal stability, distance-field precision and mapped terrain collision |
+| Other RHIs | Shader permutations gated at SM5 or above | Investigate [Windows graphics diagnostics](Rendering.md#windows-graphics-backends), run Metal parity and validate shader support and fallback selection on device |
 
 ## Windows mobile preview
 

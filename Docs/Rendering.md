@@ -36,6 +36,24 @@ Epic describes [Single Layer Water](https://dev.epicgames.com/documentation/en-u
 
 Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg on PATH to capture 480 frames in four moving shots. Each shot includes a separate 30-frame warm-up. The first two shots trigger simulated impulses. Allow about 2 GB for intermediate PNGs under Saved/CreekFilm. The result is a 16-second 1080p H.264 movie in build/Creek. Playback cadence is independent of rendering speed.
 
+## Windows graphics backends
+
+The default showcase uses D3D12 SM6. For a separate Windows Vulkan SM6 run add `-Vulkan` to Play, Capture, Compare, Effects, Reel or Profile. The command targets Vulkan SM6 for that process and places evidence under `build/<scene>/Vulkan`. Run the appearance checks against that directory with `--vulkan`. Leave time for a first shader compile.
+
+```powershell
+./Tools/lab.ps1 Test -Vulkan
+./Tools/creek.ps1 Compare -Scene Survey -SkipBuild -Vulkan
+./Tools/creek.ps1 Effects -Scene Survey -SkipBuild -Vulkan
+python Tools/check_render.py --scene Survey --vulkan
+```
+
+### Diagnostics on UE 5.9.0, desktop GPU
+
+- A D3D12 Survey control capture had one GPU page fault during startup. The last active markers included virtual shadow map culling. The crash report could not identify the offending resource. Replaying with D3D debugging and RHI validation did not reproduce it. The cause remains open. See [Epic’s GPU crash diagnostics](https://dev.epicgames.com/documentation/en-us/unreal-engine/dealing-with-a-gpu-crash-when-using-unreal-engine).
+- In a separate RHI validation run, some GPU readbacks lacked the required copy-source usage flag. The solver and probe buffers now declare the flag. The automation suite runs with RHI validation and the launchers reject RHI errors even if the process returns success. There is no evidence connecting that validation error to the page fault.
+- On shutdown, Windows Vulkan reported two subresource allocator warnings for a stock Unreal template with no OpenWater plugin. With the plugin loaded, a diagnostic scene also reported two, Survey reported five and Inlet reported six. No individual allocation was identified. The launcher reports these counts and fails on explicit leak diagnostics. The extra warnings in the showcases still need investigation.
+- A first Vulkan capture had an unusually dark deck. Four repeats at frames 90, 91, 92 and 96 showed a lit deck. The [fixed camera check](Wakes.md) now tests deck brightness directly.
+
 ## How it works
 
 1. Set **Use GPU** and **Resident Surface** on an Open Water Domain, or call Set Resident Surface with true. Set up the terrain first. Keep the actor upright and at unit scale. The diagnostic renderer remains available when the resident backend is unavailable. Supports Resident Surface checks compute, filtering and typed UAV stores. Check the activation return value and bResident.
