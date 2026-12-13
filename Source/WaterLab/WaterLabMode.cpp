@@ -27,11 +27,11 @@ void AWaterLabHUD::BeginPlay()
     View->GetCameraComponent()->bConstrainAspectRatio=false;
     PlayerOwner->bAutoManageActiveCameraTarget=false;
     PlayerOwner->SetViewTarget(View);
-    bCreek=FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
-    if (bCreek)
+    bShowcase=FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
+    if (bShowcase)
     {
         bCapture=FParse::Param(FCommandLine::Get(),TEXT("WaterCapture"));
-        BuildCreek();
+        BuildShowcase();
         return;
     }
     int32 Scene=int32(Domain->Preset);
@@ -72,7 +72,7 @@ void AWaterLabHUD::DrawHUD()
 {
     Super::DrawHUD();
     if (!IsValid(Domain) || !Canvas) return;
-    if (bCreek) { TickCreek(); return; }
+    if (bShowcase) { TickShowcase(); return; }
     static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven};
     for (int32 I=0;I<7;++I)
         if (PlayerOwner->WasInputKeyJustPressed(Keys[I])) Select(I);

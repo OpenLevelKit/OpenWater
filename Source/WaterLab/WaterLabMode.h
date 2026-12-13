@@ -25,7 +25,7 @@ private:
     UPROPERTY() TObjectPtr<class ACameraActor> View;
     int32 Frames=0;
     int32 Shot=0;
-    bool bCreek=false;
+    bool bShowcase=false;
     bool bReel=false;
     bool bFrozen=false;
     bool bProfile=false;
@@ -35,9 +35,9 @@ private:
     void SelectOptics(int32 Index);
     UPROPERTY()
     TArray<TObjectPtr<class UStaticMeshComponent>> Rocks;
-    void BuildCreek();
-    void FrameCreek();
-    void TickCreek();
+    void BuildShowcase();
+    void FrameShowcase();
+    void TickShowcase();
     bool bCapture=false;
     bool bFilm=false;
     int32 FilmFrame=0;
