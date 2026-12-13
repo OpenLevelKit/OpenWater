@@ -2,6 +2,8 @@
 
 ![River rapids flowing into the tidal basin among Nanite rocks at Driftwood Inlet](driftwood-inlet.jpg)
 
+[Watch the inlet from four camera paths](driftwood-motion.webp) · 8 seconds
+
 A 24 × 18 m channel drops between rocks, splits around a bar and opens onto a tidal basin. Look upstream from camera 3 to see the two flows meet. The simulation uses a single grid. The distant horizon extends the view beyond its seaward edge.
 
 ```powershell

@@ -2,6 +2,8 @@
 
 ![View from the trough at sunset in the Tidepool Cove crossing sequence](surfacing.jpg)
 
+[Watch the descent and return to the surface](dive-motion.webp) · 8 seconds
+
 In [Tidepool Cove](Shore.md) or [Driftwood Inlet](Ocean.md), press **U** to switch to the waterline camera. Press **C** to move from the split view to 65 cm underwater, 54 cm above, then back to the waterline. Press **U** again to return to the previous shore camera. Try **Space** to freeze a wave across the lens.
 
 ```powershell

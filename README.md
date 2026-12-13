@@ -23,6 +23,8 @@ In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switch
 
 ![Driftwood Inlet with a sloping river entering the sea](Docs/driftwood-inlet.jpg)
 
+[Watch the river meet the ocean](Docs/driftwood-motion.webp) · [Cross the waterline at sunset](Docs/dive-motion.webp) · 8 seconds each
+
 In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in the rocks. Look down from camera 2 to see the tidal basin. Press **U** on either coast to enter the [waterline view](Docs/Underwater.md). Press **C** to move below the surface and back up. Use `./Tools/creek.ps1 Reel -Scene Shore -Underwater -SkipBuild` for a daylight and sunset crossing.
 
 ![A falling sheet of water and spray at Fern Falls in UE 5.9](Docs/fern-falls.jpg)
