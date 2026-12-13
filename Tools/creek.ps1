@@ -4,6 +4,7 @@ param(
     [string]$EngineRoot=$env:UE_59_ROOT,
     [ValidateRange(0,3)][int]$Camera=0,
     [ValidateRange(0,2)][int]$Optics=0,
+    [ValidateRange(32,512)][int[]]$Widths=@(64,128,192,256,512),
     [switch]$SkipBuild
 )
 $ErrorActionPreference='Stop'
@@ -35,7 +36,7 @@ try {
         return
     }
     if ($Action -eq 'Profile') {
-        foreach ($Width in 64,128,192,256) {
+        foreach ($Width in $Widths) {
             $Log="build/Creek/profile-$Width.log"
             & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterProfile "-WaterWidth=$Width" -csvGpuStats -csvCaptureFrames=360 -csvCategories=GPU > $Log 2>&1
             if ($LASTEXITCODE) { throw "Check $Log" }

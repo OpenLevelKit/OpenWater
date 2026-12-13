@@ -43,6 +43,10 @@ class OPENWATER_API AOpenWaterDomain : public AActor
 {
     GENERATED_BODY()
 public:
+    static constexpr int32 MinResolution = 32;
+    static constexpr int32 MaxResolution = 512;
+    static bool IsValidResolution(int32 Width) { return Width>=MinResolution && Width<=MaxResolution; }
+
     AOpenWaterDomain();
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
@@ -50,7 +54,7 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater")
     EOpenWaterPreset Preset = EOpenWaterPreset::Breach;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater", meta=(ClampMin="32",ClampMax="256"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater", meta=(ClampMin="32",ClampMax="512"))
     int32 Resolution = 64;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
     bool bRunning = true;

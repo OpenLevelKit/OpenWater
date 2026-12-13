@@ -246,7 +246,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
 void AOpenWaterDomain::Configure(EOpenWaterPreset Scenario, int32 Width)
 {
     Preset = Scenario;
-    Resolution = FMath::Clamp(Width,32,256);
+    Resolution = FMath::Clamp(Width,MinResolution,MaxResolution);
     ResetWater();
 }
 
@@ -259,7 +259,7 @@ void AOpenWaterDomain::ResetWater()
     WaterMID=nullptr;
     Pending.Reset();
     Backlog = 0;
-    Grid.Reset(static_cast<OpenWater::Scene>(Preset), FMath::Clamp(Resolution,32,256));
+    Grid.Reset(static_cast<OpenWater::Scene>(Preset), FMath::Clamp(Resolution,MinResolution,MaxResolution));
     if (Preset==EOpenWaterPreset::Custom)
     {
         Grid.dx = FMath::Clamp(CellMetres,0.01f,10.f);
@@ -278,7 +278,7 @@ void AOpenWaterDomain::ResetWater()
 
 bool AOpenWaterDomain::LoadTerrain(int32 Width,float Spacing,float Level,const TArray<float>& Elevations)
 {
-    if (Width<32 || Width>256 || Elevations.Num()!=Width*(3*Width/4) ||
+    if (!IsValidResolution(Width) || Elevations.Num()!=Width*(3*Width/4) ||
         !(Spacing>=0.01f && Spacing<=10.f && FMath::Abs(Level)<=10000.f)) return false;
     for (float Z : Elevations)
         if (!(FMath::Abs(Z)<=10000.f)) return false;
@@ -292,7 +292,7 @@ bool AOpenWaterDomain::LoadTerrain(int32 Width,float Spacing,float Level,const T
 bool AOpenWaterDomain::SampleTerrain(float HalfRangeMetres)
 {
     if (!GetWorld() || !(HalfRangeMetres>0 && HalfRangeMetres<=1000) ||
-        Resolution<32 || Resolution>256) return false;
+        Resolution<MinResolution || Resolution>256) return false;
     const int32 W=Resolution,H=W*3/4;
     const FTransform Transform=GetActorTransform();
     const FCollisionQueryParams Query(SCENE_QUERY_STAT(OpenWaterTerrain),false,this);

@@ -54,7 +54,7 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 | `./Tools/lab.ps1 Test -SkipBuild -SM5` | Repeat the simulation, history and editor tests on D3D11 SM5 |
 | `./Tools/lab.ps1 MCP -SkipBuild` | Exercise the native protocol in a disposable editor with Python 3 |
 | `./Tools/creek.ps1 Effects -SkipBuild` | Render the reference creek, a wave, tannins and coffee. After Compare, run `python Tools/check_render.py` with FFmpeg |
-| `./Tools/creek.ps1 Profile -SkipBuild` | Record 240 GPU timing samples at each of four grid widths using UE's CSV profiler and Python 3 |
+| `./Tools/creek.ps1 Profile -SkipBuild` | Record 240 GPU timing samples at each of five grid widths using UE's CSV profiler and Python 3 |
 | `./Tools/lab.ps1 Capture -GPU -SkipBuild` | Render a live GPU frame to Saved/Lab.png |
 | `./Tools/film.ps1 -SkipBuild` | Record 630 deterministic CPU frames under Saved/Film and encode build/WaterLab.mp4 with FFmpeg |
 
@@ -65,5 +65,7 @@ The CPU tests also run with a C++20 compiler on other hosts using the [CI comman
 ## Development status
 
 The 0.2.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, waterfalls, ocean coupling and pouring. The water is a single-valued height field. The showcase uses Nanite on the surrounding rocks and logs and a displaced procedural mesh for the water.
+
+See the [public video review and benchmark criteria](Docs/ReferenceReview.md) for the visual targets and comparison method.
 
 Contributions from humans and agents are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) or the [OpenWater skill](.agents/skills/openwater/SKILL.md).

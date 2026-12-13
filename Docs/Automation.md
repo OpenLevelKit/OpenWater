@@ -2,7 +2,7 @@
 
 ## First domain
 
-Enable OpenWater, add an **Open Water Domain** actor to a level and choose a preset and a width from 32 to 256. The grid is floor(3 × width / 4) cells high. X and Y are actor-local, with (0,0) at the negative corner. Use unit scale to match the metres reported by the solver. The preview mesh has no collision. The CPU and diagnostic GPU paths use Surface Material or the diagnostic vertex colors. Enable Use GPU and Resident Surface for the plugin's Single Layer Water material.
+Enable OpenWater, add an **Open Water Domain** actor to a level and choose a preset and a width from 32 to 512. The grid is floor(3 × width / 4) cells high. X and Y are actor-local, with (0,0) at the negative corner. Use unit scale to match the metres reported by the solver. The preview mesh has no collision. The CPU and diagnostic GPU paths use Surface Material or the diagnostic vertex colors. Enable Use GPU and Resident Surface for the plugin's Single Layer Water material.
 
 In Blueprint, call Configure, Set Flow, Break Sink, Advance Water, Sample Water, Get Water Stats, Set Liquid Tint and Reset Water. A paused domain can still step. Set Flow paints a normalized disk of signed vertical depth rate, bounded to ±2 m/s. It overwrites rates inside the disk. A zero rate clears it. Add Water Impulse pushes outward for a positive speed or inward for a negative one. Its radius is in metres, from one cell width to the domain width, and peak speed has magnitude up to 4 m/s. A pulse adds horizontal momentum to wet cells without adding volume. It can be applied while paused. Sample Water returns depth, X velocity, Y velocity and bed elevation in SI units. Coordinates outside the normalized square return zero. Stats use litres and seconds.
 
@@ -19,7 +19,7 @@ For gameplay, call **Request Water Probes** with 1 to 64 normalized XY pairs on 
 ## Your own terrain
 
 1. Place the domain with local Z along gravity's opposite direction. Use width 64 and Cell Metres 0.25 for a 16 × 12 m footprint.
-2. For data import, call Load Terrain with width, cell spacing, local water level and row-major float elevations in metres. Use index y × width + x. Any cell below the water plane starts wet. A wrong array size or invalid value fails without replacing the previous state.
+2. Synchronous collision sampling is limited to width 256. For data import, call Load Terrain with width, cell spacing, local water level and row-major float elevations in metres. Use index y × width + x. Any cell below the water plane starts wet. A wrong array size or invalid value fails without replacing the previous state.
 3. For collision, call Sample Terrain in Blueprint or BakeWaterTerrain through MCP. The first simple visibility hit from above wins, including unintended roofs and props. Every sample must hit. One missing point cancels the entire bake. The brush ignores the domain itself. This is a synchronous setup operation, up to 65,536 traces. Keep it out of Tick.
 4. Inspect the result at several points. A flat bed at −0.25 m and level 0 gives 0.25 m of water. Save the actor only when the edit is wanted. Re-bake after changing resolution or geometry. Custom with missing or mismatched samples starts dry. Hiding the bed assumes the actual geometry occludes the recessed dry mesh.
 

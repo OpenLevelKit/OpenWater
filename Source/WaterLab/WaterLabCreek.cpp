@@ -160,7 +160,7 @@ void AWaterLabHUD::BuildCreek()
     }
     int32 W=192;
     FParse::Value(FCommandLine::Get(),TEXT("WaterWidth="),W);
-    W=FMath::Clamp(W,32,256);
+    W=FMath::Clamp(W,AOpenWaterDomain::MinResolution,AOpenWaterDomain::MaxResolution);
     const int32 H=W*3/4;
     const float Dx=24.f/W;
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Grid %d x %d, cell %.6f m"),W,H,Dx);

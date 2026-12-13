@@ -57,7 +57,7 @@ Set Water Optics takes linear RGB coefficients in inverse centimetres. Increasin
 
 ## Local measurements
 
-Win64, UE 5.9.0 Development editor in game mode, D3D12 SM6, desktop GPU, offscreen 1920 × 1080, camera 0, Lumen and Nanite. Run `./Tools/creek.ps1 Profile -SkipBuild` with Python 3. Each run takes 240 CSV profiler samples at frame indices 100 through 339. The workload requests 1/30 simulated second per frame. The 95th percentile uses nearest rank. All times below are milliseconds. The number of passes includes copies after the stable solver has reached the target time.
+Win64, UE 5.9.0 Development editor in game mode, D3D12 SM6, desktop GPU, offscreen 1920 × 1080, camera 0, Lumen and Nanite. Run `./Tools/creek.ps1 Profile -SkipBuild` with Python 3. Each run takes 240 CSV profiler samples at frame indices 100 through 339. The workload requests 1/30 simulated second per frame. The 95th percentile uses nearest rank. All times below are milliseconds. The number of passes includes copies after the stable solver has reached the target time. The profiler now captures GPU/OpenWaterSolver, including preparation and the integration loop, at widths 64, 128, 192, 256 and 512. Select a subset with `-Widths 192,512`. The earlier four-width measurements below used the narrower GPU/OpenWaterIntegrate scope.
 
 | Grid | Substep slots | Integration median | Integration p95 | Surface + history median | Whole GPU frame median | Whole GPU frame p95 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

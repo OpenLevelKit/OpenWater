@@ -54,7 +54,7 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport CreateWater(const FString& Scenario, int32 Width=64, float X=0, float Y=0, float Z=0);
 
-    /** Reset an existing domain to a preset and width (32 to 256). Clears runtime edits. */
+    /** Reset an existing domain to a preset and width (32 to 512). Clears runtime edits. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport ConfigureWater(const FString& Id, const FString& Scenario, int32 Width=64);
 

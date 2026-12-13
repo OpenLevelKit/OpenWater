@@ -81,7 +81,7 @@ FWaterReport UOpenWaterToolset::CreateWater(const FString& Scenario,int32 Width,
 {
     UWorld* World=WaterWorld();
     const int32 Index=PresetIndex(Scenario);
-    if (!World || Index<0 || Width<32 || Width>256 || FVector(X,Y,Z).ContainsNaN())
+    if (!World || Index<0 || !AOpenWaterDomain::IsValidResolution(Width) || FVector(X,Y,Z).ContainsNaN())
         return Failure(TEXT("Invalid world, position, scenario or width."));
     const FScopedTransaction Edit(NSLOCTEXT("OpenWater","Create","Create OpenWater domain"), !World->IsGameWorld());
     if (!World->IsGameWorld()) World->GetCurrentLevel()->Modify();
@@ -96,7 +96,7 @@ FWaterReport UOpenWaterToolset::ConfigureWater(const FString& Id,const FString& 
 {
     auto* Actor=FindWater(Id);
     const int32 Index=PresetIndex(Scenario);
-    if (!Actor || Index<0 || Width<32 || Width>256) return Failure(TEXT("Invalid Id, scenario or width."));
+    if (!Actor || Index<0 || !AOpenWaterDomain::IsValidResolution(Width)) return Failure(TEXT("Invalid Id, scenario or width."));
     const FScopedTransaction Edit(NSLOCTEXT("OpenWater","Configure","Configure OpenWater"), !Actor->GetWorld()->IsGameWorld());
     Actor->Modify();
     Actor->Configure(EOpenWaterPreset(Index),Width);

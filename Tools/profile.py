@@ -14,7 +14,7 @@ def profile(path, width):
     if len(rows) != 240:
         raise RuntimeError(f"Short capture in {path.name}")
     results = {}
-    for name in ("GPU/OpenWaterIntegrate", "GPU/OpenWaterSurface",
+    for name in ("GPU/OpenWaterSolver", "GPU/OpenWaterSurface",
                  "GPU/SingleLayerWaterDepthPrepass", "GPU/SingleLayerWater",
                  "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPUTime", "FrameTime"):
         values = sorted(float(row[name]) for row in rows)
@@ -30,5 +30,5 @@ if __name__ == "__main__":
     capture, width, output = sys.argv[1:]
     summary = profile(Path(capture), int(width))
     Path(output).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(width, "x", summary["height"], "integration median / p95 ms",
-          summary["milliseconds"]["GPU/OpenWaterIntegrate"])
+    print(width, "x", summary["height"], "solver median / p95 ms",
+          summary["milliseconds"]["GPU/OpenWaterSolver"])

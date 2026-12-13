@@ -6,7 +6,7 @@ The 0.2 development build includes a [GPU-resident solver](Numerics.md), asynchr
 
 | Target | Evidence | Next check |
 | --- | --- | --- |
-| Windows UE 5.9.0 | Win64 Development editor and cooked standalone creek. D3D12 SM6 and D3D11 SM5 simulation tests on desktop GPU. Four D3D12 grid profiles | Check an older GPU, longer play sessions and a Shipping build |
+| Windows UE 5.9.0 | Win64 Development editor and cooked standalone creek. D3D12 SM6 and D3D11 SM5 simulation tests on desktop GPU. Five D3D12 grid profiles | Check an older GPU, longer play sessions and a Shipping build |
 | Android and iOS | CPU grid is portable C++20. No device builds tested | Start with 32×24 at a capped update rate. Measure thermal throttling, memory and battery on physical devices. Compare baked flow maps |
 | Xbox and PlayStation | No platform builds or certification results | Establish supported Unreal versions, platform SDK access and device-specific budgets with licensed developers. Treat PS4 as a separate feasibility question |
 | Lumen and Nanite | Five fixed-camera renders, Lumen reflection and indirect lighting controls, render proxies verified for Nanite and fallback rocks and logs | Test older drivers, temporal stability, distance-field precision and mapped terrain collision |
