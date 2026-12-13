@@ -106,7 +106,9 @@ water("PaintFlow",id=key,u=0.2,v=0.5,radius=0.05,metresPerSecond=0.1)
 result = water("ControlWater",id=key,action="step",seconds=0.05)
 assert result["stats"]["addedLitres"] > 0
 water("ConfigureWater",id=key,scenario="drain",width=64)
-water("ControlWater",id=key,action="resident")
+preference = water("SetUnderwaterView",id=key,enabled=True)
+assert preference["underwaterEnabled"] and not preference["underwaterActive"]
+assert water("ControlWater",id=key,action="resident")["underwaterActive"]
 for _ in range(10):
     water("ControlWater",id=key,action="gpu_step",seconds=0.05)
 optics = water("SetWaterOptics",id=key,absorbRed=.004,absorbGreen=.013,absorbBlue=.033,
@@ -136,10 +138,12 @@ assert abs(wave["stats"]["litres"]-gpu["stats"]["litres"])<1.e-6
 after = water("InspectWater",id=key,u=.42,v=.5)
 assert after["velocityX"]>.1
 handoff = water("ControlWater",id=key,action="diagnostic")
-assert not handoff["stats"]["bResident"]
+assert not handoff["stats"]["bResident"] and not handoff["underwaterActive"]
+assert handoff["underwaterEnabled"]
 assert abs(handoff["stats"]["litres"]-gpu["stats"]["litres"])<0.001
 water("ConfigureWater",id=key,scenario="sink",width=64)
-water("ControlWater",id=key,action="resident")
+assert water("ControlWater",id=key,action="resident")["underwaterActive"]
+assert not water("SetUnderwaterView",id=key,enabled=False)["underwaterActive"]
 issued = water("PourWater",id=key,u=.22,v=.5,dropMetres=.19,speedMetresPerSecond=.54,
                widthMetres=.023,litresPerSecond=.35,durationSeconds=.521,receivingPlaneMetres=.205)
 assert abs(issued["stats"]["pourStoredLitres"]-.18235)<1.e-6

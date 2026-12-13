@@ -52,6 +52,8 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.Running=Actor->bRunning;
     R.Stats=Actor->GetWaterStats();
     const auto& Waves=Actor->GetGrid().waves;
+    R.UnderwaterEnabled=Actor->bUnderwaterView;
+    R.UnderwaterActive=Actor->IsUnderwaterViewActive();
     R.WindHeightMetres=Actor->WindHeightMetres;
     R.WaveAcceleration=Waves.acceleration;
     R.WavePeriodSeconds=Waves.period;
@@ -151,6 +153,20 @@ FWaterReport UOpenWaterToolset::SetWaterOptics(const FString& Id,float AbsorbRed
     {
         Edit.Cancel();
         return Failure(TEXT("Use coefficients between 0 and 100 per centimetre."));
+    }
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::SetUnderwaterView(const FString& Id,bool Enabled)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Underwater","Set underwater view"),!Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    if (!Actor->SetUnderwaterView(Enabled))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Missing underwater material."));
     }
     return Report(Actor);
 }
@@ -306,8 +322,15 @@ bool FWaterToolTest::RunTest(const FString&)
     TestTrue(TEXT("Original bake intact"),Actor->CellMetres==0.1f && Actor->BedMetres.Num()==768);
     Actor->Configure(EOpenWaterPreset::Breach,64);
     Actor->MaxResidentSteps=1;
+    const auto Requested=T::SetUnderwaterView(R.Id,true);
+    TestTrue(TEXT("Defer underwater rendering until resident"),Requested.UnderwaterEnabled && !Requested.UnderwaterActive);
     if (Actor->SetResidentSurface(true))
     {
+        TestTrue(TEXT("Activate underwater rendering"),T::InspectWater(R.Id).UnderwaterActive);
+        TestTrue(TEXT("Repeat active request"),T::SetUnderwaterView(R.Id,true).UnderwaterActive);
+        TestFalse(TEXT("Release view on CPU handoff"),T::ControlWater(R.Id,TEXT("diagnostic")).UnderwaterActive);
+        TestTrue(TEXT("Restore view after handoff"),T::ControlWater(R.Id,TEXT("resident")).UnderwaterActive);
+        TestFalse(TEXT("Disable underwater rendering"),T::SetUnderwaterView(R.Id,false).UnderwaterActive);
         TestFalse(TEXT("Reject excess displacement"),T::SetWindWaves(R.Id,.2f).Error.IsEmpty());
         TestTrue(TEXT("Visual wind waves"),T::SetWindWaves(R.Id,.05f).WindHeightMetres==.05f);
         TestFalse(TEXT("Reject bad optics"),T::SetWaterOptics(R.Id,-.001f,0,0,0,0,0).Error.IsEmpty());

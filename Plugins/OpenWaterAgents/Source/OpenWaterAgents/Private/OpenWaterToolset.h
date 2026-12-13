@@ -15,6 +15,8 @@ struct FWaterReport
     UPROPERTY() int32 Width = 0;
     UPROPERTY() bool Running = false;
     UPROPERTY() FOpenWaterStats Stats;
+    UPROPERTY() bool UnderwaterEnabled = false;
+    UPROPERTY() bool UnderwaterActive = false;
     UPROPERTY() float WindHeightMetres = 0;
     UPROPERTY() float WaveAcceleration = 0;
     UPROPERTY() float WavePeriodSeconds = 0;
@@ -75,6 +77,10 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterOptics(const FString& Id, float AbsorbRed, float AbsorbGreen, float AbsorbBlue,
         float ScatterRed, float ScatterGreen, float ScatterBlue);
+
+    /** Opt in to the underwater post process. Requires a resident field to activate. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetUnderwaterView(const FString& Id, bool Enabled);
 
     /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), diagnostic (leave resident), cancel_probe, break, reset, pause or play. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
