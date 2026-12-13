@@ -157,6 +157,15 @@ for _ in range(13):
 delivery = water("ControlWater",id=key,action="sync")["stats"]
 assert delivery["pourAirborneLitres"]==0 and abs(delivery["addedLitres"]-.18235)<1.e-5
 assert abs(delivery["errorLitres"])<.001
-print(json.dumps(dict(spill=spill,source=result,resident=gpu,probe=probe,delivery=delivery),indent=2))
+water("ConfigureWater",id=key,scenario="lake",width=64)
+water("ControlWater",id=key,action="resident")
+sea = water("SetOceanEdge",id=key,enabled=True,meanMetres=.93,amplitudeMetres=.06,periodSeconds=6)
+assert sea["stats"]["bOpenOcean"] and abs(sea["stats"]["seaLevelMetres"]-.93)<1.e-6
+for _ in range(10):
+    water("ControlWater",id=key,action="gpu_step",seconds=.05)
+tide = water("ControlWater",id=key,action="sync")["stats"]
+assert abs(tide["seaLevelMetres"]-.96)<1.e-6 and tide["addedLitres"]>10 and abs(tide["errorLitres"])<.1
+assert not water("SetOceanEdge",id=key,enabled=False)["stats"]["bOpenOcean"]
+print(json.dumps(dict(spill=spill,source=result,resident=gpu,probe=probe,delivery=delivery,tide=tide),indent=2))
 if process.wait(timeout=90):
     raise RuntimeError("Unreal exited with an error, see build/mcp.log")

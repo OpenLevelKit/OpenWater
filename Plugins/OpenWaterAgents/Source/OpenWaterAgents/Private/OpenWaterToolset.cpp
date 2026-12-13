@@ -51,6 +51,10 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.Scenario=UTF8_TO_TCHAR(OpenWater::Names[int(Actor->Preset)]);
     R.Running=Actor->bRunning;
     R.Stats=Actor->GetWaterStats();
+    const auto& Sea=Actor->GetGrid().ocean;
+    R.OceanMeanMetres=Sea.mean;
+    R.OceanAmplitudeMetres=Sea.amplitude;
+    R.OceanPeriodSeconds=Sea.period;
     const auto& Waves=Actor->GetGrid().waves;
     R.UnderwaterEnabled=Actor->bUnderwaterView;
     R.UnderwaterActive=Actor->IsUnderwaterViewActive();
@@ -222,6 +226,15 @@ FWaterReport UOpenWaterToolset::SetWindWaves(const FString& Id,float MaxHeightMe
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::SetOceanEdge(const FString& Id,bool Enabled,float MeanMetres,
+    float AmplitudeMetres,float PeriodSeconds)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->SetOceanEdge(Enabled,MeanMetres,AmplitudeMetres,PeriodSeconds))
+        return Failure(TEXT("Check Id, mean level within +/-10000 m, amplitude 0-100 m and period 0.5-86400 s."));
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::SetWaveMaker(const FString& Id,float PeakAcceleration,float PeriodSeconds,
     float BandMetres,float PhaseLag)
 {
@@ -291,6 +304,10 @@ bool FWaterToolTest::RunTest(const FString&)
     TestTrue(TEXT("Step"),T::ControlWater(R.Id,TEXT("step"),0.25f).Stats.Seconds>0.2);
     TestTrue(TEXT("Spill"),T::InspectWater(R.Id,0.64f,0.5f).DepthMetres>0);
     TestTrue(TEXT("Reset"),T::ConfigureWater(R.Id,TEXT("lake")).Stats.Seconds==0);
+    TestTrue(TEXT("Open ocean"),T::SetOceanEdge(R.Id,true,.88f,.1f,7).Stats.bOpenOcean);
+    TestFalse(TEXT("Refuse invalid tide"),T::SetOceanEdge(R.Id,true,0,-.1f).Error.IsEmpty());
+    TestEqual(TEXT("Keep prior tide"),T::InspectWater(R.Id).OceanPeriodSeconds,7.f);
+    TestFalse(TEXT("Close ocean"),T::SetOceanEdge(R.Id,false).Stats.bOpenOcean);
     TestFalse(TEXT("Reject narrow wave strip"),T::SetWaveMaker(R.Id,1,3,.1f).Error.IsEmpty());
     TestTrue(TEXT("Wave maker"),T::SetWaveMaker(R.Id,2,3,3,.35f).WaveAcceleration==2);
     TestTrue(TEXT("Wave phase"),T::InspectWater(R.Id).WavePhaseLag==.35f);

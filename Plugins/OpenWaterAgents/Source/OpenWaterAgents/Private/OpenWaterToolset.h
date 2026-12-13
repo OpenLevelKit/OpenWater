@@ -18,6 +18,9 @@ struct FWaterReport
     UPROPERTY() bool UnderwaterEnabled = false;
     UPROPERTY() bool UnderwaterActive = false;
     UPROPERTY() float WindHeightMetres = 0;
+    UPROPERTY() float OceanMeanMetres = 0;
+    UPROPERTY() float OceanAmplitudeMetres = 0;
+    UPROPERTY() float OceanPeriodSeconds = 0;
     UPROPERTY() float WaveAcceleration = 0;
     UPROPERTY() float WavePeriodSeconds = 0;
     UPROPERTY() float WaveBandMetres = 0;
@@ -98,6 +101,11 @@ public:
     /** Set visual wind waves in metres, 0 to 0.12. Zero disables the effect. Probes still read the simulated depth. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWindWaves(const FString& Id, float MaxHeightMetres);
+
+    /** Open the negative X wall to a quiescent reservoir. Local mean Z and tidal amplitude in metres. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetOceanEdge(const FString& Id, bool Enabled, float MeanMetres=0,
+        float AmplitudeMetres=0, float PeriodSeconds=12);
 
     /** Periodic wave tank at negative X. Acceleration in m/s² (0 stops), band in metres, phase lag in radians across Y. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
