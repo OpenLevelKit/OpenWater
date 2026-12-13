@@ -1,12 +1,11 @@
 """Verify the rendered cove, native probe telemetry and completed wave cycles."""
 import json
-import math
 from pathlib import Path
 import re
 import statistics
 
 from check_render import patch, read_frame
-from unreal_log import read_log
+from unreal_log import read_log, telemetry
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "Shore"
@@ -14,16 +13,7 @@ OUT = ROOT / "build" / "Shore"
 
 def samples(log):
     fields = ("scheduled", "seconds", "front", "relativeError")
-    rows = []
-    for line in log.splitlines():
-        if "WaterLab: Swash " not in line:
-            continue
-        row = dict(part.split("=") for part in line.split("WaterLab: Swash ")[1].split())
-        row = {key: float(row[key]) for key in fields}
-        if not all(math.isfinite(value) for value in row.values()):
-            raise ValueError(f"Invalid probe sample {row}")
-        rows.append(row)
-    return rows
+    return list(telemetry(log, "Swash", fields))
 
 
 def analyse(rows):

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+from check_falls import FRAMES, ledger
 from check_shore import analyse, samples
 from profile import combine, compare, profile
 from unreal_log import read_log
@@ -67,6 +68,27 @@ class CaptureTests(unittest.TestCase):
             samples(log.replace("front=18","front=nan"))
         with self.assertRaisesRegex(ValueError, "unordered"):
             analyse(rows[:5] + rows[10:])
+
+    def test_finite_delivery(self):
+        flight = .8350136
+        lines = [f"WaterLab: Falls flow=120 duration=2.50 first={flight}"]
+        for frame in FRAMES:
+            t = frame/30
+            sent = min(t, 2.5)*120
+            landed = max(0, min(t-flight, 2.5))*120
+            pool = 750+landed-10*t
+            lines.append(f"WaterLab: Delivery frame={frame} seconds={t} pool={pool} stored={300-sent} "
+                         f"airborne={sent-landed} landed={landed} added={landed} drained={10*t} error=0")
+        log = "\n".join(lines)
+        self.assertEqual(ledger(log)["supply_litres"], 300)
+        with self.assertRaisesRegex(ValueError, "duration"):
+            ledger(log.replace("duration=2.50", "duration=2.00"))
+        with self.assertRaisesRegex(ValueError, "added"):
+            ledger(log.replace("added=0", "added=48", 1))
+        with self.assertRaisesRegex(ValueError, "balance"):
+            ledger(log.replace("pool=746.0", "pool=745.0"))
+        with self.assertRaisesRegex(ValueError, "Missing"):
+            ledger("\n".join(lines[:-1]))
 
 
 if __name__ == "__main__":
