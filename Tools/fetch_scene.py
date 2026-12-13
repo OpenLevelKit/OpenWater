@@ -1,16 +1,17 @@
 """Fetch the WaterLab showcase sources from Poly Haven (CC0)."""
-from pathlib import Path
 import argparse
 import hashlib
 import json
 from urllib.request import Request, urlopen
 from concurrent.futures import ThreadPoolExecutor
 
-ROOT = Path(__file__).resolve().parents[1] / "build" / "Haven"
+from openwater_version import ROOT as PROJECT, VERSION
+
+ROOT = PROJECT / "build" / "Haven"
 ROOT.mkdir(parents=True, exist_ok=True)
 
 def get(url):
-    req = Request(url, headers={"User-Agent":"OpenWater/0.2 (Unreal Engine sample scene)"})
+    req = Request(url, headers={"User-Agent":f"OpenWater/{VERSION} (Unreal Engine sample scene)"})
     with urlopen(req, timeout=90) as response:
         return response.read()
 

@@ -9,7 +9,8 @@ import re
 from urllib.parse import unquote
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
+from openwater_version import ROOT, RUNTIME, VERSION, descriptor
+
 OUT = ROOT / "build"
 PLUGIN = Path("Plugins/OpenWater")
 AGENTS = Path("Plugins/OpenWaterAgents")
@@ -31,6 +32,11 @@ for plugin in PLUGIN, AGENTS:
     ALLOWED.extend(f"{plugin.as_posix()}/Source/**/*.{ext}" for ext in ("h", "cpp", "cs"))
 
 def manifest():
+    editor = descriptor("OpenWaterAgents")
+    if any(editor[key] != RUNTIME[key] for key in ("Version", "VersionName")):
+        raise RuntimeError("OpenWater and OpenWaterAgents must have matching versions")
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-[\w.-]+)?", VERSION):
+        raise RuntimeError("Invalid project version")
     files = set()
     for pattern in ALLOWED:
         found = list(ROOT.glob(pattern))
@@ -62,7 +68,7 @@ def manifest():
 
 def package(files, runtime):
     name = "plugin" if runtime else "source"
-    archive = OUT / f"OpenWater-0.2-{name}.zip"
+    archive = OUT / f"OpenWater-{VERSION}-{name}.zip"
     temp = archive.with_suffix(".tmp")
     with zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
         for path in files:

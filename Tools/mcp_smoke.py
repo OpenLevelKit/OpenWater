@@ -8,6 +8,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from openwater_version import VERSION
+
 if len(sys.argv) != 3:
     raise SystemExit("Use Tools/lab.ps1 MCP")
 editor, project = sys.argv[1:]
@@ -62,7 +64,7 @@ def request(method,params):
         if "error" in data: raise RuntimeError(data["error"])
         return data["result"]
 
-init = request("initialize",dict(protocolVersion="2025-06-18",capabilities={},clientInfo=dict(name="WaterLab",version="0.2")))
+init = request("initialize",dict(protocolVersion="2025-06-18",capabilities={},clientInfo=dict(name="WaterLab",version=VERSION)))
 headers["MCP-Protocol-Version"]=init["protocolVersion"]
 request("notifications/initialized",{})
 def call(name, **kwargs):
