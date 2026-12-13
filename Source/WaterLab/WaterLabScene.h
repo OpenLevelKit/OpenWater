@@ -14,6 +14,7 @@ public:
         TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback);
 
     void BuildCreek();
+    void BuildShore();
 
 private:
     UWorld* World;

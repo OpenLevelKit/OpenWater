@@ -27,7 +27,8 @@ void AWaterLabHUD::BeginPlay()
     View->GetCameraComponent()->bConstrainAspectRatio=false;
     PlayerOwner->bAutoManageActiveCameraTarget=false;
     PlayerOwner->SetViewTarget(View);
-    bShowcase=FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
+    bShore=FParse::Param(FCommandLine::Get(),TEXT("WaterShore"));
+    bShowcase=bShore || FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
     if (bShowcase)
     {
         bCapture=FParse::Param(FCommandLine::Get(),TEXT("WaterCapture"));

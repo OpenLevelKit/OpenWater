@@ -19,11 +19,17 @@ void AWaterLabHUD::BuildShowcase()
 {
     bFallback=FParse::Param(FCommandLine::Get(),TEXT("WaterFallback"));
     FWaterLabScene Scene(GetWorld(),Domain,Rocks,bFallback);
-    Scene.BuildCreek();
+    if (bShore) Scene.BuildShore();
+    else Scene.BuildCreek();
+    CaptureFrame=bShore ? 291 : 135;
+    FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
+    CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
     if (!Domain->AdvanceResident(0))
-        UE_LOG(LogTemp,Error,TEXT("Forest Creek needs the resident water surface and a compute-capable GPU"));
+        UE_LOG(LogTemp,Error,TEXT("The showcase needs the resident water surface and a compute-capable GPU"));
     if (Domain->SurfaceHistory)
     {
+        if (auto* Sand=Cast<UMaterialInstanceDynamic>(Domain->BedMaterial))
+            Sand->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
         TMap<UMaterialInterface*,UMaterialInstanceDynamic*> WetMaterials;
         for (UStaticMeshComponent* Rock : Rocks)
         {
@@ -56,14 +62,23 @@ void AWaterLabHUD::BuildShowcase()
 
 void AWaterLabHUD::FrameShowcase()
 {
-    const FVector Eyes[]={{834,-46,96},{342,48,32},{505,-155,212},{35,109,54}};
-    const FVector Targets[]={{-320,10,-17},{-180,-50,5},{-38,33,-40},{-480,-100,-8}};
+    struct FShot { FVector Eye,Target,Travel; float Fov; };
+    static const FShot Creek[]={
+        {{834,-46,96},{-320,10,-17},{-136,26,-34},73},
+        {{342,48,32},{-180,-50,5},{-57,-54,18},73},
+        {{505,-155,212},{-38,33,-40},{-113,138,-49},66},
+        {{35,109,54},{-480,-100,-8},{-79,-51,-15},73}};
+    static const FShot Shore[]={
+        {{859,-628,294},{263,90,4},{-104,92,-55},70},
+        {{785,-281,139},{320,77,9},{-73,94,-37},64},
+        {{619,-202,978},{277,42,-24},{-168,176,-121},64},
+        {{270,-358,115},{-150,96,-4},{-145,101,-46},66}};
     Shot=FMath::Clamp(Shot,0,3);
-    View->GetCameraComponent()->FieldOfView=Shot==2 ? 66 : 73;
-    const float T=FMath::Clamp((Frames%150-30)/119.f,0.f,1.f);
-    const FVector Travel[]={{-136,26,-34},{-57,-54,18},{-113,138,-49},{-79,-51,-15}};
-    const FVector Eye=Eyes[Shot]+(bReel ? T : 0.f)*Travel[Shot];
-    View->SetActorLocationAndRotation(Eye,(Targets[Shot]-Eye).Rotation());
+    const FShot& Camera=bShore ? Shore[Shot] : Creek[Shot];
+    View->GetCameraComponent()->FieldOfView=Camera.Fov;
+    const float T=bReel ? FMath::Clamp((Frames%150-30)/119.f,0.f,1.f) : 0.f;
+    const FVector Eye=Camera.Eye+T*Camera.Travel;
+    View->SetActorLocationAndRotation(Eye,(Camera.Target-Eye).Rotation());
 }
 
 void AWaterLabHUD::SelectOptics(int32 Index)
@@ -71,7 +86,9 @@ void AWaterLabHUD::SelectOptics(int32 Index)
     Optics=FMath::Clamp(Index,0,2);
     const FLinearColor Absorption[]={{.008f,.0037f,.0047f},{.004f,.013f,.033f},{.052f,.13f,.21f}};
     const FLinearColor Scattering[]={{.00028f,.00082f,.00072f},{.002f,.001f,.0006f},{.0038f,.0018f,.0008f}};
-    Domain->SetWaterOptics(Absorption[Optics],Scattering[Optics]);
+    if (bShore && Optics==0)
+        Domain->SetWaterOptics(FLinearColor(.009f,.003f,.0022f),FLinearColor(.00031f,.0012f,.0014f));
+    else Domain->SetWaterOptics(Absorption[Optics],Scattering[Optics]);
 }
 
 void AWaterLabHUD::TickShowcase()
@@ -83,7 +100,7 @@ void AWaterLabHUD::TickShowcase()
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::O))
     {
         SelectOptics((Optics+1)%3);
-        Notify(Optics==0 ? TEXT("Clear creek") : Optics==1 ? TEXT("Tannin-stained water") : TEXT("Coffee"));
+        Notify(Optics==0 ? TEXT("Clear water") : Optics==1 ? TEXT("Tannin-stained water") : TEXT("Coffee"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::L))
     {
@@ -110,7 +127,7 @@ void AWaterLabHUD::TickShowcase()
     if (bReel)
     {
         constexpr int32 Sequence[]={0,2,1,3};
-        Shot=Sequence[FMath::Min(Frames/150,3)];
+        Shot=Sequence[FMath::Clamp(Frames/150-(bShore ? 1 : 0),0,3)];
         FrameShowcase();
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton))
@@ -150,10 +167,11 @@ void AWaterLabHUD::TickShowcase()
     }
     if (bReel)
     {
-        if (Frames<=600 && (Frames-1)%150>=30)
+        const int32 Frame=Frames-(bShore ? 150 : 0);
+        if (Frame>0 && Frame<=600 && (Frame-1)%150>=30)
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
-                FString::Printf(TEXT("CreekFilm/Frame%04d.png"),FilmFrame++),false,false);
-        if (Frames>610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+                FString::Printf(TEXT("%sFilm/Frame%04d.png"),bShore ? TEXT("Shore") : TEXT("Creek"),FilmFrame++),false,false);
+        if (Frame>610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
     else if (bProfile)
     {
@@ -161,7 +179,7 @@ void AWaterLabHUD::TickShowcase()
     }
     else if (bCapture)
     {
-        if (Frames==135) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Creek.png"),false,false);
-        if (Frames>145 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+        if (Frames==CaptureFrame) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/(bShore ? TEXT("Shore.png") : TEXT("Creek.png")),false,false);
+        if (Frames>CaptureFrame+10 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
 }

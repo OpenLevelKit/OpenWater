@@ -26,6 +26,8 @@ private:
     int32 Frames=0;
     int32 Shot=0;
     bool bShowcase=false;
+    bool bShore=false;
+    int32 CaptureFrame=135;
     bool bReel=false;
     bool bFrozen=false;
     bool bProfile=false;

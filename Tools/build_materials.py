@@ -1,5 +1,6 @@
 """Rebuild the original UE5.9 WaterLab material graphs from source."""
 import unreal as u
+import os
 from pathlib import Path
 
 lib = u.EditorAssetLibrary
@@ -139,6 +140,41 @@ def water():
     mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     finish()
 
-water()
-scene()
+def shore():
+    begin("M_Sand")
+    p=node("WorldPosition")
+    # Domain and shore grid share a fixed 24 m by 18 m footprint in this host.
+    coords=custom("Beach grain","""
+float2 uv=P.xy/154;
+return uv+.067*sin(1.06*uv.yx+.22*cos(uv))+.031*sin(uv*2.25);
+""",2,P=p)
+    def sand(suffix,sampler,uv):
+        texture=lib.load_asset(scans+"coast_sand_01_"+suffix)
+        return link(uv,node("TextureSample",texture=texture,sampler_type=sampler),"UVs")
+    grain=sand("D",st.SAMPLERTYPE_COLOR,coords)
+    variation=sand("D",st.SAMPLERTYPE_COLOR,custom("Broad color","return (P.xy+float2(71,13))/645;",2,P=p))
+    normal=sand("N",st.SAMPLERTYPE_NORMAL,coords)
+    rough=sand("R",st.SAMPLERTYPE_LINEAR_COLOR,coords)
+    history=node("TextureObjectParameter",parameter_name="SurfaceHistory",
+        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    wet=custom("Draining beach","""
+float2 uv=P.xy/float2(2400,1800)+.5;
+float4 H=Texture2DSampleLevel(History,HistorySampler,uv,0);
+return smoothstep(.03,.98,H.g);
+""",1,P=p,History=history)
+    link(custom("Damp grain","""
+float3 base=lerp(D,B,.18)*float3(1.58,1.43,1.28);
+return base*lerp(1,.42,W);
+""",D=grain,B=variation,W=wet),mp.MP_BASE_COLOR)
+    link(custom("Film smoothness","return lerp(clamp(R.x,.65,.94),.135+.08*R.x,W*W);",1,R=rough,W=wet),mp.MP_ROUGHNESS)
+    link(custom("Sand normals","return normalize(float3(N.xy*lerp(.68,.23,W),N.z));",N=normal,W=wet),mp.MP_NORMAL)
+    finish()
+
+selection=os.environ.get("OPENWATER_MATERIALS","all")
+builders={"water":water,"creek":scene,"shore":shore}
+if selection=="all":
+    for build in builders.values():
+        build()
+else:
+    builders[selection]()
 print("OW_MATERIALS_COMPLETE")

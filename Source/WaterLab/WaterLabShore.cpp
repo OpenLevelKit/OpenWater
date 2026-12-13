@@ -1,0 +1,80 @@
+#include "WaterLabScene.h"
+#include "OpenWaterDomain.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+namespace
+{
+// Centimetres in the host. Each main rock also raises the solver bed.
+struct FReef { double X,Y,Radius,Height; };
+constexpr FReef Reef[]={
+    {128,228,90,162},{186,146,46,77},{249,261,42,74},{65,305,61,94},
+    {-286,-145,108,195},{-148,-116,68,158},{-235,-252,42,112},
+    {415,-455,55,66},{508,-515,26,35},{405,483,85,133},
+    {371,584,75,131},{-395,573,83,177}
+};
+
+double Beach(double X,double Y)
+{
+    const double Bend=48*FMath::Sin(.008*Y)+24*FMath::Sin(.013*Y+.7);
+    const double Ripples=1.5*FMath::Sin(.022*X+.014*Y)+.8*FMath::Cos(.054*Y-.033*X)
+        +.36*FMath::Sin(.095*X+.082*Y);
+    const double Bank=FMath::Max(0.,FMath::Abs(Y)-665.);
+    return FMath::Max(-165.,.17*(X-480+Bend))+Ripples+Bank*Bank*.003;
+}
+}
+
+void FWaterLabScene::BuildShore()
+{
+    LightScene(TEXT("/Game/WaterLab/Scans/secluded_beach"),FRotator(-32,-39,0),1.2f,7.2f,FLinearColor(1,.86f,.68f));
+    Random.Initialize(3621);
+    for (const auto& R : Reef)
+        Stone(FVector(R.X,R.Y,Beach(R.X,R.Y)+R.Height*.29),R.Radius*1.05,R.Height*.73);
+
+    // Frame the bay with a headland, then scatter smaller beach cobbles.
+    for (int32 Side : {-1,1})
+    {
+        for (int32 I=0;I<18;++I)
+        {
+            const float X=-1360+I*158+Rand(-72,72);
+            const float Y=Side*Rand(865,1045);
+            Stone(FVector(X,Y,Rand(-40,80)),Rand(153,286),Rand(128,337));
+            Stone(FVector(X,Y*.88,Rand(-76,42)),Rand(59,147),Rand(67,160));
+            Stone(FVector(X,Y*1.5,Rand(50,168)),Rand(290,500),Rand(220,490));
+        }
+    }
+    for (int32 I=0;I<14;++I)
+        Stone(FVector(-1410+Rand(-65,65),I*154-1000,0),Rand(261,387),Rand(185,387));
+    for (int32 I=0;I<170;++I)
+    {
+        const auto& R=Reef[I%UE_ARRAY_COUNT(Reef)];
+        const double X=R.X+Rand(-185,185),Y=R.Y+Rand(-130,130);
+        const float Size=Rand(4,23);
+        Stone(FVector(X,Y,Beach(X,Y)-Size*.19),Size,Size*Rand(.4f,.85f));
+    }
+    for (int32 I=0;I<75;++I)
+    {
+        const double X=Rand(370,1050),Y=Rand(-675,675);
+        const float Size=Rand(1.4f,5);
+        Stone(FVector(X,Y,Beach(X,Y)),Size,Size*Rand(.26f,.59f));
+    }
+
+    const int32 W=GridWidth(384),H=W*3/4;
+    const float Dx=24.f/W;
+    TArray<float> Bed;
+    Bed.Reserve(W*H);
+    for (int32 J=0;J<H;++J)
+    for (int32 I=0;I<W;++I)
+    {
+        const double X=(I+.5-W*.5)*Dx*100,Y=(J+.5-H*.5)*Dx*100;
+        double Rise=0;
+        for (const auto& R : Reef)
+        {
+            const double D=FMath::Square((X-R.X)/R.Radius)+FMath::Square((Y-R.Y)/R.Radius);
+            Rise=FMath::Max(Rise,R.Height*(1-D));
+        }
+        Bed.Add(.01*(Beach(X,Y)+Rise));
+    }
+    Domain->BedMaterial=UMaterialInstanceDynamic::Create(Material(TEXT("Sand")),Domain);
+    if (!Domain->LoadTerrain(W,Dx,0,Bed) || !Domain->SetWaveMaker(3.6f,4.4f,4.5f,.85f))
+        UE_LOG(LogTemp,Error,TEXT("Could not configure the shore wave tank"));
+}
