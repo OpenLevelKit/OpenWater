@@ -8,6 +8,7 @@ enum class EWaterLabSky { Creek, Falls, Beach, Sunset };
 struct FWaterLabLighting
 {
     void Apply(UWorld* World,EWaterLabSky Preset);
+    FVector SunTravel() const;
 
 private:
     TWeakObjectPtr<class USkyAtmosphereComponent> Air;

@@ -27,6 +27,7 @@ function Assert-WaterLabRender {
         [string]$Variant='Lumen',
         [int]$Height=1080,
         [switch]$Vulkan,
+        [switch]$Caustics,
         [switch]$Sunset,
         [switch]$Reel,
         [int]$DiveHeight,
@@ -50,6 +51,8 @@ function Assert-WaterLabRender {
         "r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
         "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1"
     )
+    if ($Caustics) { $Checks+='Caustics projected=1 strength=0.820' }
+    elseif ($Trace -like '*WaterLab: Caustics projected=1*') { throw "Unexpected projected caustics in $Log" }
     if ($PSBoundParameters.ContainsKey('DiveHeight')) {
         $Checks+="Dive z=$DiveHeight.000 view=$([int](!$NoView))"
     }

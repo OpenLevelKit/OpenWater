@@ -76,6 +76,8 @@ class CaptureTests(unittest.TestCase):
                 profile(path, 384)
             with path.open("a", newline="") as stream:
                 csv.writer(stream).writerow([339] * (len(names)-1)+[0])
+            with self.assertRaisesRegex(RuntimeError, "OpenWaterCaustics"):
+                profile(path, 384, projected=True)
             summary = profile(path, 384)
             self.assertEqual(summary["sample_frames"], 240)
             self.assertEqual(summary["milliseconds"]["GPUTime"], {"median":219.5,"p95":327})

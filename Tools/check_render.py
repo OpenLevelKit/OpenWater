@@ -61,13 +61,18 @@ def metrics(reference, frame):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scene", choices=["Creek", "Shore", "Falls", "Inlet", "Survey"], default="Creek")
+    parser.add_argument("--caustics", action="store_true", help="Check projected caustics renders")
     parser.add_argument("--vulkan", action="store_true", help="Check Windows Vulkan SM6 renders")
     options = parser.parse_args()
     scene = options.scene
     folder = ROOT / scene
     if options.vulkan:
         folder /= "Vulkan"
+    if options.caustics:
+        folder /= "Projected"
     cases = NAMES + (["NoWind"] if scene in ("Shore", "Inlet", "Survey") else [])
+    if not options.caustics:
+        cases += ["Caustics"]
     if scene == "Survey":
         cases.extend(["NoLoad","NoSpray"])
     frames = {key: image(scene, key, folder) for key in cases}
@@ -100,6 +105,8 @@ def main():
         "tannin hue": report["Tannins"]["mean_water_rgb"][0] > report["Tannins"]["mean_water_rgb"][2],
         "coffee attenuation": sum(report["Coffee"]["mean_water_rgb"]) < sum(report["Clear"]["mean_water_rgb"])
     }
+    if not options.caustics:
+        tests["projected light response"] = change("Caustics") > max(.45, 2*change("Clear"), 2*change("Caustics","land"))
     if scene == "Shore":
         tests["submerged sand glare"] = report["Lumen"]["bright_shallows_fraction"] < .09
     if scene in ("Shore", "Inlet", "Survey"):

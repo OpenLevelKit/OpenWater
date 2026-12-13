@@ -10,18 +10,23 @@ import sys
 
 from unreal_log import read_log
 
-def profile(path, width):
+def profile(path, width, projected=False):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
     if len(rows) != 240:
         raise RuntimeError(f"Short capture in {path.name}")
     results = {}
-    for name in ("GPU/OpenWaterSolver", "GPU/OpenWaterSurface",
+    names = ("GPU/OpenWaterSolver", "GPU/OpenWaterSurface",
                  "GPU/SingleLayerWaterDepthPrepass", "GPU/SingleLayerWater",
                  "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/NaniteBasePass", "GPU/ShadowDepths",
                  "GPU/ShadowProjection", "GPU/Postprocessing", "GPUTime", "FrameTime",
-                 "GameThreadTime", "RenderThreadTime", "RHIThreadTime"):
+                 "GameThreadTime", "RenderThreadTime", "RHIThreadTime")
+    if projected:
+        names += ("GPU/OpenWaterCaustics",)
+    for name in names:
+        if name not in rows[0]:
+            raise RuntimeError(f"Missing timestamps for {name}")
         values = sorted(float(row[name]) for row in rows)
         if any(not math.isfinite(v) or v < 0 for v in values) or statistics.median(values) == 0:
             raise RuntimeError(f"Missing timestamps for {name}")
@@ -70,6 +75,12 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    if "WaterLab: Caustics" in text:
+        active,strength=match(r"WaterLab: Caustics projected=([01]) strength=([\d.]+)")
+        if bool(int(active)) != (float(strength)>0):
+            raise ValueError("Unexpected projection strength")
+        if int(active):
+            settings["caustic_strength"]=float(strength)
     if scene in ("Shore","Inlet","Survey"):
         waves,sunset=match(r"WaterLab: Waves (\w+), sunset=(\d)")
         settings.update(waves=waves,sunset=bool(int(sunset)))
@@ -141,9 +152,10 @@ if __name__ == "__main__":
         summary = combine(captures)
     else:
         capture, width, output, *log = sys.argv[1:]
-        summary = profile(Path(capture), int(width))
+        settings = metadata(Path(log[0])) if log else {}
+        summary = profile(Path(capture), int(width), "caustic_strength" in settings)
         if log:
-            summary["settings"] = metadata(Path(log[0]))
+            summary["settings"] = settings
             summary["substep_slots"] = summary["settings"].pop("substep_slots")
             if "GPU/OpenWaterMeter" not in summary["milliseconds"]:
                 raise ValueError("Missing OpenWater meter GPU timer")

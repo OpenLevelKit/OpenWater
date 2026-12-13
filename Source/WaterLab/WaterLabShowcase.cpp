@@ -91,6 +91,8 @@ void AWaterLabHUD::BuildShowcase()
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
     CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
+    if (FParse::Param(FCommandLine::Get(),TEXT("WaterCaustics")))
+        Domain->SetWaterCaustics(Lighting.SunTravel(),.82f);
     if (!Domain->AdvanceResident(0))
         UE_LOG(LogTemp,Error,TEXT("The showcase needs the resident water surface and a compute-capable GPU"));
     if (Domain->SurfaceHistory)
@@ -253,6 +255,7 @@ void AWaterLabHUD::TickShowcase()
     {
         bSunset=!bSunset;
         Lighting.Apply(GetWorld(),bSunset ? EWaterLabSky::Sunset : EWaterLabSky::Beach);
+        Domain->SetWaterCaustics(Lighting.SunTravel(),Domain->CausticStrength);
         FrameShowcase();
         if (!IsReel()) Notify(bSunset ? TEXT("Sunset") : TEXT("Daylight"));
     }
@@ -262,6 +265,11 @@ void AWaterLabHUD::TickShowcase()
     {
         Domain->bWakeSpray=!Domain->bWakeSpray;
         Notify(Domain->bWakeSpray ? TEXT("Wake spray on") : TEXT("Wake spray off"));
+    }
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::K))
+    {
+        Domain->SetWaterCaustics(Lighting.SunTravel(),Domain->CausticStrength>0 ? 0 : .82f);
+        Notify(Domain->CausticField ? TEXT("Projected caustics") : TEXT("Simple caustics"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::W))
     {

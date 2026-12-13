@@ -73,6 +73,11 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset)
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Sky %s"),Setting.Environment);
 }
 
+FVector FWaterLabLighting::SunTravel() const
+{
+    return Sun.IsValid() ? Sun->GetForwardVector() : FVector::DownVector;
+}
+
 void FWaterLabLighting::AddSunsetSky(UWorld* World)
 {
     auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/WaterLab/Materials/M_Sunset"));

@@ -10,6 +10,7 @@ param(
     [switch]$NoLoad,
     [switch]$NoSpray,
     [switch]$Vulkan,
+    [switch]$Caustics,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [string]$EngineRoot=$env:UE_59_ROOT,
@@ -25,6 +26,7 @@ try {
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
     $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Exchange='Inlet'; Wake='Survey'}[$Action]
+    if ($Regression -and $Caustics) { throw 'Caustics supports Play, Capture, Reel, Compare, Effects and Profile.' }
     if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
     if ($Regression) {
         $Scene=$Regression
@@ -51,6 +53,7 @@ try {
     $Bin="$EngineRoot\Engine\Binaries\Win64"
     $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     . "$PSScriptRoot/render_checks.ps1"
+    if ($Caustics) { $Options+='-WaterCaustics' }
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     $Movie="OpenWater.mp4"
     if ($Coast) {
@@ -81,6 +84,7 @@ try {
     }
     $OutputDir="build/$Scene"
     if ($Vulkan) { $OutputDir+='/Vulkan' }
+    if ($Caustics) { $OutputDir+='/Projected' }
     if ($NoLoad) { $OutputDir+='/NoLoad' }
     if ($NoSpray) { $OutputDir+='/NoSpray' }
     if ($Action -eq 'Dive') { $OutputDir+='/Dive' }
@@ -98,7 +102,7 @@ try {
         if ($Frame) { $OutputDir+="/Frame$Frame" }
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
-    $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan}
+    $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics}
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView }
@@ -221,12 +225,14 @@ try {
             $Cases["Eye$Z"]=@("-WaterDiveZ=$Z")
             $Cases["Eye$Z-Control"]=@("-WaterDiveZ=$Z",'-WaterNoView')
         }
+        $Cases["Eye-65-Caustics"]=@("-WaterDiveZ=-65",'-WaterCaustics')
     }
     if ($Action -eq 'Effects') {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterOptics=*'})
         $Cases=[ordered]@{Clear=@();Ripple=@('-WaterRipple');Tannins=@('-WaterOptics=1');Coffee=@('-WaterOptics=2')}
     }
     if ($Action -eq 'Compare') {
+        if (!$Caustics) { $Cases['Caustics']=@('-WaterCaustics') }
         $Cases['SSR']=@('-ExecCmds=r.Water.SingleLayer.Reflection 3')
         $Cases['NoReflections']=@('-ExecCmds=r.Water.SingleLayer.Reflection 0')
         $Cases['NoGI']=@('-ExecCmds=r.Lumen.DiffuseIndirect.Allow 0')
@@ -239,6 +245,7 @@ try {
     }
     foreach ($Name in $Cases.Keys) {
         $Extra=$Cases[$Name]
+        $Settings.Caustics=$Caustics -or $Extra -contains '-WaterCaustics'
         $Log="$OutputDir/$Name.log"
         $Start=[DateTime]::UtcNow
         & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
@@ -261,6 +268,9 @@ try {
     }
     if ($Action -eq 'Compare') {
         $Page=Get-Content Tools/compare.html -Raw -Encoding UTF8
+        if (!$Caustics) {
+            $Page=$Page.Replace('</select>','<option value="Caustics">Projected sunlight</option></select>')
+        }
         if ($Coast) {
             $Title=if ($Scene -eq 'Inlet') { 'Driftwood Inlet' } elseif ($Scene -eq 'Survey') { 'Survey Launch' } else { 'Tidepool Cove' }
             $Page=$Page.Replace('Forest Creek',$Title).Replace('pines, rocks and fallen timber','pines and rocks')

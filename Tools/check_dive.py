@@ -53,8 +53,12 @@ def main():
     folder = ROOT / "Shore" / "Dive" / "Off"
     views = {z: compare(read_frame(folder/f"Eye{z}-Control.png"), read_frame(folder/f"Eye{z}.png"))
              for z in (54,0,-65)}
+    views["caustics"] = compare(read_frame(folder/"Eye-65.png"), read_frame(folder/"Eye-65-Caustics.png"))
     (folder/"waterline.json").write_text(json.dumps(views,indent=2)+"\n",encoding="utf-8")
     check(views)
+    light = views["caustics"]
+    if light["bottom"] < max(.5, light["top"]*1.5):
+        raise ValueError(f"Missing localized caustics response {light}")
     print("Underwater controls passed", views)
 
 

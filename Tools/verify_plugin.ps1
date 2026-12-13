@@ -19,9 +19,11 @@ try {
     if ($LASTEXITCODE) { throw "Isolated plugin build failed. Check $Log" }
     foreach ($File in 'OpenWater.uplugin','Binaries/Win64/UnrealEditor-OpenWater.dll',
                       'Content/Materials/M_OpenWaterSheet.uasset','Content/Materials/M_OpenWaterSpray.uasset',
-                      'Content/Materials/M_OpenWaterUnderwater.uasset',
+                      'Source/OpenWater/Public/OpenWaterWake.h','Source/OpenWater/Public/OpenWaterTypes.h',
+                      'Content/Materials/M_OpenWaterWakeSpray.uasset','Content/Materials/M_OpenWaterUnderwater.uasset',
                       'Content/Materials/M_OpenWaterPreview.uasset','Content/Materials/RT_Field.uasset',
-                      'Content/Materials/M_OpenWater.uasset','Shaders/OpenWater.usf') {
+                      'Content/Materials/M_OpenWater.uasset','Shaders/OpenWater.usf',
+                      'Shaders/OpenWaterLight.usf','Shaders/OpenWaterWind.ush','Shaders/OpenWaterRipples.ush') {
         if (!(Test-Path -LiteralPath "$Output/$File" -PathType Leaf)) { throw "Missing $File in $Output" }
     }
     Copy-Item -LiteralPath "$Check\Source\OpenWater\LICENSE" -Destination "$Output\LICENSE"
