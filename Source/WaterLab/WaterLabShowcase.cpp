@@ -130,7 +130,9 @@ void AWaterLabHUD::FrameShowcase()
     Shot=FMath::Clamp(Shot,0,3);
     const FShot& Camera=bShore ? Shore[Shot] : bFalls ? Falls[Shot] : Creek[Shot];
     View->GetCameraComponent()->FieldOfView=Camera.Fov;
-    const float T=bReel ? FMath::Clamp((Frames%150-30)/119.f,0.f,1.f) : 0.f;
+    float T=0;
+    if (bReel) T=FMath::Clamp((Frames%150-30)/119.f,0.f,1.f);
+    else if (bCapture) T=FParse::Param(FCommandLine::Get(),TEXT("WaterShotEnd")) ? 1.f : 0.f;
     const FVector Eye=Camera.Eye+T*Camera.Travel;
     FRotator Aim=(Camera.Target-Eye).Rotation();
     if (bSunset && Shot!=2) Aim.Pitch+=6;

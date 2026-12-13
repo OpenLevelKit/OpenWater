@@ -44,6 +44,12 @@ def ledger(log):
     return dict(supply_litres=total, flight_seconds=flight, peak_relative_error=peak, samples=rows)
 
 
+def shelf_occlusion(frame):
+    # A dark isolated rock used to cover a quarter of this otherwise bright patch.
+    curtain = patch(frame, 125, 105, 12, 15)
+    return sum(value < 90 for value in curtain) / len(curtain)
+
+
 def image_changes():
     images = {f: read_frame(ROOT/"Saved"/"FallsSeries"/f"Frame{f:04d}.png") for f in FRAMES}
     areas = {"upper": (148, 49, 23, 10), "lower": (145, 92, 30, 18), "rock": (43, 53, 34, 27)}
@@ -56,9 +62,14 @@ def image_changes():
 
 if __name__ == "__main__":
     report = ledger(read_log(OUT/"Delivery.log"))
+    if "1920 x 1080, camera=2, optics=0" not in read_log(OUT/"Shelf.log"):
+        raise SystemExit("Expected high waterfall camera")
+    report["shelf_dark_fraction"] = shelf_occlusion(read_frame(OUT/"Shelf.png"))
     diff = report["image_difference"] = image_changes()
     (OUT/"delivery.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(diff))
+    if report["shelf_dark_fraction"] > .12:
+        raise SystemExit("Check for an obstruction in front of the waterfall in build/Falls/Shelf.png")
     if not (diff[12]["upper"] > 20 and diff[12]["lower"] < 15 and
             all(diff[f][k] > 25 for f in [45,60] for k in ["upper","lower"]) and
             diff[90]["upper"] < 15 and diff[90]["lower"] > 20 and

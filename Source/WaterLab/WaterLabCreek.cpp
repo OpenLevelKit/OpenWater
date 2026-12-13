@@ -139,7 +139,8 @@ void FWaterLabScene::AddFalls()
     Stone(FVector(-785,9,249),91,72);
     Stone(FVector(-732,176,217),69,63);
     Stone(FVector(-685,-132,217),61,67);
-    Stone(FVector(-654,142,96),87,75);
+    // Keep the edge of this shelf behind the falling sheet even from above.
+    Stone(FVector(-709,168,96),87,75);
     Stone(FVector(-710,-152,106),94,83);
     Stone(FVector(-572,143,3),61,58);
     Stone(FVector(-608,-124,27),64,73);

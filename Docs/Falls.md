@@ -24,7 +24,7 @@ python Tools/check_render.py --scene Falls
 ./Tools/creek.ps1 Profile -Scene Falls -Widths 288,512 -Height 1440 -Runs 3 -SkipBuild
 ```
 
-Delivery warms up while paused, opens the lip for 2.5 s and takes six full-field snapshots over five simulated seconds. [The regression](../Tools/check_falls.py) checks the release, first contact, cutoff, trailing water and final balance. It checks the rendered sheet and impact region in the same sequence. The snapshots block on purpose. Use Profile for performance measurements.
+Delivery warms up while paused, opens the lip for 2.5 s and takes six full-field snapshots over five simulated seconds. [The regression](../Tools/check_falls.py) checks the release, first contact, cutoff, trailing water and final balance. It checks the rendered sheet and impact region in the same sequence. A separate frame at the end of the high camera move guards against a rock protruding through the moving sheet. The snapshots block on purpose. Use Profile for performance measurements.
 
 ## Measured delivery
 

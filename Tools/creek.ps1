@@ -72,6 +72,14 @@ try {
             $Path='Saved/FallsSeries/Frame{0:D4}.png' -f $Index
             if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
         }
+        # Check the shelf from the end of the high moving shot, where a
+        # projecting rock can look detached in front of the falling sheet.
+        $Start=[DateTime]::UtcNow
+        $EndShot=@($Options | Where-Object {$_ -notlike '-WaterCamera=*'})
+        & "$Bin\UnrealEditor-Cmd.exe" @EndShot -WaterCapture -WaterShotEnd '-WaterCamera=2' '-WaterFrame=299' > build/Falls/Shelf.log 2>&1
+        if ($LASTEXITCODE -or (Get-Item Saved/Falls.png).LastWriteTimeUtc -lt $Start) { throw 'See build/Falls/Shelf.log' }
+        Assert-WaterLabRender @Settings -Log build/Falls/Shelf.log
+        Copy-Item Saved/Falls.png build/Falls/Shelf.png
         python Tools/check_falls.py
         if ($LASTEXITCODE) { throw 'Delivery regression failed' }
         return
