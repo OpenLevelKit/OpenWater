@@ -64,15 +64,16 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 
 1. Copy [Plugins/OpenWater](Plugins/OpenWater) into a UE 5.9 C++ project's Plugins directory. Omit Binaries and Intermediate. Enable OpenWater, regenerate project files if needed and build the editor target.
 2. Add **Open Water Domain**. Choose a preset, import an elevation array or sample simple collision. For the displaced water material, enable **Use GPU** and **Resident Surface**. Keep the actor upright and at unit scale. Press Play.
-3. For agent control, optionally add [OpenWaterAgents](Plugins/OpenWaterAgents) to editor targets. It registers sixteen native tools through Epic's experimental ToolsetRegistry. Follow the [Blueprint, terrain and MCP guide](Docs/Automation.md).
+3. For agent control, optionally add [OpenWaterAgents](Plugins/OpenWaterAgents) to editor targets. It registers seventeen native tools through Epic's experimental ToolsetRegistry. Follow the [Blueprint, terrain and MCP guide](Docs/Automation.md).
 
 ## Verify changes
 
 | Command | What it does |
 | --- | --- |
-| `./Tools/test.ps1` | Compile the independent C++ test runner and run 21 scenario checks, six finite pours, a radial impulse, repeated beach run-up and analytical refinement at four resolutions |
+| `./Tools/test.ps1` | Compile the independent C++ test runner and run 21 scenario checks, six finite pours, a radial impulse, three [wake tests](Docs/Wakes.md), repeated beach run-up and analytical refinement at four resolutions |
 | `./Tools/lab.ps1 Test` | Build Win64 game and editor, run Unreal automation including GPU parity, a 150 s mass balance, resident simulation, asynchronous probes and terrain tests |
 | `./Tools/lab.ps1 Test -SkipBuild -SM5` | Repeat the simulation, history and editor tests on D3D11 SM5 |
+| `./Tools/lab.ps1 Test -SkipBuild -Vulkan` | Run the same suite on Windows Vulkan SM6. Allow extra time for the first shader compile |
 | `./Tools/lab.ps1 Capture -MobilePreview -GPU -SkipBuild` | Request GPU simulation in a Windows D3D11 ES3.1 preview, verify the CPU fallback, water balance and rendered view |
 | `./Tools/lab.ps1 MCP -SkipBuild` | Exercise the native protocol in a disposable editor with Python 3 |
 | `./Tools/creek.ps1 Exchange -SkipBuild` | Verify river discharge, tidal reversal, the simulation clock, volume and images over three cycles |

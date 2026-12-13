@@ -85,6 +85,8 @@ A second GPU test advances a 64×48 sink in twenty 0.1 s batches. It opens the w
 
 **GPU swash.** Start the same tank at 7200.375 s with a 0.65 radian phase lag across Y. Schedule 200 batches of 0.1 s. Allow just one substep for the first batch and twelve thereafter. The next batch must recover the debt. Each fourth batch compares the full depth field, volume, clock and run-up with the CPU, using blocking snapshots only in the test. Both SM6 and SM5 completed three cycles. Peak normalized depth errors were 3.18 × 10⁻⁷ and 3.19 × 10⁻⁷. Peak relative volume errors were 3.29 × 10⁻⁸ and 1.09 × 10⁻⁸. The diagnostic lake case also drives an angled wave at a late start time.
 
+**Moving pressure.** The [wake test](Wakes.md) follows a compact elliptical pressure field in SI units. The pressure gradient adds momentum during the part of each substep that intersects the prescribed trip. Time stepping accounts for the speed of the pressure field, gravity wave speed based on its maximum head and a minimum of 32 steps per full track. Compare the mirrored tracks in the portable suite and the axial and oblique paths in `OpenWater.GPU.Wake`.
+
 **Probe regression.** Queue 6 and 64 points including duplicates and boundary cells in a dam break, intentionally limit work to two steps, advance again before reading, and compare the ordered depth, velocity, bed and original timestamp with the CPU at 10⁻⁵ tolerance.
 
 ## Reproduce an individual case

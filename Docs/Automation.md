@@ -50,6 +50,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
 | PourWater | Release a finite sheet from the lip at u,v along local +X. Supply dropMetres, speedMetresPerSecond, widthMetres, litresPerSecond and durationSeconds. Set receivingPlaneMetres for a raised surface |
 | ImpulseWater | Apply a single pulse at u,v with radiusMetres and speedMetresPerSecond. A valid pulse over dry ground has no effect |
+| StartWaterWake | Move a pressure field from (startU,startV) to (endU,endV). Supply durationSeconds, lengthMetres, beamMetres and headMetres. One track at a time. See [wake controls](Wakes.md) |
 | SetWindWaves | Set maxHeightMetres in [0,0.12] to bound visual displacement. Zero disables wind waves. Inspect windHeightMetres to read the setting |
 | SetUnderwaterView | Set enabled to request the [underwater pass](Underwater.md). Inspect underwaterEnabled for the preference and underwaterActive for the registered pass |
 | SetOceanEdge | Set enabled, meanMetres (±10,000 m), amplitudeMetres (0–100 m) and periodSeconds (0.5–86,400 s) on local −X. Disable it to restore a wall |
@@ -70,10 +71,24 @@ The optional receivingPlaneMetres is the local Z coordinate of the fixed landing
 
 The stats fields pourStoredLitres, pourAirborneLitres and pourLandedLitres describe the current or last source at the reported completed time. Compare the expected landed amount with the measured addedLitres after accounting for any other inlets. Use pourFirstImpactSeconds for the absolute simulation time and pourImpactUV for the landing centre. A new pour requires the previous one to have finished on the confirmed clock. Reset clears it. The lip must be on the grid and the entire impact patch must land inside it. Valid ranges are 0.01–50 m drop, 0.05–10 m/s speed, at least 0.005 m width, 0.001–10,000 L/s flow and 0.001–3,600 s duration. The discharge divided by launch speed and width must fit the drop.
 
+For a wake, create a paused lake at width 64, use `ControlWater` with `action="resident"` and pass its ID to `StartWaterWake`. Use the following arguments.
+
+```json
+{
+  "id": "<domain ID>",
+  "startU": 0.25, "startV": 0.5,
+  "endU": 0.75, "endV": 0.5,
+  "durationSeconds": 2, "lengthMetres": 2.4,
+  "beamMetres": 1, "headMetres": 0.24
+}
+```
+
+Issue twenty `gpu_step` calls of 0.05 seconds and one `sync` for a test. Expect `stats.bWakeActive` to be true, `wakeProgress` near 0.5 and `wakeUV` near `{ "x": 0.5, "y": 0.5 }`. Both volume counters should be zero. The reported position follows completed solver time. A second track can be rejected while the first is queued or active. Avoid `sync` during playback.
+
 For a wave experiment, create a paused lake at width 64. Pass its ID to SetWaveMaker with peakAcceleration 2, periodSeconds 4, bandMetres 3 and phaseLag 0.5. Step 0.12 s and inspect u=0.09, v=0.5. Expect a positive X velocity and no volume source. A report includes waveAcceleration, wavePeriodSeconds, waveBandMetres and wavePhaseLag. When disabled, waveAcceleration is zero. To run on the GPU use the same controls below.
 
 Pause for a repeatable experiment. Use `step` for CPU work in (0,1] seconds. For live GPU data call `resident`, then repeat `gpu_step` with seconds=0.05. Use ProbeWater for a point without a full copy. Only use `sync` if an exact full-field snapshot is needed, then `diagnostic` to return to the diagnostic renderer. Check the simulated clock and stop if progress stalls. Compare stats.scheduledSeconds with seconds to see how far the latest report is behind. That gap includes readback latency. Use the timestamp of a probe queued after stepping to measure the completed simulation time more precisely. The bGPUActive flag describes the configured backend, bResident describes a live persistent field.
 
-Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, verifies a finite supply before and after landing, breaks the wall, measures the spill, switches to a lake, starts and stops a wave maker, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. It also checks the underwater pass across changes of backend and tests tidal inflow and the reported sea level. The native automation suite additionally checks baking against a known collision box.
+Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, verifies a finite supply before and after landing, breaks the wall, measures the spill, switches to a lake, starts and stops a wave maker, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. It also checks the underwater pass across changes of backend and tests tidal inflow, the reported sea level and a moving pressure field. The native automation suite additionally checks baking against a known collision box.
 
 See [Epic's UE 5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes) for the wider editor toolset system. Treat this integration as experimental.
