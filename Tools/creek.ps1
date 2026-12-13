@@ -1,9 +1,12 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery')][string]$Action='Play',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive')][string]$Action='Play',
     [ValidateSet('Creek','Shore','Falls')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
+    [switch]$Underwater,
+    [ValidateRange(-75,120)][int]$EyeCM=0,
+    [switch]$NoView,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [string]$EngineRoot=$env:UE_59_ROOT,
@@ -18,12 +21,17 @@ Push-Location "$PSScriptRoot/.."
 try {
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    if ($Action -in 'Swash','Delivery') {
-        $Scene=if ($Action -eq 'Swash') { 'Shore' } else { 'Falls' }
+    if ($Action -in 'Swash','Delivery','Dive') {
+        $Scene=if ($Action -eq 'Delivery') { 'Falls' } else { 'Shore' }
         if ($Camera -or $Optics -or $Frame -or $Sunset -or $Waves -ne 'Rolling') { throw "$Action uses the default view and an automatic capture schedule." }
     }
-    if ($Action -ne 'Delivery' -and !$PSBoundParameters.ContainsKey('Scene') -and ($Sunset -or $PSBoundParameters.ContainsKey('Waves'))) { $Scene='Shore' }
-    if ($Scene -ne 'Shore' -and ($Sunset -or $PSBoundParameters.ContainsKey('Waves'))) { throw 'Sunset and Waves require Shore.' }
+    if ($Underwater -and ($Camera -or $Action -notin 'Play','Capture','Profile','Reel')) { throw 'Underwater uses its own camera for Play, Capture, Profile and Reel.' }
+    if ($Underwater -and $Action -eq 'Reel' -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'The underwater movie sets its own camera heights and always uses the post process.' }
+    if (!$Underwater -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'Use Underwater with EyeCM or NoView.' }
+    $NeedsBeach=$Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves')
+    if ($Action -ne 'Delivery' -and !$PSBoundParameters.ContainsKey('Scene') -and $NeedsBeach) { $Scene='Shore' }
+    if ($Scene -ne 'Shore' -and $NeedsBeach) { throw 'Sunset, Underwater and Waves require Shore.' }
+    if ($Action -eq 'Dive') { $Waves='Off'; $Frame=180 }
     if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture') { throw 'Only Profile, Capture and Play take custom heights.' }
     # Normalize case for log checks and keep custom runs away from reference images.
     $Scene=if ($Scene -eq 'Shore') { 'Shore' } elseif ($Scene -eq 'Falls') { 'Falls' } else { 'Creek' }
@@ -43,12 +51,23 @@ try {
         $Movie="OpenWaterFalls.mp4"
         if (!$PSBoundParameters.ContainsKey('Widths')) { $Widths=@(128,192,288,384,512) }
     }
+    if ($Underwater) {
+        $Options+=@('-WaterDive',"-WaterDiveZ=$EyeCM")
+        if ($NoView) { $Options+='-WaterNoView' }
+        $Movie="OpenWaterDive.mp4"
+    }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
     if ($Action -eq 'Play') {
         & "$Bin\UnrealEditor.exe" @Options
         return
     }
     $OutputDir="build/$Scene"
+    if ($Action -eq 'Dive') { $OutputDir+='/Dive' }
+    if ($Underwater) {
+        $OutputDir+="/Dive"
+        if ($Action -ne 'Reel') { $OutputDir+="/Eye$EyeCM" }
+        if ($NoView) { $OutputDir+='/NoView' }
+    }
     if ($Sunset) { $OutputDir+='/Sunset' }
     if ($Waves -ne 'Rolling') { $OutputDir+="/$Waves" }
     if ($Height -ne 1080) { $OutputDir+="/${Height}p" }
@@ -62,6 +81,7 @@ try {
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves}
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
+    if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView }
     if ($Action -eq 'Delivery') {
         New-Item -ItemType Directory -Force Saved/FallsSeries | Out-Null
         $Start=[DateTime]::UtcNow
@@ -99,15 +119,16 @@ try {
         return
     }
     if ($Action -eq 'Reel') {
-        New-Item -ItemType Directory -Force Saved/${Scene}Film | Out-Null
+        $Film=if ($Underwater) { 'DiveFilm' } else { $Scene+'Film' }
+        New-Item -ItemType Directory -Force Saved/$Film | Out-Null
         $Start=[DateTime]::UtcNow
         if ($Scene -eq 'Creek') { $Options+='-WaterRipple' }
         & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterReel > $OutputDir/reel.log 2>&1
-        if ($LASTEXITCODE -or @(Get-ChildItem Saved/${Scene}Film -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Start).Count -ne 480) {
+        if ($LASTEXITCODE -or @(Get-ChildItem Saved/$Film -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Start).Count -ne 480) {
             throw "Expected 480 frames. Check $OutputDir/reel.log"
         }
         Assert-WaterLabRender @Settings -Log "$OutputDir/reel.log" -Reel
-        ffmpeg -v error -y -framerate 30 -i Saved/${Scene}Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
+        ffmpeg -v error -y -framerate 30 -i Saved/$Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
         if ($LASTEXITCODE) { throw 'ffmpeg failed' }
         Get-Item $OutputDir/$Movie
         return
@@ -143,6 +164,14 @@ try {
         return
     }
     $Cases=[ordered]@{Lumen=@()}
+    if ($Action -eq 'Dive') {
+        $Options+=@('-WaterDive','-WaterNoWind')
+        $Cases=[ordered]@{}
+        foreach ($Z in 54,0,-65) {
+            $Cases["Eye$Z"]=@("-WaterDiveZ=$Z")
+            $Cases["Eye$Z-Control"]=@("-WaterDiveZ=$Z",'-WaterNoView')
+        }
+    }
     if ($Action -eq 'Effects') {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterOptics=*'})
         $Cases=[ordered]@{Clear=@();Ripple=@('-WaterRipple');Tannins=@('-WaterOptics=1');Coffee=@('-WaterOptics=2')}
@@ -160,9 +189,17 @@ try {
         $Start=[DateTime]::UtcNow
         & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
         if ($LASTEXITCODE -or (Get-Item Saved/$Scene.png).LastWriteTimeUtc -lt $Start) { throw "Check $Log" }
+        if ($Action -eq 'Dive') {
+            $Settings.DiveHeight=[int]($Extra[0].Split('=')[1])
+            $Settings.NoView=$Extra -contains '-WaterNoView'
+        }
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
+    }
+    if ($Action -eq 'Dive') {
+        python Tools/check_dive.py
+        if ($LASTEXITCODE) { throw 'Check the underwater controls in build/Shore/Dive/Off' }
     }
     if ($Action -eq 'Compare') {
         $Page=Get-Content Tools/compare.html -Raw -Encoding UTF8

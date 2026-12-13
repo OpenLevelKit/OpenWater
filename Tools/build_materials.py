@@ -314,7 +314,7 @@ return float3(cos(a)*d.x-sin(a)*d.y,sin(a)*d.x+cos(a)*d.y,d.z);
 
 def underwater():
     begin("M_OpenWaterUnderwater",plugin)
-    mat.set_editor_properties(dict(material_domain=u.MaterialDomain.MD_POST_PROCESS,
+    mat.set_editor_properties(dict(material_domain=u.MaterialDomain.MD_POST_PROCESS, is_blendable=False,
         blendable_location=u.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM))
     placeholder=lib.load_asset(plugin+"/RT_Field")
     def texture(label):

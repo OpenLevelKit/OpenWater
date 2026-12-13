@@ -117,11 +117,11 @@ void AWaterLabHUD::BuildShowcase()
 
 void AWaterLabHUD::FrameShowcase()
 {
-    if (bDive)
+    if (bDive && !bReel)
     {
         View->GetCameraComponent()->FieldOfView=92;
         View->SetActorLocationAndRotation(FVector(-510,44,DiveHeight),
-            FRotator(2+24*FMath::Clamp(-DiveHeight/65.f,0.f,1.f),10,0));
+            FRotator(2+6*FMath::Clamp(-DiveHeight/65.f,0.f,1.f),10,0));
         return;
     }
     struct FShot { FVector Eye,Target,Travel; float Fov; };
@@ -140,15 +140,23 @@ void AWaterLabHUD::FrameShowcase()
         {{785,-281,139},{320,77,9},{-73,94,-37},64},
         {{619,-202,978},{277,42,-24},{-168,176,-121},64},
         {{270,-358,115},{-150,96,-4},{-145,101,-46},66}};
+    // Keep each dive inside the solved field. Cameras descend on the
+    // outward shots and emerge looking across the headland and setting sun.
+    static const FShot Dive[]={
+        {{-630,16,73},{-72,353,5},{152,31,-122},95},
+        {{-235,20,63},{-700,544,27},{-136,118,-105},93},
+        {{-510,31,-63},{-87,719,-12},{92,153,171},96},
+        {{-465,107,-56},{-1276,-337,62},{-172,-86,181},90}};
     Shot=FMath::Clamp(Shot,0,3);
-    const FShot& Camera=bShore ? Shore[Shot] : bFalls ? Falls[Shot] : Creek[Shot];
+    const FShot& Camera=bDive ? Dive[Shot] : bShore ? Shore[Shot] : bFalls ? Falls[Shot] : Creek[Shot];
     View->GetCameraComponent()->FieldOfView=Camera.Fov;
     float T=0;
     if (bReel) T=FMath::Clamp((Frames%150-30)/119.f,0.f,1.f);
     else if (bCapture) T=FParse::Param(FCommandLine::Get(),TEXT("WaterShotEnd")) ? 1.f : 0.f;
+    if (bDive) T=FMath::SmoothStep(0.f,1.f,T);
     const FVector Eye=Camera.Eye+T*Camera.Travel;
     FRotator Aim=(Camera.Target-Eye).Rotation();
-    if (bSunset && Shot!=2) Aim.Pitch+=6;
+    if (bSunset && Shot!=2 && !bDive) Aim.Pitch+=6;
     View->SetActorLocationAndRotation(Eye,Aim);
 }
 
@@ -298,7 +306,7 @@ void AWaterLabHUD::TickShowcase()
         const int32 Frame=Frames-(bShore ? 150 : 0);
         if (Frame>0 && Frame<=600 && (Frame-1)%150>=30)
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
-                FString::Printf(TEXT("%sFilm/Frame%04d.png"),ShowcaseName(),FilmFrame++),false,false);
+                FString::Printf(TEXT("%sFilm/Frame%04d.png"),bDive ? TEXT("Dive") : ShowcaseName(),FilmFrame++),false,false);
         if (Frame>610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
     else if (bProfile)

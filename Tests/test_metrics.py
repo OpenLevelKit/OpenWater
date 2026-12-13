@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+from check_dive import check as check_views, compare as view_change
 from check_falls import FRAMES, ledger
 from check_shore import analyse, samples
 from profile import combine, compare, profile
@@ -69,6 +70,20 @@ class CaptureTests(unittest.TestCase):
             samples(log.replace("front=18","front=nan"))
         with self.assertRaisesRegex(ValueError, "unordered"):
             analyse(rows[:5] + rows[10:])
+
+    def test_waterline_controls(self):
+        row = 320*3
+        dry = bytes(180*row)
+        wet = bytes([35])*(180*row)
+        line = dry[:95*row]+wet[95*row:]
+        views = {z: view_change(dry, frame) for z,frame in [(54,dry), (0,line), (-65,wet)]}
+        self.assertEqual(views[0]["changed_rows"], 85)
+        check_views(views)
+        for z, wrong in ((54,0), (0,-65), (-65,54)):
+            with self.assertRaises(ValueError):
+                check_views({**views,z:views[wrong]})
+        with self.assertRaises(ValueError):
+            view_change(dry, wet[1:])
 
     def test_finite_delivery(self):
         flight = .8350136

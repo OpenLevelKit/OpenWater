@@ -7,6 +7,8 @@ function Assert-WaterLabRender {
         [int]$Height=1080,
         [switch]$Sunset,
         [switch]$Reel,
+        [int]$DiveHeight,
+        [switch]$NoView,
         [string]$Waves='Rolling'
     )
     $Trace=Get-Content -LiteralPath $Log -Raw
@@ -23,6 +25,9 @@ function Assert-WaterLabRender {
         "r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
         "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1"
     )
+    if ($PSBoundParameters.ContainsKey('DiveHeight')) {
+        $Checks+="Dive z=$DiveHeight.000 view=$([int](!$NoView))"
+    }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Shore') {
         $Checks+="Waves $Waves, sunset=$([int]$Sunset.IsPresent)"

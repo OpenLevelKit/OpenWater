@@ -71,6 +71,9 @@ def metadata(path):
     if scene=="Shore":
         waves,sunset=match(r"WaterLab: Waves (\w+), sunset=(\d)")
         settings.update(waves=waves,sunset=bool(int(sunset)))
+        if "WaterLab: Dive" in text:
+            eye,active=match(r"WaterLab: Dive z=([-\d.]+) view=([01])")
+            settings.update(eye_cm=float(eye),underwater=bool(int(active)))
     if scene=="Falls":
         rate,duration,contact=map(float,match(r"WaterLab: Falls flow=([\d.]+) duration=([\d.]+) first=([\d.]+)"))
         settings.update(litres_per_second=rate,duration_seconds=duration,flight_seconds=contact)
