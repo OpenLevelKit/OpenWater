@@ -3,6 +3,7 @@ import csv
 from itertools import islice
 import json
 import math
+import re
 from pathlib import Path
 import statistics
 import sys
@@ -26,9 +27,42 @@ def profile(path, width):
                 substep_slots=min(16, math.ceil((5.5 / 30) / (.42 * (24/width))) + 1),
                 first_frame=100, sample_frames=len(rows), milliseconds=results)
 
+def metadata(path):
+    text = path.read_text(encoding="utf-8-sig",errors="replace")
+    def match(pattern):
+        found = re.search(pattern,text)
+        if not found:
+            raise ValueError(f"Missing {pattern} in {path.name}")
+        return found.groups()
+    scene,x,y,camera,optics = match(r"WaterLab: View (\w+) (\d+) x (\d+), camera=(\d), optics=(\d)")
+    scheduled,completed = map(float,match(r"WaterLab: Profile scheduled=([\d.]+) seconds=([\d.]+)"))
+    scale = float(match(r"WaterLab: r.ScreenPercentage=([\d.]+)")[0])
+    dynamic = int(match(r"WaterLab: r.DynamicRes.OperationMode=(\d+)")[0])
+    if scale!=100 or dynamic!=0 or abs(scheduled-completed)>.001:
+        raise ValueError("Profile requires native resolution and completed solver work")
+    if re.search(r"Failed to compile Material|Ensure condition failed|LogTemp: Error:",text):
+        raise ValueError("Check render errors in "+path.name)
+    if not all("WaterLab: "+setting+"=1" in text for setting in (
+        "r.Lumen.Reflections.Allow","r.Lumen.DiffuseIndirect.Allow","r.DynamicGlobalIlluminationMethod",
+        "r.Water.SingleLayer.Reflection","r.ReflectionMethod","r.Nanite")):
+        raise ValueError("Expected the default Lumen and Nanite settings")
+    settings = dict(scene=scene,camera=int(camera),optics=int(optics),output=[int(x),int(y)],
+                    screen_percent=scale,dynamic_resolution=False,
+                    engine=match(r"LogInit: Engine Version: (\S+)")[0],
+                    gpu=match(r"LogRHI:\s+Name: ([^\r\n]+)")[0].strip(),
+                    driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
+                    rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
+                    scheduled_seconds=scheduled,completed_seconds=completed)
+    if scene=="Shore":
+        waves,sunset=match(r"WaterLab: Waves (\w+), sunset=(\d)")
+        settings.update(waves=waves,sunset=bool(int(sunset)))
+    return settings
+
 if __name__ == "__main__":
-    capture, width, output = sys.argv[1:]
+    capture, width, output, *log = sys.argv[1:]
     summary = profile(Path(capture), int(width))
+    if log:
+        summary["settings"]=metadata(Path(log[0]))
     Path(output).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(width, "x", summary["height"], "solver median / p95 ms",
           summary["milliseconds"]["GPU/OpenWaterSolver"])

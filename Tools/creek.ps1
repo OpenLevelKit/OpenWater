@@ -2,6 +2,9 @@
 param(
     [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash')][string]$Action='Play',
     [ValidateSet('Creek','Shore')][string]$Scene='Creek',
+    [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
+    [switch]$Sunset,
+    [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [string]$EngineRoot=$env:UE_59_ROOT,
     [ValidateRange(0,3)][int]$Camera=0,
@@ -19,14 +22,21 @@ try {
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
     if ($Action -eq 'Swash') {
         $Scene='Shore'
-        if ($Camera -or $Optics -or $Frame) { throw 'Swash uses the default view and an automatic capture schedule.' }
+        if ($Camera -or $Optics -or $Frame -or $Sunset -or $Waves -ne 'Rolling') { throw 'Swash uses the default view and an automatic capture schedule.' }
     }
+    if (!$PSBoundParameters.ContainsKey('Scene') -and ($Sunset -or $PSBoundParameters.ContainsKey('Waves'))) { $Scene='Shore' }
+    if ($Scene -eq 'Creek' -and ($Sunset -or $PSBoundParameters.ContainsKey('Waves'))) { throw 'Sunset and Waves require Shore.' }
+    if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture') { throw 'Only Profile, Capture and Play take custom heights.' }
+    # Normalize case for log checks and keep custom runs away from reference images.
+    $Scene=if ($Scene -eq 'Shore') { 'Shore' } else { 'Creek' }
+    $SizeX=[int]($Height*16/9)
     $Bin="$EngineRoot\Engine\Binaries\Win64"
-    $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=1920","-ResY=1080","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
+    $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     $Movie="OpenWater.mp4"
     $Proxies=369
     if ($Scene -eq 'Shore') {
-        $Options+='-WaterShore'
+        $Options+=@('-WaterShore',"-WaterWaves=$Waves")
+        if ($Sunset) { $Options+='-WaterSunset' }
         $Movie="OpenWaterShore.mp4"
         $Proxies=379
         if (!$PSBoundParameters.ContainsKey('Widths')) { $Widths=@(128,192,256,384,512) }
@@ -36,7 +46,17 @@ try {
         & "$Bin\UnrealEditor.exe" @Options
         return
     }
-    New-Item -ItemType Directory -Force build/$Scene | Out-Null
+    $OutputDir="build/$Scene"
+    if ($Sunset) { $OutputDir+='/Sunset' }
+    if ($Waves -ne 'Rolling') { $OutputDir+="/$Waves" }
+    if ($Height -ne 1080) { $OutputDir+="/${Height}p" }
+    if ($Action -eq 'Capture') {
+        if ($Camera) { $OutputDir+="/Camera$Camera" }
+        if ($Optics) { $OutputDir+="/Optics$Optics" }
+        if ($Frame) { $OutputDir+="/Frame$Frame" }
+    }
+    New-Item -ItemType Directory -Force $OutputDir | Out-Null
+    $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Action -eq 'Swash') {
         New-Item -ItemType Directory -Force Saved/ShoreSeries | Out-Null
@@ -55,29 +75,31 @@ try {
         New-Item -ItemType Directory -Force Saved/${Scene}Film | Out-Null
         $Start=[DateTime]::UtcNow
         if ($Scene -eq 'Creek') { $Options+='-WaterRipple' }
-        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterReel > build/$Scene/reel.log 2>&1
+        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterReel > $OutputDir/reel.log 2>&1
         if ($LASTEXITCODE -or @(Get-ChildItem Saved/${Scene}Film -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Start).Count -ne 480) {
-            throw "Expected 480 frames. Check build/$Scene/reel.log"
+            throw "Expected 480 frames. Check $OutputDir/reel.log"
         }
-        ffmpeg -v error -y -framerate 30 -i Saved/${Scene}Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart build/$Scene/$Movie
+        ffmpeg -v error -y -framerate 30 -i Saved/${Scene}Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
         if ($LASTEXITCODE) { throw 'ffmpeg failed' }
-        Get-Item build/$Scene/$Movie
+        Get-Item $OutputDir/$Movie
         return
     }
     if ($Action -eq 'Profile') {
+        $Options+='-ExecCmds=r.ScreenPercentage 100,r.DynamicRes.OperationMode 0'
         foreach ($Width in $Widths) {
-            $Log="build/$Scene/profile-$Width.log"
-            & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterProfile "-WaterWidth=$Width" -csvGpuStats -csvCaptureFrames=360 -csvCategories=GPU > $Log 2>&1
+            $Log="$OutputDir/profile-$Width.log"
+            & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterProfile "-WaterWidth=$Width" -csvGpuStats -csvCaptureFrames=360 > $Log 2>&1
             if ($LASTEXITCODE) { throw "Check $Log" }
             $Trace=Get-Content $Log -Raw
             if ($Trace -notmatch 'WaterLab: Profile scheduled=([0-9.]+) seconds=([0-9.]+)' -or
                 [Math]::Abs([double]$Matches[1]-[double]$Matches[2]) -gt .001) { throw "Solver behind schedule in $Log" }
-            if (!$Trace.Contains("WaterLab: Nanite proxies $Proxies/$Proxies, resident=1") -or
+            if (!$Trace.Contains("WaterLab: View $Scene $SizeX x $Height, camera=$Camera, optics=$Optics") -or
+                !$Trace.Contains("WaterLab: Nanite proxies $Proxies/$Proxies, resident=1") -or
                 !$Trace.Contains("WaterLab: Grid $Width x") -or
                 $Trace -notmatch 'Writing CSV to file\s*:\s*([^\r\n]+\.csv)') { throw "Invalid capture in $Log" }
             $File=$Matches[1].Trim()
             if (![System.IO.Path]::IsPathRooted($File)) { $File=Join-Path $Bin $File }
-            python Tools/profile.py $File $Width "build/$Scene/profile-$Width.json"
+            python Tools/profile.py $File $Width "$OutputDir/profile-$Width.json" $Log
             if ($LASTEXITCODE) { throw "Missing GPU stats for grid width $Width" }
         }
         return
@@ -96,7 +118,7 @@ try {
     }
     foreach ($Name in $Cases.Keys) {
         $Extra=$Cases[$Name]
-        $Log="build/$Scene/$Name.log"
+        $Log="$OutputDir/$Name.log"
         $Start=[DateTime]::UtcNow
         & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
         if ($LASTEXITCODE -or (Get-Item Saved/$Scene.png).LastWriteTimeUtc -lt $Start) { throw "Check $Log" }
@@ -109,7 +131,7 @@ try {
             if (!$Trace.Contains("WaterLab: $Check")) { throw "Missing $Check in $Log" }
         }
         if ($Trace -match 'Failed to compile Material|missing usage flag Nanite|Assertion failed|Ensure condition failed|LogTemp: Error:') { throw "See $Log" }
-        Copy-Item Saved/$Scene.png "build/$Scene/$Name.png"
+        Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
     }
     if ($Action -eq 'Compare') {
@@ -118,7 +140,7 @@ try {
             $Page=$Page.Replace('Forest Creek','Tidepool Cove').Replace('rocks and fallen timber','the rocks')
             $Page=$Page.Replace('</select>','<option value="NoWind">Wind waves off</option></select>')
         }
-        Set-Content -Path "build/$Scene/compare.html" -Encoding UTF8 -Value $Page
-        Get-Item build/$Scene/compare.html
+        Set-Content -Path "$OutputDir/compare.html" -Encoding UTF8 -Value $Page
+        Get-Item $OutputDir/compare.html
     }
 } finally { Pop-Location }
