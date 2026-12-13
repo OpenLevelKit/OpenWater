@@ -359,6 +359,11 @@ bool AOpenWaterDomain::AddWaterImpulse(float U,float V,float RadiusMetres,float 
     return true;
 }
 
+bool AOpenWaterDomain::SetWaveMaker(float PeakAcceleration,float PeriodSeconds,float BandMetres,float PhaseLag)
+{
+    return Grid.SetWaveMaker({PeakAcceleration,PeriodSeconds,BandMetres,PhaseLag});
+}
+
 bool AOpenWaterDomain::SetFlow(float U, float V, float Radius, float MetresPerSecond)
 {
     if (!(U>=0 && U<=1 && V>=0 && V<=1 && Radius>0 && Radius<=1 &&

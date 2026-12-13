@@ -94,6 +94,12 @@ water("ControlWater",id=key,action="step",seconds=0.25)
 spill = water("InspectWater",id=key,u=0.64,v=0.5)
 assert spill["depthMetres"] > 0 and spill["stats"]["bBroken"]
 water("ConfigureWater",id=key,scenario="lake",width=64)
+maker = water("SetWaveMaker",id=key,peakAcceleration=2.0,periodSeconds=4.0,bandMetres=3.0,phaseLag=.5)
+assert maker["waveAcceleration"] == 2.0 and maker["wavePeriodSeconds"] == 4.0
+water("ControlWater",id=key,action="step",seconds=.12)
+driven = water("InspectWater",id=key,u=.09,v=.5)
+assert driven["velocityX"]>.1 and abs(driven["stats"]["errorLitres"])<.1
+assert water("SetWaveMaker",id=key,peakAcceleration=0)["waveAcceleration"]==0
 water("PaintFlow",id=key,u=0.2,v=0.5,radius=0.05,metresPerSecond=0.1)
 result = water("ControlWater",id=key,action="step",seconds=0.05)
 assert result["stats"]["addedLitres"] > 0

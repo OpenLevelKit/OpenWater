@@ -51,6 +51,11 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.Scenario=UTF8_TO_TCHAR(OpenWater::Names[int(Actor->Preset)]);
     R.Running=Actor->bRunning;
     R.Stats=Actor->GetWaterStats();
+    const auto& Waves=Actor->GetGrid().waves;
+    R.WaveAcceleration=Waves.acceleration;
+    R.WavePeriodSeconds=Waves.period;
+    R.WaveBandMetres=Waves.band;
+    R.WavePhaseLag=Waves.delay;
     R.Absorption=Actor->Absorption;
     R.Scattering=Actor->Scattering;
     const FVector4 Point=Actor->SampleWater(U,V);
@@ -182,6 +187,15 @@ FWaterReport UOpenWaterToolset::ImpulseWater(const FString& Id,float U,float V,f
     return Report(Actor,U,V);
 }
 
+FWaterReport UOpenWaterToolset::SetWaveMaker(const FString& Id,float PeakAcceleration,float PeriodSeconds,
+    float BandMetres,float PhaseLag)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->SetWaveMaker(PeakAcceleration,PeriodSeconds,BandMetres,PhaseLag))
+        return Failure(TEXT("Check Id, acceleration 0-8, period 0.5-30 s, band from two cells to half the grid, lag within +/-2 pi."));
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::PaintFlow(const FString& Id,float U,float V,float Radius,float MetresPerSecond)
 {
     auto* Actor=FindWater(Id);
@@ -242,6 +256,10 @@ bool FWaterToolTest::RunTest(const FString&)
     TestTrue(TEXT("Step"),T::ControlWater(R.Id,TEXT("step"),0.25f).Stats.Seconds>0.2);
     TestTrue(TEXT("Spill"),T::InspectWater(R.Id,0.64f,0.5f).DepthMetres>0);
     TestTrue(TEXT("Reset"),T::ConfigureWater(R.Id,TEXT("lake")).Stats.Seconds==0);
+    TestFalse(TEXT("Reject narrow wave strip"),T::SetWaveMaker(R.Id,1,3,.1f).Error.IsEmpty());
+    TestTrue(TEXT("Wave maker"),T::SetWaveMaker(R.Id,2,3,3,.35f).WaveAcceleration==2);
+    TestTrue(TEXT("Wave phase"),T::InspectWater(R.Id).WavePhaseLag==.35f);
+    TestTrue(TEXT("Disable wave maker"),T::SetWaveMaker(R.Id,0).WaveAcceleration==0);
     TestTrue(TEXT("Source"),T::PaintFlow(R.Id,0.1f,0.5f,0.1f,0.1f).Error.IsEmpty());
     TestTrue(TEXT("Added"),T::ControlWater(R.Id,TEXT("step")).Stats.AddedLitres>0);
     TestTrue(TEXT("Preview"),T::SetWaterPreview(R.Id,false,0.1f,0.4f,0.6f).Error.IsEmpty());

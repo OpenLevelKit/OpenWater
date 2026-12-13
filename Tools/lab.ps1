@@ -60,7 +60,7 @@ try {
     }
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
-    foreach ($Required in 'OpenWater.GPU.Parity','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.Editor.Tools','OpenWater.Simulation.Conservation') {
+    foreach ($Required in 'OpenWater.GPU.Parity','OpenWater.GPU.Swash','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.Editor.Tools','OpenWater.Simulation.Conservation') {
         if (!($Results.tests | Where-Object { $_.fullTestPath -eq $Required -and $_.state -eq 'Success' })) {
             throw "Missing or failed $Required in $Report"
         }

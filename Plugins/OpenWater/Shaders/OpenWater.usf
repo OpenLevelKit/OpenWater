@@ -15,6 +15,8 @@ uint Width;
 float Pitch;
 float Duration;
 float Drag;
+float4 WaveDrive; // peak acceleration, angular frequency, band metres, phase at clock zero
+float WaveLag;
 float TimedBreach; // relative deadline. Positive disables the event.
 
 float2 Velocity(float4 c)
@@ -79,6 +81,18 @@ float4 IntegrateCell(uint i)
         float damp=depth>1.e-6 ? rcp(1.0+Drag*dt) : 0;
         if (change<0) damp*=depth/h;
         cell.State=float4(depth,next.yz*damp,a.w);
+        if (WaveDrive.x>0 && depth>1.e-6)
+        {
+            float x=(i%Width+.5)*Pitch;
+            if (x<WaveDrive.z)
+            {
+                float u=x/WaveDrive.z;
+                float v=(i/Width+.5)/(Count/Width);
+                float w=4*u*(1-u);
+                float phase=WaveDrive.w+WaveDrive.y*(cell.Aux.z+.5*dt)-WaveLag*(v-.5);
+                cell.State.y+=depth*dt*WaveDrive.x*cos(phase)*w*w;
+            }
+        }
         cell.Aux.yzw+=float3(max(0,change),dt,max(0,-change));
     }
     if (TimedBreach<=0 && cell.Aux.z>=TimedBreach && cell.State.w==0.25 &&

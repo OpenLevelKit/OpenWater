@@ -32,6 +32,8 @@ class FWaterStepCS : public FGlobalShader
         SHADER_PARAMETER(float,Duration)
         SHADER_PARAMETER(float,TimedBreach)
         SHADER_PARAMETER(float,Drag)
+        SHADER_PARAMETER(FVector4f,WaveDrive)
+        SHADER_PARAMETER(float,WaveLag)
         SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<WaterCell>,InputCells)
         SHADER_PARAMETER(uint32,StepIndex)
         SHADER_PARAMETER(uint32,StepCount)
@@ -122,10 +124,21 @@ class FWaterTotalsCS : public FGlobalShader
 };
 IMPLEMENT_GLOBAL_SHADER(FWaterTotalsCS,"/Plugin/OpenWater/OpenWater.usf","TotalsCS",SF_Compute);
 
+// Diagnostic clocks start at zero. Resident clocks end at zero and can
+// carry negative debt. Wrap the reference time in double before upload.
+FVector4f WaveParams(const OpenWater::Grid& Grid,double ReferenceTime)
+{
+    const auto& W=Grid.waves;
+    return W.acceleration>0 ? FVector4f(W.acceleration,UE_TWO_PI/W.period,W.band,float(W.Phase(ReferenceTime)))
+                            : FVector4f(0,0,0,0);
+}
+
 struct FWaterBatch
 {
     float Duration;
     int32 Steps;
+    FVector4f WaveDrive;
+    float WaveLag;
     float FrameSeconds=0;
     float BreakAt=1.f;
     FVector4f Impulse{0,0,0,0};
@@ -165,6 +178,8 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
         S->Width=Width;
         S->Pitch=Pitch;
         S->Drag=Drag;
+        S->WaveDrive=Batch.WaveDrive;
+        S->WaveLag=Batch.WaveLag;
         S->Duration=Batch.Duration;
         S->TimedBreach=Batch.BreakAt;
         S->InputCells=Graph.CreateSRV(Input);
@@ -195,13 +210,14 @@ TSharedPtr<FWaterGPUJob,ESPMode::ThreadSafe> FWaterGPUJob::Dispatch(const OpenWa
     for (int32 I=0;I<Job->Count;++I) Data.Add(FPacket{Grid.cells[I],Grid.rates[I],0,0,0});
 
     ENQUEUE_RENDER_COMMAND(OpenWaterSimulate)(
-        [Job,Data=MoveTemp(Data),Duration,Steps,Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag](FRHICommandListImmediate& RHICmdList)
+        [Job,Data=MoveTemp(Data),Duration,Steps,WaveDrive=WaveParams(Grid,Grid.time),
+            WaveLag=Grid.waves.delay,Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag](FRHICommandListImmediate& RHICmdList)
         {
             FRDGBuilder Graph(RHICmdList);
             const uint32 N=Data.Num();
             const uint32 Bytes=N*sizeof(FPacket);
             auto* Input=CreateStructuredBuffer(Graph,TEXT("OpenWater.A"),sizeof(FPacket),N,Data.GetData(),Bytes);
-            Input=Simulate(Graph,Input,N,Width,Pitch,Drag,{Duration,Steps});
+            Input=Simulate(Graph,Input,N,Width,Pitch,Drag,{Duration,Steps,WaveDrive,WaveLag});
             AddEnqueueCopyPass(Graph,&Job->Readback,Input,Bytes);
             Graph.Execute();
         });
@@ -278,6 +294,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
     if (bRead) NextMeter=Scheduled+0.25;
     ENQUEUE_RENDER_COMMAND(OpenWaterResident)(
         [Owner=AsShared(),Initial=MoveTemp(Initial),Updates=MoveTemp(Updates),Seconds,Steps,Target,History,N,Impulse,
+            WaveDrive=WaveParams(Grid,Scheduled),WaveLag=Grid.waves.delay,
             Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag,bRead,Time=Scheduled,BreakAt,bWaiting](FRHICommandListImmediate& Cmd)
         {
             if (Owner->bReading && Owner->Meter.IsReady())
@@ -296,7 +313,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
             auto* Map=GetGlobalShaderMap(GMaxRHIFeatureLevel);
             {
                 RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSolver,"OpenWater.Solver %u cells x %d",N,Steps);
-                Input=Simulate(Graph,Input,N,Width,Pitch,Drag,{0,Steps,Seconds,BreakAt,Impulse,bWaiting},Updates);
+                Input=Simulate(Graph,Input,N,Width,Pitch,Drag,{0,Steps,WaveDrive,WaveLag,Seconds,BreakAt,Impulse,bWaiting},Updates);
             }
             if (Target && History)
             {

@@ -60,6 +60,8 @@ A second GPU test advances a 64×48 sink in twenty 0.1 s batches. It opens the w
 
 **Resident regression.** For each of seven presets at 67×50, submit 40 batches of 0.05 s with a 21-pass budget. Change a source to a drain in the lake and open the wall in the breach. Compare one final full-field snapshot against the CPU integration. The normalized integrated absolute depth error must be below 0.001, the duration error below 10⁻⁵ s and the relative volume and source ledger errors below 2 × 10⁻⁵. The largest normalized depth difference in the final local tests was 3.46 × 10⁻⁷ on D3D12 SM6 and 3.61 × 10⁻⁷ on D3D11 SM5. A separate actor test requests 0.8 s with a one-substep budget and requires a closed wall while the actual clock is below 0.5 s. It then restores the budget and checks that the wall opens and the floor wets.
 
+**GPU swash.** Start the same tank at 7200.375 s with a 0.65 radian phase lag across Y. Schedule 200 batches of 0.1 s. Allow just one substep for the first batch and twelve thereafter. The next batch must recover the debt. Each fourth batch compares the full depth field, volume, clock and run-up with the CPU, using blocking snapshots only in the test. Both SM6 and SM5 completed three cycles. Peak normalized depth errors were 3.18 × 10⁻⁷ and 3.19 × 10⁻⁷. Peak relative volume errors were 3.29 × 10⁻⁸ and 1.09 × 10⁻⁸. The diagnostic lake case also drives an angled wave at a late start time.
+
 **Probe regression.** Queue 6 and 64 points including duplicates and boundary cells in a dam break, intentionally limit work to two steps, advance again before reading, and compare the ordered depth, velocity, bed and original timestamp with the CPU at 10⁻⁵ tolerance.
 
 ## Reproduce an individual case

@@ -139,6 +139,9 @@ public:
     /** Push wet cells outwards (negative inwards) without adding liquid. Speed in [-4,4] m/s. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool AddWaterImpulse(float U, float V, float RadiusMetres, float SpeedMetresPerSecond);
+    /** Drive a strip along the negative X edge. Acceleration in m/s², phase lag in radians across Y. Zero acceleration stops it. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    bool SetWaveMaker(float PeakAcceleration, float PeriodSeconds=4.4f, float BandMetres=4.5f, float PhaseLag=0);
     /** Set a disk source in normalized XY. Negative metres per second drain the disk. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetFlow(float U, float V, float Radius, float MetresPerSecond);

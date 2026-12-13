@@ -34,6 +34,7 @@ public:
         {
             GPU.Reset(OpenWater::Scene(Index),67); // deliberately partial final group
             if (Index==2) GPU.BreakWall();
+            if (Index==5) { GPU.time=7200.25; GPU.SetWaveMaker({2,3,2,1.1f}); }
             Started=FPlatformTime::Seconds();
             Job=FWaterGPUJob::Dispatch(GPU,0.14f,32);
             return false;
@@ -47,6 +48,7 @@ public:
         OpenWater::Grid CPU;
         CPU.Reset(OpenWater::Scene(Index),67);
         if (Index==2) CPU.BreakWall();
+        if (Index==5) { CPU.time=7200.25; CPU.SetWaveMaker({2,3,2,1.1f}); }
         CPU.Advance(0.14f,32);
         float Error=0;
         for (size_t I=0;I<GPU.cells.size();++I)
@@ -124,6 +126,61 @@ bool FWaterComputeTest::RunTest(const FString&)
     ADD_LATENT_AUTOMATION_COMMAND(FWaterBreachSequence(this));
     return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSwashTest,"OpenWater.GPU.Swash",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FWaterSwashTest::RunTest(const FString&)
+{
+    if (!FWaterGPUJob::Supported()) return false;
+    OpenWater::Grid GPU;
+    GPU.Reset(OpenWater::Scene::Custom,96);
+    GPU.dx=.25f;
+    GPU.time=7200.375;
+    for (int32 I=0;I<int32(GPU.cells.size());++I)
+    {
+        auto& C=GPU.cells[I];
+        C.bed=FMath::Max(-1.65f,.17f*((I%GPU.width+.5f)*GPU.dx-16.8f));
+        C.h=FMath::Max(0.f,-C.bed);
+    }
+    GPU.initial=GPU.Volume();
+    if (!GPU.SetWaveMaker({3.6f,4.4f,4.5f,.65f})) return false;
+    auto CPU=GPU;
+    auto Stream=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+    double Target=CPU.time;
+    int32 Cycles=0;
+    bool Up=false;
+    double MaxDepthError=0,MaxVolumeError=0;
+    for (int32 B=0;B<200;++B)
+    {
+        // Deliberately leave time debt on the GPU. Both paths must apply
+        // the wave force at simulated time, including the following batch.
+        const int32 Steps=B==0 ? 1 : 12;
+        Target+=.1f;
+        CPU.Advance(Target-CPU.time,Steps);
+        Stream->Advance(GPU,.1f,Steps,nullptr);
+        if (B%4!=3) continue;
+        if (!TestTrue(TEXT("Swash snapshot"),Stream->Snapshot(GPU))) return false;
+        TestTrue(TEXT("Clock caught up"),FMath::Abs(GPU.time-Target)<1.e-5 && FMath::Abs(CPU.time-Target)<1.e-5);
+        double Difference=0;
+        float Front=0;
+        for (int32 I=0;I<int32(GPU.cells.size());++I)
+        {
+            const auto& C=GPU.cells[I];
+            if (!(C.h>=0 && FMath::IsFinite(C.h+C.qx+C.qy))) return false;
+            Difference+=FMath::Abs(C.h-CPU.cells[I].h);
+            if (I/GPU.width==GPU.height/2 && C.h>.02f) Front=(I%GPU.width+.5f)*GPU.dx;
+        }
+        if (Front>18) Up=true;
+        if (Up && Front<17.6f) { ++Cycles; Up=false; }
+        MaxDepthError=FMath::Max(MaxDepthError,Difference*GPU.dx*GPU.dx/GPU.initial);
+        MaxVolumeError=FMath::Max(MaxVolumeError,FMath::Abs(GPU.Volume()-GPU.initial)/GPU.initial);
+    }
+    AddInfo(FString::Printf(TEXT("Swash cycles %d, relative depth L1 %.8g, volume error %.8g"),Cycles,MaxDepthError,MaxVolumeError));
+    TestTrue(TEXT("Repeated run-up and retreat"),Cycles>=3);
+    TestTrue(TEXT("Wave field matches reference"),MaxDepthError<.001);
+    TestTrue(TEXT("Wave maker preserves mass"),MaxVolumeError<2.e-5 && GPU.added==0 && GPU.removed==0);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterResidentTest,"OpenWater.GPU.Resident",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FWaterResidentTest::RunTest(const FString&)
