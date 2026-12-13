@@ -1,7 +1,6 @@
 #include "WaterLabScene.h"
 #include "OpenWaterDomain.h"
-#include "Components/StaticMeshComponent.h"
-#include "Engine/StaticMeshActor.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
@@ -24,22 +23,40 @@ UMaterialInterface* FWaterLabScene::Material(const FString& Name)
     return SceneAsset<UMaterialInterface>(TEXT("/Game/WaterLab/Materials/M_")+Name);
 }
 
-UStaticMeshComponent* FWaterLabScene::Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
-    FRotator Rot,FVector Scale,EGroup Group)
+void FWaterLabScene::Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
+    FRotator Rot,FVector Scale,EGroup Group,UMaterialInterface* Leaves)
 {
-    auto* Obj=World->SpawnActor<AStaticMeshActor>(Location,Rot);
-    auto* C=Obj->GetStaticMeshComponent();
-    C->SetMobility(EComponentMobility::Movable);
-    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    C->SetStaticMesh(Shape);
-    C->SetMaterial(0,Mat);
-    C->SetWorldScale3D(Scale);
-    if (Group!=EGroup::Other)
+    // Build each mesh/material combination once. All WaterLab scenery is
+    // placed in domain-local coordinates and stays fixed during playback.
+    auto*& C=Batches.FindOrAdd(TPair<UStaticMesh*,UMaterialInterface*>(Shape,Mat));
+    if (!C)
     {
-        C->SetForceDisableNanite(bFallback);
-        (Group==EGroup::Pine ? Pines : WetProps).Add(C);
+        C=NewObject<UInstancedStaticMeshComponent>(Domain);
+        C->SetupAttachment(Domain->GetRootComponent());
+        C->SetMobility(EComponentMobility::Movable);
+        C->SetCanEverAffectNavigation(false);
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        C->SetStaticMesh(Shape);
+        C->SetMaterial(0,Mat);
+        if (Leaves) C->SetMaterial(1,Leaves);
+        if (Group!=EGroup::Other)
+        {
+            C->SetForceDisableNanite(bFallback);
+            (Group==EGroup::Pine ? Pines : WetProps).Add(C);
+        }
     }
-    return C;
+    C->AddInstance(FTransform(Rot,Location,Scale));
+}
+
+void FWaterLabScene::RegisterProps()
+{
+    int32 Instances=0;
+    for (const auto& Batch : Batches)
+    {
+        Batch.Value->RegisterComponent();
+        Instances+=Batch.Value->GetInstanceCount();
+    }
+    UE_LOG(LogTemp,Display,TEXT("WaterLab: Scenery %d instances in %d components"),Instances,Batches.Num());
 }
 
 void FWaterLabScene::Stone(FVector P,float Radius,float Height)

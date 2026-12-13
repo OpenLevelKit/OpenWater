@@ -30,7 +30,7 @@ From the project root on Windows with UE 5.9 and a D3D12 SM6 GPU, run `./Tools/c
 
 To check interactions and optics, run `./Tools/creek.ps1 Effects -SkipBuild`. It captures Clear.png, Ripple.png, Tannins.png and Coffee.png. With both Compare and Effects rendered at their defaults, use `python Tools/check_render.py` with FFmpeg installed. This camera-specific smoke test checks repeatability, localized reflection changes, diffuse lighting, a visible wave and basic hue and attenuation trends. Keep the same camera, lighting and resolution when comparing runs. The metrics are saved in build/Creek/appearance.json.
 
-The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. Forest Creek checks 369 Nanite proxies for 367 rock placements and two logs. It also checks the 92 pines. Tidepool Cove checks 379 rock and 30 pine proxies. Fern Falls checks 454 rock and timber proxies and 92 pines. [Driftwood Inlet](Ocean.md) checks 442 rocks and logs and 94 pines. The fallback capture requires zero Nanite proxies in both groups. Ferns use conventional geometry. The water uses a displaced procedural grid. The material audit in UE 5.9.0 build 61469031 rejects the Single Layer Water shading model on Nanite meshes. See `Engine/Source/Runtime/Engine/Public/Rendering/NaniteResourcesHelper.h` in a licensed engine installation. Copying the plugin to another project does not change that project's rendering settings.
+The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. Forest Creek checks 369 Nanite instances for 367 rock placements and two logs. It also checks the 92 pines. Tidepool Cove checks 379 rock and 30 pine instances. Fern Falls checks 454 rock and timber instances and 92 pines. [Driftwood Inlet](Ocean.md) checks 442 rocks and logs and 94 pines. The fallback capture requires zero Nanite proxies in both groups. Ferns use conventional geometry. The water uses a displaced procedural grid. The material audit in UE 5.9.0 build 61469031 rejects the Single Layer Water shading model on Nanite meshes. See `Engine/Source/Runtime/Engine/Public/Rendering/NaniteResourcesHelper.h` in a licensed engine installation. Copying the plugin to another project does not change that project's rendering settings.
 
 Epic describes [Single Layer Water](https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine) and [Lumen's mirror reflection constraint for this shading model](https://dev.epicgames.com/documentation/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine). The comparison uses the host's Lumen settings. It does not establish hardware ray tracing or path-traced ground truth. Expect some shimmer at grazing angles and changes to reflections near screen edges.
 
@@ -115,6 +115,24 @@ Use `./Tools/creek.ps1 Profile -Scene Shore -Widths 384 -Height 1440 -Runs 3 -Sk
 The 192 × 144 Forest Creek scene initially reported a virtual shadow map marking queue overflow for non-Nanite meshes. We changed just the two pine meshes and their material usage flags in [the asset commit](https://github.com/devnull9090/OpenWater/commit/84232589bee1fc7b0f25411aa17f423f5c280c4a7603bcb4d8d136337b3f5c6d). The trees use Nanite with Preserve Area to keep the canopy from thinning as triangles drop away. See [Epic’s foliage guidance](https://dev.epicgames.com/documentation/unreal-engine/working-with-naniteenabled-content) for the limitations of masked cards.
 
 Using the same native 1440p camera, driver, solver and three-run method as above, GPU frame medians were 6.419, 6.513 and 6.444 ms before and 5.034, 5.030 and 5.063 ms with the Nanite pines. The warning disappeared. The median GPU frame time decreased by **21.9%**. The median of the GPU p95 values went from 8.651 to 6.193 ms. The Nanite visibility buffer itself took longer, from 0.282 to 0.537 ms at the median. These are measurements for this particular forest and hardware. The N key changes all three groups at once and cannot isolate the pine change.
+
+## Repeated scenery
+
+WaterLab groups fixed placements by mesh and material in [instanced static mesh components](https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-static-mesh-component-in-unreal-engine). Foliage, wet materials and the N key still work per group. The validation counts all placements on components whose scene proxy is actually using Nanite. The 696 scenery placements at Driftwood Inlet now use 19 components. With the same camera, a 320 × 180 area reduction of the two 1080p images gave a mean absolute channel difference of 0.0415 on a 0–255 scale.
+
+Early runs in separate builds were mixed. For example, GPU time on the 384-wide inlet increased from 4.132 to 5.593 ms, while at width 512 it changed from 4.116 to 4.088 ms. To control for run order we repeated the 384-wide comparison with both placement modes in one temporary instrumented build. The eight fresh processes ran in order ABBA BAAB, with A for separate actors and B for grouped instances. Each used the same camera, 2560 × 1440 at 100%, 384 × 288 cells, clear water, Gentle waves, daylight, Lumen and Nanite. Win64 UE 5.9.0, D3D12 SM6, desktop GPU. Each playback run used 240 frames. All reached 12.166667 s by frame 365.
+
+| Measurement in ms | Separate actors | Instances |
+| --- | ---: | ---: |
+| Placement and registration once | 28.363 | 1.444 |
+| Game thread median | 1.7246 | 1.4466 |
+| Frame time median | 6.4013 | 5.4836 |
+| Frame time p95 | 7.3114 | 6.3384 |
+| GPU median | 4.1427 | 4.0575 |
+| GPU p95 | 4.9956 | 4.8142 |
+| Solver median | 0.04360 | 0.04365 |
+
+The one-time timer adds up the host's placement calls and final component registration, excluding asset loads and shader compilation. Playback values take the median of each statistic across four runs of each mode. Frame medians in run order were 9.953, 6.815, 5.323, 6.318, 5.478, 6.485, 6.255 and 5.489 ms. The first pair ran slower in both modes. We kept instancing for the lower setup cost and lower game-thread and frame medians here. Solver cost barely changed. The alternate actor path and setup timer were removed after this comparison.
 
 ## Image checks
 

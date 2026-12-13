@@ -1,6 +1,5 @@
 #include "WaterLabScene.h"
 #include "OpenWaterDomain.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
 
@@ -71,18 +70,16 @@ void FWaterLabScene::BuildCreek(bool bFalls)
         const int32 Species=Random.RandRange(0,1);
         const float Height=Far ? Rand(590,1800) : Rand(415,1250);
         const float Scale=Height/(Species ? 105 : 130);
-        auto* Tree=Place(Trees[Species],Bark,FVector(X,Y,Height*.5+Rand(-100,60)),
-            FRotator(Rand(-8,8),Rand(0,360),Rand(-8,8)),FVector(Scale*.80,Scale*.80,Scale),EGroup::Pine);
-        Tree->SetMaterial(1,Tips);
+        Place(Trees[Species],Bark,FVector(X,Y,Height*.5+Rand(-100,60)),
+            FRotator(Rand(-8,8),Rand(0,360),Rand(-8,8)),FVector(Scale*.80,Scale*.80,Scale),EGroup::Pine,Tips);
     }
     // A second tier of pines breaks up the skyline beyond the headwater pool.
     for (int32 I=0;I<24;++I)
     {
         const float Height=Rand(840,2080);
         const float Scale=Height/130;
-        auto* Tree=Place(Trees[0],Bark,FVector(Rand(-3100,-2000),Rand(-1900,1900),Height*.5-260),
-            FRotator(0,Rand(0,360),0),FVector(Scale*.72,Scale*.72,Scale),EGroup::Pine);
-        Tree->SetMaterial(1,Tips);
+        Place(Trees[0],Bark,FVector(Rand(-3100,-2000),Rand(-1900,1900),Height*.5-260),
+            FRotator(0,Rand(0,360),0),FVector(Scale*.72,Scale*.72,Scale),EGroup::Pine,Tips);
     }
     const int32 W=GridWidth(bFalls ? 288 : 192),H=W*3/4;
     const float Dx=24.f/W;

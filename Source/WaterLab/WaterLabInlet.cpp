@@ -1,6 +1,5 @@
 #include "WaterLabScene.h"
 #include "OpenWaterDomain.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 
 namespace
@@ -99,9 +98,8 @@ void FWaterLabScene::BuildInlet()
         const double X=Ridge ? Rand(1520,2480) : Rand(240,1970);
         const double Y=Ridge ? Rand(-780,780) : (I%2 ? 1 : -1)*Rand(610,1430);
         const double H=Rand(470,1280),S=H/130;
-        auto* Trunk=Place(Tree,Bark,FVector(X,Y,H*.5+(Ridge ? 219 : Rand(23,126))),
-            FRotator(Rand(-9,9),Rand(0,360),Rand(-6,6)),FVector(.82*S,.82*S,S),EGroup::Pine);
-        Trunk->SetMaterial(1,Tips);
+        Place(Tree,Bark,FVector(X,Y,H*.5+(Ridge ? 219 : Rand(23,126))),
+            FRotator(Rand(-9,9),Rand(0,360),Rand(-6,6)),FVector(.82*S,.82*S,S),EGroup::Pine,Tips);
     }
 
     const int32 W=GridWidth(384),H=W*3/4;

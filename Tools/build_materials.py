@@ -111,8 +111,10 @@ def scene(falls=False):
         names+=["rock_face_02","fern_02","river_small_rocks","dead_tree_trunk_02","pine_sapling_small_bark","pine_sapling_small_twig"]
     for name in names:
         begin("M_FallsRock"+name[-2:] if falls else "M_"+name)
+        if name not in ("rock_face_02","river_small_rocks"):
+            m.set_base_material_usage(mat,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
         if name.startswith(("rock","dead","pine_sapling_small")):
-            m.set_material_usage(mat,u.MaterialUsage.MATUSAGE_NANITE)
+            m.set_base_material_usage(mat,u.MaterialUsage.MATUSAGE_NANITE)
         def sample(suffix,sampler):
             tex=lib.load_asset(scans+name+"_"+suffix)
             return node("TextureSample",texture=tex,sampler_type=sampler)

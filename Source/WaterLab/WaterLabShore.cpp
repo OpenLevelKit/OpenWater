@@ -1,6 +1,5 @@
 #include "WaterLabScene.h"
 #include "OpenWaterDomain.h"
-#include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -77,9 +76,8 @@ void FWaterLabScene::BuildShore()
         const float X=Rand(-660,1330);
         const float Height=Rand(287,660)*FMath::Clamp((X+1300)/1350,.72f,1.7f);
         const float Scale=Height/130;
-        auto* Tree=Place(Pine,Bark,FVector(X,Rand(1090,1630),Height*.5+Rand(74,191)),
-            FRotator(Rand(-7,7),Rand(0,360),Rand(-7,7)),FVector(.83*Scale,.83*Scale,Scale),EGroup::Pine);
-        Tree->SetMaterial(1,Tips);
+        Place(Pine,Bark,FVector(X,Rand(1090,1630),Height*.5+Rand(74,191)),
+            FRotator(Rand(-7,7),Rand(0,360),Rand(-7,7)),FVector(.83*Scale,.83*Scale,Scale),EGroup::Pine,Tips);
     }
     for (int32 I=0;I<65;++I)
     {

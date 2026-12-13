@@ -4,7 +4,7 @@
 #include "PrimitiveSceneProxy.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
@@ -96,6 +96,7 @@ void AWaterLabHUD::BuildShowcase()
             Prop->SetMaterial(0,Instance);
         }
     }
+    Scene.RegisterProps();
     bDelivery=bFalls && FParse::Param(FCommandLine::Get(),TEXT("WaterDelivery"));
     bDive=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterDive"));
     if (bDive)
@@ -294,14 +295,18 @@ void AWaterLabHUD::TickShowcase()
         }
         auto CountNanite=[](const auto& Components)
         {
-            int32 Count=0;
-            for (const UStaticMeshComponent* Component : Components)
-                if (Component->GetSceneProxy() && Component->GetSceneProxy()->IsNaniteMesh()) ++Count;
+            FIntPoint Count(0,0);
+            for (const UInstancedStaticMeshComponent* C : Components)
+            {
+                Count.Y+=C->GetInstanceCount();
+                if (C->GetSceneProxy() && C->GetSceneProxy()->IsNaniteMesh()) Count.X+=C->GetInstanceCount();
+            }
             return Count;
         };
-        UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite pines %d/%d"),CountNanite(Pines),Pines.Num());
-        UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite proxies %d/%d, resident=%d, time=%.4f, volume=%.4f"),
-            CountNanite(WetProps),WetProps.Num(),Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
+        const FIntPoint Trees=CountNanite(Pines),Props=CountNanite(WetProps);
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite pines %d/%d"),Trees.X,Trees.Y);
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite wet instances %d/%d, resident=%d, time=%.4f, volume=%.4f"),
+            Props.X,Props.Y,Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
     }
     if (bExchange) { CheckExchange(); return; }
     if (bDelivery) { CheckDelivery(); return; }

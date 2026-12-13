@@ -13,14 +13,14 @@ function Assert-WaterLabRender {
     )
     $Trace=Get-Content -LiteralPath $Log -Raw
     $Width=[int]($Height*16/9)
-    $Proxies=@{Shore=379; Falls=454; Creek=369; Inlet=442}[$Scene]
+    $Instances=@{Shore=379; Falls=454; Creek=369; Inlet=442}[$Scene]
     $Pines=@{Shore=30; Falls=92; Creek=92; Inlet=94}[$Scene]
     $ExpectedPines=if ($Variant -eq 'Fallback') {0} else {$Pines}
-    $Expected=if ($Variant -eq 'Fallback') {0} else {$Proxies}
+    $Expected=if ($Variant -eq 'Fallback') {0} else {$Instances}
     $Mode=if ($Variant -eq 'SSR') {3} elseif ($Variant -eq 'NoReflections') {0} else {1}
     $GI=if ($Variant -eq 'NoGI') {0} else {1}
     $Checks=@(
-        "View $Scene $Width x $Height,", "Nanite proxies $Expected/$Proxies, resident=1",
+        "View $Scene $Width x $Height,", "Nanite wet instances $Expected/$Instances, resident=1",
         "Nanite pines $ExpectedPines/$Pines",
         "r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
         "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1"
@@ -38,7 +38,7 @@ function Assert-WaterLabRender {
     foreach ($Check in $Checks) {
         if ($Trace -notlike "*WaterLab: $Check*") { throw "Missing $Check in $Log" }
     }
-    if ($Trace -match 'Failed to compile Material|missing usage flag Nanite|Assertion failed|Ensure condition failed|LogLoad: Error:|LogTemp: Error:') {
+    if ($Trace -match 'Failed to compile Material|missing usage flag (Nanite|InstancedStaticMeshes)|missing the usage flag bUsedWithInstancedStaticMeshes|Assertion failed|Ensure condition failed|LogLoad: Error:|LogTemp: Error:') {
         throw "See $Log"
     }
 }

@@ -4,16 +4,17 @@
 
 class AOpenWaterDomain;
 class UMaterialInterface;
-class UStaticMeshComponent;
+class UInstancedStaticMeshComponent;
 
 // Short-lived builder. Spawned actors and the domain own the scene resources.
 class FWaterLabScene
 {
 public:
     FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,bool bUseFallback);
-    TArray<TObjectPtr<UStaticMeshComponent>> WetProps;
-    TArray<TObjectPtr<UStaticMeshComponent>> Pines;
+    TArray<TObjectPtr<UInstancedStaticMeshComponent>> WetProps;
+    TArray<TObjectPtr<UInstancedStaticMeshComponent>> Pines;
 
+    void RegisterProps();
     void BuildCreek(bool bFalls);
     void BuildShore();
     void BuildInlet();
@@ -25,6 +26,7 @@ private:
     enum class EGroup { Other, WetProp, Pine };
     bool bFallback;
     FRandomStream Random{3176};
+    TMap<TPair<UStaticMesh*,UMaterialInterface*>,UInstancedStaticMeshComponent*> Batches;
     TArray<UStaticMesh*> Boulder;
     UMaterialInterface* RockA;
     UMaterialInterface* RockB;
@@ -38,8 +40,8 @@ private:
         return Obj;
     }
     UMaterialInterface* Material(const FString& Name);
-    UStaticMeshComponent* Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
-        FRotator Rot,FVector Scale,EGroup Group=EGroup::Other);
+    void Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
+        FRotator Rot,FVector Scale,EGroup Group=EGroup::Other,UMaterialInterface* Leaves=nullptr);
     void AddFalls();
     void SetSand(int32 Width,float Spacing,const TArray<float>& Bed);
     void Stone(FVector P,float Radius,float Height);
