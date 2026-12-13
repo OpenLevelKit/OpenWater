@@ -17,7 +17,7 @@ from unreal_log import read_log
 class CaptureTests(unittest.TestCase):
     def test_window_and_nearest_rank(self):
         names = ("GPU/OpenWaterSolver", "GPU/OpenWaterSurface", "GPU/SingleLayerWaterDepthPrepass",
-                 "GPU/SingleLayerWater", "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPUTime", "FrameTime", "GPU/OpenWaterMeter")
+                 "GPU/SingleLayerWater", "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/Postprocessing", "GPUTime", "FrameTime", "GPU/OpenWaterMeter")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "frames.csv"
             with path.open("w", newline="", encoding="utf-8-sig") as stream:
