@@ -1,5 +1,7 @@
 #include "WaterLabScene.h"
 #include "OpenWaterDomain.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
 namespace
@@ -19,16 +21,20 @@ double Beach(double X,double Y)
     const double Ripples=1.5*FMath::Sin(.022*X+.014*Y)+.8*FMath::Cos(.054*Y-.033*X)
         +.36*FMath::Sin(.095*X+.082*Y);
     const double Bank=FMath::Max(0.,FMath::Abs(Y)-665.);
-    return FMath::Max(-165.,.17*(X-480+Bend))+Ripples+Bank*Bank*.0016;
+    // Shallow shoals slow parts of the incoming front before it reaches the rocks.
+    const double Shelf=FMath::Exp(-FMath::Square((X+574)/310.));
+    const double Shoal=Shelf*(36+29*FMath::Sin(Y*.015+X*.005)+18*FMath::Sin(Y*.027-X*.008));
+    return FMath::Max(-165.,.17*(X-480+Bend))+Ripples+Bank*Bank*.0016+Shoal;
 }
 }
 
 void FWaterLabScene::BuildShore()
 {
-    LightScene(TEXT("/Game/WaterLab/Scans/secluded_beach"),FRotator(-32,-39,0),1.2f,7.2f,FLinearColor(1,.86f,.68f));
+    LightScene(TEXT("/Game/WaterLab/Scans/secluded_beach"),FRotator(-25,-28,0),1.1f,6.f,
+        FLinearColor(1,.84f,.68f),FLinearColor(.62f,1.06f,1.85f));
     Random.Initialize(3621);
     for (const auto& R : Reef)
-        Stone(FVector(R.X,R.Y,Beach(R.X,R.Y)+R.Height*.06),R.Radius*1.16,R.Height*.96);
+        Stone(FVector(R.X,R.Y,Beach(R.X,R.Y)),R.Radius*1.17,R.Height*1.04);
 
     // Frame the bay with a headland, then scatter smaller beach cobbles.
     for (int32 Side : {-1,1})
@@ -59,6 +65,27 @@ void FWaterLabScene::BuildShore()
         Stone(FVector(X,Y,Beach(X,Y)),Size,Size*Rand(.26f,.59f));
     }
 
+    // Sparse tree cover on the headland leaves the open horizon visible.
+    auto* Pine=SceneAsset<UStaticMesh>(TEXT("/Game/WaterLab/Scans/SM_pine_sapling_small_0"));
+    auto* Bark=Material(TEXT("pine_sapling_small_bark"));
+    auto* Tips=Material(TEXT("pine_sapling_small_twig"));
+    auto* Fern=Material(TEXT("fern_02"));
+    auto* FernMesh=SceneAsset<UStaticMesh>(TEXT("/Game/WaterLab/Scans/SM_fern_02_0"));
+    for (int32 I=0;I<30;++I)
+    {
+        const float X=Rand(-660,1330);
+        const float Height=Rand(287,660)*FMath::Clamp((X+1300)/1350,.72f,1.7f);
+        const float Scale=Height/130;
+        auto* Tree=Place(Pine,Bark,FVector(X,Rand(1090,1630),Height*.5+Rand(74,191)),
+            FRotator(Rand(-7,7),Rand(0,360),Rand(-7,7)),FVector(.83*Scale,.83*Scale,Scale));
+        Tree->SetMaterial(1,Tips);
+    }
+    for (int32 I=0;I<65;++I)
+    {
+        const float X=Rand(-471,1160),Y=Rand(793,952);
+        Place(FernMesh,Fern,FVector(X,Y,Rand(62,124)),FRotator(Rand(-22,25),Rand(0,360),Rand(-30,30)),
+            FVector(Rand(1.35f,3.4f)));
+    }
     const int32 W=GridWidth(384),H=W*3/4;
     const float Dx=24.f/W;
     TArray<float> Bed;
@@ -71,11 +98,11 @@ void FWaterLabScene::BuildShore()
         for (const auto& R : Reef)
         {
             const double D=FMath::Square((X-R.X)/R.Radius)+FMath::Square((Y-R.Y)/R.Radius);
-            Rise=FMath::Max(Rise,R.Height*.80*(1-D*2.5));
+            Rise=FMath::Max(Rise,R.Height*.68*(1-D*3.15));
         }
         Bed.Add(.01*(Beach(X,Y)+Rise));
     }
     Domain->BedMaterial=UMaterialInstanceDynamic::Create(Material(TEXT("Sand")),Domain);
-    if (!Domain->LoadTerrain(W,Dx,0,Bed) || !Domain->SetWaveMaker(3.6f,4.4f,4.5f,.85f))
+    if (!Domain->LoadTerrain(W,Dx,0,Bed) || !Domain->SetWaveMaker(3.15f,4.5f,4.5f,1.25f))
         UE_LOG(LogTemp,Error,TEXT("Could not configure the shore wave tank"));
 }

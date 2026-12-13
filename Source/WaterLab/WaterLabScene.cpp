@@ -62,10 +62,10 @@ void FWaterLabScene::Stone(FVector P,float Radius,float Height)
 }
 
 void FWaterLabScene::LightScene(const TCHAR* Environment,FRotator Direction,float SkyIntensity,
-    float SunIntensity,FLinearColor SunColor)
+    float SunIntensity,FLinearColor SunColor,FLinearColor SkyScale)
 {
     auto* Air=World->SpawnActor<ASkyAtmosphere>()->GetComponent();
-    Air->SetSkyLuminanceFactor(FLinearColor(4.6f,4.8f,5.f));
+    Air->SetSkyLuminanceFactor(SkyScale);
     auto* Sky=World->SpawnActor<ASkyLight>()->GetLightComponent();
     Sky->SetMobility(EComponentMobility::Movable);
     Sky->SourceType=SLS_SpecifiedCubemap;

@@ -8,22 +8,23 @@ float blend=smoothstep(0,5.5,distanceOut);
 float2 slope=0;
 float height=0;
 float k=.46;
-float amplitude=.153;
-[unroll] for (int i=0;i<13;++i)
+float amplitude=.18;
+[unroll] for (int i=0;i<15;++i)
 {
-    float theta=.62*sin(float(i)*4.337+.15);
+    float theta=.95*sin(float(i)*4.337+.15);
     float2 dir=float2(cos(theta),sin(theta));
     float phase=k*dot(p,dir)-sqrt(9.81*k)*Clock+float(i)*14.751;
+    phase+=.65*sin(.29*k*dot(p,float2(dir.y,-dir.x))+.12*Clock+float(i));
     float s,c;
     sincos(phase,s,c);
     // Band-limit displacement to the geometric spacing of the outer rows.
     height+=amplitude*s*(1-smoothstep(.85,2.8,k*(Pitch+.048*distanceOut)));
     slope+=amplitude*k*c*dir*(1-smoothstep(.63,3.6,k*Footprint));
-    amplitude*=.536;
+    amplitude*=.601;
     k*=1.55;
 }
 float z=edge.x+edge.w;
 float t=saturate(distanceOut/5.5);
-slope.x=blend*slope.x-(height-z)*6*t*(1-t)/5.5;
-slope.y*=blend;
+slope.x=lerp(.6,1.,blend)*slope.x-(height-z)*6*t*(1-t)/5.5;
+slope.y*=lerp(.6,1.,blend);
 return float3(slope,lerp(z,height,blend));
