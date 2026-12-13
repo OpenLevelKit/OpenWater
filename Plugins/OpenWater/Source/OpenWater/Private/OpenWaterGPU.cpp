@@ -163,6 +163,19 @@ class FWaterCombineTotalsCS : public FGlobalShader
 };
 IMPLEMENT_GLOBAL_SHADER(FWaterCombineTotalsCS,"/Plugin/OpenWater/OpenWater.usf","CombineTotalsCS",SF_Compute);
 
+// Either ping-pong buffer can hold the last step. Both need copy source
+// usage for snapshots, as do the smaller meter and probe readbacks.
+template<typename T>
+FRDGBufferRef CreateCopySource(FRDGBuilder& Graph,const TCHAR* Name,uint32 Count,const T* Data=nullptr)
+{
+    FRDGBufferDesc Desc=FRDGBufferDesc::CreateStructuredDesc(sizeof(T),Count);
+    Desc.Usage|=EBufferUsageFlags::SourceCopy;
+    auto* Buffer=Graph.CreateBuffer(Desc,Name);
+    // Initial cells belong to the enclosing render command until Graph.Execute().
+    if (Data) Graph.QueueBufferUpload(Buffer,Data,sizeof(T)*Count,ERDGInitialDataFlags::NoCopy);
+    return Buffer;
+}
+
 // Diagnostic clocks start at zero. Resident clocks end at zero and can
 // carry negative debt. Wrap the reference time in double before upload.
 FVector4f WaveParams(const OpenWater::Grid& Grid,double ReferenceTime)
@@ -264,7 +277,7 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
     FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Prepare"),TShaderMapRef<FWaterPrepareCS>(Map),P,Groups);
     if (!Batch.Steps) return Input;
 
-    auto* Output=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FPacket),N),TEXT("OpenWater.B"));
+    auto* Output=CreateCopySource<FPacket>(Graph,TEXT("OpenWater.B"),N);
     TShaderMapRef<FWaterStepCS> Integrate(Map,Batch.StepPermutation);
     for (int32 I=0;I<Batch.Steps;++I)
     {
@@ -314,7 +327,7 @@ TSharedPtr<FWaterGPUJob,ESPMode::ThreadSafe> FWaterGPUJob::Dispatch(const OpenWa
             FRDGBuilder Graph(RHICmdList);
             const uint32 N=Data.Num();
             const uint32 Bytes=N*sizeof(FPacket);
-            auto* Input=CreateStructuredBuffer(Graph,TEXT("OpenWater.A"),sizeof(FPacket),N,Data.GetData(),Bytes);
+            auto* Input=CreateCopySource(Graph,TEXT("OpenWater.A"),N,Data.GetData());
             Input=Simulate(Graph,Input,N,Width,Pitch,Drag,Batch);
             AddEnqueueCopyPass(Graph,&Job->Readback,Input,Bytes);
             Graph.Execute();
@@ -413,7 +426,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
         {
             Owner->CollectMeter();
             FRDGBuilder Graph(Cmd);
-            auto* Input=Initial.Num() ? CreateStructuredBuffer(Graph,TEXT("OpenWater.Initial"),Initial)
+            auto* Input=Initial.Num() ? CreateCopySource(Graph,TEXT("OpenWater.Initial"),N,Initial.GetData())
                 : Graph.RegisterExternalBuffer(Owner->State);
             const FIntVector Groups((N+127)/128,1,1);
             auto* Map=GetGlobalShaderMap(GMaxRHIFeatureLevel);
@@ -448,7 +461,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                 RDG_EVENT_SCOPE_STAT(Graph,OpenWaterMeter,"OpenWater.Meter");
                 // At most 128 partial sums so one final group can combine them.
                 const uint32 MeterGroups=FMath::Min(128u,(N+511u)/512u);
-                auto* Summary=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector4f),MeterGroups),TEXT("OpenWater.Totals"));
+                auto* Summary=CreateCopySource<FVector4f>(Graph,TEXT("OpenWater.Totals"),MeterGroups);
                 auto* T=Graph.AllocParameters<FWaterTotalsCS::FParameters>();
                 T->Count=N;
                 T->MeterGroups=MeterGroups;
@@ -521,7 +534,7 @@ void FWaterProbeJob::Dispatch(TSharedPtr<FWaterResident,ESPMode::ThreadSafe> Own
         [Job=AsShared(),Owner,Indices=MoveTemp(Indices)](FRHICommandListImmediate& Cmd)
         {
             FRDGBuilder Graph(Cmd);
-            auto* Values=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector4f),Job->Count+1),TEXT("OpenWater.ProbeOutput"));
+            auto* Values=CreateCopySource<FVector4f>(Graph,TEXT("OpenWater.ProbeOutput"),Job->Count+1);
             auto* P=Graph.AllocParameters<FWaterProbeCS::FParameters>();
             P->ProbeCount=Job->Count;
             P->InputCells=Graph.CreateSRV(Graph.RegisterExternalBuffer(Owner->State));
