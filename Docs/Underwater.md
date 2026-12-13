@@ -14,6 +14,13 @@ In [Tidepool Cove](Shore.md) or [Driftwood Inlet](Ocean.md), press **U** to swit
 
 The 16-second sequence dives and resurfaces in daylight, then repeats the crossing at sunset. With FFmpeg installed it writes `build/Shore/Dive/OpenWaterDive.mp4`. The output is an offline capture from the engine at 30 frames per simulated second. Use Profile to measure real GPU cost.
 
+To inspect a crossing, replay the same camera and simulated time while writing only the requested PNGs. Frame numbers run from 0 through 479. The samples go to `build/Shore/Dive/Samples` and the controls to `build/Shore/Dive/NoView/Samples`. The full film is untouched.
+
+```powershell
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 80,81,82,83,84,85
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 80,81,82,83,84,85 -NoView
+```
+
 ## Adding the effect to a domain
 
 Use an upright actor with unit scale. Translation and yaw are supported. Call **Set Underwater View** in Blueprint or [SetUnderwaterView](Automation.md) through Unreal MCP. It is off by default. The actor registers a [post-process material](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-materials-in-unreal-engine) when a resident surface exists. Disabling the effect removes that pass. Switching to CPU removes the pass and keeps the preference for the next resident surface. Set Water Optics controls absorption and scattering above and below.

@@ -15,6 +15,7 @@ param(
     [switch]$MobilePreview,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
+    [ValidateRange(0,479)][int[]]$SampleFrames,
     [string]$EngineRoot=$env:UE_59_ROOT,
     [ValidateRange(0,3)][int]$Camera=0,
     [ValidateRange(0,2)][int]$Optics=0,
@@ -26,6 +27,7 @@ $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
     if ($MobilePreview) { $Portable=$true }
+    if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
     if ($Portable -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Effects' -or $Vulkan -or
         $Caustics -or $Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves'))) {
         throw 'Portable and MobilePreview use Creek with Play, Capture or Effects. Omit Vulkan and Caustics.'
@@ -41,7 +43,7 @@ try {
         if ($Action -eq 'Exchange') { $Camera=2 }
     }
     if ($Underwater -and ($Camera -or $Action -notin 'Play','Capture','Profile','Reel')) { throw 'Underwater uses its own camera for Play, Capture, Profile and Reel.' }
-    if ($Underwater -and $Action -eq 'Reel' -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'The underwater movie sets its own camera heights and always uses the post process.' }
+    if ($Underwater -and $Action -eq 'Reel' -and (($NoView -and !$SampleFrames.Count) -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'The dive film sets its own camera heights. Use SampleFrames for a NoView control.' }
     if (!$Underwater -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'Use Underwater with EyeCM or NoView.' }
     if ($NoLoad -and $NoSpray) { throw 'NoLoad already disables spray.' }
     if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
@@ -187,11 +189,24 @@ try {
         New-Item -ItemType Directory -Force Saved/$Film | Out-Null
         $Start=[DateTime]::UtcNow
         if ($Scene -eq 'Creek') { $Options+='-WaterRipple' }
+        $Selected=if ($SampleFrames.Count) { @($SampleFrames | Sort-Object -Unique) } else { 0..479 }
+        if ($SampleFrames.Count) {
+            $Options+="-WaterReelSamples=$($Selected -join ':')"
+            $OutputDir+='/Samples'
+            New-Item -ItemType Directory -Force $OutputDir | Out-Null
+        }
         & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterReel > $OutputDir/reel.log 2>&1
-        if ($LASTEXITCODE -or @(Get-ChildItem Saved/$Film -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Start).Count -ne 480) {
-            throw "Expected 480 frames. Check $OutputDir/reel.log"
+        $Actual=Get-ChildItem Saved/$Film -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Start
+        $Names=foreach ($Index in $Selected) { 'Frame{0:D4}.png' -f $Index }
+        if ($LASTEXITCODE -or !$Actual -or (Compare-Object @($Names) @($Actual.Name))) {
+            throw "Expected $($Selected.Count) new frames. Check $OutputDir/reel.log"
         }
         Assert-WaterLabRender @Settings -Log "$OutputDir/reel.log" -Reel
+        if ($SampleFrames.Count) {
+            $Actual | Copy-Item -Destination $OutputDir
+            Write-Output "Verified $($Selected.Count) frames in $OutputDir"
+            return
+        }
         if ($Underwater -and $Scene -eq 'Shore' -and !$Sunset -and $Waves -eq 'Rolling' -and !$Optics) {
             python Tools/check_dive.py --reel
             if ($LASTEXITCODE) { throw 'Underwater film regression failed' }

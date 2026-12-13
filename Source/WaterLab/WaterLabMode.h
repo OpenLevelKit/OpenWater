@@ -77,6 +77,7 @@ private:
     bool bCapture=false;
     bool bFilm=false;
     int32 FilmFrame=0;
+    TSet<int32> FilmSamples;
     std::vector<float> PreviousRates;
     void Select(int32 Index);
 };

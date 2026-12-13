@@ -27,7 +27,27 @@ void AWaterLabHUD::SelectPlayback()
     else if (Showcase==EShowcase::Inlet && FParse::Param(Args,TEXT("WaterExchange"))) Playback=ERun::Exchange;
     else if (Showcase==EShowcase::Falls && FParse::Param(Args,TEXT("WaterDelivery"))) Playback=ERun::Delivery;
     else if (Showcase==EShowcase::Shore && FParse::Param(Args,TEXT("WaterSwash"))) Playback=ERun::Swash;
-    else if (FParse::Param(Args,TEXT("WaterReel"))) Playback=ERun::Reel;
+    else if (FParse::Param(Args,TEXT("WaterReel")))
+    {
+        Playback=ERun::Reel;
+        FString List;
+        if (FParse::Value(Args,TEXT("WaterReelSamples="),List))
+        {
+            TArray<FString> Parts;
+            List.ParseIntoArray(Parts,TEXT(":"));
+            for (const FString& Part : Parts)
+            {
+                int32 Index=0;
+                if (!LexTryParseString(Index,*Part) || Index<0 || Index>=480)
+                {
+                    UE_LOG(LogTemp,Error,TEXT("Expected film frame 0 through 479"));
+                    FPlatformMisc::RequestExit(false);
+                    return;
+                }
+                FilmSamples.Add(Index);
+            }
+        }
+    }
     else if (FParse::Param(Args,TEXT("WaterProfile"))) Playback=ERun::Profile;
     else if (FParse::Param(Args,TEXT("WaterCapture"))) Playback=ERun::Capture;
 }
@@ -83,8 +103,13 @@ void AWaterLabHUD::RecordShowcase()
     {
         const int32 Frame=Frames-PrerollFrames();
         if (Frame>0 && Frame<=600 && (Frame-1)%150>=30)
-            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
-                FString::Printf(TEXT("%sFilm/Frame%04d.png"),bDive ? TEXT("Dive") : ShowcaseName(),FilmFrame++),false,false);
+        {
+            // Play the entire timeline so waves and camera history stay in sync.
+            if (FilmSamples.IsEmpty() || FilmSamples.Contains(FilmFrame))
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
+                    FString::Printf(TEXT("%sFilm/Frame%04d.png"),bDive ? TEXT("Dive") : ShowcaseName(),FilmFrame),false,false);
+            ++FilmFrame;
+        }
         if (Frame>610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
     else if (Playback==ERun::Profile)
