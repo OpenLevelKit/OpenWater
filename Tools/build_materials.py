@@ -37,7 +37,7 @@ def node(typ,**props):
     n=m.create_material_expression(mat,getattr(u,'MaterialExpression'+typ),-750,pos)
     pos+=220
     if not n: raise RuntimeError(typ)
-    n.set_editor_properties(props)
+    if props: n.set_editor_properties(props)
     return n
 
 def link(src,dst,pin='',output=''):
@@ -186,9 +186,22 @@ def caustics():
                     texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR),
                 Strength=node("ScalarParameter",parameter_name="CausticStrength",default_value=0.))
 
+def finish_water(scatter,absorb,transmission):
+    # Build the inputs first. The editor compiles intermediate graphs and
+    # rejects an empty Single Layer Water output even under Default Lit.
+    def coefficient(name,value):
+        return node("VectorParameter",parameter_name=name,default_value=u.LinearColor(*value,1))
+    inputs=dict(ScatteringCoefficients=coefficient("ScatteringCoefficients",scatter),
+                AbsorptionCoefficients=coefficient("AbsorptionCoefficients",absorb),
+                ColorScaleBehindWater=transmission,PhaseG=constant(.24))
+    output=node("SingleLayerWaterMaterialOutput")
+    for pin,source in inputs.items():
+        link(source,output,pin)
+    mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    finish()
+
 def water():
     begin("M_OpenWater",plugin)
-    output=node("SingleLayerWaterMaterialOutput")
     mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
     placeholder=asset(plugin,'RT_Field',u.TextureRenderTarget2D,u.TextureRenderTargetFactoryNew())
     if placeholder.get_editor_property("render_target_format") != u.TextureRenderTargetFormat.RTF_RGBA32F or placeholder.get_editor_property("size_x") != 8 or placeholder.get_editor_property("size_y") != 8:
@@ -213,17 +226,11 @@ def water():
     link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
     link(custom("Microsurface","return .066+.42*F;",1,F=foam),mp.MP_ROUGHNESS)
     link(constant(0.255),mp.MP_SPECULAR)
-    for pin,default in [("ScatteringCoefficients",(.00028,.00082,.00072)),("AbsorptionCoefficients",(.008,.0037,.0047)),("ColorScaleBehindWater",(1.,1.,1.))]:
-        color=node("VectorParameter",parameter_name=pin,default_value=u.LinearColor(*default,1))
-        if pin=="ColorScaleBehindWater":
-            code=shader("Caustic")
-            axis=node("VectorParameter",parameter_name="DomainX",default_value=u.LinearColor(1,0,0,1))
-            color=custom("Ripple focusing",code,Base=color,S=state,Axis=axis,ToEye=node("CameraVectorWS"),
-                         **params,**caustics())
-        link(color,output,pin)
-    link(constant(.24),output,"PhaseG")
-    mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
-    finish()
+    color=node("VectorParameter",parameter_name="ColorScaleBehindWater",default_value=u.LinearColor(1,1,1,1))
+    axis=node("VectorParameter",parameter_name="DomainX",default_value=u.LinearColor(1,0,0,1))
+    transmission=custom("Ripple focusing",shader("Caustic"),Base=color,S=state,Axis=axis,
+                        ToEye=node("CameraVectorWS"),**params,**caustics())
+    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),transmission)
 
 def completed_age(parameter):
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",
@@ -385,7 +392,6 @@ def underwater():
 
 def offshore():
     begin("M_Offshore")
-    output=node("SingleLayerWaterMaterialOutput")
     mat.set_editor_property("blend_mode",u.BlendMode.BLEND_OPAQUE)
     placeholder=lib.load_asset(plugin+"/RT_Field")
     params=dict(Field=node('TextureObjectParameter',parameter_name="WaterField",texture=placeholder,
@@ -404,12 +410,7 @@ def offshore():
     link(constant(.078),mp.MP_ROUGHNESS)
     link(constant(.255),mp.MP_SPECULAR)
     link(constant((0.,0.,0.)),mp.MP_BASE_COLOR)
-    for pin,default in [("ScatteringCoefficients",(.00031,.0012,.0014)),("AbsorptionCoefficients",(.009,.003,.0022))]:
-        link(node("VectorParameter",parameter_name=pin,default_value=u.LinearColor(*default,1)),output,pin)
-    link(constant((1.,1.,1.)),output,"ColorScaleBehindWater")
-    link(constant(.24),output,"PhaseG")
-    mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
-    finish()
+    finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
 builders={"preview":preview,"water":water,"underwater":underwater,"launch":launch,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
