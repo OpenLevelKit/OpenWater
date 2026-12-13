@@ -1,6 +1,9 @@
 """Regression checks for the image and performance test inputs. No Unreal install required."""
 import copy
 import csv
+import contextlib
+import io
+import json
 import math
 from pathlib import Path
 import sys
@@ -16,6 +19,34 @@ from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from profile import combine, compare, profile
 from unreal_log import read_log
+from validate import SUITES, plan, run
+
+
+class ValidationTests(unittest.TestCase):
+    def test_shared_build_and_backend(self):
+        jobs = list(plan(SUITES))
+        self.assertEqual(len(jobs), len(dict(jobs)))
+        commands = dict(jobs)
+        self.assertIn("build", commands)
+        self.assertNotIn("build", dict(plan(SUITES, skip_build=True)))
+        self.assertNotIn("build", dict(plan(["portable"])))
+        self.assertIn("-Vulkan", commands["vulkan-survey-compare"])
+        self.assertIn("--vulkan", commands["vulkan-survey"])
+        self.assertNotIn("--vulkan", commands["appearance-survey"])
+
+    def test_failed_job_stops_suite(self):
+        steps = [("ok", [sys.executable, "-c", "print(5)"]),
+                 ("failed", [sys.executable, "-c", "raise SystemExit(7)"]),
+                 ("skipped", [sys.executable, "-V"])]
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "job"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(run(steps, folder), 1)
+            result = json.loads((folder / "report.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual([x["exit_code"] for x in result["steps"]], [0, 7])
+            self.assertEqual((folder / "ok.log").read_text().strip(), "5")
+            self.assertFalse((folder / "skipped.log").exists())
 
 
 class CaptureTests(unittest.TestCase):

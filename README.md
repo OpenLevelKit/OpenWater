@@ -71,6 +71,8 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 
 ## Verify changes
 
+On Windows, run `python Tools/validate.py` for the portable checks or `python Tools/validate.py --suite all` for the full local regression run. See [test suites and reports](Docs/Automation.md#regression-suites) to run a subset or get the commands as JSON.
+
 | Command | What it does |
 | --- | --- |
 | `./Tools/test.ps1` | Compile the independent C++ test runner and run 21 scenario checks, six finite pours, a radial impulse, three [wake tests](Docs/Wakes.md), repeated beach run-up and analytical refinement at four resolutions |

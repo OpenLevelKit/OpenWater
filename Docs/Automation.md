@@ -92,3 +92,27 @@ Pause for a repeatable experiment. Use `step` for CPU work in (0,1] seconds. For
 Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, verifies a finite supply before and after landing, breaks the wall, measures the spill, switches to a lake, starts and stops a wave maker, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. It also checks the underwater pass across changes of backend and tests tidal inflow, the reported sea level and a moving pressure field. The native automation suite additionally checks baking against a known collision box.
 
 See [Epic's UE 5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes) for the wider editor toolset system. Treat this integration as experimental.
+
+## Regression suites
+
+Use Python 3.10+ from the repository root. Inspect the commands without launching Unreal on any host. Run them on Windows with PowerShell and MSVC. Close WaterLab before running an engine suite. Install UE 5.9 for every suite except `portable`. Rendering tests need a suitable GPU and FFmpeg on PATH.
+
+```powershell
+python Tools/validate.py --plan --suite all
+python Tools/validate.py
+python Tools/validate.py --suite engine dynamics
+python Tools/validate.py --suite appearance vulkan --skip-build
+python Tools/validate.py --suite all
+```
+
+| Suite | Scope |
+| --- | --- |
+| `portable` (default) | MSVC solver, graphics log checks, Python report tests and source archives |
+| `engine` | D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
+| `dynamics` | Shoreline probes, waterfall delivery, tidal exchange, launch controls and waterline crossings |
+| `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases |
+| `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
+| `mobile` | Seven Windows ES3.1 preview scenarios with fallback checks |
+| `distribution` | Isolated Win64 plugin build and seven cooked game captures |
+
+The [runner](../Tools/validate.py) builds the editor and game once if needed. Use `--skip-build` only for matching binaries. Commands run serially because captures share file names and a GPU. The runner stops at the first failure and returns a nonzero exit code. It prints the path of `build/validation/<UTC time>/report.json` before the first job. Each step records its arguments, result and log name relative to that report. Durations include startup and compilation. Use the dedicated [GPU profiles](Rendering.md#compare-gpu-profiles) to measure frame cost. Logs, reports, screenshots and staged games stay local.

@@ -1,0 +1,113 @@
+"""Run the Windows regression suites serially. Use --plan to inspect commands on any OS."""
+import argparse
+from datetime import datetime, timezone
+import json
+import shutil
+import subprocess
+import sys
+import time
+
+from openwater_version import ROOT, VERSION
+
+SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
+SCENES = ("Creek", "Shore", "Falls", "Inlet", "Survey")
+
+
+def plan(suites, skip_build=False):
+    """Keep each check in its original tool and build WaterLab at most once."""
+    ps = [shutil.which("pwsh.exe") or "powershell.exe", "-NonInteractive", "-NoLogo", "-File"]
+    lab = ps + ["Tools/lab.ps1"]
+    creek = ps + ["Tools/creek.ps1"]
+    python = [sys.executable]
+    if "portable" in suites:
+        yield "solver", ps + ["Tools/test.ps1"]
+        yield "render-logs", ps + ["Tests/test_render_checks.ps1"]
+        yield "metrics", python + ["Tests/test_metrics.py"]
+        yield "archives", python + ["Tools/package.py"]
+    if set(suites) - {"portable"} and not skip_build:
+        yield "build", lab + ["Build"]
+    if "engine" in suites:
+        yield "d3d12", lab + ["Test", "-SkipBuild"]
+        yield "d3d11", lab + ["Test", "-SM5", "-SkipBuild"]
+        yield "mcp", lab + ["MCP", "-SkipBuild"]
+    if "dynamics" in suites:
+        for action in ("Swash", "Delivery", "Exchange", "Wake", "Dive"):
+            yield action.lower(), creek + [action, "-SkipBuild"]
+    for suite in ("appearance", "vulkan"):
+        if suite not in suites:
+            continue
+        vk = suite == "vulkan"
+        if vk:
+            yield "vulkan-sm6", lab + ["Test", "-Vulkan", "-SkipBuild"]
+        for scene in ("Survey",) if vk else SCENES:
+            name = f"{suite}-{scene.lower()}"
+            for mode in ("Compare", "Effects"):
+                args = creek + [mode, "-Scene", scene, "-SkipBuild"]
+                yield f"{name}-{mode.lower()}", args + (["-Vulkan"] if vk else [])
+            check = python + ["Tools/check_render.py", "--scene", scene]
+            yield name, check + (["--vulkan"] if vk else [])
+    if "mobile" in suites:
+        for i in range(7):
+            yield f"preview-{i}", lab + ["Capture", "-MobilePreview", "-GPU", "-SkipBuild", "-Scene", str(i)]
+    if "distribution" in suites:
+        yield "isolated", ps + ["Tools/verify_plugin.ps1"]
+        yield "cooked", ps + ["Tools/standalone.ps1", "-SkipBuild"]
+
+
+def run(steps, folder):
+    folder.mkdir(parents=True)
+    report = dict(version=VERSION, status="running", planned=len(steps), steps=[])
+    output = folder / "report.json"
+
+    def save():
+        temp = output.with_suffix(".tmp")
+        temp.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        temp.replace(output)
+
+    print(output, flush=True)
+    for name, command in steps:
+        step = dict(name=name, command=command, log=f"{name}.log", status="running")
+        report["steps"].append(step)
+        save()
+        start = time.monotonic()
+        print(f"Running {name}", flush=True)
+        with (folder / step["log"]).open("wb") as stream:
+            try:
+                code = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT).returncode
+            except OSError as error:
+                stream.write(str(error).encode("utf-8"))
+                code = 1
+            except KeyboardInterrupt:
+                step["status"] = report["status"] = "interrupted"
+                save()
+                return 130
+        step.update(seconds=round(time.monotonic()-start, 3), exit_code=code,
+                    status="failed" if code else "passed")
+        if code:
+            report["status"] = "failed"
+            save()
+            print(f"Check {folder / step['log']}", file=sys.stderr)
+            return 1
+    report["status"] = "passed"
+    save()
+    print(f"Passed {len(steps)} checks", flush=True)
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--suite", nargs="+", choices=(*SUITES, "all"), default=["portable"])
+    parser.add_argument("--skip-build", action="store_true", help="Reuse current editor and game targets")
+    parser.add_argument("--plan", action="store_true", help="Print the job list as JSON without running anything")
+    args = parser.parse_args()
+    cases = SUITES if "all" in args.suite else args.suite
+    steps = list(plan(cases, args.skip_build))
+    if args.plan:
+        print(json.dumps(dict(steps), indent=2))
+        return 0
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    return run(steps, ROOT / "build" / "validation" / stamp)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
