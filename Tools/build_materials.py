@@ -65,7 +65,7 @@ def finish():
 def scene():
     for name in ["rock_moss_set_01","rock_moss_set_02","rock_face_02","fern_02","river_small_rocks","dead_tree_trunk_02","pine_sapling_small_bark","pine_sapling_small_twig"]:
         begin("M_"+name)
-        if name.startswith(("rock","dead")):
+        if name.startswith(("rock","dead","pine_sapling_small")):
             m.set_material_usage(mat,u.MaterialUsage.MATUSAGE_NANITE)
         def sample(suffix,sampler):
             tex=lib.load_asset(scans+name+"_"+suffix)
