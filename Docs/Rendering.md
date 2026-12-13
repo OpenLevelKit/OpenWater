@@ -12,7 +12,7 @@ From the project root on Windows with UE 5.9 and a D3D12 SM6 GPU, run `./Tools/c
 | --- | --- |
 | C or `-Camera 0` through `-Camera 3` | Switch between four creek views |
 | L | Cycle water reflections through the project default, screen space and disabled |
-| N | Toggle Nanite and fallback proxies for the rock and timber components |
+| N | Toggle Nanite and fallback proxies for the rocks, timber and pines |
 | O or `-Optics 0` through `-Optics 2` | Clear, tannin-stained or coffee optics |
 | Left mouse button | Push the water outward under the cursor. The ray intersects the starting water plane. A dry patch has no response |
 | P | Trigger a fixed impulse visible in the first view |
@@ -26,11 +26,11 @@ From the project root on Windows with UE 5.9 and a D3D12 SM6 GPU, run `./Tools/c
 | SSR.png | Force water screen-space reflections with r.Water.SingleLayer.Reflection 3 |
 | NoReflections.png | Disable that water reflection pass with r.Water.SingleLayer.Reflection 0 |
 | NoGI.png | Disable Lumen diffuse indirect lighting, leave reflections enabled |
-| Fallback.png | Request conventional fallback geometry for rock and wood only |
+| Fallback.png | Request conventional fallback geometry for rocks, timber and pines |
 
 To check interactions and optics, run `./Tools/creek.ps1 Effects -SkipBuild`. It captures Clear.png, Ripple.png, Tannins.png and Coffee.png. With both Compare and Effects rendered at their defaults, use `python Tools/check_render.py` with FFmpeg installed. This camera-specific smoke test checks repeatability, localized reflection changes, diffuse lighting, a visible wave and basic hue and attenuation trends. Keep the same camera, lighting and resolution when comparing runs. The metrics are saved in build/Creek/appearance.json.
 
-The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. The sample counted 369 Nanite proxies for 367 rock placements and two logs, and zero for those components in the fallback capture. The pines and ferns use conventional geometry. The liquid uses a displaced procedural grid. Copying the plugin to another project does not change that project's rendering settings.
+The baseline enables Lumen GI and reflections, mesh distance fields, virtual shadow maps and Nanite through [WaterLab project settings](../Config/DefaultEngine.ini). It uses r.Water.SingleLayer.Reflection 1. Forest Creek checks 369 Nanite proxies for 367 rock placements and two logs. It also checks the 92 pines. Tidepool Cove checks 379 rock and 30 pine proxies. The fallback capture requires zero Nanite proxies in both groups. Ferns use conventional geometry. The liquid uses a displaced procedural grid. Copying the plugin to another project does not change that project's rendering settings.
 
 Epic describes [Single Layer Water](https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine) and [Lumen's mirror reflection constraint for this shading model](https://dev.epicgames.com/documentation/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine). The comparison uses the host's Lumen settings. It does not establish hardware ray tracing or path-traced ground truth. Expect some shimmer at grazing angles and changes to reflections near screen edges.
 
@@ -94,6 +94,12 @@ The largest gain was 16.7% in the dense creek solver. The smaller creek barely c
 ## Compare GPU profiles
 
 Use `./Tools/creek.ps1 Profile -Scene Shore -Widths 384 -Height 1440 -Runs 3 -SkipBuild`. Save the resulting `build/Shore/1440p/profile-384.json` before rebuilding and repeating the command. Pass the two paths to `python Tools/profile.py --compare before.json after.json`. The output gives the percentage change in median and p95 time for each pass. A negative number means less time. The tool rejects mismatched configurations and nonpositive timings. Keep source revisions with your results and inspect individual runs in the per_run_milliseconds array. A short benchmark cannot establish what will happen on other GPUs.
+
+## Nanite pines
+
+The 192 × 144 Forest Creek scene initially reported a virtual shadow map marking queue overflow for non-Nanite meshes. We changed just the two pine meshes and their material usage flags in [the asset commit](https://github.com/devnull9090/OpenWater/commit/84232589bee1fc7b0f25411aa17f423f5c280c4a7603bcb4d8d136337b3f5c6d). The trees use Nanite with Preserve Area to keep the canopy from thinning as triangles drop away. See [Epic’s foliage guidance](https://dev.epicgames.com/documentation/unreal-engine/working-with-naniteenabled-content) for the limitations of masked cards.
+
+Using the same native 1440p camera, driver, solver and three-run method as above, GPU frame medians were 6.419, 6.513 and 6.444 ms before and 5.034, 5.030 and 5.063 ms with the Nanite pines. The warning disappeared. The median GPU frame time decreased by **21.9%**. The median of the GPU p95 values went from 8.651 to 6.193 ms. The Nanite visibility buffer itself took longer, from 0.282 to 0.537 ms at the median. These are measurements for this particular forest and hardware. The N key changes all three groups at once and cannot isolate the pine change.
 
 ## Image checks
 

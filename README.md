@@ -17,7 +17,7 @@ Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU
 
 In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switches between daylight and sunset. Try `./Tools/creek.ps1 Play -Scene Shore -Sunset -Waves Gentle` for a quieter beach.
 
-In either scene, **click** the water to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks and wood between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **Space** pauses the simulation.
+In either scene, **click** the water to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks, wood and pines between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **Space** pauses the simulation.
 
 The launcher prefers an existing cooked game in Saved/StagedBuilds/Windows. After code changes, use the PowerShell command above to build and run the latest source or `./Tools/standalone.ps1` to cook, stage and test a fresh Win64 Development package.
 
@@ -71,7 +71,7 @@ The CPU tests also run with a C++20 compiler on other hosts using the [CI comman
 
 ## Development status
 
-The 0.3.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, waterfalls, ocean coupling and pouring. The water is a single-valued height field. The showcases use Nanite on the surrounding rocks and logs and a displaced procedural mesh for the water.
+The 0.3.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, waterfalls, ocean coupling and pouring. The water is a single-valued height field. The showcases use Nanite on the surrounding rocks, logs and pines and a displaced procedural mesh for the water.
 
 See the [public video review and benchmark criteria](Docs/ReferenceReview.md) for the visual targets and comparison method.
 

@@ -21,7 +21,7 @@ Use a UE 5.9 C++ installation with a D3D12 SM6 GPU. Double-click [Play Tidepool 
 | T | Switch between daylight and sunset. Allow a moment for indirect lighting to settle |
 | Left click or P | Push water at the initial plane under the cursor or at a fixed position |
 | L | Switch the water reflection pass between Lumen, screen space and off |
-| N | Compare the Nanite rocks with fallback geometry |
+| N | Compare the Nanite rocks and pines with fallback geometry |
 | O | Switch among clear coastal water, tannins and coffee |
 | Space | Freeze the wave clock, physics and surface history |
 
@@ -39,7 +39,7 @@ The wave maker accelerates water in a band at the seaward edge. The alongshore p
 
 ## What is simulated
 
-The [beach](../Source/WaterLab/WaterLabShore.cpp) spans 24 × 18 m. It uses 384 × 288 cells at 6.25 cm spacing. Twelve large reef rocks have corresponding rises in the bed. The visual rocks and smaller pebbles do not have exact hulls in the water. The sample counts 379 Nanite rock proxies. The liquid is a displaced grid rendered with Unreal's Single Layer Water shading model.
+The [beach](../Source/WaterLab/WaterLabShore.cpp) spans 24 × 18 m. It uses 384 × 288 cells at 6.25 cm spacing. Twelve large reef rocks have corresponding rises in the bed. The visual rocks and smaller pebbles do not have exact hulls in the water. The sample counts 379 Nanite rock proxies and 30 Nanite pines. The liquid is a displaced grid rendered with Unreal's Single Layer Water shading model.
 
 The wave maker adds momentum without a water source. The closed boundary can reflect outgoing waves. [Offshore geometry](../Source/WaterLab/WaterLabOffshore.cpp) extends the view towards the horizon. It samples the simulated edge, then blends into directional waves over 5.5 m. That extension has no volume, collision, probes or feedback into the solver. The depth-averaged field has one surface height per cell. It cannot represent a curling lip with air beneath it. Expect some steep fronts and visible reflection changes near screen edges.
 
