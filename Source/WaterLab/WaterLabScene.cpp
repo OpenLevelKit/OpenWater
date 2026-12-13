@@ -15,8 +15,8 @@
 #include "Materials/MaterialInterface.h"
 
 FWaterLabScene::FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,
-    TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback)
-    : World(InWorld),Domain(InDomain),Rocks(InRocks),bFallback(bUseFallback)
+    TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback,bool bEvening)
+    : World(InWorld),Domain(InDomain),Rocks(InRocks),bFallback(bUseFallback),bSunset(bEvening)
 {
     for (int32 Set=1;Set<=2;++Set)
         for (int32 I=0;I<5+Set;++I)
@@ -70,6 +70,7 @@ void FWaterLabScene::LightScene(const TCHAR* Environment,FRotator Direction,floa
     Sky->SetMobility(EComponentMobility::Movable);
     Sky->SourceType=SLS_SpecifiedCubemap;
     Sky->SetCubemap(SceneAsset<UTextureCube>(Environment));
+    if (bSunset) Sky->SetSourceCubemapAngle(207);
     Sky->SetIntensity(SkyIntensity);
     Sky->RecaptureSky();
     auto* Sun=World->SpawnActor<ADirectionalLight>(FVector(0,0,1400),Direction);
@@ -78,11 +79,16 @@ void FWaterLabScene::LightScene(const TCHAR* Environment,FRotator Direction,floa
     Light->SetIntensity(SunIntensity);
     Light->SetAtmosphereSunLight(true);
     Light->SetLightColor(SunColor);
-    Light->SetLightSourceAngle(1.6f);
+    Light->SetLightSourceAngle(bSunset ? 2.3f : 1.6f);
     auto* Fog=World->SpawnActor<AExponentialHeightFog>()->GetComponent();
-    Fog->SetFogDensity(0.024f);
+    Fog->SetFogDensity(bSunset ? .012f : .024f);
+    if (bSunset)
+    {
+        Fog->SetFogCutoffDistance(350000);
+        Fog->SetFogMaxOpacity(.21f);
+    }
     Fog->SetFogHeightFalloff(0.16f);
-    Fog->SetFogInscatteringColor(FLinearColor(.33f,.49f,.58f));
+    Fog->SetFogInscatteringColor(bSunset ? FLinearColor(.62f,.34f,.19f) : FLinearColor(.33f,.49f,.58f));
 }
 
 int32 FWaterLabScene::GridWidth(int32 Default) const

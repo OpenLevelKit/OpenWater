@@ -11,7 +11,7 @@ class FWaterLabScene
 {
 public:
     FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,
-        TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback);
+        TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback,bool bEvening);
 
     void BuildCreek();
     void BuildShore();
@@ -22,6 +22,7 @@ private:
     AOpenWaterDomain* Domain;
     TArray<TObjectPtr<UStaticMeshComponent>>& Rocks;
     bool bFallback;
+    bool bSunset;
     FRandomStream Random{3176};
     TArray<UStaticMesh*> Boulder;
     UMaterialInterface* RockA;

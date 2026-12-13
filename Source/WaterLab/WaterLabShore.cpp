@@ -30,8 +30,12 @@ double Beach(double X,double Y)
 
 void FWaterLabScene::BuildShore()
 {
-    LightScene(TEXT("/Game/WaterLab/Scans/secluded_beach"),FRotator(-25,-28,0),1.1f,6.f,
-        FLinearColor(1,.84f,.68f),FLinearColor(.62f,1.06f,1.85f));
+    const TCHAR* Sky=TEXT("/Game/WaterLab/Scans/secluded_beach");
+    if (bSunset)
+        LightScene(TEXT("/Game/WaterLab/Scans/qwantani_sunset_puresky"),FRotator(-6.15,-27,0),
+            .28f,6.6f,FLinearColor(1,.525f,.23f),FLinearColor(1.25f,.93f,.89f));
+    else
+        LightScene(Sky,FRotator(-25,-28,0),1.1f,6.f,FLinearColor(1,.84f,.68f),FLinearColor(.62f,1.06f,1.85f));
     Random.Initialize(3621);
     for (const auto& R : Reef)
         Stone(FVector(R.X,R.Y,Beach(R.X,R.Y)),R.Radius*1.17,R.Height*1.04);
@@ -56,7 +60,10 @@ void FWaterLabScene::BuildShore()
         const auto& R=Reef[I%UE_ARRAY_COUNT(Reef)];
         const double X=R.X+Rand(-185,185),Y=R.Y+Rand(-130,130);
         const float Size=Rand(4,23);
-        Stone(FVector(X,Y,Beach(X,Y)-Size*.19),Size,Size*Rand(.4f,.85f));
+        const float Height=Size*Rand(.4f,.85f);
+        // Replace one pebble at the ledge without reseeding the rest of the beach.
+        if (I==9) Stone(FVector(439,459,5),61,69);
+        else Stone(FVector(X,Y,Beach(X,Y)-Size*.19),Size,Height);
     }
     for (int32 I=0;I<75;++I)
     {
@@ -104,6 +111,6 @@ void FWaterLabScene::BuildShore()
     }
     Domain->SetWindWaves(.093f);
     Domain->BedMaterial=UMaterialInstanceDynamic::Create(Material(TEXT("Sand")),Domain);
-    if (!Domain->LoadTerrain(W,Dx,0,Bed) || !Domain->SetWaveMaker(3.15f,4.5f,4.5f,1.25f))
+    if (!Domain->LoadTerrain(W,Dx,0,Bed))
         UE_LOG(LogTemp,Error,TEXT("Could not configure the shore wave tank"));
 }

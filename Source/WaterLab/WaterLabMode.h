@@ -28,6 +28,9 @@ private:
     int32 Shot=0;
     bool bShowcase=false;
     bool bShore=false;
+    bool bSunset=false;
+    int32 WaveIndex=0;
+    const TCHAR* SelectWaves(int32 Index);
     int32 CaptureFrame=135;
     bool bReel=false;
     bool bFrozen=false;

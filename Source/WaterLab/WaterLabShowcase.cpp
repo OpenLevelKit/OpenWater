@@ -15,14 +15,52 @@
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
 
+namespace
+{
+struct FWaveSetting
+{
+    const TCHAR* Name;
+    OpenWater::WaveMaker Driver;
+};
+
+constexpr FWaveSetting WaveSettings[]={
+    {TEXT("Rolling"),{3.15f,4.5f,4.5f,1.25f}},
+    {TEXT("Oblique"),{3.f,4.3f,4.2f,2.6f}},
+    {TEXT("Gentle"),{2.45f,4.9f,5.5f,1.95f}},
+    {TEXT("Short"),{3.1f,3.45f,3.4f,1.7f}},
+    {TEXT("Off"),{}}
+};
+}
+
+const TCHAR* AWaterLabHUD::SelectWaves(int32 Index)
+{
+    WaveIndex=Index%UE_ARRAY_COUNT(WaveSettings);
+    const auto& W=WaveSettings[WaveIndex].Driver;
+    if (!Domain->SetWaveMaker(W.acceleration,W.period,W.band,W.delay))
+        UE_LOG(LogTemp,Error,TEXT("Could not configure the wave maker"));
+    return WaveSettings[WaveIndex].Name;
+}
+
 void AWaterLabHUD::BuildShowcase()
 {
     bFallback=FParse::Param(FCommandLine::Get(),TEXT("WaterFallback"));
-    FWaterLabScene Scene(GetWorld(),Domain,Rocks,bFallback);
-    if (bShore) Scene.BuildShore();
+    bSunset=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSunset"));
+    FWaterLabScene Scene(GetWorld(),Domain,Rocks,bFallback,bSunset);
+    if (bShore)
+    {
+        Scene.BuildShore();
+        FString Setting;
+        if (FParse::Value(FCommandLine::Get(),TEXT("WaterWaves="),Setting))
+        {
+            for (int32 I=0;I<int32(UE_ARRAY_COUNT(WaveSettings));++I)
+                if (Setting.Equals(WaveSettings[I].Name,ESearchCase::IgnoreCase)) WaveIndex=I;
+        }
+        const TCHAR* Waves=SelectWaves(WaveIndex);
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Waves %s, sunset=%d"),Waves,bSunset);
+    }
     else Scene.BuildCreek();
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
-    CaptureFrame=bShore ? 291 : 135;
+    CaptureFrame=bShore ? 343 : 135;
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
     CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
     if (!Domain->AdvanceResident(0))
@@ -81,7 +119,9 @@ void AWaterLabHUD::FrameShowcase()
     View->GetCameraComponent()->FieldOfView=Camera.Fov;
     const float T=bReel ? FMath::Clamp((Frames%150-30)/119.f,0.f,1.f) : 0.f;
     const FVector Eye=Camera.Eye+T*Camera.Travel;
-    View->SetActorLocationAndRotation(Eye,(Camera.Target-Eye).Rotation());
+    FRotator Aim=(Camera.Target-Eye).Rotation();
+    if (bSunset && Shot!=2) Aim.Pitch+=6;
+    View->SetActorLocationAndRotation(Eye,Aim);
 }
 
 void AWaterLabHUD::SelectOptics(int32 Index)
@@ -110,6 +150,8 @@ void AWaterLabHUD::TickShowcase()
         SelectOptics((Optics+1)%3);
         Notify(Optics==0 ? TEXT("Clear water") : Optics==1 ? TEXT("Tannin-stained water") : TEXT("Coffee"));
     }
+    if (bShore && PlayerOwner->WasInputKeyJustPressed(EKeys::M))
+        Notify(*FString::Printf(TEXT("Wave maker  /  %s"),SelectWaves(WaveIndex+1)));
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::W))
     {
         Domain->SetWindWaves(Domain->WindHeightMetres>0 ? 0 : .093f);
@@ -159,8 +201,8 @@ void AWaterLabHUD::TickShowcase()
             }
         }
     }
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(bReel ? 71 : 127)))
-        Domain->AddWaterImpulse(.727f,.48f,1.02f,2.45f);
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(bReel ? 71 : CaptureFrame-8)))
+        Domain->AddWaterImpulse(bShore ? .61f : .727f,.48f,1.02f,2.45f);
     if (bRipple && bReel && Frames==217)
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
@@ -172,7 +214,11 @@ void AWaterLabHUD::TickShowcase()
     }
     if (++Frames==90)
     {
-        for (const TCHAR* CVar : {TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
+        int32 SizeX=0,SizeY=0;
+        PlayerOwner->GetViewportSize(SizeX,SizeY);
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: View %s %d x %d, camera=%d, optics=%d"),
+            bShore ? TEXT("Shore") : TEXT("Creek"),SizeX,SizeY,Shot,Optics);
+        for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
             TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite")})
         {
             if (auto* Setting=IConsoleManager::Get().FindConsoleVariable(CVar))

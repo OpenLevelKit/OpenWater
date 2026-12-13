@@ -62,5 +62,19 @@ UMaterialInstanceDynamic* FWaterLabScene::AddOffshore()
     }
     Sea->CreateMeshSection(1,Vertices,Indices,Normals,UV,{},{},false);
     Sea->SetMaterial(1,Domain->BedMaterial);
+    if (bSunset)
+    {
+        // Two-sided sky geometry has no stored lighting or collision.
+        constexpr double D=610000.;
+        TArray<FVector> Box={{-D,-D,-D},{D,-D,-D},{D,D,-D},{-D,D,-D},
+                             {-D,-D,D},{D,-D,D},{D,D,D},{-D,D,D}};
+        TArray<int32> Sides={0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,
+                             1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7};
+        Sea->CreateMeshSection(2,Box,Sides,{},{},{},{},false);
+        auto* Sky=UMaterialInstanceDynamic::Create(Material(TEXT("Sunset")),Domain);
+        Sky->SetScalarParameterValue(TEXT("Rotation"),153.f);
+        Sky->SetScalarParameterValue(TEXT("SkyGain"),.09f);
+        Sea->SetMaterial(2,Sky);
+    }
     return Surface;
 }
