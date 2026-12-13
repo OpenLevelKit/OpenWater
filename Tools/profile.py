@@ -19,7 +19,9 @@ def profile(path, width):
     results = {}
     for name in ("GPU/OpenWaterSolver", "GPU/OpenWaterSurface",
                  "GPU/SingleLayerWaterDepthPrepass", "GPU/SingleLayerWater",
-                 "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/Postprocessing", "GPUTime", "FrameTime"):
+                 "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/NaniteBasePass", "GPU/ShadowDepths",
+                 "GPU/ShadowProjection", "GPU/Postprocessing", "GPUTime", "FrameTime",
+                 "GameThreadTime", "RenderThreadTime", "RHIThreadTime"):
         values = sorted(float(row[name]) for row in rows)
         if any(not math.isfinite(v) or v < 0 for v in values) or statistics.median(values) == 0:
             raise RuntimeError(f"Missing timestamps for {name}")

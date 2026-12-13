@@ -19,7 +19,9 @@ from unreal_log import read_log
 class CaptureTests(unittest.TestCase):
     def test_window_and_nearest_rank(self):
         names = ("GPU/OpenWaterSolver", "GPU/OpenWaterSurface", "GPU/SingleLayerWaterDepthPrepass",
-                 "GPU/SingleLayerWater", "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/Postprocessing", "GPUTime", "FrameTime", "GPU/OpenWaterMeter")
+                 "GPU/SingleLayerWater", "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/NaniteBasePass", "GPU/ShadowDepths",
+                 "GPU/ShadowProjection", "GPU/Postprocessing", "GPUTime", "FrameTime", "GameThreadTime",
+                 "RenderThreadTime", "RHIThreadTime", "GPU/OpenWaterMeter")
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "frames.csv"
             with path.open("w", newline="", encoding="utf-8-sig") as stream:
@@ -34,6 +36,7 @@ class CaptureTests(unittest.TestCase):
             summary = profile(path, 384)
             self.assertEqual(summary["sample_frames"], 240)
             self.assertEqual(summary["milliseconds"]["GPUTime"], {"median":219.5,"p95":327})
+            self.assertEqual(summary["milliseconds"]["GameThreadTime"], {"median":219.5,"p95":327})
             self.assertEqual(summary["milliseconds"]["GPU/OpenWaterMeter"], {"median":220,"p95":328,"active_frames":30})
 
     def test_matched_runs(self):
