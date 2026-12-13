@@ -27,7 +27,7 @@ def fetch(pair):
 scenes = {
     "creek": ["rock_moss_set_01","rock_moss_set_02","rock_face_02","fern_02",
               "river_small_rocks","monbachtal_riverbank","pine_sapling_small","dead_tree_trunk_02"],
-    "shore": ["coast_sand_01","secluded_beach"],
+    "shore": ["coast_sand_01","secluded_beach","qwantani_sunset_puresky"],
 }
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--scene", choices=scenes, help="Only fetch files added by this scene")

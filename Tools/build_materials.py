@@ -177,6 +177,20 @@ return base*lerp(1,.42,W);
     link(custom("Sand normals","return normalize(float3(N.xy*lerp(.68,.23,W),N.z));",N=normal,W=wet),mp.MP_NORMAL)
     finish()
 
+def sunset():
+    begin("M_Sunset")
+    mat.set_editor_properties(dict(shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True,is_sky=True))
+    sky=node("TextureSample",texture=lib.load_asset(scans+"qwantani_sunset_puresky"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    direction=custom("Sun bearing","""
+float3 d=-V;
+float a=radians(Rotation);
+return float3(cos(a)*d.x-sin(a)*d.y,sin(a)*d.x+cos(a)*d.y,d.z);
+""",V=node("CameraVectorWS"),Rotation=node("ScalarParameter",parameter_name="Rotation",default_value=165))
+    link(direction,sky,"UVs")
+    link(custom("Sky luminance","return min(90,C*Gain);",C=sky,
+        Gain=node("ScalarParameter",parameter_name="SkyGain",default_value=.14)),mp.MP_EMISSIVE_COLOR)
+    finish()
+
 def offshore():
     begin("M_Offshore")
     output=node("SingleLayerWaterMaterialOutput")
@@ -206,7 +220,7 @@ def offshore():
     finish()
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"water":water,"creek":scene,"shore":shore,"offshore":offshore}
+builders={"water":water,"creek":scene,"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()
