@@ -8,7 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_shore import analyse, samples
-from profile import combine, profile
+from profile import combine, compare, profile
 from unreal_log import read_log
 
 
@@ -39,9 +39,15 @@ class CaptureTests(unittest.TestCase):
         series = combine([normal, slow, normal])
         self.assertEqual(series["milliseconds"], normal["milliseconds"])
         self.assertEqual(len(series["per_run_milliseconds"]), 3)
+        self.assertEqual(compare(normal, slow)["GPUTime"]["median"], 185.71)
+        self.assertEqual(compare(series, series)["GPUTime"]["p95"], 0)
+        with self.assertRaisesRegex(ValueError, "aggregated"):
+            combine([series, series])
         slow["settings"]["output"][1] = 1080
         with self.assertRaisesRegex(ValueError, "Mixed settings"):
             combine([normal, slow])
+        with self.assertRaisesRegex(ValueError, "Mixed settings"):
+            compare(normal, slow)
         with self.assertRaisesRegex(ValueError, "passes differ"):
             combine([normal, dict(normal,milliseconds={})])
 

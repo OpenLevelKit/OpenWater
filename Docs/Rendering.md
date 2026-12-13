@@ -76,6 +76,10 @@ OpenWaterSolver includes preparation, the CFL signal reductions and integration.
 
 The fused kernel lowered median solver time by 22–41% on this machine. Whole-frame changes were mixed. At 64 × 48 the median GPU frame time rose by 0.181 ms despite a solver saving of 0.0042 ms. Lighting and drawing dominate this scene. These figures cannot establish an FPS advantage over other products or predict mobile and console results. See [comparison methodology](ReferenceReview.md).
 
+## Compare GPU profiles
+
+Use `./Tools/creek.ps1 Profile -Scene Shore -Widths 384 -Height 1440 -Runs 3 -SkipBuild`. Save the resulting `build/Shore/1440p/profile-384.json` before rebuilding and repeating the command. Pass the two paths to `python Tools/profile.py --compare before.json after.json`. The output gives the percentage change in median and p95 time for each pass. A negative number means less time. The tool rejects mismatched configurations and nonpositive timings. Keep source revisions with your results and inspect individual runs in the per_run_milliseconds array. A short benchmark cannot establish what will happen on other GPUs.
+
 ## Image checks
 
 The 0.3 camera 0 captures use 1920 × 1080 output on the same desktop GPU. The table gives mean absolute RGB differences from the Lumen render in levels out of 255. Every capture uses the same fixed simulation steps within its scene. The [image tests](../Tools/check_render.py) measure the water and land separately after downsampling to 320 × 180.

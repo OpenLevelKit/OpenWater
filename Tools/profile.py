@@ -60,31 +60,52 @@ def metadata(path):
         settings.update(waves=waves,sunset=bool(int(sunset)))
     return settings
 
-def combine(captures):
-    """Median of run medians and p95s. Never pool frames with different settings."""
+def matched(captures):
+    """Reject different workloads before combining or comparing timings."""
     if len(captures) < 2:
         raise ValueError("Supply at least two captures")
-    metadata = [{k: v for k,v in capture.items() if k != "milliseconds"} for capture in captures]
+    metadata = [{k: v for k,v in capture.items() if k not in ("milliseconds", "per_run_milliseconds")}
+                for capture in captures]
     template = metadata[0]
     if "settings" not in template or any(record != template for record in metadata[1:]):
         raise ValueError("Mixed settings or missing metadata in profile series")
     passes = [capture["milliseconds"] for capture in captures]
     if any(record.keys() != passes[0].keys() for record in passes[1:]):
         raise ValueError("GPU passes differ between captures")
+    for record in passes:
+        for name, stats in record.items():
+            if any(not math.isfinite(stats[k]) or stats[k] <= 0 for k in ("median", "p95")):
+                raise ValueError(f"Invalid {name} timings in profile series")
+    return template, passes
+
+
+def combine(captures):
+    """Take the median of each statistic across independent runs."""
+    template, passes = matched(captures)
+    if "runs" in template:
+        raise ValueError("Cannot combine an already aggregated report")
     result = {}
     for name in passes[0]:
-        stats = {}
-        for key in ("median", "p95"):
-            values = [record[name][key] for record in passes]
-            if not all(math.isfinite(v) and v > 0 for v in values):
-                raise ValueError(f"Invalid {name} {key} in profile series")
-            stats[key] = round(statistics.median(values), 5)
-        result[name] = stats
+        result[name] = {k: round(statistics.median(record[name][k] for record in passes), 5)
+                        for k in ("median", "p95")}
     return dict(**template, runs=len(passes), aggregation="median of runs",
                 milliseconds=result, per_run_milliseconds=passes)
 
 
+def compare(before, after):
+    _, (baseline, candidate) = matched([before, after])
+    changes = {}
+    for name in baseline:
+        changes[name] = {k: round(100 * (candidate[name][k] / baseline[name][k] - 1), 2)
+                         for k in ("median", "p95")}
+    return changes
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--compare":
+        before, after = (json.loads(Path(p).read_text(encoding="utf-8")) for p in sys.argv[2:])
+        print(json.dumps({"time_change_percent":compare(before, after)}, indent=2))
+        sys.exit(0)
     if sys.argv[1] == "--combine":
         output, *inputs = sys.argv[2:]
         captures = [json.loads(Path(path).read_text(encoding="utf-8")) for path in inputs]
