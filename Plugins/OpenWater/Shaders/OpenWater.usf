@@ -56,13 +56,19 @@ float3 Flux(float4 a,float4 b,float2 normal)
     return float3(fa+fb,fa*va+fb*vb+p*normal);
 }
 
-float4 IntegrateCell(uint i)
+// The RDG dispatch count is fixed. Once the shared clock reaches the
+// requested end, only the last buffer's identity matters. These values
+// are above every nonnegative finite speed in IEEE-754 bit order.
+static const uint CopyResult = 0xfffffffeu;
+static const uint SkipResult = 0xffffffffu;
+
+float4 IntegrateCell(uint i, uint signal, out bool finished)
 {
     WaterCell cell=InputCells[i];
     // End a substep exactly at the breach, including when an earlier batch
     // could not process all the time the game requested.
     float endTime=(TimedBreach<=0 && cell.Aux.z<TimedBreach) ? TimedBreach : Duration;
-    float dt=min(endTime-cell.Aux.z,0.42*Pitch/max(0.001,asfloat(MaxSignal[StepIndex])));
+    float dt=min(endTime-cell.Aux.z,0.42*Pitch/max(0.001,asfloat(signal)));
     if (dt>0)
     {
         float4 a=cell.State;
@@ -99,14 +105,34 @@ float4 IntegrateCell(uint i)
         i%Width>=Width/2 && abs(((i/Width)+0.5)/(Count/Width)-0.5)<0.075)
         cell.State.w=0;
     OutputCells[i]=cell;
-    return cell.Aux.z<Duration ? cell.State : 0;
+    finished=cell.Aux.z>=Duration;
+    return finished ? 0 : cell.State;
 }
 
 [numthreads(128,1,1)]
 void IntegrateCS(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex)
 {
+    uint signal=MaxSignal[StepIndex];
+    bool finished=false;
     float4 next=0;
-    if (id.x<Count) next=IntegrateCell(id.x);
+    if (signal>=CopyResult)
+    {
+        if (signal==CopyResult && id.x<Count) OutputCells[id.x]=InputCells[id.x];
+        if (id.x==0 && StepIndex+1<StepCount) MaxSignal[StepIndex+1]=SkipResult;
+    }
+    else if (id.x<Count)
+    {
+        next=IntegrateCell(id.x,signal,finished);
+        // Every cell takes the same dt. A zero signal alone could be a
+        // completely dry grid with a live inlet, so inspect the clock.
+        if (id.x==0 && finished && StepIndex+1<StepCount)
+        {
+            uint remaining=StepCount-StepIndex-1;
+            MaxSignal[StepIndex+1]=(remaining&1u)!=0 ? CopyResult : SkipResult;
+        }
+    }
+    // Keep barriers uniform on SM5. With no remaining work all speeds
+    // are zero, so the reduction leaves the completion marker untouched.
     if (StepIndex+1<StepCount) AccumulateSpeed(next,lane,StepIndex+1);
 }
 
