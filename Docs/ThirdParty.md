@@ -9,6 +9,8 @@ The WaterLab demonstration uses [Poly Haven CC0 assets](https://polyhaven.com/li
 - [Dead Tree Trunk 02](https://polyhaven.com/a/dead_tree_trunk_02)
 - [Fern 02](https://polyhaven.com/a/fern_02)
 - [River Small Rocks](https://polyhaven.com/a/river_small_rocks)
+- [Coast Sand 01](https://polyhaven.com/a/coast_sand_01) supplies the beach color, normal and roughness maps.
+- [Secluded Beach](https://polyhaven.com/a/secluded_beach) supplies the shore skylight.
 - [Monbachtal Riverbank](https://polyhaven.com/a/monbachtal_riverbank)
 
 [Fetch script](../Tools/fetch_scene.py) downloads original files to the local build directory and verifies them against Poly Haven’s metadata. WaterLab imports the geometry, texture maps and environment and supplies its own materials, scene composition and lighting.

@@ -1,5 +1,6 @@
 """Fetch the WaterLab showcase sources from Poly Haven (CC0)."""
 from pathlib import Path
+import argparse
 import hashlib
 import json
 from urllib.request import Request, urlopen
@@ -23,11 +24,19 @@ def fetch(pair):
         path.write_bytes(data)
     print(name, path.stat().st_size, flush=True)
 
+scenes = {
+    "creek": ["rock_moss_set_01","rock_moss_set_02","rock_face_02","fern_02",
+              "river_small_rocks","monbachtal_riverbank","pine_sapling_small","dead_tree_trunk_02"],
+    "shore": ["coast_sand_01","secluded_beach"],
+}
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--scene", choices=scenes, help="Only fetch files added by this scene")
+args = parser.parse_args()
 assets = {}
-for name in ["rock_moss_set_01","rock_moss_set_02","rock_face_02","fern_02","river_small_rocks","monbachtal_riverbank","pine_sapling_small","dead_tree_trunk_02"]:
+for name in (scenes[args.scene] if args.scene else sum(scenes.values(), [])):
     files = json.loads(get("https://api.polyhaven.com/files/"+name))
     if "hdri" in files:
-        assets[name+".hdr"]=files["hdri"]["4k"]["hdr"]
+        assets[name+".hdr"]=files["hdri"]["2k" if name=="secluded_beach" else "4k"]["hdr"]
         continue
     if name=="pine_sapling_small":
         assets[name+".fbx"]=files["fbx"]["1k"]["fbx"]
