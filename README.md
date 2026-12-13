@@ -6,6 +6,8 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 ![Daylight on the beach at Tidepool Cove, rendered in WaterLab with Lumen and Nanite](Docs/tidepool-cove.jpg)
 
+[Watch the waves in daylight and at sunset](Docs/tidepool-motion.webp) · 8 seconds of in-engine footage
+
 ## Run the showcases on Windows
 
 Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Tidepool Cove.cmd** or **Play Forest Creek.cmd**. You can also run either from the repository root.

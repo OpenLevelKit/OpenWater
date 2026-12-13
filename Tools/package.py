@@ -22,6 +22,7 @@ ALLOWED = [
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/breach.png", "Docs/forest-creek.jpg", "Docs/tidepool-cove.jpg", "Docs/tidepool-sunset.jpg",
+    "Docs/tidepool-motion.webp",
     "Tests/*.cpp", "Tests/*.py",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",
     "Tools/*.py", "Tools/*.hlsl", "Tools/*.ps1", "Tools/compare.html", "Tools/launch.cmd",
@@ -49,7 +50,7 @@ def manifest():
             files.add(path.relative_to(ROOT))
     for path in files:
         source = ROOT / path
-        if path.suffix in (".jpg", ".png", ".uasset"):
+        if path.suffix in (".jpg", ".png", ".webp", ".uasset"):
             if source.stat().st_size < 100:
                 raise RuntimeError(f"Empty asset {path}")
             continue
