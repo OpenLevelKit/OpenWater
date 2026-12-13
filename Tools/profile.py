@@ -75,6 +75,9 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    if "WaterLab: r.Shadow.Virtual." in text:
+        settings["virtual_shadows"] = bool(int(match(r"WaterLab: r\.Shadow\.Virtual\.Enable=([01])")[0]))
+        settings["non_nanite_hzb"] = bool(int(match(r"WaterLab: r\.Shadow\.Virtual\.NonNanite\.UseHZB=([01])")[0]))
     if "WaterLab: Caustics" in text:
         active,strength=match(r"WaterLab: Caustics projected=([01]) strength=([\d.]+)")
         if bool(int(active)) != (float(strength)>0):

@@ -43,7 +43,8 @@ void AWaterLabHUD::RecordShowcase()
             ShowcaseName(),SizeX,SizeY,Shot,Optics);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Caustics projected=%d strength=%.3f"),Domain->CausticField ? 1 : 0,Domain->CausticStrength);
         for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
-            TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite")})
+            TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite"),
+            TEXT("r.Shadow.Virtual.Enable"),TEXT("r.Shadow.Virtual.NonNanite.UseHZB")})
         {
             if (auto* Setting=IConsoleManager::Get().FindConsoleVariable(CVar))
                 UE_LOG(LogTemp,Display,TEXT("WaterLab: %s=%s"),CVar,*Setting->GetString());

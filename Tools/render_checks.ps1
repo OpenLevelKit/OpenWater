@@ -48,6 +48,7 @@ function Assert-WaterLabRender {
     $Checks=@(
         "View $Scene $Width x $Height,", "Nanite wet instances $Expected/$Instances, resident=1",
         "Nanite pines $ExpectedPines/$Pines",
+        "r.Shadow.Virtual.Enable=1","r.Shadow.Virtual.NonNanite.UseHZB=0",
         "r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
         "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1"
     )

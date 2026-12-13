@@ -50,10 +50,18 @@ python Tools/check_render.py --scene Survey --vulkan
 
 ### Diagnostics on UE 5.9.0, desktop GPU
 
-- A D3D12 Survey control capture had one GPU page fault during startup. The last active markers included virtual shadow map culling. The crash report could not identify the offending resource. Replaying with D3D debugging and RHI validation did not reproduce it. The cause remains open. See [Epic’s GPU crash diagnostics](https://dev.epicgames.com/documentation/en-us/unreal-engine/dealing-with-a-gpu-crash-when-using-unreal-engine).
+- Two first-frame D3D12 read page faults occurred in different scenes. The [shadow diagnostics](#shadow-diagnostics) identify the active shader. The sample now selects a different shadow visibility test for conventional meshes. The cause remains open.
 - In a separate RHI validation run, some GPU readbacks lacked the required copy-source usage flag. The solver and probe buffers now declare the flag. The automation suite runs with RHI validation and the launchers reject RHI errors even if the process returns success. There is no evidence connecting that validation error to the page fault.
 - On shutdown, Windows Vulkan reported two subresource allocator warnings for a stock Unreal template with no OpenWater plugin. With the plugin loaded, a diagnostic scene also reported two, Survey reported five and Inlet reported six. No individual allocation was identified. The launcher reports these counts and fails on explicit leak diagnostics. The extra warnings in the showcases still need investigation.
 - A first Vulkan capture had an unusually dark deck. Four repeats at frames 90, 91, 92 and 96 showed a lit deck. The [fixed camera check](Wakes.md) now tests deck brightness directly.
+
+### Shadow diagnostics
+
+On UE 5.9.0-61469031, Windows D3D12 SM6, desktop GPU, a Survey launch without hull pressure and a Fern Falls coffee capture both stopped in frame 1. Each Aftermath dump reported one active compute hash, `1436734275071385212`, and a graphics read address translation failure. Neither identified a faulty allocation. The active markers included virtual shadow map work and asynchronous Lumen integration. Earlier debug and RHI validation replays of Survey completed successfully.
+
+To resolve the hash, a local diagnostic commandlet used NullRHI and the UE 5.9 global shader map for PCD3D_SM6. It enumerated global compute permutations with the same renderer settings, extracted the DXBC containers and used the installed [Aftermath SDK](https://docs.nvidia.com/nsight-aftermath/SDK/index.html) to compute their binary hashes. Of 8,910 variants, including 18 from OpenWater, one matched. It was `FCullPerPageDrawCommandsCs`, permutation 3 in `VirtualShadowMapBuildPerPageDrawCommands.usf`. See the installed `Renderer/Private/VirtualShadowMaps/VirtualShadowMapArray.cpp` for the switch between batched shadow culling with and without hierarchical depth. A matching active shader alone does not establish whether the cause is scene data, engine code or the driver. For investigation follow [Epic's GPU crash guidance](https://dev.epicgames.com/documentation/en-us/unreal-engine/dealing-with-a-gpu-crash-when-using-unreal-engine).
+
+[WaterLab](../Config/DefaultEngine.ini) sets `r.Shadow.Virtual.NonNanite.UseHZB=0`. This skips the hierarchical depth test for conventional shadow casters and can add shadow rendering work. Virtual shadow maps, Nanite culling and Lumen remain enabled on the desktop showcase. The setting applies to the sample host only. The runtime plugin never changes consuming projects or drivers. Keep profiles with different shadow settings separate, including older captures that did not record them.
 
 ## How it works
 
