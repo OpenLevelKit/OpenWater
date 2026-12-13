@@ -1,6 +1,6 @@
 # OpenWater development plan
 
-The 0.2 development build includes a [GPU-resident solver](Numerics.md), asynchronous point samples, a [Single Layer Water renderer](Rendering.md), a playable creek and native editor tools. Keep physics, appearance and gameplay sampling independently testable.
+The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchronous point samples, a [Single Layer Water renderer](Rendering.md), a playable creek, [Tidepool Cove](Shore.md) and native editor tools. Keep physics, appearance and gameplay sampling independently testable.
 
 ## Coverage today
 
