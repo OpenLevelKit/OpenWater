@@ -1,11 +1,12 @@
 """Camera 0 visual smoke tests. Requires FFmpeg, Compare and Effects at default settings."""
+import argparse
 import json
 from pathlib import Path
 import statistics
 import struct
 import subprocess
 
-ROOT = Path(__file__).resolve().parents[1] / "build" / "Creek"
+ROOT = Path(__file__).resolve().parents[1] / "build"
 NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple", "Tannins", "Coffee"]
 
 def read_frame(path):
@@ -19,12 +20,17 @@ def read_frame(path):
         raise ValueError(f"Invalid frame for {path.name}")
     return frame
 
-def image(name):
-    frame = read_frame(ROOT / (name + ".png"))
-    def box(x, y, width, height):
-        return b"".join(frame[(i*320+x)*3:(i*320+x+width)*3] for i in range(y,y+height))
+def patch(frame, x, y, width, height):
+    return b"".join(frame[(i*320+x)*3:(i*320+x+width)*3] for i in range(y,y+height))
 
-    return {"frame": frame, "water": box(125,113,60,51), "trees": box(99,6,118,45)}
+
+def image(scene, name):
+    frame = read_frame(ROOT / scene / (name + ".png"))
+    if scene == "Shore":
+        water, land = (162, 60, 125, 55), (35, 14, 80, 18)
+    else:
+        water, land = (125, 113, 60, 51), (99, 6, 118, 45)
+    return {"frame": frame, "water": patch(frame, *water), "land": patch(frame, *land)}
 
 def metrics(reference, frame):
     differences = {k: round(statistics.mean(abs(a-b) for a,b in zip(reference[k],frame[k])), 3)
@@ -33,9 +39,13 @@ def metrics(reference, frame):
     return dict(mean_abs_difference=differences, mean_water_rgb=rgb)
 
 def main():
-    frames = {key: image(key) for key in NAMES}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scene", choices=["Creek", "Shore"], default="Creek")
+    scene = parser.parse_args().scene
+    cases = NAMES + (["NoWind"] if scene == "Shore" else [])
+    frames = {key: image(scene, key) for key in cases}
     report = {key: metrics(frames["Lumen"], value) for key,value in frames.items()}
-    out = ROOT / "appearance.json"
+    out = ROOT / scene / "appearance.json"
     out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     def change(case, region="water"):
         return report[case]["mean_abs_difference"][region]
@@ -43,8 +53,9 @@ def main():
     # Broad differences, allowing small frame-to-frame variation in Lumen.
     tests = {
         "normal repeat": change("Clear","frame") < 4 and change("Clear") < 4,
-        "water reflection response": change("NoReflections") > max(5, 3*change("NoReflections","trees")),
+        "water reflection response": change("NoReflections") > max(5, 3*change("NoReflections","land")),
         "screen space response": change("SSR") > 1,
+        "fallback retains scene": change("Fallback","frame") < 15,
         "indirect response": change("NoGI","frame") > 1,
         "impulse response": change("Ripple") > max(1.2, 2*change("Clear")),
         "tannin response": change("Tannins") > 8,
@@ -53,6 +64,8 @@ def main():
         "tannin hue": report["Tannins"]["mean_water_rgb"][0] > report["Tannins"]["mean_water_rgb"][2],
         "coffee attenuation": sum(report["Coffee"]["mean_water_rgb"]) < sum(report["Clear"]["mean_water_rgb"])
     }
+    if scene == "Shore":
+        tests["wind response"] = change("NoWind") > max(3, 3*change("Clear"), 3*change("NoWind","land"))
     failed = [key for key,value in tests.items() if not value]
     if failed:
         raise SystemExit(f"{', '.join(failed)} failed. Review {out} and the corresponding images.")

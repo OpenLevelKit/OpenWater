@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import statistics
 
-from check_render import read_frame
+from check_render import patch, read_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "Shore"
@@ -53,9 +53,7 @@ def appearance():
     series = []
     for index in range(180,586,45):
         pixels = read_frame(ROOT / "Saved" / "ShoreSeries" / f"Frame{index:04d}.png")
-        def patch(x,y,w,h):
-            return b"".join(pixels[(i*320+x)*3:(i*320+x+w)*3] for i in range(y,y+h))
-        swash, rocks = patch(55,90,156,77), patch(35,14,80,18)
+        swash, rocks = patch(pixels,55,90,156,77), patch(pixels,35,14,80,18)
         white = sum(min(swash[i:i+3])>190 for i in range(0,len(swash),3))
         series.append((swash,rocks,white/(156*77)))
     def motion(k):
