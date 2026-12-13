@@ -23,6 +23,9 @@ AOpenWaterDomain::AOpenWaterDomain()
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
             TEXT("/OpenWater/Materials/M_OpenWater.M_OpenWater"));
         WaterMaterial = Water.Object;
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Portable(
+            TEXT("/OpenWater/Materials/M_OpenWaterPortable.M_OpenWaterPortable"));
+        PortableMaterial=Portable.Object;
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Underwater(
             TEXT("/OpenWater/Materials/M_OpenWaterUnderwater.M_OpenWaterUnderwater"));
         UnderwaterMaterial=Underwater.Object;
@@ -108,7 +111,7 @@ bool AOpenWaterDomain::SetWaterOptics(FLinearColor InAbsorption,FLinearColor InS
     Absorption=InAbsorption;
     Scattering=InScattering;
     UpdatePourTint();
-    for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get()})
+    for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
     {
         if (!Instance) continue;
         Instance->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Absorption);
@@ -121,7 +124,7 @@ bool AOpenWaterDomain::SetWindWaves(float MaxHeightMetres)
 {
     if (!(MaxHeightMetres>=0 && MaxHeightMetres<=.12f)) return false;
     WindHeightMetres=MaxHeightMetres;
-    for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get()})
+    for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
         if (Instance) Instance->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
     return true;
 }
@@ -148,12 +151,28 @@ bool AOpenWaterDomain::CanUseGPU(bool bRequireResidentSurface) const
     return bRequireResidentSurface ? WaterMaterial && SupportsResidentSurface() : FWaterGPUJob::Supported();
 }
 
+bool AOpenWaterDomain::SetPortableSurface(bool Enabled)
+{
+    if (Enabled)
+    {
+        if (!PortableMaterial || SurfaceMaterial || !LeaveResident(false)) return false;
+        bUseGPU=false;
+        bResidentSurface=false;
+        Pending.Reset();
+        Backlog=0;
+    }
+    bPortableSurface=Enabled;
+    if (!Resident && !Grid.cells.empty()) Refresh(true);
+    return true;
+}
+
 bool AOpenWaterDomain::SetResidentSurface(bool Enabled)
 {
     if (!Enabled)
     {
         if (!LeaveResident()) return false;
         bResidentSurface=false;
+        if (PortableMID && !bPortableSurface) Refresh(true);
         return true;
     }
     if (!CanUseGPU(true) || Grid.cells.empty()) return false;
@@ -253,12 +272,12 @@ void AOpenWaterDomain::ReleaseSurface()
     CausticField=nullptr;
 }
 
-bool AOpenWaterDomain::LeaveResident()
+bool AOpenWaterDomain::LeaveResident(bool bRefresh)
 {
     if (!Resident) return true;
     if (!SyncWaterSnapshot()) return false;
     ReleaseSurface();
-    Refresh(true);
+    if (bRefresh) Refresh(true);
     return true;
 }
 
@@ -555,6 +574,15 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
     if (Rebuild || Vertices.Num()!=N)
     {
         Rebuild = true;
+        const bool Fallback=bUseGPU && bResidentSurface && !CanUseGPU(true);
+        if (!Resident && PortableMaterial && !SurfaceMaterial && (bPortableSurface || Fallback))
+        {
+            if (!PortableMID) PortableMID=UMaterialInstanceDynamic::Create(PortableMaterial,this);
+            PortableMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(W*Grid.dx,H*Grid.dx,0));
+            SetWaterOptics(Absorption,Scattering);
+            SetWindWaves(WindHeightMetres);
+        }
+        else PortableMID=nullptr;
         Mesh->ClearAllMeshSections();
         Vertices.SetNum(N);
         Normals.SetNum(N);
@@ -569,6 +597,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             if (X+1<W && Y+1<H) Indices.Append({I,I+W,I+1,I+1,I+W,I+W+1});
         }
     }
+    if (PortableMID) PortableMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));
     const bool Sink = Preset <= EOpenWaterPreset::Breach;
     for (int32 Layer = Rebuild ? 0 : 1; Layer<=1; ++Layer)
     {
@@ -596,6 +625,16 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             const double Dy=Vertices[Y?I-W:I].Z-Vertices[Y+1<H?I+W:I].Z;
             Normals[I]=FVector(Dx,Dy,2*Pitch).GetSafeNormal();
             const auto C = Grid.cells[I];
+            if (Layer && PortableMID)
+            {
+                // Reuse the vertex upload. Depth spans 0..0.5 m, both speed
+                // components span +/-4 m/s and alpha clips the dry shoreline.
+                const float Inv=C.h>OpenWater::Dry ? 1.f/C.h : 0;
+                const auto Pack=[](float V){return uint8(FMath::RoundToInt(FMath::Clamp(V,0.f,255.f)));};
+                Colors[I]=FColor(Pack(C.h*510),Pack(128+31.75f*C.qx*Inv),
+                    Pack(128+31.75f*C.qy*Inv),Pack(C.h*510000));
+                continue;
+            }
             const float Light = FMath::Clamp(float(Normals[I].Dot(FVector(-0.4,-0.45,0.8))),0.f,1.f);
             FLinearColor Color;
             if (Layer)
@@ -635,9 +674,10 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
                 Mesh->CreateMeshSection(0,Vertices,Indices,Normals,Tiled,Colors,{},false);
             }
             else Mesh->CreateMeshSection(Layer,Vertices,Indices,Normals,UVs,Colors,{},false);
-            Mesh->SetMaterial(Layer, Layer && SurfaceMaterial ? SurfaceMaterial.Get() : PreviewMaterial.Get());
+            UMaterialInterface* Material=Layer ? SurfaceMaterial.Get() : BedMaterial.Get();
+            if (Layer && PortableMID) Material=PortableMID;
+            Mesh->SetMaterial(Layer,Material ? Material : PreviewMaterial.Get());
             if (!Layer) Mesh->SetMeshSectionVisible(0,bShowBed);
-            if (!Layer && BedMaterial) Mesh->SetMaterial(0,BedMaterial);
         }
         else Mesh->UpdateMeshSection(Layer,Vertices,Normals,UVs,Colors,{});
     }

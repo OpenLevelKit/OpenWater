@@ -26,7 +26,7 @@ def asset(d,name,cls,factory):
 def begin(name,d=host):
     global mat,pos
     mat=asset(d,name,u.Material,u.MaterialFactoryNew())
-    if name in ("M_OpenWater","M_Offshore"):
+    if name in ("M_OpenWater","M_OpenWaterPortable","M_Offshore"):
         mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_DEFAULT_LIT)
     m.delete_all_material_expressions(mat)
     pos=0
@@ -199,6 +199,22 @@ def finish_water(scatter,absorb,transmission):
         link(source,output,pin)
     mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     finish()
+
+def portable():
+    begin("M_OpenWaterPortable",plugin)
+    mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
+    state=node("VertexColor")
+    detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,UV=node("TextureCoordinate"),
+        Extent=node("VectorParameter",parameter_name="ExtentMetres",default_value=u.LinearColor(16,12,0,1)),
+        Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0),
+        WindHeight=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0))
+    link(state,mp.MP_OPACITY_MASK,output="A")
+    link(custom("Ripple normal","return D.xyz;",D=detail),mp.MP_NORMAL)
+    link(custom("Foam tint","return D.w*float3(.34,.408,.423);",D=detail),mp.MP_BASE_COLOR)
+    link(custom("Surface opacity","return .022+.71*D.w;",1,D=detail),mp.MP_OPACITY)
+    link(custom("Surface roughness","return .085+.39*D.w;",1,D=detail),mp.MP_ROUGHNESS)
+    link(constant(.255),mp.MP_SPECULAR)
+    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1.,1.,1.)))
 
 def water():
     begin("M_OpenWater",plugin)
@@ -413,7 +429,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"underwater":underwater,"launch":launch,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"launch":launch,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

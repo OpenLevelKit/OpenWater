@@ -21,6 +21,7 @@ try {
                       'Content/Materials/M_OpenWaterSheet.uasset','Content/Materials/M_OpenWaterSpray.uasset',
                       'Source/OpenWater/Public/OpenWaterWake.h','Source/OpenWater/Public/OpenWaterTypes.h',
                       'Content/Materials/M_OpenWaterWakeSpray.uasset','Content/Materials/M_OpenWaterUnderwater.uasset',
+                      'Content/Materials/M_OpenWaterPortable.uasset',
                       'Content/Materials/M_OpenWaterPreview.uasset','Content/Materials/RT_Field.uasset',
                       'Content/Materials/M_OpenWater.uasset','Shaders/OpenWater.usf',
                       'Shaders/OpenWaterLight.usf','Shaders/OpenWaterWind.ush','Shaders/OpenWaterRipples.ush') {

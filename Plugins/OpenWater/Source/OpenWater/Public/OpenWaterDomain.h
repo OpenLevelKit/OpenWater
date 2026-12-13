@@ -96,6 +96,14 @@ public:
     /** Keep solver buffers on the GPU and displace a fixed mesh with Single Layer Water. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
     bool bResidentSurface = false;
+    /** Shade CPU vertices with the lightweight water material. A custom surface material takes precedence. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater")
+    bool bPortableSurface = false;
+    /** Select the CPU renderer. Enabling it reads back an active resident domain once. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    bool SetPortableSurface(bool Enabled);
+    UFUNCTION(BlueprintPure, Category="OpenWater")
+    bool IsPortableSurfaceActive() const { return PortableMID!=nullptr; }
     /** Single Layer Water extinction inputs in inverse centimetres. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics",meta=(HideAlphaChannel))
     FLinearColor Absorption = FLinearColor(.008f,.0037f,.0047f);
@@ -240,6 +248,10 @@ private:
     UPROPERTY()
     TObjectPtr<UMaterialInterface> WaterMaterial;
     UPROPERTY()
+    TObjectPtr<UMaterialInterface> PortableMaterial;
+    UPROPERTY(Transient)
+    TObjectPtr<class UMaterialInstanceDynamic> PortableMID;
+    UPROPERTY()
     TObjectPtr<UMaterialInterface> UnderwaterMaterial;
     UPROPERTY(Transient)
     TObjectPtr<class UPostProcessComponent> UnderwaterPass;
@@ -269,7 +281,7 @@ private:
     void UpdatePourMesh(double Clock);
     void UpdatePourTint();
     FOpenWaterStats Latest;
-    bool LeaveResident();
+    bool LeaveResident(bool bRefresh=true);
     double Backlog = 0;
     TArray<FVector> Vertices, Normals;
     TArray<FVector2D> UVs;
