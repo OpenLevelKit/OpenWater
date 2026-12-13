@@ -1,24 +1,29 @@
 # OpenWater for Unreal Engine 5.9
 
-OpenWater is a GPU-resident shallow water simulator and Single Layer Water renderer for Unreal Engine 5.9. Try the forest creek with Lumen and Nanite, or break a sink and measure the spill on the floor. Use C++, Blueprint or Unreal MCP to set up an experiment.
+OpenWater is a GPU-resident shallow water simulator and Single Layer Water renderer for Unreal Engine 5.9. Watch waves wash through a rocky cove, send a ripple down a forest creek or break a sink and measure the spill on the floor. Use C++, Blueprint or Unreal MCP to set up an experiment.
 
 **Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
 
-![Forest Creek in Unreal with Lumen reflections and Nanite boulders](Docs/forest-creek.jpg)
+![Daylight on the beach at Tidepool Cove, rendered in WaterLab with Lumen and Nanite](Docs/tidepool-cove.jpg)
 
-## Run Forest Creek on Windows
+## Run the showcases on Windows
 
-Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Forest Creek.cmd** or run the following in the repository root.
+Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Tidepool Cove.cmd** or **Play Forest Creek.cmd**. You can also run either from the repository root.
 
 ```powershell
-./Tools/creek.ps1 Play
+./Tools/creek.ps1 Play -Scene Shore
+./Tools/creek.ps1 Play -Scene Creek
 ```
 
-**Click** the stream to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks and wood between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **Space** pauses the simulation.
+In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switches between daylight and sunset. Try `./Tools/creek.ps1 Play -Scene Shore -Sunset -Waves Gentle` for a quieter beach.
+
+In either scene, **click** the water to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks and wood between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **Space** pauses the simulation.
 
 The launcher prefers an existing cooked game in Saved/StagedBuilds/Windows. After code changes, use the PowerShell command above to build and run the latest source or `./Tools/standalone.ps1` to cook, stage and test a fresh Win64 Development package.
 
-For a fixed-camera test, run `./Tools/creek.ps1 Compare -SkipBuild` and open `build/Creek/compare.html`. Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg to make a 16-second 1080p flythrough. See the [rendering guide](Docs/Rendering.md) for data flow, material sources, GPU timings and limitations.
+![Forest Creek in Unreal with Lumen reflections and Nanite boulders](Docs/forest-creek.jpg)
+
+For a fixed-camera test, run `./Tools/creek.ps1 Compare -SkipBuild` and open `build/Creek/compare.html`. Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg to make a 16-second 1080p flythrough. Add `-Scene Shore` to either command for the cove. See the [rendering guide](Docs/Rendering.md) for data flow, material sources, GPU timings and limitations.
 
 The launcher looks for the registered 5.9 installation, then the standard Epic Games directory. Set `$env:UE_59_ROOT` to the folder containing Engine to override it. Use `./Tools/lab.ps1 Editor` to work in the editor. The default map is empty by design. Press Play to spawn the diagnostic sample, or place an Open Water Domain actor yourself.
 
@@ -53,8 +58,9 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 | `./Tools/lab.ps1 Test` | Build Win64 game and editor, run Unreal automation including GPU parity, resident simulation, asynchronous probes and terrain tests |
 | `./Tools/lab.ps1 Test -SkipBuild -SM5` | Repeat the simulation, history and editor tests on D3D11 SM5 |
 | `./Tools/lab.ps1 MCP -SkipBuild` | Exercise the native protocol in a disposable editor with Python 3 |
+| `./Tools/creek.ps1 Swash -SkipBuild` | Track the shore with 64 GPU probes, check repeated run-up and retreat, visible foam changes, volume and simulation time |
 | `./Tools/creek.ps1 Effects -SkipBuild` | Render the reference creek, a wave, tannins and coffee. After Compare, run `python Tools/check_render.py` with FFmpeg |
-| `./Tools/creek.ps1 Profile -SkipBuild` | Record 240 GPU timing samples at each of five grid widths using UE's CSV profiler and Python 3 |
+| `./Tools/creek.ps1 Profile -SkipBuild` | Record 240 GPU timing samples at each of five grid widths using UE's CSV profiler and Python 3. Add `-Runs 3` to summarize three matched runs |
 | `./Tools/lab.ps1 Capture -GPU -SkipBuild` | Render a live GPU frame to Saved/Lab.png |
 | `./Tools/film.ps1 -SkipBuild` | Record 630 deterministic CPU frames under Saved/Film and encode build/WaterLab.mp4 with FFmpeg |
 
@@ -64,7 +70,7 @@ The CPU tests also run with a C++20 compiler on other hosts using the [CI comman
 
 ## Development status
 
-The 0.3.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, waterfalls, ocean coupling and pouring. The water is a single-valued height field. The showcase uses Nanite on the surrounding rocks and logs and a displaced procedural mesh for the water.
+The 0.3.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, waterfalls, ocean coupling and pouring. The water is a single-valued height field. The showcases use Nanite on the surrounding rocks and logs and a displaced procedural mesh for the water.
 
 See the [public video review and benchmark criteria](Docs/ReferenceReview.md) for the visual targets and comparison method.
 

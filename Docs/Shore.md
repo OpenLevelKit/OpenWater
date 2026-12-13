@@ -2,6 +2,8 @@
 
 Watch a wave slow over the shoals, split around the reef, then spread across sand. Press **Space** to pause, **T** to switch the light and **L** to compare reflections while the water stays in place.
 
+![A low sun reflected in the same simulated surf at frame 343](tidepool-sunset.jpg)
+
 ## Play on Windows
 
 Use a UE 5.9 C++ installation with a D3D12 SM6 GPU. Double-click [Play Tidepool Cove.cmd](../Play%20Tidepool%20Cove.cmd) to use an existing staged build. If no staged build exists, the launcher builds the sample. To use the latest source directly, run one of these from the project root.
@@ -54,11 +56,11 @@ After a successful build, run from the project root with Python and FFmpeg on PA
 python Tools/check_render.py --scene Shore
 ./Tools/creek.ps1 Reel -Scene Shore -SkipBuild
 ./Tools/creek.ps1 Capture -Scene Shore -Sunset -Height 2160 -SkipBuild
-./Tools/creek.ps1 Profile -Scene Shore -Widths 384,512 -Height 1440 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Widths 384,512 -Height 1440 -Runs 3 -SkipBuild
 ```
 
 - **Swash** follows the two-centimetre depth contour on a 64-point transect at 16 cm spacing. It requests probes every sixth frame for 22 simulated seconds. The test requires at least three advances past 17.76 m and returns to 16.80 m, less than 1 ms of clock error at sample time and relative volume error below 0.00002. Ten matching images check motion against the land and changes in bright coverage. Inspect `build/Shore/swash.json`.
 - **Compare** produces `build/Shore/compare.html`. Slide the divider across the water to compare Lumen, screen space, disabled reflections, disabled indirect light, fallback geometry and wind. **Effects** adds optics and a pulse. The image test uses the default camera, frame and lighting.
 - **Reel** produces `build/Shore/OpenWaterShore.mp4` using 480 frames at 1920 × 1080. The four shots last four seconds each. The last two switch to sunset. Pass `-Sunset` for sunset throughout. Allow about 2 GB for the intermediate PNGs in Saved/ShoreFilm.
 - **Capture** takes `-Camera 0` through `3`, `-Frame 90` through `3600` and output heights 1080, 1440 or 2160. Default frame 343 uses a fixed 1/30 s step. Custom captures use subdirectories under build/Shore.
-- **Profile** records native-resolution GPU timestamps over 240 frames. The script checks the viewport, lighting settings, resident state, Nanite proxy count and completed time. See [benchmark criteria](ReferenceReview.md) before comparing results.
+- **Profile** records native-resolution GPU timestamps over 240 frames per run. With multiple runs the summary includes all run statistics and the median of each statistic across matching runs. The script checks the viewport, lighting settings, resident state, Nanite proxy count and completed time. See [benchmark criteria](ReferenceReview.md) before comparing results.
