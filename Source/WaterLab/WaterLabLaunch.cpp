@@ -19,10 +19,10 @@ struct FFinish
     float Roughness,Metal=0;
 };
 const FFinish Enamel{{226,72,22},.29f};
-const FFinish Cream{{221,224,205},.36f};
+const FFinish Cream{{204,211,199},.36f};
 const FFinish Rubber{{28,34,38},.69f};
 const FFinish Steel{{161,176,181},.25f,.86f};
-const FFinish Glass{{28,56,64},.13f,.35f};
+const FFinish Glass{{32,64,81},.095f,.3f};
 const FFinish Keel{{18,49,65},.29f};
 
 struct FLaunchMesh
@@ -75,10 +75,75 @@ struct FLaunchMesh
         }
     }
 
+    // Horizontal profiles with quarter-circle corners let the windows
+    // rake inwards while keeping the sill, seals and roof watertight.
+    struct Profile
+    {
+        double Back,Front,Beam,Z,Radius;
+        FVector Sample(int I,int Side) const
+        {
+            const bool Forward=I>=5;
+            const double A=(Forward ? 9-I : I)*UE_PI/8;
+            const double W=Radius*(1.-FMath::Cos(A));
+            return FVector(Forward ? Front-W : Back+W,Side*(Beam-Radius*(1.-FMath::Sin(A))),Z);
+        }
+    };
+
+    void Shell(const Profile& Base,const Profile& Top,FFinish Paint,bool bRoof=false)
+    {
+        for (int Side : {-1,1})
+        {
+            const int K=Side==1 ? 9 : 0;
+            Panel(Base.Sample(K,-1),Base.Sample(K,1),Top.Sample(K,1),Top.Sample(K,-1),FVector(Side,0,0),Paint);
+            for (int I=1;I<10;++I)
+            {
+                const FVector A=Base.Sample(I-1,Side),B=Base.Sample(I,Side);
+                const FVector Out=FVector(A.Y-B.Y,B.X-A.X,0)*Side;
+                Panel(A,B,Top.Sample(I,Side),Top.Sample(I-1,Side),Out,Paint);
+                if (bRoof && Side>0)
+                    Panel(Top.Sample(I-1,-1),Top.Sample(I,-1),Top.Sample(I,1),Top.Sample(I-1,1),FVector::UpVector,Paint);
+            }
+        }
+    }
+
+    void Instruments()
+    {
+        constexpr Profile Foot{-63,35,29,25,7},Sill{-60,33,28,34,7},Lip{-57,32,27,41,6},
+            Lower{-57,31,26.5,43,6},Upper{-50,18,22,57,6},Cap{-54,23,25,58,6},Roof{-51,20,23,62,6};
+        Shell(Foot,Sill,Rubber);
+        Shell(Sill,Lip,Cream);
+        Shell(Lip,Lower,Rubber);
+        Shell(Lower,Upper,Glass);
+        Shell(Upper,Cap,Rubber);
+        Shell(Cap,Roof,Enamel,true);
+        for (int S : {-1,1})
+        {
+            for (int X : {-45,-18,12})
+                Rod(FVector(X,S*26.7,43),FVector(X-2,S*22.2,57),1.05,Rubber);
+            // Reflective port and starboard position lamps.
+            const FFinish Lens={S<0 ? FColor(232,45,18) : FColor(9,186,110),.16f};
+            Box(FVector(-40,S*24,60),{6,1.8,1.55},Rubber);
+            Box(FVector(-40,S*25,60),{4.7,1.6,1.1},Lens);
+            Rod(FVector(-43,15*S,63),FVector(9,15*S,63),.85,Steel);
+        }
+        // Cooling fins, antenna and a stepped circular receiver.
+        for (int I=0;I<6;++I) Box(FVector(-37+I*4,0,62.6),{1.25,11,.6},Rubber);
+        Shell({-9,12,10,62,8},{-8,11,9,64,8},Rubber,true);
+        Shell({-7,10,8.5,64,8},{-7,10,8.5,69,8},Cream);
+        Shell({-7,10,8.5,69,8},{-5,8,6.5,72,6},Cream,true);
+        Rod({-27,16,62},{-30,16,98},.95,Rubber);
+        Box({-30,16,98},{1.4,1.4,2},Enamel);
+        Shell({-132,-111,13,-5,5},{-134,-110,14,28,5},Rubber);
+        Shell({-134,-110,14,28,5},{-133,-111,13,32,5},Keel);
+        Shell({-133,-111,13,32,5},{-130,-114,11,36,4},Rubber,true);
+        Rod({89,0,27},{89,0,42},1.8,Steel);
+        Rod({89,-7,42},{89,7,42},1.8,Steel);
+    }
+
     void Build()
     {
         // Continuous chine, boot stripe, orange topsides and rubber fender.
-        constexpr int32 Stations=24;
+        constexpr int32 Stations=48;
         const FFinish Bands[]={Keel,Keel,Cream,Enamel,Rubber,Cream};
         for (int32 S : {-1,1})
         {
@@ -95,7 +160,10 @@ struct FLaunchMesh
                 for (int32 J=0;J<6;++J)
                 {
                     if (I>0)
-                        Panel(Prior[J],P[J],P[J+1],Prior[J+1],FVector(0,S,J==0 ? -1 : 0),Bands[J]);
+                    {
+                        const bool Stripe=J==3 && (I==6 || I==8);
+                        Panel(Prior[J],P[J],P[J+1],Prior[J+1],FVector(0,S,J==0 ? -1 : 0),Stripe ? Cream : Bands[J]);
+                    }
                     else
                         Panel(P[J],P[J+1],FVector(X,0,P[J+1].Z),FVector(X,0,P[J].Z),FVector(-1,0,0),Bands[J]);
                 }
@@ -116,29 +184,7 @@ struct FLaunchMesh
             Rod(FVector(-25,36*S,25),FVector(-25,36*S,40),1,Steel);
             Box(FVector(-81,17*S,27),FVector(17,10,2),Rubber);
         }
-        // Weatherproof instrument housing with dark optical ports.
-        Box({-14,0,32},{49,29,6},Rubber);
-        Box({-11,0,41},{43,26,6},Cream);
-        Box({-9,0,51},{38,24,6},Glass);
-        Box({-8,0,59},{41,27,2},Enamel);
-        for (int32 S : {-1,1})
-        {
-            for (int32 X : {-46,-9,28})
-                Box(FVector(X,S*24,51),{1.5,1,6},Rubber);
-            Box(FVector(-11,S*27,41),{27,.7,2},Enamel);
-        }
-        for (int32 I=0;I<6;++I) Box(FVector(-34+I*4,0,61.5),{1.4,13,.5},Rubber);
-        Box({9,0,63},{10,10,2},Rubber);
-        Rod({9,0,65},{9,0,73},8,Cream);
-        Box({9,0,73},{6,6,.7},Cream);
-        Rod({-27,16,61},{-30,16,98},1,Rubber);
-        Box({-30,16,98},{1.5,1.5,2},Enamel);
-        // A low stern drive and tow fittings.
-        Box({-122,0,14},{10,13,19},Rubber);
-        Box({-122,0,27},{11,14,6},Keel);
-        Box({-122,0,35},{10,13,2},Rubber);
-        Rod({89,0,32},{89,0,42},1.8,Steel);
-        Rod({89,-7,42},{89,7,42},1.8,Steel);
+        Instruments();
     }
 };
 }
@@ -164,8 +210,8 @@ void AWaterLabHUD::BuildLaunch()
     Launch->CreateMeshSection_LinearColor(0,Hull.Points,Hull.Indices,Hull.Normals,Hull.UV,Hull.Colors,{},false);
     Launch->SetMaterial(0,LaunchMID);
     Launch->RegisterComponent();
-    UE_LOG(LogTemp,Display,TEXT("WaterLab: Launch load=%d length=%.3f beam=%.3f head=%.3f speed=%.3f"),
-        !bNoLoad,HullLength,HullBeam,PressureHead,2*HalfRun/TripSeconds);
+    UE_LOG(LogTemp,Display,TEXT("WaterLab: Launch load=%d length=%.3f beam=%.3f head=%.3f speed=%.3f spray=%d"),
+        !bNoLoad,HullLength,HullBeam,PressureHead,2*HalfRun/TripSeconds,int32(Domain->bWakeSpray && !bNoLoad));
 }
 
 void AWaterLabHUD::UpdateLaunch()

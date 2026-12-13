@@ -8,6 +8,7 @@ param(
     [ValidateRange(-75,120)][int]$EyeCM=0,
     [switch]$NoView,
     [switch]$NoLoad,
+    [switch]$NoSpray,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [string]$EngineRoot=$env:UE_59_ROOT,
@@ -31,7 +32,8 @@ try {
     if ($Underwater -and ($Camera -or $Action -notin 'Play','Capture','Profile','Reel')) { throw 'Underwater uses its own camera for Play, Capture, Profile and Reel.' }
     if ($Underwater -and $Action -eq 'Reel' -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'The underwater movie sets its own camera heights and always uses the post process.' }
     if (!$Underwater -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'Use Underwater with EyeCM or NoView.' }
-    if ($NoLoad -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad disables the survey wake in Play, Capture or Profile.' }
+    if ($NoLoad -and $NoSpray) { throw 'NoLoad already disables spray.' }
+    if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
     $NeedsBeach=$Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves')
     if (!$Regression -and !$PSBoundParameters.ContainsKey('Scene') -and $NeedsBeach) { $Scene='Shore' }
     $Coast=$Scene -in 'Shore','Inlet','Survey'
@@ -61,6 +63,7 @@ try {
     if ($Scene -eq 'Survey') {
         if ($Action -eq 'Profile' -and ($Widths | Where-Object { $_ -lt 96 })) { throw 'Survey requires width 96 or higher for four cells across the beam.' }
         if ($NoLoad) { $Options+='-WaterNoLoad' }
+        if ($NoSpray) { $Options+='-WaterNoSpray' }
     }
     if ($Underwater) {
         $Options+=@('-WaterDive',"-WaterDiveZ=$EyeCM")
@@ -74,6 +77,7 @@ try {
     }
     $OutputDir="build/$Scene"
     if ($NoLoad) { $OutputDir+='/NoLoad' }
+    if ($NoSpray) { $OutputDir+='/NoSpray' }
     if ($Action -eq 'Dive') { $OutputDir+='/Dive' }
     if ($Underwater) {
         $OutputDir+="/Dive"
@@ -115,6 +119,7 @@ try {
         return
     }
     if ($NoLoad) { $Settings.NoLoad=$true }
+    if ($NoSpray) { $Settings.NoSpray=$true }
     if ($Action -eq 'Delivery') {
         New-Item -ItemType Directory -Force Saved/FallsSeries | Out-Null
         $Start=[DateTime]::UtcNow
@@ -222,6 +227,10 @@ try {
         $Cases['NoGI']=@('-ExecCmds=r.Lumen.DiffuseIndirect.Allow 0')
         $Cases['Fallback']=@('-WaterFallback')
         if ($Coast) { $Cases['NoWind']=@('-WaterNoWind') }
+        if ($Scene -eq 'Survey') {
+            $Cases['NoLoad']=@('-WaterNoLoad')
+            $Cases['NoSpray']=@('-WaterNoSpray')
+        }
     }
     foreach ($Name in $Cases.Keys) {
         $Extra=$Cases[$Name]
@@ -232,6 +241,10 @@ try {
         if ($Action -eq 'Dive') {
             $Settings.DiveHeight=[int]($Extra[0].Split('=')[1])
             $Settings.NoView=$Extra -contains '-WaterNoView'
+        }
+        if ($Scene -eq 'Survey') {
+            $Settings.NoLoad=$Extra -contains '-WaterNoLoad' -or $NoLoad
+            $Settings.NoSpray=$Extra -contains '-WaterNoSpray' -or $NoSpray
         }
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
@@ -247,6 +260,9 @@ try {
             $Title=if ($Scene -eq 'Inlet') { 'Driftwood Inlet' } elseif ($Scene -eq 'Survey') { 'Survey Launch' } else { 'Tidepool Cove' }
             $Page=$Page.Replace('Forest Creek',$Title).Replace('pines, rocks and fallen timber','pines and rocks')
             $Page=$Page.Replace('</select>','<option value="NoWind">Wind waves off</option></select>')
+        }
+        if ($Scene -eq 'Survey') {
+            $Page=$Page.Replace('<select id="mode">','<select id="mode"><option value="NoLoad">Hull pressure off</option><option value="NoSpray">Spray off</option>')
         }
         if ($Scene -eq 'Falls') { $Page=$Page.Replace('Forest Creek','Fern Falls') }
         Set-Content -Path "$OutputDir/compare.html" -Encoding UTF8 -Value $Page

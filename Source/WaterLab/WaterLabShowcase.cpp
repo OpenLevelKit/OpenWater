@@ -103,8 +103,13 @@ void AWaterLabHUD::BuildShowcase()
         }
     }
     Scene.RegisterProps();
-    bNoLoad=Showcase==EShowcase::Survey && FParse::Param(FCommandLine::Get(),TEXT("WaterNoLoad"));
-    if (Showcase==EShowcase::Survey) { BuildLaunch(); UpdateLaunch(); }
+    if (Showcase==EShowcase::Survey)
+    {
+        bNoLoad=FParse::Param(FCommandLine::Get(),TEXT("WaterNoLoad"));
+        Domain->bWakeSpray=!FParse::Param(FCommandLine::Get(),TEXT("WaterNoSpray"));
+        BuildLaunch();
+        UpdateLaunch();
+    }
     bDive=IsCoast() && FParse::Param(FCommandLine::Get(),TEXT("WaterDive"));
     if (bDive)
     {
@@ -232,6 +237,11 @@ void AWaterLabHUD::TickShowcase()
     }
     if (IsCoast() && PlayerOwner->WasInputKeyJustPressed(EKeys::M))
         Notify(*FString::Printf(TEXT("Wave maker  /  %s"),SelectWaves(WaveIndex+1)));
+    if (Showcase==EShowcase::Survey && !bNoLoad && PlayerOwner->WasInputKeyJustPressed(EKeys::S))
+    {
+        Domain->bWakeSpray=!Domain->bWakeSpray;
+        Notify(Domain->bWakeSpray ? TEXT("Wake spray on") : TEXT("Wake spray off"));
+    }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::W))
     {
         Domain->SetWindWaves(Domain->WindHeightMetres>0 ? 0 : .093f);

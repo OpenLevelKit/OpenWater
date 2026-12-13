@@ -47,6 +47,7 @@ function images(){
   el('reference').alt=el('a').textContent=labels[0];
   el('other').alt=el('b').textContent=labels[1];
 }
+images();
 mode.addEventListener('change',images);
 el('swap').onclick=()=>{flipped=!flipped;images()};
 function split(){frame.style.setProperty('--split',range.value+'%')}

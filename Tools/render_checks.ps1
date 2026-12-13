@@ -10,6 +10,7 @@ function Assert-WaterLabRender {
         [int]$DiveHeight,
         [switch]$NoView,
         [switch]$NoLoad,
+        [switch]$NoSpray,
         [string]$Waves='Rolling'
     )
     $Trace=Get-Content -LiteralPath $Log -Raw
@@ -31,7 +32,11 @@ function Assert-WaterLabRender {
     }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Inlet') { $Checks+='Inlet supply=' }
-    if ($Scene -eq 'Survey') { $Checks+="Launch load=$([int](!$NoLoad))" }
+    if ($Scene -eq 'Survey') {
+        $Checks+="Launch load=$([int](!$NoLoad))"
+        $Spray=[int](!$NoLoad -and !$NoSpray)
+        if ($Trace -notmatch "WaterLab: Launch load=[01] .* spray=$Spray") { throw "Check survey spray in $Log" }
+    }
     if ($Scene -in 'Shore','Inlet','Survey') {
         $Checks+="Waves $Waves, sunset=$([int]$Sunset.IsPresent)"
         if (!$Sunset) { $Checks+='Sky /Game/WaterLab/Scans/secluded_beach' }
