@@ -62,6 +62,13 @@ def finish():
     m.recompile_material(mat)
     if not lib.save_loaded_asset(mat,False): raise RuntimeError(mat.get_name())
 
+def preview():
+    # Standalone diagnostic material with no editor debug dependencies.
+    begin("M_OpenWaterPreview",plugin)
+    mat.set_editor_properties(dict(shading_model=u.MaterialShadingModel.MSM_UNLIT, two_sided=True))
+    link(node("VertexColor"),mp.MP_EMISSIVE_COLOR)
+    finish()
+
 def scene():
     for name in ["rock_moss_set_01","rock_moss_set_02","rock_face_02","fern_02","river_small_rocks","dead_tree_trunk_02","pine_sapling_small_bark","pine_sapling_small_twig"]:
         begin("M_"+name)
@@ -230,7 +237,7 @@ def offshore():
     finish()
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"water":water,"creek":scene,"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"creek":scene,"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

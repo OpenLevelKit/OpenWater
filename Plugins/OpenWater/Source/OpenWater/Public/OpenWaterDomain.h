@@ -82,6 +82,9 @@ public:
     /** Check the active RHI for compute, filtered texture and UAV support. */
     UFUNCTION(BlueprintPure, Category="OpenWater")
     static bool SupportsResidentSurface();
+    /** Check the world feature level as well. For a resident field also require a water material. */
+    UFUNCTION(BlueprintPure, Category="OpenWater")
+    bool CanUseGPU(bool bRequireResidentSurface = false) const;
     /** Enabling starts the resident field. Disabling synchronizes the CPU copy once. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetResidentSurface(bool Enabled);

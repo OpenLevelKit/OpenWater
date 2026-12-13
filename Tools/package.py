@@ -84,7 +84,7 @@ def package(files, runtime):
         names = bundle.namelist()
         prefix = "OpenWater/" if runtime else "OpenWater/Plugins/OpenWater/"
         required = ["LICENSE", "OpenWater.uplugin", "Content/Materials/M_OpenWater.uasset",
-                    "Content/Materials/RT_Field.uasset", "Shaders/OpenWater.usf",
+                    "Content/Materials/M_OpenWaterPreview.uasset", "Content/Materials/RT_Field.uasset", "Shaders/OpenWater.usf",
                     "Source/OpenWater/Public/OpenWaterDomain.h"]
         if bundle.testzip() or any(prefix + item not in names for item in required):
             raise RuntimeError(f"Invalid {name} archive")

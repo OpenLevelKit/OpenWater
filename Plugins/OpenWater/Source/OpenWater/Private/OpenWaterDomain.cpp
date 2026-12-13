@@ -15,11 +15,11 @@ AOpenWaterDomain::AOpenWaterDomain()
     SetRootComponent(Mesh);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Mesh->SetCastShadow(false);
-    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Preview(
-        TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
-    PreviewMaterial = Preview.Object;
     if (!IsRunningCommandlet() || IsRunningCookCommandlet())
     {
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Preview(
+            TEXT("/OpenWater/Materials/M_OpenWaterPreview.M_OpenWaterPreview"));
+        PreviewMaterial = Preview.Object;
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
             TEXT("/OpenWater/Materials/M_OpenWater.M_OpenWater"));
         WaterMaterial = Water.Object;
@@ -41,7 +41,7 @@ void AOpenWaterDomain::BeginPlay()
 void AOpenWaterDomain::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (bResidentSurface && bUseGPU && WaterMaterial && SupportsResidentSurface())
+    if (bResidentSurface && bUseGPU && CanUseGPU(true))
     {
         if (bRunning || !Resident || Resident->bDirty)
             AdvanceResident(bRunning ? FMath::Clamp(DeltaSeconds*TimeScale,0.f,0.1f) : 0.f);
@@ -49,7 +49,7 @@ void AOpenWaterDomain::Tick(float DeltaSeconds)
     }
     if (!LeaveResident()) return;
     if (!bRunning) return;
-    if (!bUseGPU || !FWaterGPUJob::Supported())
+    if (!bUseGPU || !CanUseGPU())
     {
         AdvanceWater(DeltaSeconds * TimeScale);
         return;
@@ -115,6 +115,14 @@ bool AOpenWaterDomain::SupportsResidentSurface()
     return true;
 }
 
+bool AOpenWaterDomain::CanUseGPU(bool bRequireResidentSurface) const
+{
+    // A mobile preview world can use a lower feature level than the editor's RHI.
+    const UWorld* World=GetWorld();
+    if (!World || World->GetFeatureLevel()<ERHIFeatureLevel::SM5) return false;
+    return bRequireResidentSurface ? WaterMaterial && SupportsResidentSurface() : FWaterGPUJob::Supported();
+}
+
 bool AOpenWaterDomain::SetResidentSurface(bool Enabled)
 {
     if (!Enabled)
@@ -123,7 +131,7 @@ bool AOpenWaterDomain::SetResidentSurface(bool Enabled)
         bResidentSurface=false;
         return true;
     }
-    if (!SupportsResidentSurface() || !WaterMaterial || Grid.cells.empty()) return false;
+    if (!CanUseGPU(true) || Grid.cells.empty()) return false;
     bUseGPU=true;
     bResidentSurface=true;
     return AdvanceResident(0);
@@ -195,8 +203,7 @@ bool AOpenWaterDomain::LeaveResident()
 
 bool AOpenWaterDomain::AdvanceResident(float Seconds)
 {
-    if (!(Seconds>=0 && Seconds<=1) || Grid.cells.empty() || !bUseGPU || !bResidentSurface ||
-        !WaterMaterial || !SupportsResidentSurface()) return false;
+    if (!(Seconds>=0 && Seconds<=1) || Grid.cells.empty() || !bUseGPU || !bResidentSurface || !CanUseGPU(true)) return false;
     if (!Resident)
     {
         Pending.Reset();
@@ -430,7 +437,7 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
     Info.RemovedLitres = 1000 * Grid.removed;
     Info.ErrorLitres = Info.Litres + Info.RemovedLitres - Info.AddedLitres - 1000 * Grid.initial;
     Info.bBroken = Grid.broken;
-    Info.bGPUActive = bUseGPU && FWaterGPUJob::Supported();
+    Info.bGPUActive = bUseGPU && CanUseGPU();
     return Info;
 }
 
