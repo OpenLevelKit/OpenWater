@@ -50,6 +50,15 @@ void AOpenWaterDomain::BeginPlay()
     ResetWater();
 }
 
+void AOpenWaterDomain::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    // Drop game-thread ownership while the renderer is still running.
+    // In-flight render commands retain their jobs until submission finishes.
+    Pending.Reset();
+    ReleaseSurface();
+    Super::EndPlay(EndPlayReason);
+}
+
 void AOpenWaterDomain::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
