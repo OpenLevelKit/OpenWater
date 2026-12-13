@@ -89,12 +89,13 @@ try {
     Assert-WaterLabBackend -Log build/automation.log -Vulkan:$Vulkan -SM5:$SM5
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
-    foreach ($Required in 'OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.Editor.Tools','OpenWater.Simulation.Conservation') {
+    foreach ($Required in 'OpenWater.GPU.Caustics','OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.Editor.Tools','OpenWater.Simulation.Conservation') {
         if (!($Results.tests | Where-Object { $_.fullTestPath -eq $Required -and $_.state -eq 'Success' })) {
             throw "Missing or failed $Required in $Report"
         }
     }
-    if (!(Select-String -Quiet -Path build/automation.log -Pattern 'Crest foam') -or
+    if (!(Select-String -Quiet -Path build/automation.log -Pattern 'Projected light mean=') -or
+        !(Select-String -Quiet -Path build/automation.log -Pattern 'Crest foam') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Wake oblique frame 45') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Ocean river relative depth L1') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Ledger 150 s') -or
