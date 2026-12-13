@@ -107,11 +107,11 @@ The 0.3 camera 0 captures use 1920 × 1080 output on the same desktop GPU. The t
 
 | Change | Forest Creek water | Forest Creek land | Tidepool Cove water | Tidepool Cove land |
 | --- | ---: | ---: | ---: | ---: |
-| Same settings, new process | 0.20 | 0.12 | 0.01 | 0.02 |
-| Water reflections off | 35.22 | 0.11 | 59.41 | 0.02 |
-| Nanite fallback meshes | 0.77 | 0.62 | 1.08 | 6.31 |
+| Same settings, new process | 0.12 | 0.11 | 0.02 | 0.18 |
+| Water reflections off | 34.81 | 0.15 | 59.41 | 0.03 |
+| Nanite fallback meshes | 5.83 | 25.25 | 1.07 | 10.12 |
 
-These values help distinguish a visible setting change from run-to-run variation. They do not measure physical accuracy. The shore test also checks an area below the incoming crest. The wet bed used to glint through the water, creating repeated bright patches. The sand material now fades the exposed film's specular response between 4 and 105 mm of water depth. At the same pre-adjustment light angle the patch's bright fraction dropped from 27.3% to zero. The test allows up to 9% under the default lighting.
+The fallback test includes the masked pine canopy, which changes both the visible foliage and the shadows it casts. These values help distinguish a visible setting change from run-to-run variation. They do not measure physical accuracy. The shore test also checks an area below the incoming crest. The wet bed used to glint through the water, creating repeated bright patches. The sand material now fades the exposed film's specular response between 4 and 105 mm of water depth. At the same pre-adjustment light angle the patch's bright fraction dropped from 27.3% to zero. The test allows up to 9% under the default lighting.
 
 ## Rebuild art assets
 
