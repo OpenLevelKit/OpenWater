@@ -3,10 +3,12 @@
 > Free, MIT-licensed Unreal Engine 5.9 water simulation for hobbyists, studios and AI-assisted projects. Optional donations and commercial sponsorship. No revenue threshold.
 
 - [Quick start and tested features](README.md)
+- [Tidepool Cove, playable waves, lighting controls and shoreline regression](Docs/Shore.md)
 - [GPU-resident water, Single Layer Water optics, Lumen and Nanite sample](Docs/Rendering.md)
 - [MIT license and optional sponsorship](Docs/Licensing.md)
 - [Simulation math and verification](Docs/Numerics.md)
 - [Unreal MCP, Blueprint, async probes and terrain](Docs/Automation.md)
+- [Public reference review and fair performance comparisons](Docs/ReferenceReview.md)
 - [Agent skill](.agents/skills/openwater/SKILL.md)
 - [Contribution guidance](CONTRIBUTING.md)
 - [Roadmap and platform coverage](Docs/Roadmap.md)

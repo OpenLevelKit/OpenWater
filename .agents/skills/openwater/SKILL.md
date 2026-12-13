@@ -16,6 +16,12 @@ Use the selected project's Unreal MCP connection. Discover `OpenWaterAgents.Open
 - Use SetWaveMaker for periodic waves on the negative X side of a lake or beach. Use SI units, keep bandMetres between two cells and half the grid width and set peakAcceleration to zero to stop. Use ImpulseWater for a radial kick without changing volume. The radius is in metres. PaintFlow uses a normalized radius and a signed depth rate. Check the volume ledger after a sequence of either.
 - BakeWaterTerrain replaces initial conditions and requires visibility collision under every point. Use it only for requested edits. Flow brushes affect the current simulation and reset on reconstruction. Do not save a level or publish a patch without authorization.
 
+## Checking the shore
+
+Use `./Tools/creek.ps1 Play -Scene Shore` for [Tidepool Cove](../../../Docs/Shore.md). The M key cycles physical wave settings. The W key toggles small wind waves and T changes the lighting. For captures use `-Sunset`, `-Camera 0` through `3` and `-Waves Rolling`, `Oblique`, `Gentle`, `Short` or `Off`. Default captures share camera 0. After an editor build, use `./Tools/creek.ps1 Swash -SkipBuild` for the probe and image series. Run Compare and Effects with `-Scene Shore`, then `python Tools/check_render.py --scene Shore`. The offshore mesh is visual. Use the simulated grid for probes and volume checks.
+
+For profiles specify the scene, grid widths, camera and height. Save the JSON settings with each timing. Check scheduled versus completed time. Compare matching scenes and hardware using the [benchmark criteria](../../../Docs/ReferenceReview.md).
+
 ## Working on rendering
 
 Launch `./Tools/creek.ps1 Play` for Forest Creek. Use the mouse or P for a wave, C to change view, O for optics, L for reflections and N for rock and timber geometry. Use SetWaterOptics to change extinction coefficients in inverse centimetres. Use SetWindWaves for short visual waves. The maximum displacement is 0.12 m. Use SetWaveMaker when probes and volume tests need physical motion. Review [rendering](../../../Docs/Rendering.md) before editing shader graphs. Compare matching frames with `./Tools/creek.ps1 Compare -SkipBuild` and collect GPU timestamps with `./Tools/creek.ps1 Profile -SkipBuild`. Run `./Tools/creek.ps1 Effects -SkipBuild` at default settings after Compare and use `python Tools/check_render.py` with FFmpeg to verify the rendered differences. Keep captures and raw profiles out of source packages.
