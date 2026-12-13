@@ -30,6 +30,17 @@ struct OPENWATER_API FOpenWaterStats
     double RemovedLitres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double ErrorLitres = 0;
+    /** Finite source volumes at Seconds. Landed water already contributes to AddedLitres. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
+    double PourStoredLitres = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
+    double PourAirborneLitres = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
+    double PourLandedLitres = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
+    double PourFirstImpactSeconds = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Pour")
+    FVector2D PourImpactUV = FVector2D::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     bool bBroken = false;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
@@ -153,6 +164,10 @@ public:
     /** Drive a strip along the negative X edge. Acceleration in m/s², phase lag in radians across Y. Zero acceleration stops it. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetWaveMaker(float PeakAcceleration, float PeriodSeconds=4.4f, float BandMetres=4.5f, float PhaseLag=0);
+    /** Emit a finite horizontal sheet along local +X. UV specifies the lip. Drop ends at a fixed receiving plane. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Pour")
+    bool StartWaterPour(float U, float V, float DropMetres, float SpeedMetresPerSecond,
+        float WidthMetres, float LitresPerSecond, float DurationSeconds);
     /** Set a disk source in normalized XY. Negative metres per second drain the disk. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetFlow(float U, float V, float Radius, float MetresPerSecond);

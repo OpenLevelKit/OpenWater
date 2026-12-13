@@ -250,7 +250,8 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         Grid.BreakWall();
         Refresh(true);
     }
-    const float Signal=Grid.scene<=OpenWater::Scene::Breach ? 2.8f : 5.5f;
+    float Signal=Grid.scene<=OpenWater::Scene::Breach ? 2.8f : 5.5f;
+    if (Grid.pour.Pending(Latest.Seconds)) Signal=FMath::Max(Signal,Grid.pour.signal);
     const int32 Steps=Seconds>0 ? FMath::Clamp(FMath::CeilToInt(Seconds*Signal/(0.42f*Grid.dx))+1,1,
         FMath::Clamp(MaxResidentSteps,1,64)) : 0;
     Resident->Advance(Grid,Seconds,Steps,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
@@ -380,6 +381,19 @@ bool AOpenWaterDomain::SetWaveMaker(float PeakAcceleration,float PeriodSeconds,f
     return Grid.SetWaveMaker({PeakAcceleration,PeriodSeconds,BandMetres,PhaseLag});
 }
 
+bool AOpenWaterDomain::StartWaterPour(float U,float V,float DropMetres,float SpeedMetresPerSecond,
+    float WidthMetres,float LitresPerSecond,float DurationSeconds)
+{
+    // Start after already scheduled work. Never replace an older pour until
+    // the completed clock confirms that the last packet has reached the pool.
+    if (Resident && Grid.pour.Pending(Latest.Seconds)) return false;
+    const OpenWater::PourSource Source{U,V,DropMetres,SpeedMetresPerSecond,WidthMetres,LitresPerSecond*.001f,DurationSeconds};
+    const double Start=Resident ? Resident->Scheduled : Grid.time;
+    if (!Grid.pour.Begin(Source,Start,Grid.width,Grid.height,Grid.dx)) return false;
+    Pending.Reset();
+    return true;
+}
+
 bool AOpenWaterDomain::SetFlow(float U, float V, float Radius, float MetresPerSecond)
 {
     if (!(U>=0 && U<=1 && V>=0 && V<=1 && Radius>0 && Radius<=1 &&
@@ -421,23 +435,32 @@ FVector4 AOpenWaterDomain::SampleWater(float U, float V) const
 
 FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
 {
+    FOpenWaterStats Info;
     if (Resident)
     {
-        FOpenWaterStats R=Latest;
-        R.ScheduledSeconds=Resident->Scheduled;
-        R.bBroken=Grid.broken;
-        R.ErrorLitres=R.Litres+R.RemovedLitres-R.AddedLitres-1000*Grid.initial;
-        return R;
+        Info=Latest;
+        Info.ScheduledSeconds=Resident->Scheduled;
     }
-    FOpenWaterStats Info;
-    Info.Seconds = Grid.time;
-    Info.ScheduledSeconds = Grid.time;
-    Info.Litres = 1000 * Grid.Volume();
-    Info.AddedLitres = 1000 * Grid.added;
-    Info.RemovedLitres = 1000 * Grid.removed;
-    Info.ErrorLitres = Info.Litres + Info.RemovedLitres - Info.AddedLitres - 1000 * Grid.initial;
-    Info.bBroken = Grid.broken;
-    Info.bGPUActive = bUseGPU && CanUseGPU();
+    else
+    {
+        Info.Seconds=Info.ScheduledSeconds=Grid.time;
+        Info.Litres=1000*Grid.Volume();
+        Info.AddedLitres=1000*Grid.added;
+        Info.RemovedLitres=1000*Grid.removed;
+        Info.bGPUActive=bUseGPU && CanUseGPU();
+    }
+    Info.bBroken=Grid.broken;
+    Info.ErrorLitres=Info.Litres+Info.RemovedLitres-Info.AddedLitres-1000*Grid.initial;
+    const auto& Pour=Grid.pour;
+    if (Pour.source.flow>0)
+    {
+        const auto V=Pour.Volumes(Info.Seconds);
+        Info.PourStoredLitres=1000*V.stored;
+        Info.PourAirborneLitres=1000*V.airborne;
+        Info.PourLandedLitres=1000*V.landed;
+        Info.PourFirstImpactSeconds=Pour.FirstImpact();
+        Info.PourImpactUV=FVector2D((Pour.x0+Pour.x1)*.5/Grid.width,(Pour.y0+Pour.y1)*.5/Grid.height);
+    }
     return Info;
 }
 

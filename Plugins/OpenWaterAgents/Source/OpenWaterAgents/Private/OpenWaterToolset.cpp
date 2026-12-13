@@ -188,6 +188,16 @@ FWaterReport UOpenWaterToolset::ImpulseWater(const FString& Id,float U,float V,f
     return Report(Actor,U,V);
 }
 
+FWaterReport UOpenWaterToolset::PourWater(const FString& Id,float U,float V,float DropMetres,float SpeedMetresPerSecond,
+    float WidthMetres,float LitresPerSecond,float DurationSeconds)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->StartWaterPour(U,V,DropMetres,SpeedMetresPerSecond,WidthMetres,LitresPerSecond,DurationSeconds))
+        return Failure(TEXT("Check Id, positive source settings, space for the landing or a pour still in progress."));
+    const auto UV=Actor->GetWaterStats().PourImpactUV;
+    return Report(Actor,float(UV.X),float(UV.Y));
+}
+
 FWaterReport UOpenWaterToolset::SetWindWaves(const FString& Id,float MaxHeightMetres)
 {
     auto* Actor=FindWater(Id);
@@ -361,6 +371,25 @@ bool FWaterToolTest::RunTest(const FString&)
         Actor->ResetWater();
         Actor->AdvanceResident(0);
         TestTrue(TEXT("Reset clears history"),ReadFoam()==0);
+        TestFalse(TEXT("Reject pour outside pool"),T::PourWater(R.Id,.99f,.5f,1,2,1,300,.6f).Error.IsEmpty());
+        const auto Pour=T::PourWater(R.Id,.2f,.5f,1,2,1,300,.6f);
+        TestTrue(TEXT("Accept pour"),Pour.Error.IsEmpty() && FMath::Abs(Pour.Stats.PourStoredLitres-180)<.001);
+        TestFalse(TEXT("Reject overlapping pour"),T::PourWater(R.Id,.2f,.5f,1,2,1,300,.6f).Error.IsEmpty());
+        for (int32 I=0;I<7;++I) Actor->AdvanceResident(.05f);
+        TestTrue(TEXT("No foam mid-flight"),ReadFoam()==0);
+        if (!TestTrue(TEXT("Read mid-flight"),Actor->SyncWaterSnapshot())) return false;
+        const auto Aloft=Actor->GetWaterStats();
+        TestTrue(TEXT("Pour in flight"),FMath::Abs(Aloft.PourAirborneLitres-105)<.001 && Aloft.AddedLitres==0);
+        for (int32 I=0;I<6;++I) Actor->AdvanceResident(.05f);
+        TestTrue(TEXT("Impact aerates pool"),ReadFoam()>.6f);
+        for (int32 I=0;I<12;++I) Actor->AdvanceResident(.05f);
+        if (!TestTrue(TEXT("Read settled delivery"),Actor->SyncWaterSnapshot())) return false;
+        const auto Delivered=Actor->GetWaterStats();
+        TestTrue(TEXT("Pour reaches pool"),FMath::Abs(Delivered.AddedLitres-180)<.01 && Delivered.PourAirborneLitres==0);
+        TestTrue(TEXT("Pour ledger"),FMath::Abs(Delivered.ErrorLitres)<.1);
+        Actor->ResetWater();
+        Actor->AdvanceResident(0);
+        TestTrue(TEXT("Reset clears supply"),Actor->GetWaterStats().PourLandedLitres==0);
         TestTrue(TEXT("Drain entire test pool"),Actor->SetFlow(.5f,.5f,1,-1.f));
         Actor->AdvanceResident(.25f);
         const auto Wetness=[Actor]()

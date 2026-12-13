@@ -138,6 +138,21 @@ assert after["velocityX"]>.1
 handoff = water("ControlWater",id=key,action="diagnostic")
 assert not handoff["stats"]["bResident"]
 assert abs(handoff["stats"]["litres"]-gpu["stats"]["litres"])<0.001
-print(json.dumps(dict(spill=spill,source=result,resident=gpu,probe=probe),indent=2))
+water("ConfigureWater",id=key,scenario="sink",width=64)
+water("ControlWater",id=key,action="resident")
+issued = water("PourWater",id=key,u=.22,v=.5,dropMetres=.19,speedMetresPerSecond=.54,
+               widthMetres=.023,litresPerSecond=.35,durationSeconds=.521)
+assert abs(issued["stats"]["pourStoredLitres"]-.18235)<1.e-6
+assert .196 < issued["stats"]["pourFirstImpactSeconds"] < .197
+for _ in range(3):
+    water("ControlWater",id=key,action="gpu_step",seconds=.05)
+air = water("ControlWater",id=key,action="sync")["stats"]
+assert abs(air["pourAirborneLitres"]-.0525)<1.e-6 and air["addedLitres"]==0
+for _ in range(13):
+    water("ControlWater",id=key,action="gpu_step",seconds=.05)
+delivery = water("ControlWater",id=key,action="sync")["stats"]
+assert delivery["pourAirborneLitres"]==0 and abs(delivery["addedLitres"]-.18235)<1.e-5
+assert abs(delivery["errorLitres"])<.001
+print(json.dumps(dict(spill=spill,source=result,resident=gpu,probe=probe,delivery=delivery),indent=2))
 if process.wait(timeout=90):
     raise RuntimeError("Unreal exited with an error, see build/mcp.log")
