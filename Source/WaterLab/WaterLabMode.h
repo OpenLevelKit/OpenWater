@@ -40,6 +40,8 @@ private:
     bool bFrozen=false;
     bool bProfile=false;
     bool bSwash=false;
+    bool bDive=false;
+    float DiveHeight=0;
     bool bDelivery=false;
     int32 DeliveryWarmup=0;
     void CheckDelivery();

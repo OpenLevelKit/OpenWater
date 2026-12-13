@@ -312,6 +312,35 @@ return float3(cos(a)*d.x-sin(a)*d.y,sin(a)*d.x+cos(a)*d.y,d.z);
         Gain=node("ScalarParameter",parameter_name="SkyGain",default_value=.14)),mp.MP_EMISSIVE_COLOR)
     finish()
 
+def underwater():
+    begin("M_OpenWaterUnderwater",plugin)
+    mat.set_editor_properties(dict(material_domain=u.MaterialDomain.MD_POST_PROCESS,
+        blendable_location=u.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM))
+    placeholder=lib.load_asset(plugin+"/RT_Field")
+    def texture(label):
+        return node("TextureObjectParameter",parameter_name=label,texture=placeholder,
+                    sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    def vector(label,rgb):
+        return node("VectorParameter",parameter_name=label,default_value=u.LinearColor(*rgb,1))
+    field=texture("WaterField")
+    pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.0625)
+    clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.)
+    axis=vector("DomainX",(1,0,0))
+    near=custom("Near plane in simulation coordinates",shader("ViewRay"),
+        Axis=axis,Origin=vector("DomainOrigin",(0,0,0)),Eye=node("CameraPositionWS"),
+        ToEye=node("CameraVectorWS"),Field=field,Pitch=pitch)
+    coord=custom("Surface location","return Point.xy;",2,Point=near)
+    wind=wind_waves(dict(Field=field,Coord=coord,Pitch=pitch,Clock=clock))
+    image=custom("Waterline and extinction",shader("Underwater"),
+        Scene=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_POST_PROCESS_INPUT0),
+        ZBuffer=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_SCENE_DEPTH),
+        ToEye=node("CameraVectorWS"),Axis=axis,Point=near,
+        Field=field,History=texture("SurfaceHistory"),Pitch=pitch,Wind=wind,Clock=clock,
+        Absorb=vector("AbsorptionCoefficients",(.008,.0037,.0047)),
+        Scatter=vector("ScatteringCoefficients",(.00028,.00082,.00072)))
+    link(image,mp.MP_EMISSIVE_COLOR)
+    finish()
+
 def offshore():
     begin("M_Offshore")
     output=node("SingleLayerWaterMaterialOutput")
@@ -341,7 +370,7 @@ def offshore():
     finish()
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"sheet":sheet,"spray":spray,"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"underwater":underwater,"sheet":sheet,"spray":spray,"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

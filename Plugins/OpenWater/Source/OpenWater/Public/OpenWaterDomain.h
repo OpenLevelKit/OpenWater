@@ -93,6 +93,13 @@ public:
     float WindHeightMetres = 0;
     UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
     bool SetWindWaves(float MaxHeightMetres);
+    /** Enable the waterline post process for views inside this domain while GPU resident. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
+    bool bUnderwaterView = false;
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool SetUnderwaterView(bool Enabled);
+    UFUNCTION(BlueprintPure, Category="OpenWater|Optics")
+    bool IsUnderwaterViewActive() const { return UnderwaterMID!=nullptr; }
     /** Check the active RHI for compute, filtered texture and UAV support. */
     UFUNCTION(BlueprintPure, Category="OpenWater")
     static bool SupportsResidentSurface();
@@ -196,6 +203,15 @@ private:
     TObjectPtr<class UMaterialInstanceDynamic> WaterMID;
     UPROPERTY()
     TObjectPtr<UMaterialInterface> WaterMaterial;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> UnderwaterMaterial;
+    UPROPERTY(Transient)
+    TObjectPtr<class UPostProcessComponent> UnderwaterPass;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> UnderwaterMID;
+    void UpdateViewTransform();
+    void ReleaseView();
+    void ReleaseSurface();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> SheetMaterial;
     UPROPERTY()

@@ -92,6 +92,12 @@ void AWaterLabHUD::BuildShowcase()
         }
     }
     bDelivery=bFalls && FParse::Param(FCommandLine::Get(),TEXT("WaterDelivery"));
+    bDive=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterDive"));
+    if (bDive)
+    {
+        FParse::Value(FCommandLine::Get(),TEXT("WaterDiveZ="),DiveHeight);
+        Domain->SetUnderwaterView(!FParse::Param(FCommandLine::Get(),TEXT("WaterNoView")));
+    }
     bSwash=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSwash"));
     bProfile=FParse::Param(FCommandLine::Get(),TEXT("WaterProfile"));
     FParse::Value(FCommandLine::Get(),TEXT("WaterOptics="),Optics);
@@ -111,6 +117,13 @@ void AWaterLabHUD::BuildShowcase()
 
 void AWaterLabHUD::FrameShowcase()
 {
+    if (bDive)
+    {
+        View->GetCameraComponent()->FieldOfView=92;
+        View->SetActorLocationAndRotation(FVector(-510,44,DiveHeight),
+            FRotator(2+24*FMath::Clamp(-DiveHeight/65.f,0.f,1.f),10,0));
+        return;
+    }
     struct FShot { FVector Eye,Target,Travel; float Fov; };
     static const FShot Creek[]={
         {{834,-46,96},{-320,10,-17},{-136,26,-34},73},
@@ -202,9 +215,16 @@ void AWaterLabHUD::TickShowcase()
         Notify(bFallback ? TEXT("Landscape props  /  Fallback mesh") : TEXT("Landscape props  /  Nanite"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::SpaceBar)) bFrozen=!bFrozen;
+    if (bShore && PlayerOwner->WasInputKeyJustPressed(EKeys::U))
+    {
+        bDive=!bDive;
+        Domain->SetUnderwaterView(bDive);
+        FrameShowcase();
+    }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::C))
     {
-        Shot=(Shot+1)%4;
+        if (bDive) DiveHeight=DiveHeight>0 ? 0 : DiveHeight==0 ? -65 : 54;
+        else Shot=(Shot+1)%4;
         FrameShowcase();
     }
     if (bReel)
@@ -242,6 +262,7 @@ void AWaterLabHUD::TickShowcase()
     }
     if (++Frames==90)
     {
+        if (bDive) UE_LOG(LogTemp,Display,TEXT("WaterLab: Dive z=%.3f view=%d"),DiveHeight,Domain->IsUnderwaterViewActive());
         int32 SizeX=0,SizeY=0;
         PlayerOwner->GetViewportSize(SizeX,SizeY);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: View %s %d x %d, camera=%d, optics=%d"),
