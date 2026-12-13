@@ -76,6 +76,21 @@ OpenWaterSolver includes preparation, the CFL signal reductions and integration.
 
 The fused kernel lowered median solver time by 22–41% on this machine. Whole-frame changes were mixed. At 64 × 48 the median GPU frame time rose by 0.181 ms despite a solver saving of 0.0042 ms. Lighting and drawing dominate this scene. These figures cannot establish an FPS advantage over other products or predict mobile and console results. See [comparison methodology](ReferenceReview.md).
 
+## Finishing a step early
+
+We measured the effect of skipping unnecessary buffer copies at 2560 × 1440. These are offscreen Win64 UE 5.9.0 Development game-mode runs on a high-end desktop GPU, D3D12 SM6, camera 0, clear water, Lumen and Nanite. Screen percentage was 100 with dynamic resolution disabled. Both scenes used their default lighting and waves. Each configuration has three independent runs of 240 measured frames. Each run requested 1/30 s per frame and sampled the solver at frame 365. Every sample reported 12.166667 s scheduled and completed.
+
+Compare `4ab4181` with `a83df05`. All times are in milliseconds. The median and p95 columns use the median of each of those statistics across the three runs. The surface pass covers texture and foam updates. Draw calls and reflections are outside the solver and surface passes.
+
+| Scene and cells | Solver before | Solver after | Solver p95 after | Surface before → after | GPU frame before → after | GPU frame p95 before → after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Creek 192 × 144 | 0.01440 | 0.01430 | 0.01480 | 0.0051 → 0.0051 | 6.478 → 6.444 | 8.678 → 8.651 |
+| Creek 512 × 384 | 0.07010 | 0.05840 | 0.05960 | 0.0082 → 0.0095 | 6.609 → 6.587 | 8.759 → 8.807 |
+| Cove 384 × 288 | 0.04180 | 0.04260 | 0.04440 | 0.0078 → 0.0078 | 4.319 → 4.542 | 5.030 → 8.683 |
+| Cove 512 × 384 | 0.08820 | 0.08765 | 0.08990 | 0.0082 → 0.0080 | 4.429 → 4.626 | 5.135 → 7.352 |
+
+The largest gain was 16.7% in the dense creek solver. The smaller creek barely changed. The default beach solver cost 1.9% more. An alternative shader that checked the simulation clock on a zero signal took 0.01470, 0.05900, 0.04280 and 0.08845 ms respectively. We retained the first version for the dense creek improvement. Whole-frame timings showed substantial variation, especially on the beach. These measurements do not establish a whole-frame speedup.
+
 ## Compare GPU profiles
 
 Use `./Tools/creek.ps1 Profile -Scene Shore -Widths 384 -Height 1440 -Runs 3 -SkipBuild`. Save the resulting `build/Shore/1440p/profile-384.json` before rebuilding and repeating the command. Pass the two paths to `python Tools/profile.py --compare before.json after.json`. The output gives the percentage change in median and p95 time for each pass. A negative number means less time. The tool rejects mismatched configurations and nonpositive timings. Keep source revisions with your results and inspect individual runs in the per_run_milliseconds array. A short benchmark cannot establish what will happen on other GPUs.
