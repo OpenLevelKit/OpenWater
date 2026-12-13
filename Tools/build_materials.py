@@ -110,8 +110,9 @@ def water():
     output=node("SingleLayerWaterMaterialOutput")
     mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
     placeholder=asset(plugin,'RT_Field',u.TextureRenderTarget2D,u.TextureRenderTargetFactoryNew())
-    placeholder.set_editor_properties(dict(size_x=8,size_y=8,render_target_format=u.TextureRenderTargetFormat.RTF_RGBA32F))
-    lib.save_loaded_asset(placeholder,False)
+    if placeholder.get_editor_property("render_target_format") != u.TextureRenderTargetFormat.RTF_RGBA32F or placeholder.get_editor_property("size_x") != 8 or placeholder.get_editor_property("size_y") != 8:
+        placeholder.set_editor_properties(dict(size_x=8,size_y=8,render_target_format=u.TextureRenderTargetFormat.RTF_RGBA32F))
+        lib.save_loaded_asset(placeholder,False)
     field=node('TextureObjectParameter',parameter_name="WaterField",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     uv=node('TextureCoordinate')
     pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=0.1)
@@ -126,8 +127,8 @@ def water():
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     code=(Path(__file__).parent/"Foam.hlsl").read_text()
     foam=custom("Advected whitewater",code,1,S=state,History=history,Coord=uv,Pitch=pitch,Clock=clock)
-    link(custom("Surface froth","return F * float3(.65,.8,.81);",F=foam),mp.MP_BASE_COLOR)
-    link(custom("Interface coverage","return .018+.72*F;",1,F=foam),mp.MP_OPACITY)
+    link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)
+    link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
     link(custom("Microsurface","return .066+.42*F;",1,F=foam),mp.MP_ROUGHNESS)
     link(constant(0.255),mp.MP_SPECULAR)
     for pin,default in [("ScatteringCoefficients",(.00028,.00082,.00072)),("AbsorptionCoefficients",(.008,.0037,.0047)),("ColorScaleBehindWater",(1.,1.,1.))]:

@@ -162,17 +162,22 @@ float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v)
     float dt=FrameSeconds>0 ? max(0,FrameSeconds+debt-prior.a) : 0;
     float2 uv=(xy+.5-dt*v/Pitch)/float2(Width,Count/Width);
     float carried=PreviousHistory.SampleLevel(HistorySampler,uv,0).r;
-    float2 vl=Velocity(InputCells[xy.x>0 ? i-1:i].State);
-    float2 vr=Velocity(InputCells[xy.x+1<Width ? i+1:i].State);
-    float2 vb=Velocity(InputCells[i>=Width ? i-Width:i].State);
-    float2 vt=Velocity(InputCells[i+Width<Count ? i+Width:i].State);
-    float2 dx=(vr-vl)*(.5/Pitch), dy=(vt-vb)*(.5/Pitch);
+    float4 l=InputCells[xy.x>0 ? i-1:i].State;
+    float4 r=InputCells[xy.x+1<Width ? i+1:i].State;
+    float4 b=InputCells[i>=Width ? i-Width:i].State;
+    float4 t=InputCells[i+Width<Count ? i+Width:i].State;
+    float2 dx=(Velocity(r)-Velocity(l))*(.5/Pitch), dy=(Velocity(t)-Velocity(b))*(.5/Pitch);
     float turbulence=max(0,-dx.x-dy.y)+.18*abs(dx.y-dy.x);
     float speed=length(v);
     float froude=speed*rsqrt(9.81*max(.006,c.x));
     float shallow=smoothstep(.3,1.25,froude)*(1-smoothstep(.06,.28,c.x));
     float crest=smoothstep(.2,2.1,turbulence)*(.24+.76*smoothstep(.22,1.1,froude));
-    float emission=(2.9*shallow+4.8*crest)*smoothstep(.18,.95,speed);
+    // A rapidly compressing, steep free surface aerates even over deep water.
+    // Ignore terrain steps outside the wet stencil.
+    float2 slope=float2(min(l.x,r.x)>.004 ? (r.x+r.w)-(l.x+l.w) : 0,
+                        min(t.x,b.x)>.004 ? (t.x+t.w)-(b.x+b.w) : 0)*(.5/Pitch);
+    float bore=smoothstep(.27,1.55,length(slope))*smoothstep(.85,5.5,-dx.x-dy.y);
+    float emission=(2.9*shallow+4.8*crest+28*bore)*smoothstep(.18,.95,speed);
     float foam=1-(1-carried*exp2(-dt*1.25))*exp2(-emission*dt);
     foam*=smoothstep(.001,.008,c.x);
     float wet=c.x>.003 ? 1 : max(0,prior.g-.14*dt);
