@@ -13,6 +13,24 @@ enum class Scene { Sink, Drain, Breach, Beach, River, Lake, Dam, Custom };
 inline constexpr const char* Names[] = {"sink","drain","breach","beach","river","lake","dam","custom"};
 inline constexpr float Dry = 1.e-6f;
 
+inline double CyclePhase(double seconds,float period)
+{
+    return 6.283185307179586 * std::fmod(seconds,double(period)) / period;
+}
+
+// Optional sea on the negative X face. The reference level is local Z in
+// metres and amplitude is half the full tidal range. Other edges stay closed.
+struct OceanEdge
+{
+    bool open=false;
+    float mean=0, amplitude=0, period=12;
+
+    float Level(double seconds) const
+    {
+        return mean+amplitude*float(std::sin(CyclePhase(seconds,period)));
+    }
+};
+
 // A smooth, periodically forced strip at the negative X boundary.
 // Acceleration changes momentum only. Phase delay is across the whole Y span.
 struct WaveMaker
@@ -21,7 +39,7 @@ struct WaveMaker
 
     double Phase(double seconds) const
     {
-        return 6.283185307179586 * std::fmod(seconds, double(period)) / period;
+        return CyclePhase(seconds,period);
     }
 };
 
@@ -66,6 +84,7 @@ public:
     bool broken = false;
     Scene scene = Scene::Sink;
     WaveMaker waves;
+    OceanEdge ocean;
     Pour pour;
     std::vector<Cell> cells;
     std::vector<float> rates; // m/s
@@ -81,6 +100,7 @@ public:
     {
         scene = preset;
         waves = {};
+        ocean = {};
         pour = {};
         width = std::clamp(resolution, 16, 1024);
         height = width * 3 / 4;
@@ -156,6 +176,26 @@ public:
         return pour.Begin(source,time,width,height,dx);
     }
 
+    bool SetOcean(OceanEdge next)
+    {
+        if (!next.open) { ocean={}; return true; }
+        if (cells.empty() || !(std::abs(next.mean)<=10000 && next.amplitude>=0 &&
+            next.amplitude<=100 && next.period>=.5f && next.period<=86400)) return false;
+        ocean=next;
+        return true;
+    }
+
+    float OceanSignal() const
+    {
+        if (!ocean.open) return 0;
+        float depth=0;
+        for (int y=0;y<height;++y)
+            depth=std::max(depth,ocean.mean-cells[y*width].bed+ocean.amplitude);
+        // Also resolve a tide that starts with both sides of the edge dry.
+        const float forcing=ocean.amplitude>0 ? 64*.42f*dx/ocean.period : 0;
+        return std::max(std::sqrt(Gravity*depth),forcing);
+    }
+
     bool SetWaveMaker(WaveMaker next)
     {
         if (cells.empty()) return false;
@@ -194,7 +234,7 @@ public:
 
     float StableStep() const
     {
-        float speed = pour.Pending(time) ? pour.signal : 0.001f;
+        float speed = std::max(OceanSignal(),pour.Pending(time) ? pour.signal : 0.001f);
         for (const Cell& c : cells)
         {
             const float v = c.h > Dry ? std::max(std::abs(c.qx), std::abs(c.qy)) / c.h : 0;
@@ -203,16 +243,26 @@ public:
         return 0.42f * dx / speed;
     }
 
-    // Caller must respect StableStep. Closed domain with reflecting boundaries.
+    // Caller must respect StableStep. The open edge uses the same conservative
+    // numerical flux as interior cells, with a quiescent exterior column.
     void Step(float dt)
     {
         const float lambda = dt / dx;
+        const float stage=ocean.open ? ocean.Level(time+.5*dt) : 0;
         for (int y = 0; y < height; ++y)
         for (int x = 0; x < width; ++x)
         {
             const int i = y * width + x;
             const Cell a = cells[i];
-            const Flux l = Face(a, Neighbor(x-1,y,a), -1,0);
+            const bool coast=ocean.open && !x;
+            const Cell left=coast ? Cell{std::max(0.f,stage-a.bed),0,0,a.bed} : Neighbor(x-1,y,a);
+            const Flux l = Face(a,left,-1,0);
+            if (coast)
+            {
+                const double out=double(l.mass)*dt*dx;
+                if (out>0) removed+=out;
+                else added-=out;
+            }
             const Flux r = Face(a, Neighbor(x+1,y,a), 1,0);
             const Flux b = Face(a, Neighbor(x,y-1,a), 0,-1);
             const Flux t = Face(a, Neighbor(x,y+1,a), 0,1);

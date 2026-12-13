@@ -235,6 +235,109 @@ static void pour(int resolution, bool cup)
                 cup?"cup":"falls",resolution,flight,1000*total,peak);
 }
 
+// Linear wave energy proxy for a small pulse travelling toward negative X.
+// Compare against a reflecting wall at the same resolution and elapsed time.
+static void oceanPulse(int n)
+{
+    Grid start;
+    start.Reset(Scene::Custom,n);
+    start.dx=24.f/n;
+    start.drag=0;
+    for (int y=0;y<start.height;++y)
+    for (int x=0;x<start.width;++x)
+    {
+        const float p=((x+.5f)*start.dx-6)/1.15f;
+        const float h=1+.02f*std::exp(-p*p);
+        start.cells[y*n+x]={h,-2*h*(std::sqrt(Gravity*h)-std::sqrt(Gravity)),0,-1};
+    }
+    start.initial=start.Volume();
+    const double excess=start.initial-start.width*start.height*double(start.dx)*start.dx;
+    auto energy=[](const Grid& grid)
+    {
+        double sum=0;
+        for (const Cell& c:grid.cells)
+            sum+=Gravity*(c.h-1.)*(c.h-1.)+double(c.qx)*c.qx;
+        return sum;
+    };
+    Grid wall=start,sea=start;
+    check(sea.SetOcean({true,0,0,4}),"open ocean");
+    wall.Advance(4,2048);
+    sea.Advance(4,2048);
+    const double remaining=std::sqrt(energy(wall)/energy(start));
+    const double reflected=std::sqrt(energy(sea)/energy(wall));
+    const double exported=(sea.removed-sea.added)/excess;
+    const double error=std::abs(sea.Volume()+sea.removed-sea.added-start.initial)/start.initial;
+    std::printf("{\"scene\":\"open_pulse\",\"width\":%d,\"wall_norm\":%.7g,\"reflection_ratio\":%.7g,"
+                "\"export_fraction\":%.7g,\"relative_error\":%.7g}\n",n,remaining,reflected,exported,error);
+    check(remaining>.15 && reflected<.05,"outgoing wave leaves with little reflection");
+    check(exported>.94 && exported<1.06 && error<2.e-5,"net export of wave volume");
+}
+
+static void oceanTide()
+{
+    Grid g;
+    g.Reset(Scene::Custom,65);
+    g.dx=.125f;
+    g.time=43200.375;
+    for (int y=0;y<g.height;++y)
+    for (int x=0;x<g.width;++x)
+    {
+        // A sloping edge with dry cells above the initial waterline.
+        const float bed=(y-34)*.015625f;
+        g.cells[y*g.width+x]={std::max(0.f,-bed),0,0,bed};
+    }
+    g.initial=g.Volume();
+    check(g.SetOcean({true,0,0,4}),"open sloping coast");
+    g.Advance(1);
+    check(g.Volume()==g.initial && !g.added && !g.removed,"open lake at rest");
+    check(!g.SetOcean({true,0,-.5f,4}) && !g.SetOcean({true,0,.1f,0}) &&
+          !g.SetOcean({true,NAN,0,4}) && g.ocean.open && !g.ocean.amplitude,"validate ocean command");
+    check(g.SetOcean({true,0,.17f,6}),"oscillating tide");
+    double peak=0;
+    float wet=0;
+    for (int i=0;i<360;++i)
+    {
+        g.Advance(1./30);
+        peak=std::max(peak,std::abs(g.Volume()+g.removed-g.added-g.initial)/g.initial);
+        wet=std::max(wet,g.cells[38*g.width].h);
+        for (const Cell& c:g.cells)
+            check(c.h>=0 && std::isfinite(c.h+c.qx+c.qy),"finite coastal state");
+    }
+    check(peak<2.e-5 && wet>.012f && g.added>.2 && g.removed>.2,"tidal exchange and wetting");
+    const double balance=g.added-g.removed;
+    check(g.SetOcean({}),"close at runtime");
+    g.Advance(.4);
+    check(g.added-g.removed==balance,"closed edge stops exchanging water");
+    std::printf("{\"scene\":\"open_tide\",\"wet_m\":%.6g,\"added_m3\":%.7g,\"removed_m3\":%.7g,\"max_relative_error\":%.7g}\n",
+        wet,g.added,g.removed,peak);
+
+    // The exterior state must limit the first step even in a dry domain.
+    g.Reset(Scene::Custom,48);
+    check(!g.ocean.open && g.SetOcean({true,1,0,4}),"reset and fill");
+    check(g.StableStep()<=.421*g.dx/std::sqrt(Gravity),"dry exterior CFL");
+    g.Advance(.5);
+    check(g.added>0 && std::abs(g.Volume()-g.added+g.removed)<2.e-5*g.added,"dry fill");
+}
+
+static void riverMouth()
+{
+    Grid g;
+    g.Reset(Scene::Custom,64);
+    g.dx=.125f;
+    for (Cell& c:g.cells) c={.5f,0,0,-.5f};
+    g.initial=g.Volume();
+    for (int y=0;y<g.height;++y) g.rates[(y+1)*g.width-2]=.4f;
+    check(g.SetOcean({true,0,0,4}),"open river mouth");
+    g.Advance(32,4096);
+    const double supply=.4*g.height*g.dx*g.dx*32;
+    const double exportVolume=g.removed-(g.added-supply);
+    const double residual=std::abs(g.Volume()+g.removed-g.added-g.initial)/g.initial;
+    std::printf("{\"scene\":\"river_mouth\",\"supply_m3\":%.6g,\"net_export_m3\":%.6g,\"relative_error\":%.7g}\n",
+                supply,exportVolume,residual);
+    check(std::abs(g.time-32)<1.e-5 && residual<2.e-5,"river mouth conservation");
+    check(exportVolume>.65*supply && exportVolume<1.05*supply,"river discharge reaches ocean");
+}
+
 int main(int argc, char** argv)
 {
     if (argc==1)
@@ -242,6 +345,9 @@ int main(int argc, char** argv)
         convergence();
         impulse();
         swash();
+        for (int n : {48,96,160}) oceanPulse(n);
+        oceanTide();
+        riverMouth();
         for (int n : {32,65,128}) { pour(n,false); pour(n,true); }
         for (int n : {32,64,96})
             for (int i=0;i<7;++i) run(Scene(i),n,i==int(Scene::Beach)?240:120,nullptr,true);
