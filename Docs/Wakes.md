@@ -43,3 +43,49 @@ This is a prescribed pressure approximation. It has no feedback from the pressur
 These are regression measurements. The strong resolution dependence matters when choosing a grid. The four-cell minimum still smooths the wake significantly.
 
 `./Tools/lab.ps1 Test` includes `OpenWater.GPU.Wake`. On Windows UE 5.9.0, D3D12 SM6, desktop GPU, the 128 × 96 axial pass after 24 steps of 0.0625 s had mean absolute depth error 3.88 × 10⁻⁸ m against the CPU, relative volume error 1.51 × 10⁻⁸ and peak change 18.35 cm. At step 45 the peak change was 3.84 cm. The same frame 24 comparison on D3D11 SM5 and Windows Vulkan SM6 gave mean depth errors of 4.78 × 10⁻⁸ and 4.26 × 10⁻⁸ m respectively. The oblique test combines tide, a finite pour and a wake at a late simulation time with a deliberately limited first step budget.
+
+## Play Survey Launch
+
+On Windows, use **Play Survey Launch.cmd** after cooking, or start the current source build in PowerShell.
+
+```powershell
+./Tools/creek.ps1 Play -Scene Survey
+./Tools/creek.ps1 Play -Scene Survey -NoSpray -SkipBuild
+./Tools/creek.ps1 Play -Scene Survey -NoLoad -SkipBuild
+```
+
+A 2.44 × 1 m autonomous launch follows an 11 m track in Tidepool Cove at 4 m/s. After the crossing it turns and comes back. **C** cycles four cameras. **S** toggles spray. **M** changes the wave maker. **T** toggles sunset. **W** toggles wind ripples. **Space** pauses playback. For a clean control the wave maker starts off. The small 1.6 cm wind ripples only affect appearance.
+
+The [model](../Source/WaterLab/WaterLabLaunch.cpp) belongs to WaterLab. The pressure, foam and spray live in the plugin. The [launch vertex shader](../Tools/Launch.hlsl) samples the live field fore and aft on both sides to estimate pitch, roll and heave. It also uses the GPU time offset to correct for unfinished work. This gives the boat a visible response without waiting for readbacks. The prescribed path stays fixed even when the surface moves.
+
+### How the trail forms
+
+The [surface pass](../Plugins/OpenWater/Shaders/OpenWater.usf) estimates bubble production from the pressure footprint, speed relative to the water, local flow and surface slope. The material breaks the advected density into patches. Two outer bands drift outward, bounded by the local shallow-water wave speed. The positive divergence thins the bands. Transverse drift fades over two seconds. Quieter foam follows the horizontal current. These visual approximations do not enter the mass or momentum equations.
+
+When **Wake Spray** is enabled on a resident domain, the first active passage seeds 2,048 quads. A [vertex shader](../Tools/WakeSpray.hlsl) computes their position on short ballistic arcs using the completed clock, the current water height and velocity. Dry samples suppress emission. The section hides after the trip and the same geometry serves later passages. Disable `bWakeSpray` to skip the droplets while keeping pressure and surface foam. With `-NoLoad` WaterLab moves the same model without starting a pressure track.
+
+## Test the rendered passage
+
+```powershell
+./Tools/creek.ps1 Wake -SkipBuild
+./Tools/creek.ps1 Compare -Scene Survey -SkipBuild
+./Tools/creek.ps1 Effects -Scene Survey -SkipBuild
+python Tools/check_render.py --scene Survey
+```
+
+The first command starts three fresh game processes at 30 simulation frames per second and writes `build/Survey/wake.json`. At six fixed times the test takes blocking snapshots. It verifies track position, pressure timing, zero added or removed water, residual volume error and the wave more than 1.6 m behind the centre. It compares CRC32 checksums of all 110,592 cells between the spray-on and spray-off passages on the same GPU. Each cell contains depth, both momentum components and bed elevation. Checksums are compared within the run. They need not be portable across drivers or devices.
+
+UE 5.9.0 on Windows, desktop GPU, D3D12 SM6, 384 × 288 grid at 6.25 cm spacing, 0.235 m peak head and 1920 × 1080 output gave these results.
+
+| Simulation time | Boat Y | Pressure active | Peak absolute level change | Peak change astern |
+| ---: | ---: | :---: | ---: | ---: |
+| 0.5 s | −5.5 m | No | 0.00 cm | 0.00 cm |
+| 1.5 s | −3.5 m | Yes | 27.38 cm | 1.63 cm |
+| 2.3 s | −0.3 m | Yes | 31.25 cm | 4.07 cm |
+| 3.0 s | 2.5 m | Yes | 32.31 cm | 7.12 cm |
+| 3.8 s | 5.5 m | No | 14.36 cm | 9.73 cm |
+| 4.8 s | 5.5 m | No | 8.82 cm | 1.37 cm |
+
+The control stayed level at the recorded precision. All six spray-on and spray-off checksums agreed. The largest volume residual in the loaded run was 3.04 × 10⁻⁸ of the initial pool volume. A wake remained after the pressure stopped at 3.75 s.
+
+Open `build/Survey/compare.html` after Compare. Slide between the loaded run and the control or isolate the droplets. The image checks use a fixed 320 × 180 area reduction on a 0–255 channel scale. In the water patch, disabling pressure changed the mean absolute channel value by 59.93, compared with 0.25 for a repeated render. At the bow, disabling spray changed it by 7.28 compared with 0.20 for the repeat. This checks that each effect is visible in the intended area. It does not measure physical accuracy.

@@ -18,6 +18,12 @@ Use the selected project's Unreal MCP connection. Discover `OpenWaterAgents.Open
 - PourWater emits a finite supply from a stationary lip along local +X. The [small pour recipe](../../../Docs/Automation.md) uses a paused sink and drops 182.35 mL into the pool. Check pourStoredLitres, pourAirborneLitres and pourLandedLitres at the completed clock. Compare with addedLitres. Set receivingPlaneMetres to the fixed landing plane in local Z, e.g. 0.205 for the sink. Do not schedule another pour while water is still in flight.
 - BakeWaterTerrain replaces initial conditions and requires visibility collision under every point. Use it only for requested edits. Flow brushes affect the current simulation and reset on reconstruction. Do not save a level or publish a patch without authorization.
 
+## Checking a wake
+
+Use [StartWaterWake](../../../Docs/Automation.md) with a paused 64-cell lake in resident mode. Start at (0.25,0.5), end at (0.75,0.5) and use a two-second duration, 2.4 m length, 1 m beam and 0.24 m head. Check wakeProgress and wakeUV after advancing. Use a beam of at least four cells. Only one track can be pending per domain.
+
+Use `./Tools/creek.ps1 Wake -SkipBuild` to compare the [survey launch](../../../Docs/Wakes.md) with pressure disabled and with spray disabled. Review `build/Survey/wake.json`. Use `-Scene Survey` with Compare and Effects, then run `python Tools/check_render.py --scene Survey`.
+
 ## Checking the shore
 
 For [Driftwood Inlet](../../../Docs/Ocean.md) use `./Tools/creek.ps1 Play -Scene Inlet`. Run `./Tools/creek.ps1 Exchange -SkipBuild` to check three tides, then inspect `build/Inlet/exchange.json`. Use the boundary ledger for volume and cross-section estimates for direction. After Compare and Effects with `-Scene Inlet`, use `python Tools/check_render.py --scene Inlet`.

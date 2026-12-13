@@ -3,6 +3,7 @@
 > Free, MIT-licensed Unreal Engine 5.9 water simulation for hobbyists, studios and AI-assisted projects. Optional donations and commercial sponsorship. No revenue threshold.
 
 - [Quick start and tested features](README.md)
+- [Survey Launch, boat pressure, wakes and spray controls](Docs/Wakes.md)
 - [Driftwood Inlet, river discharge and an open tidal boundary](Docs/Ocean.md)
 - [Underwater views, light and waterline crossings](Docs/Underwater.md)
 - [Fern Falls, GPU waterfall, finite pours and delivery regression](Docs/Falls.md)

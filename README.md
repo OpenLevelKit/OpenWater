@@ -1,6 +1,6 @@
 # OpenWater for Unreal Engine 5.9
 
-OpenWater is a GPU-resident shallow water simulator and Single Layer Water renderer for Unreal Engine 5.9. Trace a river into a tidal basin, dive through a wave or measure how much water escapes a broken sink. Use C++, Blueprint or Unreal MCP to set up an experiment.
+OpenWater is a GPU-resident shallow water simulator and Single Layer Water renderer for Unreal Engine 5.9. Trace a river into a tidal basin, watch a boat wake reach the shore, dive through a wave or measure how much water escapes a broken sink. Use C++, Blueprint or Unreal MCP to set up an experiment.
 
 **Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
 
@@ -10,11 +10,12 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 ## Run the showcases on Windows
 
-Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Tidepool Cove.cmd**, **Play Driftwood Inlet.cmd**, **Play Fern Falls.cmd** or **Play Forest Creek.cmd**. You can also launch the scenes from the repository root.
+Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Tidepool Cove.cmd**, **Play Driftwood Inlet.cmd**, **Play Survey Launch.cmd**, **Play Fern Falls.cmd** or **Play Forest Creek.cmd**. You can also launch the scenes from the repository root.
 
 ```powershell
 ./Tools/creek.ps1 Play -Scene Shore
 ./Tools/creek.ps1 Play -Scene Inlet
+./Tools/creek.ps1 Play -Scene Survey
 ./Tools/creek.ps1 Play -Scene Falls
 ./Tools/creek.ps1 Play -Scene Creek
 ```
@@ -25,7 +26,7 @@ In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switch
 
 [Watch the river meet the ocean](Docs/driftwood-motion.webp) · [Cross the waterline at sunset](Docs/dive-motion.webp) · 8 seconds each
 
-In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in the rocks. Look down from camera 2 to see the tidal basin. Press **U** on either coast to enter the [waterline view](Docs/Underwater.md). Press **C** to move below the surface and back up. Use `./Tools/creek.ps1 Reel -Scene Shore -Underwater -SkipBuild` for a daylight and sunset crossing.
+In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in the rocks. Look down from camera 2 to see the tidal basin. Press **U** in any coastal scene to enter the [waterline view](Docs/Underwater.md). Press **C** to move below the surface and back up. Use `./Tools/creek.ps1 Reel -Scene Shore -Underwater -SkipBuild` for a daylight and sunset crossing.
 
 ![A falling sheet of water and spray at Fern Falls in UE 5.9](Docs/fern-falls.jpg)
 
@@ -33,13 +34,15 @@ In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in t
 
 In [Fern Falls](Docs/Falls.md), watch a 3.42 m waterfall feed a pool. The same programmable source can dispense a [182 mL pour](Docs/Automation.md) into a sink. The simulation tracks how much water remains in the reservoir, how much is airborne and how much has landed.
 
+In [Survey Launch](Docs/Wakes.md), a 2.44 m survey boat crosses the cove at 4 m/s. Press **C** for the tracking and overhead shots and **S** to toggle droplets. Run `./Tools/creek.ps1 Play -Scene Survey -NoLoad -SkipBuild` to see the identical route with the hull pressure switched off.
+
 In every showcase, **click** the water to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks, wood and pines between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **Space** pauses the simulation.
 
 The launcher prefers an existing cooked game in Saved/StagedBuilds/Windows. After code changes, use the PowerShell command above to build and run the latest source or `./Tools/standalone.ps1` to cook, stage and test a fresh Win64 Development package.
 
 ![Forest Creek in Unreal with Lumen reflections and Nanite boulders](Docs/forest-creek.jpg)
 
-For a fixed-camera test, run `./Tools/creek.ps1 Compare -SkipBuild` and open `build/Creek/compare.html`. Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg to make a 16-second 1080p flythrough. Add `-Scene Inlet`, `-Scene Falls` or `-Scene Shore` to either command to switch scenes. See the [rendering guide](Docs/Rendering.md) for data flow, material sources, GPU timings and limitations.
+For a fixed-camera test, run `./Tools/creek.ps1 Compare -SkipBuild` and open `build/Creek/compare.html`. Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg to make a 16-second 1080p flythrough. Add `-Scene Survey`, `-Scene Inlet`, `-Scene Falls` or `-Scene Shore` to either command to switch scenes. See the [rendering guide](Docs/Rendering.md) for data flow, material sources, GPU timings and limitations.
 
 The launcher looks for the registered 5.9 installation, then the standard Epic Games directory. Set `$env:UE_59_ROOT` to the folder containing Engine to override it. Use `./Tools/lab.ps1 Editor` to work in the editor. The default map is empty by design. Press Play to spawn the diagnostic sample, or place an Open Water Domain actor yourself.
 
@@ -71,11 +74,12 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 | Command | What it does |
 | --- | --- |
 | `./Tools/test.ps1` | Compile the independent C++ test runner and run 21 scenario checks, six finite pours, a radial impulse, three [wake tests](Docs/Wakes.md), repeated beach run-up and analytical refinement at four resolutions |
-| `./Tools/lab.ps1 Test` | Build Win64 game and editor, run Unreal automation including GPU parity, a 150 s mass balance, resident simulation, asynchronous probes and terrain tests |
+| `./Tools/lab.ps1 Test` | Build Win64 game and editor, run Unreal automation with RHI validation including GPU parity, a 150 s mass balance, resident simulation, asynchronous probes and terrain tests |
 | `./Tools/lab.ps1 Test -SkipBuild -SM5` | Repeat the simulation, history and editor tests on D3D11 SM5 |
 | `./Tools/lab.ps1 Test -SkipBuild -Vulkan` | Run the same suite on Windows Vulkan SM6. Allow extra time for the first shader compile |
 | `./Tools/lab.ps1 Capture -MobilePreview -GPU -SkipBuild` | Request GPU simulation in a Windows D3D11 ES3.1 preview, verify the CPU fallback, water balance and rendered view |
 | `./Tools/lab.ps1 MCP -SkipBuild` | Exercise the native protocol in a disposable editor with Python 3 |
+| `./Tools/creek.ps1 Wake -SkipBuild` | Compare the launch against a pressure-free control. Verify field checksums with spray on and off |
 | `./Tools/creek.ps1 Exchange -SkipBuild` | Verify river discharge, tidal reversal, the simulation clock, volume and images over three cycles |
 | `./Tools/creek.ps1 Dive -SkipBuild` | Compare the same camera above, below and at the surface with and without underwater optics |
 | `./Tools/creek.ps1 Delivery -SkipBuild` | Start and stop Fern Falls, verify six frames and compare measured pool volume to the released supply |
@@ -92,7 +96,7 @@ The CPU tests also run with a C++20 compiler on other hosts using the [CI comman
 
 ## Development status
 
-The 0.3.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, ocean coupling and moving vessels. The water is a single-valued height field. The showcases use Nanite on the surrounding rocks, logs and pines and a displaced procedural mesh for the water.
+The 0.3.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, ocean coupling and rigid body interaction. The water is a single-valued height field. The showcases use Nanite on the surrounding rocks, logs and pines and a displaced procedural mesh for the water.
 
 See the [public video review and benchmark criteria](Docs/ReferenceReview.md) for the visual targets and comparison method.
 
