@@ -22,6 +22,8 @@ In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switch
 
 ![A falling sheet of water and spray at Fern Falls in UE 5.9](Docs/fern-falls.jpg)
 
+[Watch the waterfall from four angles](Docs/fern-motion.webp) · 8 seconds of in-engine footage
+
 In [Fern Falls](Docs/Falls.md), watch a 3.42 m waterfall feed a pool. The same programmable source can dispense a [182 mL pour](Docs/Automation.md) into a sink. The simulation tracks how much water remains in the reservoir, how much is airborne and how much has landed.
 
 In every showcase, **click** the water to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks, wood and pines between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **Space** pauses the simulation.
