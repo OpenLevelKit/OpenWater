@@ -27,26 +27,34 @@ private:
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Offshore;
     int32 Frames=0;
     int32 Shot=0;
-    bool bShowcase=false;
-    bool bShore=false;
-    bool bInlet=false;
-    bool bFalls=false;
-    const TCHAR* ShowcaseName() const { return bInlet ? TEXT("Inlet") : bShore ? TEXT("Shore") : bFalls ? TEXT("Falls") : TEXT("Creek"); }
+    enum class EShowcase { Lab,Creek,Falls,Shore,Inlet,Survey };
+    enum class ERun { Play,Capture,Reel,Profile,Swash,Delivery,Exchange,Wake };
+    EShowcase Showcase=EShowcase::Lab;
+    ERun Playback=ERun::Play;
+    bool IsCoast() const { return Showcase==EShowcase::Shore || Showcase==EShowcase::Inlet || Showcase==EShowcase::Survey; }
+    bool IsReel() const { return Playback==ERun::Reel; }
+    int32 PrerollFrames() const { return IsCoast() && Showcase!=EShowcase::Survey ? 150 : 0; }
+    const TCHAR* ShowcaseName() const;
+    void SelectPlayback();
+    void RecordShowcase();
+    bool bNoLoad=false;
+    int32 Passage=-1;
+    double Departure=1;
+    UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Launch;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> LaunchMID;
+    void BuildLaunch();
+    void UpdateLaunch();
+    void CheckWake();
     FWaterLabLighting Lighting;
     bool bSunset=false;
     int32 WaveIndex=0;
     const TCHAR* SelectWaves(int32 Index);
     int32 CaptureFrame=135;
-    bool bReel=false;
     bool bFrozen=false;
-    bool bProfile=false;
-    bool bSwash=false;
-    bool bExchange=false;
     void CheckExchange();
     bool bDive=false;
     float DiveHeight=0;
-    bool bDelivery=false;
-    int32 DeliveryWarmup=0;
+    int32 CaptureWarmup=0;
     void CheckDelivery();
     int32 ProbeTicket=0;
     double ProbeTime=0;

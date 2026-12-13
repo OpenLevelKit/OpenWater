@@ -56,7 +56,9 @@ def custom(title,code,n=3,**inputs):
         args.append(item)
     obj=node("Custom",description=title,code=code,inputs=args,
              output_type=getattr(u.CustomMaterialOutputType,'CMOT_FLOAT'+str(n)))
-    for name,src in inputs.items(): link(src,obj,name)
+    for name,src in inputs.items():
+        expr,pin=src if isinstance(src,tuple) else (src,'')
+        link(expr,obj,name,pin)
     return obj
 
 def shader(name):
@@ -153,6 +155,22 @@ return max(.45*Base,splash*sampleValue.g*inside);
     sky=node("TextureSample",texture=lib.load_asset(scans+"monbachtal_riverbank"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     link(custom("Look direction","return -V;",V=node("CameraVectorWS")),sky,"UVs")
     link(custom("Daylight","return 1.5*min(C,12);",C=sky),mp.MP_EMISSIVE_COLOR)
+    finish()
+
+def launch():
+    begin("M_Launch")
+    link(node("VertexColor"),mp.MP_BASE_COLOR)
+    uv=node("TextureCoordinate")
+    link(custom("Paint roughness","return Finish.x;",1,Finish=uv),mp.MP_ROUGHNESS)
+    link(custom("Metal","return Finish.y;",1,Finish=uv),mp.MP_METALLIC)
+    rt=lib.load_asset(plugin+"/RT_Field")
+    def texture(label):
+        return node("TextureObjectParameter",parameter_name=label,texture=rt,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    lift=custom("Hull trim from the completed surface",shader("Launch"),
+        Field=texture("WaterField"),History=texture("SurfaceHistory"),P=node("WorldPosition"),
+        Pose=(node("VectorParameter",parameter_name="Pose",default_value=u.LinearColor(0,0,1,0)), "RGBA"),
+        Track=node("VectorParameter",parameter_name="Track",default_value=u.LinearColor(0,1,0,0)))
+    link(lift,mp.MP_WORLD_POSITION_OFFSET)
     finish()
 
 def wind_waves(params):
@@ -371,7 +389,7 @@ def offshore():
     finish()
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"underwater":underwater,"sheet":sheet,"spray":spray,"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"underwater":underwater,"launch":launch,"sheet":sheet,"spray":spray,"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

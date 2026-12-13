@@ -1,0 +1,156 @@
+#include "WaterLabMode.h"
+#include "OpenWaterDomain.h"
+#include "PrimitiveSceneProxy.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+const TCHAR* AWaterLabHUD::ShowcaseName() const
+{
+    switch (Showcase)
+    {
+        case EShowcase::Creek: return TEXT("Creek");
+        case EShowcase::Falls: return TEXT("Falls");
+        case EShowcase::Shore: return TEXT("Shore");
+        case EShowcase::Inlet: return TEXT("Inlet");
+        case EShowcase::Survey: return TEXT("Survey");
+        default: return TEXT("Lab");
+    }
+}
+
+void AWaterLabHUD::SelectPlayback()
+{
+    const TCHAR* Args=FCommandLine::Get();
+    if (Showcase==EShowcase::Survey && FParse::Param(Args,TEXT("WaterWakeTest"))) Playback=ERun::Wake;
+    else if (Showcase==EShowcase::Inlet && FParse::Param(Args,TEXT("WaterExchange"))) Playback=ERun::Exchange;
+    else if (Showcase==EShowcase::Falls && FParse::Param(Args,TEXT("WaterDelivery"))) Playback=ERun::Delivery;
+    else if (Showcase==EShowcase::Shore && FParse::Param(Args,TEXT("WaterSwash"))) Playback=ERun::Swash;
+    else if (FParse::Param(Args,TEXT("WaterReel"))) Playback=ERun::Reel;
+    else if (FParse::Param(Args,TEXT("WaterProfile"))) Playback=ERun::Profile;
+    else if (FParse::Param(Args,TEXT("WaterCapture"))) Playback=ERun::Capture;
+}
+
+void AWaterLabHUD::RecordShowcase()
+{
+    if (++Frames==90)
+    {
+        if (bDive) UE_LOG(LogTemp,Display,TEXT("WaterLab: Dive z=%.3f view=%d"),DiveHeight,Domain->IsUnderwaterViewActive());
+        int32 SizeX=0,SizeY=0;
+        PlayerOwner->GetViewportSize(SizeX,SizeY);
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: View %s %d x %d, camera=%d, optics=%d"),
+            ShowcaseName(),SizeX,SizeY,Shot,Optics);
+        for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
+            TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite")})
+        {
+            if (auto* Setting=IConsoleManager::Get().FindConsoleVariable(CVar))
+                UE_LOG(LogTemp,Display,TEXT("WaterLab: %s=%s"),CVar,*Setting->GetString());
+        }
+        auto CountNanite=[](const auto& Components)
+        {
+            FIntPoint Count(0,0);
+            for (const UInstancedStaticMeshComponent* C : Components)
+            {
+                Count.Y+=C->GetInstanceCount();
+                if (C->GetSceneProxy() && C->GetSceneProxy()->IsNaniteMesh()) Count.X+=C->GetInstanceCount();
+            }
+            return Count;
+        };
+        const FIntPoint Trees=CountNanite(Pines),Props=CountNanite(WetProps);
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite pines %d/%d"),Trees.X,Trees.Y);
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite wet instances %d/%d, resident=%d, time=%.4f, volume=%.4f"),
+            Props.X,Props.Y,Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
+    }
+    if (Playback==ERun::Wake) { CheckWake(); return; }
+    if (Playback==ERun::Exchange) { CheckExchange(); return; }
+    if (Playback==ERun::Delivery) { CheckDelivery(); return; }
+    if (Playback==ERun::Swash || Playback==ERun::Profile) SampleShowcase();
+    if (Playback==ERun::Swash)
+    {
+        if (Frames>=180 && Frames<=585 && Frames%45==0)
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
+                FString::Printf(TEXT("ShoreSeries/Frame%04d.png"),Frames),false,false);
+        if (Frames>675 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+    }
+    else if (Playback==ERun::Reel)
+    {
+        const int32 Frame=Frames-PrerollFrames();
+        if (Frame>0 && Frame<=600 && (Frame-1)%150>=30)
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
+                FString::Printf(TEXT("%sFilm/Frame%04d.png"),bDive ? TEXT("Dive") : ShowcaseName(),FilmFrame++),false,false);
+        if (Frame>610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+    }
+    else if (Playback==ERun::Profile)
+    {
+        if (Frames>390) FPlatformMisc::RequestExit(false);
+    }
+    else if (Playback==ERun::Capture)
+    {
+        if (Frames==CaptureFrame) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("%s.png"),ShowcaseName()),false,false);
+        if (Frames>CaptureFrame+10 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+    }
+}
+
+void AWaterLabHUD::CheckDelivery()
+{
+    // Deliberate readbacks in the finite-pour regression only. Capture both
+    // ends of the flight window and the pool after the last parcel lands.
+    if (Frames==12 || Frames==45 || Frames==60 || Frames==90 || Frames==105 || Frames==150)
+    {
+        if (!Domain->SyncWaterSnapshot())
+        {
+            UE_LOG(LogTemp,Error,TEXT("WaterLab: Failed to read the delivery ledger"));
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        const auto Info=Domain->GetWaterStats();
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Delivery frame=%d seconds=%.8f pool=%.7f stored=%.7f airborne=%.7f landed=%.7f added=%.7f drained=%.7f error=%.8f"),
+            Frames,Info.Seconds,Info.Litres,Info.PourStoredLitres,Info.PourAirborneLitres,
+            Info.PourLandedLitres,Info.AddedLitres,Info.RemovedLitres,Info.ErrorLitres);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
+            FString::Printf(TEXT("FallsSeries/Frame%04d.png"),Frames),false,false);
+    }
+    if (Frames>160 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+}
+
+void AWaterLabHUD::SampleShowcase()
+{
+    // Reuse the public nonblocking probes. Profiling takes one sample after
+    // the measured frames. The shore test follows the 2 cm depth contour.
+    constexpr int32 Count=64;
+    constexpr double Start=12.,Spacing=.16;
+    if (ProbeTicket)
+    {
+        TArray<FVector4> Samples;
+        double Time=0;
+        const auto State=Domain->PollWaterProbes(ProbeTicket,Samples,Time);
+        if (State==EOpenWaterProbeState::Pending) return;
+        ProbeTicket=0;
+        if (State!=EOpenWaterProbeState::Ready || Samples.Num()!=(Playback==ERun::Swash ? Count : 1))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Showcase probe failed"));
+            return;
+        }
+        if (Playback==ERun::Swash)
+        {
+            double Front=0;
+            for (int32 I=0;I<Count;++I)
+                if (Samples[I].X>.02) Front=Start+I*Spacing;
+            const auto Stats=Domain->GetWaterStats();
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Swash scheduled=%.6f seconds=%.6f front=%.3f relativeError=%.9g"),
+                ProbeTime,Time,Front,Stats.ErrorLitres/FMath::Max(1.,Stats.Litres));
+        }
+        else
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Profile scheduled=%.6f seconds=%.6f slots=%d"),
+                ProbeTime,Time,Domain->GetWaterStats().SubstepSlots);
+    }
+    if (Playback==ERun::Swash ? (Frames>660 || Frames%6!=0) : Frames!=365) return;
+    TArray<FVector2D> Points;
+    if (Playback==ERun::Swash)
+        for (int32 I=0;I<Count;++I) Points.Emplace((Start+Spacing*I)/24.,.5);
+    else Points.Emplace(.5,.5);
+    ProbeTime=Domain->GetWaterStats().ScheduledSeconds;
+    ProbeTicket=Domain->RequestWaterProbes(Points);
+    if (!ProbeTicket) UE_LOG(LogTemp,Error,TEXT("Could not request showcase probe"));
+}

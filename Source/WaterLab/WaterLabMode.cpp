@@ -31,20 +31,22 @@ void AWaterLabHUD::BeginPlay()
     View->GetCameraComponent()->bConstrainAspectRatio=false;
     PlayerOwner->bAutoManageActiveCameraTarget=false;
     PlayerOwner->SetViewTarget(View);
-    bInlet=FParse::Param(FCommandLine::Get(),TEXT("WaterInlet"));
-    bShore=bInlet || FParse::Param(FCommandLine::Get(),TEXT("WaterShore"));
-    bFalls=!bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterFalls"));
-    bShowcase=bShore || bFalls || FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
+    const TCHAR* Args=FCommandLine::Get();
+    if (FParse::Param(Args,TEXT("WaterSurvey"))) Showcase=EShowcase::Survey;
+    else if (FParse::Param(Args,TEXT("WaterInlet"))) Showcase=EShowcase::Inlet;
+    else if (FParse::Param(Args,TEXT("WaterShore"))) Showcase=EShowcase::Shore;
+    else if (FParse::Param(Args,TEXT("WaterFalls"))) Showcase=EShowcase::Falls;
+    else if (FParse::Param(Args,TEXT("WaterShowcase"))) Showcase=EShowcase::Creek;
     int32 Scene=int32(Domain->Preset);
-    if (bShowcase && !Domain->CanUseGPU(true))
+    if (Showcase!=EShowcase::Lab && !Domain->CanUseGPU(true))
     {
-        Scene=int32(bShore ? EOpenWaterPreset::Beach : EOpenWaterPreset::River);
-        bShowcase=false;
+        Scene=int32(IsCoast() ? EOpenWaterPreset::Beach : EOpenWaterPreset::River);
+        Showcase=EShowcase::Lab;
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Resident surface unavailable, using the diagnostic scene"));
     }
-    if (bShowcase)
+    if (Showcase!=EShowcase::Lab)
     {
-        bCapture=FParse::Param(FCommandLine::Get(),TEXT("WaterCapture"));
+        SelectPlayback();
         BuildShowcase();
         return;
     }
@@ -85,7 +87,7 @@ void AWaterLabHUD::DrawHUD()
 {
     Super::DrawHUD();
     if (!IsValid(Domain) || !Canvas) return;
-    if (bShowcase) { TickShowcase(); return; }
+    if (Showcase!=EShowcase::Lab) { TickShowcase(); return; }
     static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven};
     for (int32 I=0;I<7;++I)
         if (PlayerOwner->WasInputKeyJustPressed(Keys[I])) Select(I);
