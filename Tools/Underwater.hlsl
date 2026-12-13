@@ -3,12 +3,26 @@
 #if FEATURE_LEVEL < FEATURE_LEVEL_SM5
     return Scene.rgb;
 #else
+struct FSurfaceWaves
+{
+    float3 Sample(Texture2D Field,SamplerState FieldSampler,float2 Coord,float Pitch,float Clock,float WindHeight)
+    {
+        #include "WindWaves.hlsl"
+    }
+};
+FSurfaceWaves waves;
 float2 uv=Point.xy;
 float4 nearCell=Texture2DSampleLevel(Field,FieldSampler,uv,0);
-float below=nearCell.w+nearCell.x+Wind.z-Point.z;
+float depthAtEye=nearCell.w+nearCell.x-Point.z;
+// Wind displacement is bounded. Ordinary views over the water can stop
+// before evaluating the wave spectrum or doing any surface traversal.
+[branch] if (depthAtEye< -WindHeight-.004 || any(abs(uv-.5)>.5) || nearCell.x<.0005 || Point.z<nearCell.w)
+    return Scene.rgb;
+float3 Wind=waves.Sample(Field,FieldSampler,uv,Pitch,Clock,WindHeight);
+float below=depthAtEye+Wind.z;
 float aa=max(.00035,fwidth(below));
 float coverage=smoothstep(-aa,aa,below);
-[branch] if (coverage==0 || any(abs(uv-.5)>.5) || nearCell.x<.0005 || Point.z<nearCell.w)
+[branch] if (coverage==0)
     return Scene.rgb;
 
 uint width,height;
@@ -19,7 +33,8 @@ float3 dir=float3(dot(ray.xy,Axis.xy),dot(ray.xy,float2(-Axis.y,Axis.x)),ray.z);
 float2 stepUV=dir.xy*texel/Pitch;
 float2 edge=lerp(uv,1-uv,step(0,stepUV))/max(abs(stepUV),.00001);
 float distanceToScene=max(0.,(ZBuffer.x-ResolvedView.NearPlane)*.01/max(.001,dot(ray,ResolvedView.ViewForward)));
-float path=min(distanceToScene,min(edge.x,edge.y));
+float extent=min(edge.x,edge.y);
+float path=min(distanceToScene,extent);
 float end=min(path,24.);
 float last=0,head=max(0.,below);
 bool exitSurface=false;
@@ -42,8 +57,8 @@ float3 extinction=max(Absorb.rgb+Scatter.rgb,1.e-7);
 float3 transmittance=exp(-100*extinction*path);
 // The source illumination is an art control approximation. A near ray
 // receives less skylight than a direct look through the interface.
-float3 ambient=float3(.28,.23,.215)*Scatter.rgb/extinction;
-ambient*=.84+.28*dir.z;
+float3 ambient=float3(.39,.30,.295)*Scatter.rgb/extinction;
+ambient*=.84+.31*dir.z;
 float3 source=Scene.rgb;
 float2 sampleUV=uv+stepUV*path;
 if (exitSurface)
@@ -56,7 +71,8 @@ if (exitSurface)
     float4 north=Texture2DSampleLevel(Field,FieldSampler,sampleUV+float2(0,texel.y),0);
     float2 slope=float2(east.x+east.w-west.x-west.w,north.x+north.w-south.x-south.w)/max(2*Pitch,.001);
     float2 p=Pitch*sampleUV/texel;
-    slope+=Wind.xy*saturate(1-path)+.052*sin(p*14.6+p.yx*3.2+Clock*float2(4,-6))+
+    slope+=waves.Sample(Field,FieldSampler,sampleUV,Pitch,Clock,WindHeight).xy;
+    slope+=.052*sin(p*14.6+p.yx*3.2+Clock*float2(4,-6))+
         .034*cos(p*36.1-p.yx*9.8+Clock*float2(-7,10));
     float3 normal=normalize(float3(-slope,1));
     float mu=saturate(dot(normal,dir));
@@ -84,11 +100,45 @@ if (exitSurface)
     reflection+=secondary*weight*(min(bottom,.58)-ambient);
     float2 viewport=GetViewportUV(Parameters);
     float2 bend=float2(dot(normalWS,ResolvedView.ViewRight),-dot(normalWS,ResolvedView.ViewUp));
-    float2 screen=clamp(viewport+.17*bend,.001,.999);
+    // Fade screen-space bending before a lookup would drag border pixels.
+    float2 limit=min(viewport,1-viewport);
+    float2 screen=viewport+.072*bend*smoothstep(0,.12,min(limit.x,limit.y));
     float2 colorUV=ViewportUVToSceneTextureUV(screen,PPI_PostProcessInput0);
     float3 through=SceneTextureLookup(Parameters,colorUV,PPI_PostProcessInput0,true).rgb;
     source=lerp(reflection,through,window);
     source=lerp(source,float3(.31,.46,.43),saturate(foam*.85));
+}
+else
+{
+    // A submerged ray leaving a finite grid should see deep water. Without
+    // this test a sky disc beyond the edge can shine through the seabed.
+    float atEdge=smoothstep(extent-.35,extent,distanceToScene);
+    float2 p=sampleUV*Pitch/texel;
+    #include "CausticPattern.hlsl"
+    // For overhead light and small slopes, the refracted ray shifts by
+    // (1 - 1/n) * depth * grad(height). Its area scale is the determinant
+    // of I + (1 - 1/n) * depth * Hessian(height). Estimate this locally at
+    // the receiver. Limit the gain at a focus and fade unresolved ripples.
+    float4 cell=Texture2DSampleLevel(Field,FieldSampler,sampleUV,0);
+    float submersion=clamp(cell.w+cell.x-Point.z-dir.z*path,0,2);
+    float footprint=max(length(ddx(p)),length(ddy(p)));
+    float3 curvature=0;
+    float2 d=float2(.8,.6);
+    float k=8.4;
+    [unroll] for (int w=0;w<7;++w)
+    {
+        float phase=k*dot(d,p)-sqrt(9.81*k)*Clock+w*9.53;
+        float gain=(1-smoothstep(.35,1.8,k*footprint))*(1.12+.14*w);
+        curvature+=float3(d.x*d.x,d.x*d.y,d.y*d.y)*(gain*sin(phase));
+        d=mul(float2x2(-.738,-.675,.675,-.738),d);
+        k*=1.33;
+    }
+    float3 J=float3(1,0,1)-.25*submersion*curvature;
+    float focus=rcp(.24+abs(J.x*J.z-J.y*J.y));
+    float clarity=exp(-30*(Absorb.g+Scatter.g));
+    float sunlight=clarity*(1-smoothstep(3,9,path))*(1-atEdge);
+    float floorLight=1+sunlight*((light-.16)*.49+(focus-.995)*.61);
+    source=lerp(source*floorLight,ambient,atEdge);
 }
 float3 color=transmittance*source+ambient*(1-transmittance);
 return lerp(Scene.rgb,color,coverage);

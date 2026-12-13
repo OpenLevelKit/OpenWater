@@ -2,6 +2,7 @@
 import unreal as u
 import os
 import textwrap
+import re
 from pathlib import Path
 
 lib = u.EditorAssetLibrary
@@ -61,11 +62,10 @@ def custom(title,code,n=3,**inputs):
 def shader(name):
     root=Path(__file__).parent
     source=(root/(name+".hlsl")).read_text()
-    include='    #include "ValueNoise.hlsl"'
-    if include in source:
-        noise=textwrap.indent((root/"ValueNoise.hlsl").read_text().rstrip(),"    ")
-        source=source.replace(include,noise)
-    return source
+    def embed(match):
+        prefix, file = match.groups()
+        return textwrap.indent((root/file).read_text().rstrip(),prefix)
+    return re.sub(r'(?m)^([ \t]*)#include "([a-zA-Z0-9_]+\.hlsl)"$',embed,source)
 
 def finish():
     m.layout_material_expressions(mat)
@@ -329,13 +329,12 @@ def underwater():
     near=custom("Near plane in simulation coordinates",shader("ViewRay"),
         Axis=axis,Origin=vector("DomainOrigin",(0,0,0)),Eye=node("CameraPositionWS"),
         ToEye=node("CameraVectorWS"),Field=field,Pitch=pitch)
-    coord=custom("Surface location","return Point.xy;",2,Point=near)
-    wind=wind_waves(dict(Field=field,Coord=coord,Pitch=pitch,Clock=clock))
+    wind=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.)
     image=custom("Waterline and extinction",shader("Underwater"),
         Scene=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_POST_PROCESS_INPUT0),
         ZBuffer=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_SCENE_DEPTH),
         ToEye=node("CameraVectorWS"),Axis=axis,Point=near,
-        Field=field,History=texture("SurfaceHistory"),Pitch=pitch,Wind=wind,Clock=clock,
+        Field=field,History=texture("SurfaceHistory"),Pitch=pitch,WindHeight=wind,Clock=clock,
         Absorb=vector("AbsorptionCoefficients",(.008,.0037,.0047)),
         Scatter=vector("ScatteringCoefficients",(.00028,.00082,.00072)))
     link(image,mp.MP_EMISSIVE_COLOR)
