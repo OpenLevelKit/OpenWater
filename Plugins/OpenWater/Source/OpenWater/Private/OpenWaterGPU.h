@@ -1,0 +1,56 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "OpenWaterGrid.h"
+#include "RHIGPUReadback.h"
+#include "RenderGraphResources.h"
+
+struct FWaterGPUJob : public TSharedFromThis<FWaterGPUJob,ESPMode::ThreadSafe>
+{
+    FRHIGPUBufferReadback Readback{TEXT("OpenWater.State")};
+    TAtomic<bool> PollQueued{false};
+    TAtomic<bool> Ready{false};
+    TArray<OpenWater::Cell> Result;
+    double AddedDepth = 0, RemovedDepth = 0;
+    float Elapsed = 0;
+    int32 Count = 0;
+
+    static bool Supported();
+    static TSharedPtr<FWaterGPUJob,ESPMode::ThreadSafe> Dispatch(const OpenWater::Grid& Grid, float Duration, int32 Steps);
+    bool Collect(OpenWater::Grid& Grid);
+};
+
+// The render thread owns State and the telemetry readback. No per-frame
+// field transfer. The game thread explicitly requests a snapshot on handoff.
+struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSafe>
+{
+    TRefCountPtr<FRDGPooledBuffer> State;
+    FRHIGPUBufferReadback Meter{TEXT("OpenWater.Meter")};
+    bool bReading = false;
+    double MeterTime = 0;
+    double Scheduled = 0;
+    double AddedBase = 0, RemovedBase = 0;
+    double NextMeter = 0;
+    bool bDirty = false;
+    bool bInitialized = false;
+    TQueue<TPair<double,FVector4f>,EQueueMode::Spsc> Reports;
+
+    void Advance(const OpenWater::Grid& Grid, float Seconds, int32 Steps, class FTextureRenderTargetResource* Target,
+        class FTextureRenderTargetResource* History=nullptr,FVector4f Impulse=FVector4f(0,0,0,0));
+    bool Snapshot(OpenWater::Grid& Grid);
+};
+
+// Only the render thread polls the fence. Result and Seconds become readable
+// on the game thread once Ready is published. One in-flight batch per actor.
+struct FWaterProbeJob : public TSharedFromThis<FWaterProbeJob,ESPMode::ThreadSafe>
+{
+    FRHIGPUBufferReadback Readback{TEXT("OpenWater.Probes")};
+    TAtomic<bool> PollQueued{false};
+    TAtomic<bool> Ready{false};
+    TArray<FVector4> Result;
+    double Seconds=0;
+    int32 Count=0;
+
+    void Dispatch(TSharedPtr<FWaterResident,ESPMode::ThreadSafe> Owner,TArray<uint32> Indices);
+    bool Collect();
+};

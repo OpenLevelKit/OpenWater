@@ -1,0 +1,171 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "OpenWaterGrid.h"
+#include "OpenWaterDomain.generated.h"
+
+class UProceduralMeshComponent;
+
+UENUM(BlueprintType)
+enum class EOpenWaterPreset : uint8 { Sink, Drain, Breach, Beach, River, Lake, Dam, Custom };
+
+UENUM(BlueprintType)
+enum class EOpenWaterProbeState : uint8 { Unavailable, Pending, Ready };
+
+USTRUCT(BlueprintType)
+struct OPENWATER_API FOpenWaterStats
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    double Seconds = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    double Litres = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    double AddedLitres = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    double RemovedLitres = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    double ErrorLitres = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    bool bBroken = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    bool bGPUActive = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    bool bResident = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    bool bSamplesStale = false;
+};
+
+/** A local XY height field. Simulation distances are metres, mesh distances are centimetres. */
+UCLASS(Blueprintable)
+class OPENWATER_API AOpenWaterDomain : public AActor
+{
+    GENERATED_BODY()
+public:
+    AOpenWaterDomain();
+    virtual void OnConstruction(const FTransform& Transform) override;
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater")
+    EOpenWaterPreset Preset = EOpenWaterPreset::Breach;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater", meta=(ClampMin="32",ClampMax="256"))
+    int32 Resolution = 64;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
+    bool bRunning = true;
+    /** Use asynchronous compute batches during play on supported SM5+ devices. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
+    bool bUseGPU = false;
+    /** Keep solver buffers on the GPU and displace a fixed mesh with Single Layer Water. */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
+    bool bResidentSurface = false;
+    /** Single Layer Water extinction inputs in inverse centimetres. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics",meta=(HideAlphaChannel))
+    FLinearColor Absorption = FLinearColor(.008f,.0037f,.0047f);
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics",meta=(HideAlphaChannel))
+    FLinearColor Scattering = FLinearColor(.00028f,.00082f,.00072f);
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool SetWaterOptics(FLinearColor InAbsorption, FLinearColor InScattering);
+    /** Check the active RHI for compute, filtered texture and UAV support. */
+    UFUNCTION(BlueprintPure, Category="OpenWater")
+    static bool SupportsResidentSurface();
+    /** Enabling starts the resident field. Disabling synchronizes the CPU copy once. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    bool SetResidentSurface(bool Enabled);
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater",meta=(ClampMin="1",ClampMax="64"))
+    int32 MaxResidentSteps = 16;
+    /** RGBA = depth, velocity X, velocity Y, bed. SI units. */
+    UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater")
+    TObjectPtr<class UTextureRenderTarget2D> WaterField;
+    /** RGBA16F = advected foam, wetness, recent local high water in metres, internal time offset. */
+    UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater")
+    TObjectPtr<class UTextureRenderTarget2D> SurfaceHistory;
+    /** Queue 1-64 resident samples at normalized UVs. Zero means unavailable or busy. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Probes")
+    int32 RequestWaterProbes(const TArray<FVector2D>& Points);
+    /** Poll without waiting. Ready consumes the ticket and returns depth, X/Y velocity, bed in SI units. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Probes")
+    EOpenWaterProbeState PollWaterProbes(int32 Ticket, TArray<FVector4>& Samples, double& Seconds);
+    /** Discard a queued result. Reset and a backend change also cancel outstanding probes. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Probes")
+    void CancelWaterProbes();
+    /** Explicit blocking handoff for occasional CPU queries. Never call per frame. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    bool SyncWaterSnapshot();
+    /** Advance the GPU surface by a requested interval, even when paused. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    bool AdvanceResident(float Seconds);
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater", meta=(ClampMin="0", ClampMax="4"))
+    float TimeScale = 1;
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
+    FLinearColor LiquidTint = FLinearColor(0.008f,0.18f,0.32f);
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater")
+    TObjectPtr<UMaterialInterface> SurfaceMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater")
+    TObjectPtr<UMaterialInterface> BedMaterial;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater")
+    bool bShowBed = true;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Terrain", meta=(ClampMin="0.01",ClampMax="10"))
+    float CellMetres = 0.25f;
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Terrain")
+    float WaterLevelMetres = 0;
+    /** In local metres, row-major from the negative X,Y corner. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenWater|Terrain")
+    TArray<float> BedMetres;
+
+    /** Replace terrain and reset water. Height must be floor(3*Width/4). */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
+    bool LoadTerrain(int32 Width, float Spacing, float Level, const TArray<float>& Elevations);
+    /** Sample first visibility collision along local Z, ignoring this actor. Requires complete coverage. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
+    bool SampleTerrain(float HalfRangeMetres = 20);
+
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    void Configure(EOpenWaterPreset Scenario, int32 Width = 64);
+    UFUNCTION(BlueprintCallable, CallInEditor, Category="OpenWater")
+    void ResetWater();
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    void SetLiquidTint(FLinearColor Tint);
+    UFUNCTION(BlueprintCallable, CallInEditor, Category="OpenWater")
+    void BreakSink();
+    /** Returns simulated seconds. Large requests can be limited by the work budget. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    double AdvanceWater(double Seconds);
+    /** Push wet cells outwards (negative inwards) without adding liquid. Speed in [-4,4] m/s. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    bool AddWaterImpulse(float U, float V, float RadiusMetres, float SpeedMetresPerSecond);
+    /** Set a disk source in normalized XY. Negative metres per second drain the disk. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    bool SetFlow(float U, float V, float Radius, float MetresPerSecond);
+    /** Depth, X velocity, Y velocity and bed height in SI units. */
+    UFUNCTION(BlueprintPure, Category="OpenWater")
+    FVector4 SampleWater(float U, float V) const;
+    UFUNCTION(BlueprintPure, Category="OpenWater")
+    FOpenWaterStats GetWaterStats() const;
+
+    const OpenWater::Grid& GetGrid() const { return Grid; }
+    void RestoreFlowRates(const std::vector<float>& Rates);
+private:
+    UPROPERTY(VisibleAnywhere, Category="OpenWater")
+    TObjectPtr<UProceduralMeshComponent> Mesh;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> PreviewMaterial;
+    OpenWater::Grid Grid;
+    TSharedPtr<struct FWaterGPUJob,ESPMode::ThreadSafe> Pending;
+    int32 ProbeSerial = 0;
+    TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> Probe;
+    TSharedPtr<struct FWaterResident,ESPMode::ThreadSafe> Resident;
+    UPROPERTY(Transient)
+    TObjectPtr<class UMaterialInstanceDynamic> WaterMID;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> WaterMaterial;
+    FOpenWaterStats Latest;
+    bool LeaveResident();
+    double Backlog = 0;
+    TArray<FVector> Vertices, Normals;
+    TArray<FVector2D> UVs;
+    TArray<FColor> Colors;
+    TArray<int32> Indices;
+    void Refresh(bool Rebuild);
+};

@@ -1,0 +1,516 @@
+#include "OpenWaterDomain.h"
+#include "OpenWaterGPU.h"
+#include "PixelFormat.h"
+#include "Engine/World.h"
+#include "ProceduralMeshComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "UObject/ConstructorHelpers.h"
+
+AOpenWaterDomain::AOpenWaterDomain()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Surface"));
+    SetRootComponent(Mesh);
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetCastShadow(false);
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Preview(
+        TEXT("/Engine/EngineDebugMaterials/VertexColorMaterial.VertexColorMaterial"));
+    PreviewMaterial = Preview.Object;
+    if (!IsRunningCommandlet() || IsRunningCookCommandlet())
+    {
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
+            TEXT("/OpenWater/Materials/M_OpenWater.M_OpenWater"));
+        WaterMaterial = Water.Object;
+    }
+}
+
+void AOpenWaterDomain::OnConstruction(const FTransform& Transform)
+{
+    Super::OnConstruction(Transform);
+    ResetWater();
+}
+
+void AOpenWaterDomain::BeginPlay()
+{
+    Super::BeginPlay();
+    ResetWater();
+}
+
+void AOpenWaterDomain::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (bResidentSurface && bUseGPU && WaterMaterial && SupportsResidentSurface())
+    {
+        if (bRunning || !Resident || Resident->bDirty)
+            AdvanceResident(bRunning ? FMath::Clamp(DeltaSeconds*TimeScale,0.f,0.1f) : 0.f);
+        return;
+    }
+    if (!LeaveResident()) return;
+    if (!bRunning) return;
+    if (!bUseGPU || !FWaterGPUJob::Supported())
+    {
+        AdvanceWater(DeltaSeconds * TimeScale);
+        return;
+    }
+    Backlog = FMath::Clamp(Backlog + DeltaSeconds * TimeScale,0.0,0.15);
+    if (Pending)
+    {
+        const double Before = Grid.time;
+        if (!Pending->Collect(Grid)) return;
+        Backlog = FMath::Max(0.0,Backlog-(Grid.time-Before));
+        Pending.Reset();
+        Refresh(false);
+    }
+    double Duration = Backlog;
+    if (Grid.scene==OpenWater::Scene::Breach && !Grid.broken)
+    {
+        if (Grid.time >= 0.5-1.e-7) BreakSink();
+        else Duration = FMath::Min(Duration,0.5-Grid.time);
+    }
+    if (Duration>1.e-8)
+    {
+        const int32 Steps = FMath::Clamp(FMath::CeilToInt(Duration/Grid.StableStep())+2,1,32);
+        Pending = FWaterGPUJob::Dispatch(Grid,float(Duration),Steps);
+    }
+}
+
+bool AOpenWaterDomain::SetWaterOptics(FLinearColor InAbsorption,FLinearColor InScattering)
+{
+    auto Valid=[](FLinearColor V)
+    {
+        return V.R>=0 && V.G>=0 && V.B>=0 && V.R<=100 && V.G<=100 && V.B<=100;
+    };
+    if (!Valid(InAbsorption) || !Valid(InScattering)) return false;
+    Absorption=InAbsorption;
+    Scattering=InScattering;
+    if (WaterMID)
+    {
+        WaterMID->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Absorption);
+        WaterMID->SetVectorParameterValue(TEXT("ScatteringCoefficients"),Scattering);
+    }
+    return true;
+}
+
+bool AOpenWaterDomain::SupportsResidentSurface()
+{
+    if (!FWaterGPUJob::Supported()) return false;
+    using Cap=EPixelFormatCapabilities;
+    const auto Required=Cap::Texture2D | Cap::RenderTarget | Cap::TextureSample | Cap::TextureFilterable |
+        Cap::TextureLoad | Cap::UAV | Cap::TypedUAVStore;
+    for (const EPixelFormat Format : {PF_A32B32G32R32F,PF_FloatRGBA})
+    {
+        const auto& Info=GPixelFormats[Format];
+        if (!Info.Supported || !EnumHasAllFlags(Info.Capabilities,Required)) return false;
+    }
+    return true;
+}
+
+bool AOpenWaterDomain::SetResidentSurface(bool Enabled)
+{
+    if (!Enabled)
+    {
+        if (!LeaveResident()) return false;
+        bResidentSurface=false;
+        return true;
+    }
+    if (!SupportsResidentSurface() || !WaterMaterial || Grid.cells.empty()) return false;
+    bUseGPU=true;
+    bResidentSurface=true;
+    return AdvanceResident(0);
+}
+
+int32 AOpenWaterDomain::RequestWaterProbes(const TArray<FVector2D>& Points)
+{
+    if (!Resident || Probe || Points.IsEmpty() || Points.Num()>64) return 0;
+    TArray<uint32> ProbeIndices;
+    ProbeIndices.Reserve(Points.Num());
+    for (const FVector2D& Point : Points)
+    {
+        if (!(Point.X>=0 && Point.X<=1 && Point.Y>=0 && Point.Y<=1)) return 0;
+        const int32 X=FMath::Min(Grid.width-1,int32(float(Point.X)*Grid.width));
+        const int32 Y=FMath::Min(Grid.height-1,int32(float(Point.Y)*Grid.height));
+        ProbeIndices.Add(Y*Grid.width+X);
+    }
+    if (Resident->bDirty) Resident->Advance(Grid,0,0,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
+    Probe=MakeShared<FWaterProbeJob,ESPMode::ThreadSafe>();
+    Probe->Dispatch(Resident,MoveTemp(ProbeIndices));
+    ProbeSerial=ProbeSerial==MAX_int32 ? 1 : ProbeSerial+1;
+    return ProbeSerial;
+}
+
+EOpenWaterProbeState AOpenWaterDomain::PollWaterProbes(int32 Ticket,TArray<FVector4>& Samples,double& Seconds)
+{
+    Samples.Reset();
+    Seconds=0;
+    if (!Probe || Ticket!=ProbeSerial) return EOpenWaterProbeState::Unavailable;
+    if (!Probe->Collect()) return EOpenWaterProbeState::Pending;
+    Seconds=Probe->Seconds;
+    Samples=MoveTemp(Probe->Result);
+    Probe.Reset();
+    return Samples.IsEmpty() ? EOpenWaterProbeState::Unavailable : EOpenWaterProbeState::Ready;
+}
+
+void AOpenWaterDomain::CancelWaterProbes()
+{
+    Probe.Reset();
+}
+
+bool AOpenWaterDomain::SyncWaterSnapshot()
+{
+    if (!Resident) return true;
+    const bool WasBroken=Grid.broken;
+    if (Resident->bDirty) Resident->Advance(Grid,0,0,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
+    if (!Resident->Snapshot(Grid)) return false;
+    if (WasBroken!=Grid.broken) Refresh(true);
+    Latest.Seconds=Grid.time;
+    Latest.Litres=1000*Grid.Volume();
+    Latest.AddedLitres=1000*Grid.added;
+    Latest.RemovedLitres=1000*Grid.removed;
+    Latest.bSamplesStale=false;
+    return true;
+}
+
+bool AOpenWaterDomain::LeaveResident()
+{
+    if (!Resident) return true;
+    if (!SyncWaterSnapshot()) return false;
+    CancelWaterProbes();
+    Resident.Reset();
+    WaterMID=nullptr;
+    WaterField=nullptr;
+    SurfaceHistory=nullptr;
+    Refresh(true);
+    return true;
+}
+
+bool AOpenWaterDomain::AdvanceResident(float Seconds)
+{
+    if (!(Seconds>=0 && Seconds<=1) || Grid.cells.empty() || !bUseGPU || !bResidentSurface ||
+        !WaterMaterial || !SupportsResidentSurface()) return false;
+    if (!Resident)
+    {
+        Pending.Reset();
+        Backlog=0;
+        WaterField=NewObject<UTextureRenderTarget2D>(this);
+        WaterField->bCanCreateUAV=true;
+        WaterField->Filter=TF_Bilinear;
+        WaterField->AddressX=TA_Clamp;
+        WaterField->AddressY=TA_Clamp;
+        WaterField->InitCustomFormat(Grid.width,Grid.height,PF_A32B32G32R32F,true);
+        WaterField->UpdateResourceImmediate(true);
+        SurfaceHistory=NewObject<UTextureRenderTarget2D>(this);
+        SurfaceHistory->bCanCreateUAV=true;
+        SurfaceHistory->Filter=TF_Bilinear;
+        SurfaceHistory->AddressX=TA_Clamp;
+        SurfaceHistory->AddressY=TA_Clamp;
+        SurfaceHistory->ClearColor=FLinearColor::Transparent;
+        SurfaceHistory->InitCustomFormat(Grid.width,Grid.height,PF_FloatRGBA,true);
+        SurfaceHistory->UpdateResourceImmediate(true);
+        WaterMID=UMaterialInstanceDynamic::Create(WaterMaterial,this);
+        WaterMID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
+        WaterMID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
+        WaterMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
+        SetWaterOptics(Absorption,Scattering);
+        Latest=GetWaterStats();
+        Latest.bResident=true;
+        Resident=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+        Resident->Scheduled=Grid.time;
+        Refresh(true);
+    }
+    TPair<double,FVector4f> Report;
+    while (Resident->Reports.Dequeue(Report))
+    {
+        if (Report.Key+Report.Value.W<Latest.Seconds) continue;
+        const double Area=double(Grid.dx)*Grid.dx;
+        Latest.Seconds=Report.Key+Report.Value.W;
+        Latest.Litres=1000*Area*Report.Value.X;
+        Latest.AddedLitres=1000*(Resident->AddedBase+Area*Report.Value.Y);
+        Latest.RemovedLitres=1000*(Resident->RemovedBase+Area*Report.Value.Z);
+    }
+    if (Grid.scene==OpenWater::Scene::Breach && !Grid.broken && Latest.Seconds>=.5-1.e-7)
+    {
+        Grid.BreakWall();
+        Refresh(true);
+    }
+    const float Signal=Grid.scene<=OpenWater::Scene::Breach ? 2.8f : 5.5f;
+    const int32 Steps=Seconds>0 ? FMath::Clamp(FMath::CeilToInt(Seconds*Signal/(0.42f*Grid.dx))+1,1,
+        FMath::Clamp(MaxResidentSteps,1,64)) : 0;
+    Resident->Advance(Grid,Seconds,Steps,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource());
+    Latest.bSamplesStale|=Seconds>0;
+    WaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
+    return true;
+}
+
+void AOpenWaterDomain::Configure(EOpenWaterPreset Scenario, int32 Width)
+{
+    Preset = Scenario;
+    Resolution = FMath::Clamp(Width,32,256);
+    ResetWater();
+}
+
+void AOpenWaterDomain::ResetWater()
+{
+    CancelWaterProbes();
+    Resident.Reset();
+    WaterField=nullptr;
+    SurfaceHistory=nullptr;
+    WaterMID=nullptr;
+    Pending.Reset();
+    Backlog = 0;
+    Grid.Reset(static_cast<OpenWater::Scene>(Preset), FMath::Clamp(Resolution,32,256));
+    if (Preset==EOpenWaterPreset::Custom)
+    {
+        Grid.dx = FMath::Clamp(CellMetres,0.01f,10.f);
+        if (BedMetres.Num()==int32(Grid.cells.size()))
+        {
+            for (int32 I=0;I<BedMetres.Num();++I)
+            {
+                Grid.cells[I].bed=BedMetres[I];
+                Grid.cells[I].h=FMath::Max(0.f,WaterLevelMetres-BedMetres[I]);
+            }
+            Grid.initial=Grid.Volume();
+        }
+    }
+    Refresh(true);
+}
+
+bool AOpenWaterDomain::LoadTerrain(int32 Width,float Spacing,float Level,const TArray<float>& Elevations)
+{
+    if (Width<32 || Width>256 || Elevations.Num()!=Width*(3*Width/4) ||
+        !(Spacing>=0.01f && Spacing<=10.f && FMath::Abs(Level)<=10000.f)) return false;
+    for (float Z : Elevations)
+        if (!(FMath::Abs(Z)<=10000.f)) return false;
+    BedMetres=Elevations;
+    CellMetres=Spacing;
+    WaterLevelMetres=Level;
+    Configure(EOpenWaterPreset::Custom,Width);
+    return true;
+}
+
+bool AOpenWaterDomain::SampleTerrain(float HalfRangeMetres)
+{
+    if (!GetWorld() || !(HalfRangeMetres>0 && HalfRangeMetres<=1000) ||
+        Resolution<32 || Resolution>256) return false;
+    const int32 W=Resolution,H=W*3/4;
+    const FTransform Transform=GetActorTransform();
+    const FCollisionQueryParams Query(SCENE_QUERY_STAT(OpenWaterTerrain),false,this);
+    TArray<float> Data;
+    Data.Reserve(W*H);
+    for (int32 Y=0;Y<H;++Y)
+    for (int32 X=0;X<W;++X)
+    {
+        const FVector XY((X+0.5-W*0.5)*CellMetres*100,(Y+0.5-H*0.5)*CellMetres*100,0);
+        const FVector Extent(0,0,HalfRangeMetres*100);
+        FHitResult Hit;
+        if (!GetWorld()->LineTraceSingleByChannel(Hit,Transform.TransformPosition(XY+Extent),
+            Transform.TransformPosition(XY-Extent),ECC_Visibility,Query)) return false;
+        Data.Add(float(Transform.InverseTransformPosition(Hit.ImpactPoint).Z*0.01));
+    }
+    return LoadTerrain(W,CellMetres,WaterLevelMetres,Data);
+}
+
+void AOpenWaterDomain::SetLiquidTint(FLinearColor Tint)
+{
+    LiquidTint=Tint;
+    if (!Grid.cells.empty()) Refresh(false);
+}
+
+void AOpenWaterDomain::BreakSink()
+{
+    if (Grid.BreakWall())
+    {
+        if (Resident) Resident->bDirty=true;
+        Pending.Reset();
+        Refresh(true);
+    }
+}
+
+double AOpenWaterDomain::AdvanceWater(double Seconds)
+{
+    if (!FMath::IsFinite(Seconds) || Seconds <= 0) return 0;
+    if (!LeaveResident()) return 0;
+    Pending.Reset();
+    Backlog = 0;
+    if (Grid.cells.empty()) ResetWater();
+    const double Start = Grid.time;
+    const bool WasBroken = Grid.broken;
+    Grid.Advance(FMath::Min(Seconds,1.0), FMath::Clamp(262144 / int32(Grid.cells.size()), 4, 128));
+    Refresh(WasBroken != Grid.broken);
+    return Grid.time - Start;
+}
+
+bool AOpenWaterDomain::AddWaterImpulse(float U,float V,float RadiusMetres,float SpeedMetresPerSecond)
+{
+    if (!Grid.CanImpulse(U,V,RadiusMetres,SpeedMetresPerSecond)) return false;
+    if (Resident)
+    {
+        Resident->Advance(Grid,0,0,WaterField->GameThread_GetRenderTargetResource(),SurfaceHistory->GameThread_GetRenderTargetResource(),
+            FVector4f(U,V,RadiusMetres,SpeedMetresPerSecond));
+        Latest.bSamplesStale=true;
+    }
+    else
+    {
+        Pending.Reset();
+        Grid.Impulse(U,V,RadiusMetres,SpeedMetresPerSecond);
+        Refresh(false);
+    }
+    return true;
+}
+
+bool AOpenWaterDomain::SetFlow(float U, float V, float Radius, float MetresPerSecond)
+{
+    if (!(U>=0 && U<=1 && V>=0 && V<=1 && Radius>0 && Radius<=1 &&
+          FMath::Abs(MetresPerSecond)<=2)) return false;
+    bool Applied = false;
+    for (int32 I=0; I<int32(Grid.cells.size()); ++I)
+    {
+        const float X = (I%Grid.width + 0.5f)/Grid.width - U;
+        const float Y = (I/Grid.width + 0.5f)/Grid.height - V;
+        if (X*X+Y*Y <= Radius*Radius)
+        {
+            Grid.rates[I] = MetresPerSecond;
+            Applied = true;
+        }
+    }
+    if (Applied) Pending.Reset();
+    if (Applied && Resident) Resident->bDirty=true;
+    return Applied;
+}
+
+void AOpenWaterDomain::RestoreFlowRates(const std::vector<float>& Rates)
+{
+    if (Rates.size()!=Grid.rates.size()) return;
+    for (float Rate : Rates) if (!(FMath::Abs(Rate)<=2.f)) return;
+    Pending.Reset();
+    Grid.rates=Rates;
+    if (Resident) Resident->bDirty=true;
+}
+
+FVector4 AOpenWaterDomain::SampleWater(float U, float V) const
+{
+    if (Grid.cells.empty() || !(U>=0 && U<=1 && V>=0 && V<=1)) return FVector4(0,0,0,0);
+    const int32 X = FMath::Min(Grid.width-1,int32(U*Grid.width));
+    const int32 Y = FMath::Min(Grid.height-1,int32(V*Grid.height));
+    const auto C = Grid.cells[Y*Grid.width+X];
+    const float Inv = C.h > OpenWater::Dry ? 1.f/C.h : 0.f;
+    return FVector4(C.h,C.qx*Inv,C.qy*Inv,C.bed);
+}
+
+FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
+{
+    if (Resident)
+    {
+        FOpenWaterStats R=Latest;
+        R.bBroken=Grid.broken;
+        R.ErrorLitres=R.Litres+R.RemovedLitres-R.AddedLitres-1000*Grid.initial;
+        return R;
+    }
+    FOpenWaterStats Info;
+    Info.Seconds = Grid.time;
+    Info.Litres = 1000 * Grid.Volume();
+    Info.AddedLitres = 1000 * Grid.added;
+    Info.RemovedLitres = 1000 * Grid.removed;
+    Info.ErrorLitres = Info.Litres + Info.RemovedLitres - Info.AddedLitres - 1000 * Grid.initial;
+    Info.bBroken = Grid.broken;
+    Info.bGPUActive = bUseGPU && FWaterGPUJob::Supported();
+    return Info;
+}
+
+void AOpenWaterDomain::Refresh(bool Rebuild)
+{
+    const int32 W = Grid.width, H = Grid.height, N = W*H;
+    const float Pitch = Grid.dx * 100;
+    if (Resident && !Rebuild) return;
+    Mesh->SetBoundsScale(Resident ? 2.f : 1.f);
+    if (Rebuild || Vertices.Num()!=N)
+    {
+        Rebuild = true;
+        Mesh->ClearAllMeshSections();
+        Vertices.SetNum(N);
+        Normals.SetNum(N);
+        UVs.SetNum(N);
+        Colors.SetNum(N);
+        Indices.Reset(6*N);
+        for (int32 I=0; I<N; ++I)
+        {
+            const int32 X=I%W, Y=I/W;
+            UVs[I] = FVector2D((X+0.5)/W,(Y+0.5)/H);
+            Vertices[I] = FVector((X+0.5-W*0.5)*Pitch,(Y+0.5-H*0.5)*Pitch,0);
+            if (X+1<W && Y+1<H) Indices.Append({I,I+W,I+1,I+1,I+W,I+W+1});
+        }
+    }
+    const bool Sink = Preset <= EOpenWaterPreset::Breach;
+    for (int32 Layer = Rebuild ? 0 : 1; Layer<=1; ++Layer)
+    {
+        if (Layer && Resident)
+        {
+            for (int32 I=0;I<N;++I)
+            {
+                Vertices[I].Z=0;
+                Normals[I]=FVector::UpVector;
+            }
+            Mesh->CreateMeshSection(1,Vertices,Indices,Normals,UVs,{}, {},false);
+            Mesh->SetMaterial(1,WaterMID);
+            continue;
+        }
+        for (int32 I=0; I<N; ++I)
+        {
+            const auto C = Grid.cells[I];
+            const float Depth = C.h > 0.00015f ? C.h : -0.001f;
+            Vertices[I].Z = 100*(C.bed + (Layer ? Depth : 0));
+        }
+        for (int32 I=0; I<N; ++I)
+        {
+            const int32 X=I%W, Y=I/W;
+            const double Dx=Vertices[X?I-1:I].Z-Vertices[X+1<W?I+1:I].Z;
+            const double Dy=Vertices[Y?I-W:I].Z-Vertices[Y+1<H?I+W:I].Z;
+            Normals[I]=FVector(Dx,Dy,2*Pitch).GetSafeNormal();
+            const auto C = Grid.cells[I];
+            const float Light = FMath::Clamp(float(Normals[I].Dot(FVector(-0.4,-0.45,0.8))),0.f,1.f);
+            FLinearColor Color;
+            if (Layer)
+            {
+                const float Speed = FMath::Sqrt(C.qx*C.qx+C.qy*C.qy)/FMath::Max(C.h,0.001f);
+                const float U = float(UVs[I].X), V = float(UVs[I].Y);
+                const float Phase = float(Grid.time)*2.f;
+                const float A = FMath::Sin(61*U+4*FMath::Sin(21*V+Phase)-Phase);
+                const float B = FMath::Sin(58*V+3*FMath::Sin(27*U-Phase)+Phase);
+                const float Ripple = (A+B)*0.5f;
+                const float Shallow = 1.f/(1.f+C.h*(Sink?40.f:6.f));
+                const float Foam = FMath::Clamp((Speed-0.75f)*0.26f+0.25f*Ripple,0.f,0.85f);
+                const float Glint = FMath::Square(FMath::Max(0.f,4*Ripple-3.f));
+                const FLinearColor Base = LiquidTint*(0.45f+0.5f*Light+0.13f*Ripple);
+                Color = FMath::Lerp(Base, LiquidTint*2.f+FLinearColor(0.03f,0.16f,0.08f),Shallow);
+                Color = FMath::Lerp(Color,FLinearColor(0.75f,0.95f,1),Foam+0.14f*Glint);
+                if (Grid.rates[I]<0 && Sink) Color *= 0.12f;
+            }
+            else
+            {
+                Color = Sink ? (C.bed>0 ? FLinearColor(0.67f,0.76f,0.79f) :
+                    FLinearColor(0.065f,0.095f,0.125f)*(((X/6+Y/6)%2)?1.f:0.78f))
+                    : FLinearColor(0.76f,0.51f,0.26f);
+                Color *= 0.38f + 0.62f*Light;
+                if (Grid.rates[I]<0) Color *= 0.18f;
+            }
+            Color.A = 1;
+            Colors[I]=Color.ToFColor(false);
+        }
+        if (Rebuild)
+        {
+            if (!Layer && BedMaterial)
+            {
+                TArray<FVector2D> Tiled;
+                Tiled.Reserve(N);
+                for (const FVector& V : Vertices) Tiled.Emplace(V.X/190,V.Y/190);
+                Mesh->CreateMeshSection(0,Vertices,Indices,Normals,Tiled,Colors,{},false);
+            }
+            else Mesh->CreateMeshSection(Layer,Vertices,Indices,Normals,UVs,Colors,{},false);
+            Mesh->SetMaterial(Layer, Layer && SurfaceMaterial ? SurfaceMaterial.Get() : PreviewMaterial.Get());
+            if (!Layer) Mesh->SetMeshSectionVisible(0,bShowBed);
+            if (!Layer && BedMaterial) Mesh->SetMaterial(0,BedMaterial);
+        }
+        else Mesh->UpdateMeshSection(Layer,Vertices,Normals,UVs,Colors,{});
+    }
+}

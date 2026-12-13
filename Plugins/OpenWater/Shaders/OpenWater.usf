@@ -1,0 +1,196 @@
+#include "/Engine/Public/Platform.ush"
+
+struct WaterCell
+{
+    float4 State; // h, qx, qy, bed
+    float4 Aux;   // rate, cumulative added depth, clock, cumulative removed depth
+};
+StructuredBuffer<WaterCell> InputCells;
+RWStructuredBuffer<WaterCell> OutputCells;
+RWStructuredBuffer<uint> MaxSignal;
+StructuredBuffer<uint> Signal;
+uint Count;
+uint Width;
+float Pitch;
+float Duration;
+float Drag;
+float TimedBreach; // relative deadline. Positive disables the event.
+
+float2 Velocity(float4 c)
+{
+    return c.x > 1.e-6 ? c.yz / c.x : float2(0,0);
+}
+
+// Positive IEEE-754 bit patterns sort in the same order as their values.
+groupshared uint LocalMax;
+[numthreads(128,1,1)]
+void ReduceCS(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex)
+{
+    if (lane==0) LocalMax = 0;
+    GroupMemoryBarrierWithGroupSync();
+    if (id.x<Count)
+    {
+        float4 c = InputCells[id.x].State;
+        float2 v = abs(Velocity(c));
+        InterlockedMax(LocalMax, asuint(max(v.x,v.y)+sqrt(9.81*c.x)));
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if (lane==0) InterlockedMax(MaxSignal[0],LocalMax);
+}
+
+float3 Flux(float4 a,float4 b,float2 normal)
+{
+    float ha = max(0.0,a.x-max(0.0,b.w-a.w));
+    float hb = max(0.0,b.x-max(0.0,a.w-b.w));
+    float2 va = Velocity(a), vb = Velocity(b);
+    float ua = dot(va,normal), ub = dot(vb,normal);
+    float speed = max(abs(ua)+sqrt(9.81*ha),abs(ub)+sqrt(9.81*hb));
+    float fa = 0.5*ha*(ua+speed), fb = 0.5*hb*(ub-speed);
+    float p = 0.25*9.81*(hb*hb-ha*ha);
+    return float3(fa+fb,fa*va+fb*vb+p*normal);
+}
+
+[numthreads(128,1,1)]
+void IntegrateCS(uint3 id : SV_DispatchThreadID)
+{
+    uint i=id.x;
+    if (i>=Count) return;
+    WaterCell cell=InputCells[i];
+    // End a substep exactly at the breach, including when an earlier batch
+    // could not process all the time the game requested.
+    float endTime=(TimedBreach<=0 && cell.Aux.z<TimedBreach) ? TimedBreach : Duration;
+    float dt=min(endTime-cell.Aux.z,0.42*Pitch/max(0.001,asfloat(Signal[0])));
+    if (dt>0)
+    {
+        float4 a=cell.State;
+        float4 wallX=a*float4(1,-1,1,1), wallY=a*float4(1,1,-1,1);
+        float4 l=wallX, r=wallX, b=wallY, t=wallY;
+        if (i%Width>0) l=InputCells[i-1].State;
+        if (i%Width+1<Width) r=InputCells[i+1].State;
+        if (i>=Width) b=InputCells[i-Width].State;
+        if (i+Width<Count) t=InputCells[i+Width].State;
+        float3 fx=Flux(a,l,float2(-1,0))+Flux(a,r,float2(1,0));
+        float3 fy=Flux(a,b,float2(0,-1))+Flux(a,t,float2(0,1));
+        float3 next=a.xyz-(dt/Pitch)*(fx+fy);
+        float h=max(0.0,next.x);
+        float change=max(-h,cell.Aux.x*dt);
+        float depth=h+change;
+        float damp=depth>1.e-6 ? rcp(1.0+Drag*dt) : 0;
+        if (change<0) damp*=depth/h;
+        cell.State=float4(depth,next.yz*damp,a.w);
+        cell.Aux.yzw+=float3(max(0,change),dt,max(0,-change));
+    }
+    if (TimedBreach<=0 && cell.Aux.z>=TimedBreach && cell.State.w==0.25 &&
+        i%Width>=Width/2 && abs(((i/Width)+0.5)/(Count/Width)-0.5)<0.075)
+        cell.State.w=0;
+    OutputCells[i]=cell;
+}
+
+StructuredBuffer<float2> Edits;
+uint ApplyEdits;
+float FrameSeconds;
+float4 Impulse; // u, v, radius in metres, peak radial speed
+// Local clock is relative to the end of this frame. Negative time is work
+// carried from the previous frame. This keeps small timesteps precise.
+[numthreads(128,1,1)]
+void PrepareCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x>=Count) return;
+    WaterCell c=OutputCells[id.x];
+    c.Aux.z-=FrameSeconds;
+    if (ApplyEdits!=0)
+    {
+        float2 edit=Edits[id.x];
+        c.Aux.x=edit.x;
+        // Before the delayed break report reaches the CPU, rate brushes
+        // must preserve the bed that the GPU has already opened.
+        if (ApplyEdits==2) c.State.w=edit.y;
+    }
+    if (Impulse.z>0 && c.State.x>1.e-6)
+    {
+        float2 p=float2(id.x%Width,id.x/Width)+.5;
+        float2 d=(p-Impulse.xy*float2(Width,Count/Width))*Pitch/Impulse.z;
+        float w=saturate(1-dot(d,d));
+        c.State.yz+=d*(3.4938562*c.State.x*Impulse.w*w*w);
+    }
+    OutputCells[id.x]=c;
+}
+
+RWTexture2D<float4> Surface;
+Texture2D<float4> PreviousHistory;
+SamplerState HistorySampler;
+RWTexture2D<float4> HistoryOutput;
+
+// Advect presentation data separately. It never feeds back into a water cell.
+// Convergence, vorticity and shallow, fast flow generate foam. A local wet
+// mark outlives a retreating crest. All length scales are in metres.
+float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v)
+{
+    float4 prior=PreviousHistory.Load(int3(xy,0));
+    float debt=InputCells[i].Aux.z;
+    float dt=FrameSeconds>0 ? max(0,FrameSeconds+debt-prior.a) : 0;
+    float2 uv=(xy+.5-dt*v/Pitch)/float2(Width,Count/Width);
+    float carried=PreviousHistory.SampleLevel(HistorySampler,uv,0).r;
+    float2 vl=Velocity(InputCells[xy.x>0 ? i-1:i].State);
+    float2 vr=Velocity(InputCells[xy.x+1<Width ? i+1:i].State);
+    float2 vb=Velocity(InputCells[i>=Width ? i-Width:i].State);
+    float2 vt=Velocity(InputCells[i+Width<Count ? i+Width:i].State);
+    float2 dx=(vr-vl)*(.5/Pitch), dy=(vt-vb)*(.5/Pitch);
+    float turbulence=max(0,-dx.x-dy.y)+.18*abs(dx.y-dy.x);
+    float speed=length(v);
+    float froude=speed*rsqrt(9.81*max(.006,c.x));
+    float shallow=smoothstep(.3,1.25,froude)*(1-smoothstep(.06,.28,c.x));
+    float crest=smoothstep(.2,2.1,turbulence)*(.24+.76*smoothstep(.22,1.1,froude));
+    float emission=(2.9*shallow+4.8*crest)*smoothstep(.18,.95,speed);
+    float foam=1-(1-carried*exp2(-dt*1.25))*exp2(-emission*dt);
+    foam*=smoothstep(.001,.008,c.x);
+    float wet=c.x>.003 ? 1 : max(0,prior.g-.14*dt);
+    float waterMark=prior.g>0 ? prior.b-.018*dt : c.w+c.x;
+    if (c.x>.003) waterMark=max(waterMark,c.w+c.x);
+    return float4(saturate(foam),wet,waterMark,clamp(debt,-65504,0));
+}
+[numthreads(128,1,1)]
+void SurfaceCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x>=Count) return;
+    float4 c=InputCells[id.x].State;
+    uint2 xy=uint2(id.x%Width,id.x/Width);
+    float2 v=Velocity(c);
+    Surface[xy]=float4(c.x,v,c.w);
+    HistoryOutput[xy]=SurfaceMemory(id.x,xy,c,v);
+}
+
+RWStructuredBuffer<float4> Totals;
+groupshared float4 Sums[128];
+[numthreads(128,1,1)]
+void TotalsCS(uint lane : SV_GroupIndex)
+{
+    float4 total=0;
+    for (uint i=lane;i<Count;i+=128)
+    {
+        WaterCell c=InputCells[i];
+        total.xyz+=float3(c.State.x,c.Aux.y,c.Aux.w);
+    }
+    Sums[lane]=total;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll] for (uint n=64;n>0;n/=2)
+    {
+        if (lane<n) Sums[lane]+=Sums[lane+n];
+        GroupMemoryBarrierWithGroupSync();
+    }
+    if (lane==0) Totals[0]=float4(Sums[0].xyz,InputCells[0].Aux.z);
+}
+
+// A single 64-lane group gathers an ordered batch. Slot zero records the
+// actual time offset of the sampled state, even when the solver is behind.
+StructuredBuffer<uint> ProbeIndices;
+RWStructuredBuffer<float4> ProbeValues;
+uint ProbeCount;
+[numthreads(64,1,1)]
+void ProbeCS(uint lane : SV_GroupIndex)
+{
+    if (lane>=ProbeCount) return;
+    WaterCell c=InputCells[ProbeIndices[lane]];
+    if (lane==0) ProbeValues[0]=float4(c.Aux.z,0,0,0);
+    ProbeValues[lane+1]=float4(c.State.x,Velocity(c.State),c.State.w);
+}
