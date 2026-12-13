@@ -63,11 +63,14 @@ def custom(title,code,n=3,**inputs):
 
 def shader(name):
     root=Path(__file__).parent
-    source=(root/(name+".hlsl")).read_text()
-    def embed(match):
-        prefix, file = match.groups()
-        return textwrap.indent((root/file).read_text().rstrip(),prefix)
-    return re.sub(r'(?m)^([ \t]*)#include "([a-zA-Z0-9_]+\.hlsl)"$',embed,source)
+    shared=root.parent/"Plugins"/"OpenWater"/"Shaders"
+    def expand(path):
+        def embed(match):
+            prefix,file=match.groups()
+            directory=shared if file.endswith(".ush") else root
+            return textwrap.indent(expand(directory/file).rstrip(),prefix)
+        return re.sub(r'(?m)^([ \t]*)#include "([a-zA-Z0-9_]+\.(?:hlsl|ush))"$',embed,path.read_text())
+    return expand(root/(name+".hlsl"))
 
 def finish():
     m.layout_material_expressions(mat)

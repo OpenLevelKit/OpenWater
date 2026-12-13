@@ -15,28 +15,6 @@ float2 p=Coord/texel*Pitch;
 float2 flow=s.yz;
 float speed=length(flow);
 float footprint=max(length(ddx(p)),length(ddy(p)));
-float2 ripple=0;
-float k=9.2;
-float2 dir=normalize(float2(.37,.91));
-float warp=.9*sin(dot(p,float2(1.6,3.4))-.68*Clock);
-[unroll] for(int i=0;i<12;i++)
-{
-    float omega=sqrt(9.81*k+0.000073*k*k*k);
-    float fade=1-smoothstep(.65,3.6,k*footprint);
-    float phase=dot(p,dir)*k-Clock*omega+warp+float(i)*11.97;
-    ripple+=dir*(fade*cos(phase)*(.018+.002*i));
-    dir=mul(float2x2(-.738,-.675,.675,-.738),dir);
-    k*=1.455;
-}
-// Advect fine ripples with both velocity components. Cross-fade the
-// coordinates before their gradients have time to distort the surface.
-[unroll] for(int j=0;j<2;j++)
-{
-    float t=frac(Clock*.9+float(j)*.5);
-    float2 warped=p-flow*(t-.5)/.9;
-    float2 phase=warped*float2(18,31)+sin(warped.yx*7+Clock)+float(j)*1.7;
-    float2 bend=.72*sin(phase*.65+phase.yx+Clock);
-    ripple+=.049*float2(sin(phase.x+bend.x-Clock*1.2),cos(phase.y+bend.y+Clock*.9))*saturate(speed)*(1-abs(t*2-1));
-}
+#include "OpenWaterRipples.ush"
 slope+=ripple*(.48+min(speed,1.6))*smoothstep(.002,.14,s.x);
 return normalize(float3(-slope,1));

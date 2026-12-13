@@ -28,7 +28,7 @@ ALLOWED = [
     "Tests/*.cpp", "Tests/*.py", "Tests/*.ps1",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",
     "Tools/*.py", "Tools/*.hlsl", "Tools/*.ps1", "Tools/compare.html", "Tools/launch.cmd",
-    "Plugins/OpenWater/Shaders/*.usf", "Plugins/OpenWater/Content/Materials/*.uasset"
+    "Plugins/OpenWater/Shaders/*.usf", "Plugins/OpenWater/Shaders/*.ush", "Plugins/OpenWater/Content/Materials/*.uasset"
 ]
 for plugin in PLUGIN, AGENTS:
     ALLOWED.append(f"{plugin.as_posix()}/{plugin.name}.uplugin")
