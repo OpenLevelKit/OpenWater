@@ -21,21 +21,6 @@ struct FPacket
 };
 static_assert(sizeof(FPacket)==32);
 
-class FWaterSignalCS : public FGlobalShader
-{
-    DECLARE_GLOBAL_SHADER(FWaterSignalCS);
-    SHADER_USE_PARAMETER_STRUCT(FWaterSignalCS, FGlobalShader);
-    BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
-        SHADER_PARAMETER(uint32,Count)
-        SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<WaterCell>,InputCells)
-        SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<uint>,MaxSignal)
-    END_SHADER_PARAMETER_STRUCT()
-    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& P)
-    {
-        return IsFeatureLevelSupported(P.Platform,ERHIFeatureLevel::SM5);
-    }
-};
-
 class FWaterStepCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterStepCS);
@@ -48,7 +33,9 @@ class FWaterStepCS : public FGlobalShader
         SHADER_PARAMETER(float,TimedBreach)
         SHADER_PARAMETER(float,Drag)
         SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<WaterCell>,InputCells)
-        SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>,Signal)
+        SHADER_PARAMETER(uint32,StepIndex)
+        SHADER_PARAMETER(uint32,StepCount)
+        SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<uint>,MaxSignal)
         SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<WaterCell>,OutputCells)
     END_SHADER_PARAMETER_STRUCT()
     static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& P)
@@ -64,6 +51,8 @@ class FWaterPrepareCS : public FGlobalShader
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
         SHADER_PARAMETER(uint32,Count)
         SHADER_PARAMETER(uint32,ApplyEdits)
+        SHADER_PARAMETER(uint32,StepCount)
+        SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<uint>,MaxSignal)
         SHADER_PARAMETER(float,FrameSeconds)
         SHADER_PARAMETER(uint32,Width)
         SHADER_PARAMETER(float,Pitch)
@@ -133,32 +122,55 @@ class FWaterTotalsCS : public FGlobalShader
 };
 IMPLEMENT_GLOBAL_SHADER(FWaterTotalsCS,"/Plugin/OpenWater/OpenWater.usf","TotalsCS",SF_Compute);
 
-FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Width,float Pitch,float Drag,float Duration,int32 Steps,float BreakAt=1.f)
+struct FWaterBatch
 {
-    if (!Steps) return Input;
-    auto* Output=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FPacket),N),TEXT("OpenWater.B"));
-    auto* Signal=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(uint32),1),TEXT("OpenWater.Speed"));
-    const FIntVector Groups((N+127)/128,1,1);
-    TShaderMapRef<FWaterSignalCS> Reduce(GetGlobalShaderMap(GMaxRHIFeatureLevel));
-    TShaderMapRef<FWaterStepCS> Integrate(GetGlobalShaderMap(GMaxRHIFeatureLevel));
-    for (int32 I=0;I<Steps;++I)
-    {
-        auto* R=Graph.AllocParameters<FWaterSignalCS::FParameters>();
-        R->Count=N;
-        R->InputCells=Graph.CreateSRV(Input);
-        R->MaxSignal=Graph.CreateUAV(Signal);
-        AddClearUAVPass(Graph,R->MaxSignal,0u);
-        FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.CFL"),Reduce,R,Groups);
+    float Duration;
+    int32 Steps;
+    float FrameSeconds=0;
+    float BreakAt=1.f;
+    FVector4f Impulse{0,0,0,0};
+    bool bWaiting=false;
+};
 
+FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Width,float Pitch,
+    float Drag,const FWaterBatch& Batch,const TArray<FVector2f>& Updates={})
+{
+    const FIntVector Groups((N+127)/128,1,1);
+    auto* Map=GetGlobalShaderMap(GMaxRHIFeatureLevel);
+    // A slot is only written by the preceding dispatch. RDG orders the UAV
+    // accesses so no step can start until all groups have contributed.
+    auto* Signals=Graph.CreateUAV(Graph.CreateBuffer(
+        FRDGBufferDesc::CreateStructuredDesc(sizeof(uint32),FMath::Max(1,Batch.Steps)),TEXT("OpenWater.Speed")));
+    if (Batch.Steps>0) AddClearUAVPass(Graph,Signals,0u);
+    auto* P=Graph.AllocParameters<FWaterPrepareCS::FParameters>();
+    P->Count=N;
+    P->FrameSeconds=Batch.FrameSeconds;
+    P->Width=Width;
+    P->Pitch=Pitch;
+    P->Impulse=Batch.Impulse;
+    P->ApplyEdits=Updates.Num() ? (Batch.bWaiting ? 1 : 2) : 0;
+    P->Edits=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("OpenWater.Edits"),Updates));
+    P->OutputCells=Graph.CreateUAV(Input);
+    P->StepCount=Batch.Steps;
+    P->MaxSignal=Signals;
+    FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Prepare"),TShaderMapRef<FWaterPrepareCS>(Map),P,Groups);
+    if (!Batch.Steps) return Input;
+
+    auto* Output=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FPacket),N),TEXT("OpenWater.B"));
+    TShaderMapRef<FWaterStepCS> Integrate(Map);
+    for (int32 I=0;I<Batch.Steps;++I)
+    {
         auto* S=Graph.AllocParameters<FWaterStepCS::FParameters>();
         S->Count=N;
         S->Width=Width;
         S->Pitch=Pitch;
         S->Drag=Drag;
-        S->Duration=Duration;
-        S->TimedBreach=BreakAt;
-        S->InputCells=R->InputCells;
-        S->Signal=Graph.CreateSRV(Signal);
+        S->Duration=Batch.Duration;
+        S->TimedBreach=Batch.BreakAt;
+        S->InputCells=Graph.CreateSRV(Input);
+        S->StepIndex=I;
+        S->StepCount=Batch.Steps;
+        S->MaxSignal=Signals;
         S->OutputCells=Graph.CreateUAV(Output);
         FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Step"),Integrate,S,Groups);
         Swap(Input,Output);
@@ -166,7 +178,6 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
     return Input;
 }
 
-IMPLEMENT_GLOBAL_SHADER(FWaterSignalCS,"/Plugin/OpenWater/OpenWater.usf","ReduceCS",SF_Compute);
 IMPLEMENT_GLOBAL_SHADER(FWaterStepCS,"/Plugin/OpenWater/OpenWater.usf","IntegrateCS",SF_Compute);
 }
 
@@ -190,7 +201,7 @@ TSharedPtr<FWaterGPUJob,ESPMode::ThreadSafe> FWaterGPUJob::Dispatch(const OpenWa
             const uint32 N=Data.Num();
             const uint32 Bytes=N*sizeof(FPacket);
             auto* Input=CreateStructuredBuffer(Graph,TEXT("OpenWater.A"),sizeof(FPacket),N,Data.GetData(),Bytes);
-            Input=Simulate(Graph,Input,N,Width,Pitch,Drag,Duration,Steps);
+            Input=Simulate(Graph,Input,N,Width,Pitch,Drag,{Duration,Steps});
             AddEnqueueCopyPass(Graph,&Job->Readback,Input,Bytes);
             Graph.Execute();
         });
@@ -285,17 +296,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
             auto* Map=GetGlobalShaderMap(GMaxRHIFeatureLevel);
             {
                 RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSolver,"OpenWater.Solver %u cells x %d",N,Steps);
-                auto* P=Graph.AllocParameters<FWaterPrepareCS::FParameters>();
-                P->Count=N;
-                P->FrameSeconds=Seconds;
-                P->Width=Width;
-                P->Pitch=Pitch;
-                P->Impulse=Impulse;
-                P->ApplyEdits=Updates.Num() ? (bWaiting ? 1 : 2) : 0;
-                P->Edits=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("OpenWater.Edits"),Updates));
-                P->OutputCells=Graph.CreateUAV(Input);
-                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Prepare"),TShaderMapRef<FWaterPrepareCS>(Map),P,Groups);
-                Input=Simulate(Graph,Input,N,Width,Pitch,Drag,0,Steps,BreakAt);
+                Input=Simulate(Graph,Input,N,Width,Pitch,Drag,{0,Steps,Seconds,BreakAt,Impulse,bWaiting},Updates);
             }
             if (Target && History)
             {

@@ -8,7 +8,8 @@ struct WaterCell
 StructuredBuffer<WaterCell> InputCells;
 RWStructuredBuffer<WaterCell> OutputCells;
 RWStructuredBuffer<uint> MaxSignal;
-StructuredBuffer<uint> Signal;
+uint StepIndex;
+uint StepCount;
 uint Count;
 uint Width;
 float Pitch;
@@ -21,21 +22,24 @@ float2 Velocity(float4 c)
     return c.x > 1.e-6 ? c.yz / c.x : float2(0,0);
 }
 
-// Positive IEEE-754 bit patterns sort in the same order as their values.
+// The speed for the next CFL step is reduced while its input state is
+// already in registers. Positive floats compare in IEEE-754 bit order.
+// Even inactive lanes reach both barriers on the SM5 path.
 groupshared uint LocalMax;
-[numthreads(128,1,1)]
-void ReduceCS(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex)
+void AccumulateSpeed(float4 c, uint lane, uint slot)
 {
-    if (lane==0) LocalMax = 0;
+    float2 v=abs(Velocity(c));
+    uint speed=asuint(max(v.x,v.y)+sqrt(9.81*c.x));
+#if COMPILER_SUPPORTS_WAVE_MINMAX && COMPILER_SUPPORTS_WAVE_ONCE
+    uint fastest=WaveActiveMax(speed);
+    if (WaveIsFirstLane() && fastest>0) InterlockedMax(MaxSignal[slot],fastest);
+#else
+    if (lane==0) LocalMax=0;
     GroupMemoryBarrierWithGroupSync();
-    if (id.x<Count)
-    {
-        float4 c = InputCells[id.x].State;
-        float2 v = abs(Velocity(c));
-        InterlockedMax(LocalMax, asuint(max(v.x,v.y)+sqrt(9.81*c.x)));
-    }
+    if (speed>0) InterlockedMax(LocalMax,speed);
     GroupMemoryBarrierWithGroupSync();
-    if (lane==0) InterlockedMax(MaxSignal[0],LocalMax);
+    if (lane==0 && LocalMax>0) InterlockedMax(MaxSignal[slot],LocalMax);
+#endif
 }
 
 float3 Flux(float4 a,float4 b,float2 normal)
@@ -50,16 +54,13 @@ float3 Flux(float4 a,float4 b,float2 normal)
     return float3(fa+fb,fa*va+fb*vb+p*normal);
 }
 
-[numthreads(128,1,1)]
-void IntegrateCS(uint3 id : SV_DispatchThreadID)
+float4 IntegrateCell(uint i)
 {
-    uint i=id.x;
-    if (i>=Count) return;
     WaterCell cell=InputCells[i];
     // End a substep exactly at the breach, including when an earlier batch
     // could not process all the time the game requested.
     float endTime=(TimedBreach<=0 && cell.Aux.z<TimedBreach) ? TimedBreach : Duration;
-    float dt=min(endTime-cell.Aux.z,0.42*Pitch/max(0.001,asfloat(Signal[0])));
+    float dt=min(endTime-cell.Aux.z,0.42*Pitch/max(0.001,asfloat(MaxSignal[StepIndex])));
     if (dt>0)
     {
         float4 a=cell.State;
@@ -84,6 +85,15 @@ void IntegrateCS(uint3 id : SV_DispatchThreadID)
         i%Width>=Width/2 && abs(((i/Width)+0.5)/(Count/Width)-0.5)<0.075)
         cell.State.w=0;
     OutputCells[i]=cell;
+    return cell.Aux.z<Duration ? cell.State : 0;
+}
+
+[numthreads(128,1,1)]
+void IntegrateCS(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex)
+{
+    float4 next=0;
+    if (id.x<Count) next=IntegrateCell(id.x);
+    if (StepIndex+1<StepCount) AccumulateSpeed(next,lane,StepIndex+1);
 }
 
 StructuredBuffer<float2> Edits;
@@ -92,15 +102,13 @@ float FrameSeconds;
 float4 Impulse; // u, v, radius in metres, peak radial speed
 // Local clock is relative to the end of this frame. Negative time is work
 // carried from the previous frame. This keeps small timesteps precise.
-[numthreads(128,1,1)]
-void PrepareCS(uint3 id : SV_DispatchThreadID)
+float4 PrepareCell(uint i)
 {
-    if (id.x>=Count) return;
-    WaterCell c=OutputCells[id.x];
+    WaterCell c=OutputCells[i];
     c.Aux.z-=FrameSeconds;
     if (ApplyEdits!=0)
     {
-        float2 edit=Edits[id.x];
+        float2 edit=Edits[i];
         c.Aux.x=edit.x;
         // Before the delayed break report reaches the CPU, rate brushes
         // must preserve the bed that the GPU has already opened.
@@ -108,12 +116,21 @@ void PrepareCS(uint3 id : SV_DispatchThreadID)
     }
     if (Impulse.z>0 && c.State.x>1.e-6)
     {
-        float2 p=float2(id.x%Width,id.x/Width)+.5;
+        float2 p=float2(i%Width,i/Width)+.5;
         float2 d=(p-Impulse.xy*float2(Width,Count/Width))*Pitch/Impulse.z;
         float w=saturate(1-dot(d,d));
         c.State.yz+=d*(3.4938562*c.State.x*Impulse.w*w*w);
     }
-    OutputCells[id.x]=c;
+    OutputCells[i]=c;
+    return c.State;
+}
+
+[numthreads(128,1,1)]
+void PrepareCS(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex)
+{
+    float4 state=0;
+    if (id.x<Count) state=PrepareCell(id.x);
+    if (StepCount>0) AccumulateSpeed(state,lane,0);
 }
 
 RWTexture2D<float4> Surface;
