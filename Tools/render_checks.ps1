@@ -2,7 +2,7 @@
 function Assert-WaterLabRender {
     param(
         [string]$Log,
-        [ValidateSet('Creek','Shore','Falls')][string]$Scene,
+        [ValidateSet('Creek','Shore','Falls','Inlet')][string]$Scene,
         [string]$Variant='Lumen',
         [int]$Height=1080,
         [switch]$Sunset,
@@ -13,8 +13,8 @@ function Assert-WaterLabRender {
     )
     $Trace=Get-Content -LiteralPath $Log -Raw
     $Width=[int]($Height*16/9)
-    $Proxies=if ($Scene -eq 'Shore') {379} elseif ($Scene -eq 'Falls') {454} else {369}
-    $Pines=if ($Scene -eq 'Shore') {30} else {92}
+    $Proxies=@{Shore=379; Falls=454; Creek=369; Inlet=442}[$Scene]
+    $Pines=@{Shore=30; Falls=92; Creek=92; Inlet=94}[$Scene]
     $ExpectedPines=if ($Variant -eq 'Fallback') {0} else {$Pines}
     $Expected=if ($Variant -eq 'Fallback') {0} else {$Proxies}
     $Mode=if ($Variant -eq 'SSR') {3} elseif ($Variant -eq 'NoReflections') {0} else {1}
@@ -29,7 +29,8 @@ function Assert-WaterLabRender {
         $Checks+="Dive z=$DiveHeight.000 view=$([int](!$NoView))"
     }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
-    if ($Scene -eq 'Shore') {
+    if ($Scene -eq 'Inlet') { $Checks+='Inlet supply=' }
+    if ($Scene -in 'Shore','Inlet') {
         $Checks+="Waves $Waves, sunset=$([int]$Sunset.IsPresent)"
         if (!$Sunset) { $Checks+='Sky /Game/WaterLab/Scans/secluded_beach' }
         if ($Sunset -or $Reel) { $Checks+='Sky /Game/WaterLab/Scans/qwantani_sunset_puresky' }

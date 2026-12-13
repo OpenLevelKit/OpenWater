@@ -6,6 +6,7 @@ set "scene=-WaterShowcase"
 set "script=creek.ps1"
 set "options=-Scene %~1"
 if "%~1"=="Shore" set "scene=-WaterShore"
+if "%~1"=="Inlet" set "scene=-WaterInlet"
 if "%~1"=="Falls" set "scene=-WaterFalls"
 if "%~1"=="Lab" (
     set "size=-ResX=1280 -ResY=720"

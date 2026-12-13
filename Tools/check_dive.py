@@ -1,4 +1,5 @@
 """Measure three matched views above, across and below a quiescent free surface."""
+import argparse
 import json
 import statistics
 
@@ -24,10 +25,38 @@ def check(views):
         raise ValueError("No visible underwater attenuation")
 
 
-if __name__ == "__main__":
+def check_reel(bottom, surfacing, submerged):
+    # The final sunset dive once let a bright cyan patch of distant sky
+    # through at the grid boundary. Measure its extent in a downscaled frame.
+    rgb = zip(submerged[::3],submerged[1::3],submerged[2::3])
+    leaks = sum(g>215 and g>r+60 and b>110 and g>b for r,g,b in rgb)
+    sand = patch(bottom,8,138,304,40)
+    front = patch(surfacing,8,70,304,40)
+    sand_contrast = statistics.stdev(sand[1::3])
+    wave_contrast = statistics.stdev(front[1::3])
+    if leaks > 25:
+        raise ValueError(f"Excessive sky leakage at the sea boundary ({leaks} samples)")
+    if sand_contrast < 9 or wave_contrast < 30:
+        raise ValueError("Lost seabed detail or broken sunset crest")
+    return dict(leak_samples=leaks, sand_contrast=sand_contrast, wave_contrast=wave_contrast)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reel",action="store_true")
+    if parser.parse_args().reel:
+        frames = ROOT.parent / "Saved" / "DiveFilm"
+        result = check_reel(*(read_frame(frames/f"Frame{f:04d}.png") for f in (150,306,345)))
+        (ROOT/"Shore"/"Dive"/"motion.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+        print("Waterline film passed",result)
+        return
     folder = ROOT / "Shore" / "Dive" / "Off"
     views = {z: compare(read_frame(folder/f"Eye{z}-Control.png"), read_frame(folder/f"Eye{z}.png"))
              for z in (54,0,-65)}
     (folder/"waterline.json").write_text(json.dumps(views,indent=2)+"\n",encoding="utf-8")
     check(views)
     print("Underwater controls passed", views)
+
+
+if __name__ == "__main__":
+    main()

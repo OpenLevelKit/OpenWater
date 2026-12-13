@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive')][string]$Action='Play',
-    [ValidateSet('Creek','Shore','Falls')][string]$Scene='Creek',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange')][string]$Action='Play',
+    [ValidateSet('Creek','Shore','Falls','Inlet')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
     [switch]$Underwater,
@@ -21,29 +21,33 @@ Push-Location "$PSScriptRoot/.."
 try {
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    if ($Action -in 'Swash','Delivery','Dive') {
-        $Scene=if ($Action -eq 'Delivery') { 'Falls' } else { 'Shore' }
-        if ($Camera -or $Optics -or $Frame -or $Sunset -or $Waves -ne 'Rolling') { throw "$Action uses the default view and an automatic capture schedule." }
+    $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Exchange='Inlet'}[$Action]
+    if ($Regression) {
+        $Scene=$Regression
+        if ($Camera -or $Optics -or $Frame -or $Sunset -or $PSBoundParameters.ContainsKey('Waves')) { throw "$Action uses a fixed view, wave preset and capture schedule." }
+        if ($Action -eq 'Exchange') { $Camera=2 }
     }
     if ($Underwater -and ($Camera -or $Action -notin 'Play','Capture','Profile','Reel')) { throw 'Underwater uses its own camera for Play, Capture, Profile and Reel.' }
     if ($Underwater -and $Action -eq 'Reel' -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'The underwater movie sets its own camera heights and always uses the post process.' }
     if (!$Underwater -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'Use Underwater with EyeCM or NoView.' }
     $NeedsBeach=$Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves')
-    if ($Action -ne 'Delivery' -and !$PSBoundParameters.ContainsKey('Scene') -and $NeedsBeach) { $Scene='Shore' }
-    if ($Scene -ne 'Shore' -and $NeedsBeach) { throw 'Sunset, Underwater and Waves require Shore.' }
+    if (!$Regression -and !$PSBoundParameters.ContainsKey('Scene') -and $NeedsBeach) { $Scene='Shore' }
+    if ($Scene -notin 'Shore','Inlet' -and $NeedsBeach) { throw 'Sunset, Underwater and Waves require a coast.' }
+    $DefaultWaves=if ($Scene -eq 'Inlet') { 'Gentle' } else { 'Rolling' }
+    if (!$PSBoundParameters.ContainsKey('Waves')) { $Waves=$DefaultWaves }
     if ($Action -eq 'Dive') { $Waves='Off'; $Frame=180 }
     if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture') { throw 'Only Profile, Capture and Play take custom heights.' }
     # Normalize case for log checks and keep custom runs away from reference images.
-    $Scene=if ($Scene -eq 'Shore') { 'Shore' } elseif ($Scene -eq 'Falls') { 'Falls' } else { 'Creek' }
+    $Scene=@('Shore','Creek','Falls','Inlet') -eq $Scene | Select-Object -First 1
     if ($Runs -ne 1 -and $Action -ne 'Profile') { throw 'Runs applies to Profile.' }
     $SizeX=[int]($Height*16/9)
     $Bin="$EngineRoot\Engine\Binaries\Win64"
     $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     $Movie="OpenWater.mp4"
-    if ($Scene -eq 'Shore') {
-        $Options+=@('-WaterShore',"-WaterWaves=$Waves")
+    if ($Scene -in 'Shore','Inlet') {
+        $Options+=@("-Water$Scene","-WaterWaves=$Waves")
         if ($Sunset) { $Options+='-WaterSunset' }
-        $Movie="OpenWaterShore.mp4"
+        $Movie="OpenWater$Scene.mp4"
         if (!$PSBoundParameters.ContainsKey('Widths')) { $Widths=@(128,192,256,384,512) }
     }
     if ($Scene -eq 'Falls') {
@@ -69,7 +73,7 @@ try {
         if ($NoView) { $OutputDir+='/NoView' }
     }
     if ($Sunset) { $OutputDir+='/Sunset' }
-    if ($Waves -ne 'Rolling') { $OutputDir+="/$Waves" }
+    if ($Waves -ne $DefaultWaves) { $OutputDir+="/$Waves" }
     if ($Height -ne 1080) { $OutputDir+="/${Height}p" }
     if ($Action -eq 'Capture') {
         if ($Camera) { $OutputDir+="/Camera$Camera" }
@@ -104,18 +108,21 @@ try {
         if ($LASTEXITCODE) { throw 'Delivery regression failed' }
         return
     }
-    if ($Action -eq 'Swash') {
-        New-Item -ItemType Directory -Force Saved/ShoreSeries | Out-Null
+    if ($Action -in 'Swash','Exchange') {
+        $Series="Saved/${Scene}Series"
+        $Log="$OutputDir/$Action.log"
+        New-Item -ItemType Directory -Force $Series | Out-Null
         $Start=[DateTime]::UtcNow
-        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterSwash > build/Shore/Swash.log 2>&1
-        if ($LASTEXITCODE) { throw 'See build/Shore/Swash.log' }
-        Assert-WaterLabRender @Settings -Log build/Shore/Swash.log
-        foreach ($Index in 4..13) {
-            $Path='Saved/ShoreSeries/Frame{0:D4}.png' -f ($Index*45)
+        & "$Bin\UnrealEditor-Cmd.exe" @Options "-Water$Action" > $Log 2>&1
+        if ($LASTEXITCODE) { throw "See $Log" }
+        Assert-WaterLabRender @Settings -Log $Log
+        $Frames=if ($Action -eq 'Swash') { 4..13 | ForEach-Object { $_*45 } } else { 0..5 | ForEach-Object { 150+$_*270 } }
+        foreach ($Index in $Frames) {
+            $Path="$Series/Frame{0:D4}.png" -f $Index
             if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
         }
-        python Tools/check_shore.py
-        if ($LASTEXITCODE) { throw 'Shore regression failed' }
+        python "Tools/check_$($Scene.ToLowerInvariant()).py"
+        if ($LASTEXITCODE) { throw "$Scene regression failed" }
         return
     }
     if ($Action -eq 'Reel') {
@@ -128,6 +135,10 @@ try {
             throw "Expected 480 frames. Check $OutputDir/reel.log"
         }
         Assert-WaterLabRender @Settings -Log "$OutputDir/reel.log" -Reel
+        if ($Underwater -and $Scene -eq 'Shore' -and !$Sunset -and $Waves -eq 'Rolling' -and !$Optics) {
+            python Tools/check_dive.py --reel
+            if ($LASTEXITCODE) { throw 'Underwater film regression failed' }
+        }
         ffmpeg -v error -y -framerate 30 -i Saved/$Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
         if ($LASTEXITCODE) { throw 'ffmpeg failed' }
         Get-Item $OutputDir/$Movie
@@ -181,7 +192,7 @@ try {
         $Cases['NoReflections']=@('-ExecCmds=r.Water.SingleLayer.Reflection 0')
         $Cases['NoGI']=@('-ExecCmds=r.Lumen.DiffuseIndirect.Allow 0')
         $Cases['Fallback']=@('-WaterFallback')
-        if ($Scene -eq 'Shore') { $Cases['NoWind']=@('-WaterNoWind') }
+        if ($Scene -in 'Shore','Inlet') { $Cases['NoWind']=@('-WaterNoWind') }
     }
     foreach ($Name in $Cases.Keys) {
         $Extra=$Cases[$Name]
@@ -203,8 +214,9 @@ try {
     }
     if ($Action -eq 'Compare') {
         $Page=Get-Content Tools/compare.html -Raw -Encoding UTF8
-        if ($Scene -eq 'Shore') {
-            $Page=$Page.Replace('Forest Creek','Tidepool Cove').Replace('pines, rocks and fallen timber','pines and rocks')
+        if ($Scene -in 'Shore','Inlet') {
+            $Title=if ($Scene -eq 'Inlet') { 'Driftwood Inlet' } else { 'Tidepool Cove' }
+            $Page=$Page.Replace('Forest Creek',$Title).Replace('pines, rocks and fallen timber','pines and rocks')
             $Page=$Page.Replace('</select>','<option value="NoWind">Wind waves off</option></select>')
         }
         if ($Scene -eq 'Falls') { $Page=$Page.Replace('Forest Creek','Fern Falls') }

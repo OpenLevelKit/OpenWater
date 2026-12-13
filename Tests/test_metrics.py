@@ -8,7 +8,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
-from check_dive import check as check_views, compare as view_change
+from check_dive import check as check_views, check_reel, compare as view_change
 from check_falls import FRAMES, ledger
 from check_inlet import analyse as exchange
 from check_shore import analyse, samples
@@ -87,6 +87,16 @@ class CaptureTests(unittest.TestCase):
                            ("added=8 ", "added=1 "), ("error=0", "error=inf")]:
             with self.subTest(field=field), self.assertRaises(ValueError):
                 exchange(log.replace(field, bad))
+
+    def test_sky_outside_the_underwater_grid(self):
+        coast = bytes([32,36,75,90,178,131])*(320*90)
+        clear = bytes([10,91,98])*(320*180)
+        self.assertEqual(check_reel(coast,coast,clear)["leak_samples"], 0)
+        cyan = bytes([34,230,180])*80
+        with self.assertRaisesRegex(ValueError, "sky"):
+            check_reel(coast,coast,cyan+clear[len(cyan):])
+        with self.assertRaisesRegex(ValueError, "detail"):
+            check_reel(clear,coast,clear)
 
     def test_waterline_controls(self):
         row = 320*3

@@ -28,6 +28,8 @@ def image(scene, name):
     frame = read_frame(ROOT / scene / (name + ".png"))
     if scene == "Shore":
         water, land = (162, 60, 125, 55), (35, 14, 80, 18)
+    elif scene == "Inlet":
+        water, land = (141, 111, 46, 45), (6, 33, 64, 19)
     elif scene == "Falls":
         water, land = (132, 131, 56, 23), (43, 53, 34, 27)
     else:
@@ -42,9 +44,9 @@ def metrics(reference, frame):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=["Creek", "Shore", "Falls"], default="Creek")
+    parser.add_argument("--scene", choices=["Creek", "Shore", "Falls", "Inlet"], default="Creek")
     scene = parser.parse_args().scene
-    cases = NAMES + (["NoWind"] if scene == "Shore" else [])
+    cases = NAMES + (["NoWind"] if scene in ("Shore", "Inlet") else [])
     frames = {key: image(scene, key) for key in cases}
     report = {key: metrics(frames["Lumen"], value) for key,value in frames.items()}
     if scene == "Shore":
@@ -74,6 +76,7 @@ def main():
     }
     if scene == "Shore":
         tests["submerged sand glare"] = report["Lumen"]["bright_shallows_fraction"] < .09
+    if scene in ("Shore", "Inlet"):
         tests["wind response"] = change("NoWind") > max(3, 3*change("Clear"), 3*change("NoWind","land"))
     failed = [key for key,value in tests.items() if not value]
     if failed:
