@@ -6,18 +6,18 @@ try {
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
     . "$PSScriptRoot/render_checks.ps1"
-    New-Item -ItemType Directory -Force build/Creek,build/Shore | Out-Null
+    New-Item -ItemType Directory -Force build/Creek,build/Shore,build/Falls | Out-Null
     & "$EngineRoot\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$PWD\WaterLab.uproject" -NoP4 -NoCompileEditor -SkipBuild -platform=Win64 -clientconfig=Development -cook "-map=/Engine/Maps/Entry" -stage -pak -iostore -package -NoDebugInfo -unattended -utf8output > build/cook.log 2>&1
     if ($LASTEXITCODE) { throw 'See build/cook.log' }
     $Root="$PWD\Saved\StagedBuilds\Windows"
     $Common=@('-WaterCapture','-Windowed','-ForceRes','-ResX=1920','-ResY=1080','-RenderOffscreen',
               '-unattended','-NoCrashDialog','-nosound','-UseFixedTimeStep','-FPS=30')
-    foreach ($Test in 'Creek','Shore','Sunset') {
-        $Scene=if ($Test -eq 'Creek') {'Creek'} else {'Shore'}
+    foreach ($Test in 'Creek','Shore','Sunset','Falls') {
+        $Scene=if ($Test -eq 'Sunset') {'Shore'} else {$Test}
         $Log="$PWD\build\cooked-$Test.log"
         $Options=$Common+@("-AbsLog=""$Log""")
         $Name='Packaged'
-        if ($Scene -eq 'Creek') { $Options+='-WaterShowcase' } else { $Options+='-WaterShore' }
+        $Options+=if ($Scene -eq 'Creek') { '-WaterShowcase' } else { "-Water$Scene" }
         if ($Test -eq 'Sunset') {
             $Options+='-WaterSunset'
             $Name+='Sunset'

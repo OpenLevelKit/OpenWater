@@ -16,7 +16,7 @@ PLUGIN = Path("Plugins/OpenWater")
 AGENTS = Path("Plugins/OpenWaterAgents")
 ALLOWED = [
     "LICENSE", "README.md", "CONTRIBUTING.md", "AGENTS.md", "llms.txt",
-    "Play Forest Creek.cmd", "Play Tidepool Cove.cmd", "Play WaterLab.cmd", "WaterLab.uproject",
+    "Play Fern Falls.cmd", "Play Forest Creek.cmd", "Play Tidepool Cove.cmd", "Play WaterLab.cmd", "WaterLab.uproject",
     ".gitignore", ".gitattributes", ".github/pull_request_template.md",
     ".github/workflows/solver.yml", ".agents/skills/openwater/SKILL.md",
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
@@ -84,6 +84,7 @@ def package(files, runtime):
         names = bundle.namelist()
         prefix = "OpenWater/" if runtime else "OpenWater/Plugins/OpenWater/"
         required = ["LICENSE", "OpenWater.uplugin", "Content/Materials/M_OpenWater.uasset",
+                    "Content/Materials/M_OpenWaterSheet.uasset", "Content/Materials/M_OpenWaterSpray.uasset",
                     "Content/Materials/M_OpenWaterPreview.uasset", "Content/Materials/RT_Field.uasset", "Shaders/OpenWater.usf",
                     "Source/OpenWater/Public/OpenWaterDomain.h"]
         if bundle.testzip() or any(prefix + item not in names for item in required):

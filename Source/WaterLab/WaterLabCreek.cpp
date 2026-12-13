@@ -11,15 +11,21 @@ double Channel(double X)
     return 60*FMath::Sin(X*0.004)+24*FMath::Cos(X*0.009);
 }
 struct FIsland { double X,Y,Radius,Height; };
-const FIsland Islands[]={
-    {-560,-45,82,80},{-442,-94,54,56},{-235,160,106,100},{110,-185,96,72},
-    {410,118,86,60},{-790,87,86,85},{-944,-98,81,96},{-70,-46,38,59},
-    {590,-132,47,47},{-355,80,40,45}
-};
 }
 
-void FWaterLabScene::BuildCreek()
+void FWaterLabScene::BuildCreek(bool bFalls)
 {
+    FIsland Islands[]={
+        {-560,-45,82,80},{-442,-94,54,56},{-235,160,106,100},{110,-185,96,72},
+        {410,118,86,60},{-790,87,86,85},{-944,-98,81,96},{-70,-46,38,59},
+        {590,-132,47,47},{-355,80,40,45}
+    };
+    if (bFalls)
+    {
+        Islands[0]={-565,-213,89,108};
+        Islands[1]={-398,-154,61,68};
+        Islands[5]={-780,170,91,96};
+    }
     TArray<UStaticMesh*> Fern;
     for (int32 I=0;I<4;++I) Fern.Add(SceneAsset<UStaticMesh>(FString::Printf(TEXT("/Game/WaterLab/Scans/SM_fern_02_%d"),I)));
     auto* Plant=Material(TEXT("fern_02"));
@@ -48,7 +54,7 @@ void FWaterLabScene::BuildCreek()
     for (int32 I=0;I<12;++I) Stone(FVector(-1260+Rand(-80,50),-480+I*85,4),Rand(72,142),Rand(75,187));
     auto* Wood=SceneAsset<UStaticMesh>(TEXT("/Game/WaterLab/Scans/SM_dead_tree_trunk_02_0"));
     auto* WoodMat=Material(TEXT("dead_tree_trunk_02"));
-    Place(Wood,WoodMat,FVector(-663,76,86),FRotator(17,78,18),FVector(1.62,1.15,1.15),EGroup::WetProp);
+    Place(Wood,WoodMat,bFalls ? FVector(-533,343,117) : FVector(-663,76,86),FRotator(17,78,18),FVector(1.62,1.15,1.15),EGroup::WetProp);
     Place(Wood,WoodMat,FVector(164,246,33),FRotator(-10,13,107),FVector(.89,.64,.64),EGroup::WetProp);
     UStaticMesh* Trees[]={
         SceneAsset<UStaticMesh>(TEXT("/Game/WaterLab/Scans/SM_pine_sapling_small_0")),
@@ -76,7 +82,7 @@ void FWaterLabScene::BuildCreek()
             FRotator(0,Rand(0,360),0),FVector(Scale*.72,Scale*.72,Scale),EGroup::Pine);
         Tree->SetMaterial(1,Tips);
     }
-    const int32 W=GridWidth(192),H=W*3/4;
+    const int32 W=GridWidth(bFalls ? 288 : 192),H=W*3/4;
     const float Dx=24.f/W;
     TArray<float> Bed;
     for (int32 Y=0;Y<H;++Y)
@@ -90,10 +96,85 @@ void FWaterLabScene::BuildCreek()
             const double R=FMath::Square((U-I.X)/I.Radius)+FMath::Square((V-I.Y)/I.Radius);
             Z+=I.Height*FMath::Max(0.,1.-R);
         }
+        if (bFalls && U<-758) Z=FMath::Max(Z,FMath::Min(110.,(-758-U)*1.8));
         Bed.Add(Z*.01);
     }
     Domain->BedMaterial=Material(TEXT("river_small_rocks"));
     Domain->LoadTerrain(W,Dx,0,Bed);
-    Domain->SetFlow(.055f,.50f,.057f,.40f);
     Domain->SetFlow(.945f,.50f,.057f,-.40f);
+    if (bFalls) AddFalls();
+    else Domain->SetFlow(.055f,.50f,.057f,.40f);
+}
+
+void FWaterLabScene::AddFalls()
+{
+    Random.Initialize(4785);
+    // Build the gorge behind the lip, leaving the centre of the plunge pool clear.
+    for (int32 I=-5;I<=5;++I)
+    {
+        const float Y=I*118.f;
+        Stone(FVector(Rand(-1120,-1010),Y,125),Rand(172,235),Rand(248,377));
+        Stone(FVector(Rand(-1230,-1080),Y,335),Rand(120,179),Rand(125,192));
+    }
+    for (int32 Side : {-1,1})
+    {
+        for (int32 I=0;I<8;++I)
+        {
+            const float X=-877+I*62;
+            const float Y=Side*Rand(243,349);
+            const float Height=271-17*I;
+            Stone(FVector(X,Y,113),Rand(89,164),Height);
+            Stone(FVector(X-61,Y*1.42,216),Rand(117,232),Height*1.08f);
+        }
+    }
+    Stone(FVector(-876,-16,111),157,195);
+    Stone(FVector(-822,84,74),108,150);
+    Stone(FVector(-844,-131,115),103,161);
+
+    // Projecting stones at the lip and several lower shelves break up the face.
+    Stone(FVector(-781,-154,271),112,126);
+    Stone(FVector(-751,166,246),104,137);
+    Stone(FVector(-785,9,249),91,72);
+    Stone(FVector(-732,176,217),69,63);
+    Stone(FVector(-685,-132,217),61,67);
+    Stone(FVector(-654,142,96),87,75);
+    Stone(FVector(-710,-152,106),94,83);
+    Stone(FVector(-572,143,3),61,58);
+    Stone(FVector(-608,-124,27),64,73);
+    Stone(FVector(-818,227,358),117,86);
+    Stone(FVector(-887,-203,407),86,104);
+    Stone(FVector(-903,-12,164),137,149);
+
+    auto* Fronds=Material(TEXT("fern_02"));
+    UStaticMesh* Ferns[4];
+    for (int32 I=0;I<4;++I)
+        Ferns[I]=SceneAsset<UStaticMesh>(FString::Printf(TEXT("/Game/WaterLab/Scans/SM_fern_02_%d"),I));
+    const FVector Pockets[]={
+        {-691,-154,331},{-671,165,329},{-655,-116,267},{-627,167,166},
+        {-605,-132,142},{-579,144,48},{-485,-209,72},{-460,194,115},
+        {-743,191,396},{-744,-195,390},{-589,-196,231},{-505,210,217},
+        {-364,-179,55},{-296,242,81},{-439,182,19},{-692,224,243}};
+    for (const FVector& Pocket : Pockets)
+    {
+        Stone(Pocket-FVector(17,0,26),54,38);
+        for (int32 I=0;I<6;++I)
+        {
+            const FVector Offset(Rand(-24,15),Rand(-30,30),Rand(-17,7));
+            Place(Ferns[I%4],Fronds,Pocket+Offset,FRotator(Rand(-33,12),Rand(0,360),Rand(-18,26)),
+                FVector(Rand(1.12f,2.43f)));
+        }
+    }
+
+    // Match the prescribed supply to the nominal discharge of the exit brush.
+    // Actual outflow is still limited by the local depth and measured on the GPU.
+    const auto& Grid=Domain->GetGrid();
+    double Litres=0;
+    for (float Rate : Grid.rates) Litres-=1000.*Rate*Grid.dx*Grid.dx;
+    float Duration=1800;
+    FParse::Value(FCommandLine::Get(),TEXT("WaterPourSeconds="),Duration);
+    if (!Domain->StartWaterPour(.1875f,.505f,3.42f,2.45f,2.14f,float(Litres),Duration))
+        UE_LOG(LogTemp,Error,TEXT("Could not configure the waterfall source"));
+    const auto Stats=Domain->GetWaterStats();
+    UE_LOG(LogTemp,Display,TEXT("WaterLab: Falls flow=%.5f duration=%.4f first=%.7f impact=%.6f,%.6f"),
+        Litres,Duration,Stats.PourFirstImpactSeconds,Stats.PourImpactUV.X,Stats.PourImpactUV.Y);
 }

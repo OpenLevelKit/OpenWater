@@ -2,10 +2,12 @@
 
 #include "CoreMinimal.h"
 
+enum class EWaterLabSky { Creek, Falls, Beach, Sunset };
+
 // The world owns the actors. Reuse their components across live time-of-day changes.
 struct FWaterLabLighting
 {
-    void Apply(UWorld* World,bool bShore,bool bSunset);
+    void Apply(UWorld* World,EWaterLabSky Preset);
 
 private:
     TWeakObjectPtr<class USkyAtmosphereComponent> Air;

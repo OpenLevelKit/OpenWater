@@ -2,7 +2,7 @@
 function Assert-WaterLabRender {
     param(
         [string]$Log,
-        [ValidateSet('Creek','Shore')][string]$Scene,
+        [ValidateSet('Creek','Shore','Falls')][string]$Scene,
         [string]$Variant='Lumen',
         [int]$Height=1080,
         [switch]$Sunset,
@@ -11,7 +11,7 @@ function Assert-WaterLabRender {
     )
     $Trace=Get-Content -LiteralPath $Log -Raw
     $Width=[int]($Height*16/9)
-    $Proxies=if ($Scene -eq 'Shore') {379} else {369}
+    $Proxies=if ($Scene -eq 'Shore') {379} elseif ($Scene -eq 'Falls') {454} else {369}
     $Pines=if ($Scene -eq 'Shore') {30} else {92}
     $ExpectedPines=if ($Variant -eq 'Fallback') {0} else {$Pines}
     $Expected=if ($Variant -eq 'Fallback') {0} else {$Proxies}
@@ -23,6 +23,7 @@ function Assert-WaterLabRender {
         "r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
         "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1"
     )
+    if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Shore') {
         $Checks+="Waves $Waves, sunset=$([int]$Sunset.IsPresent)"
         if (!$Sunset) { $Checks+='Sky /Game/WaterLab/Scans/secluded_beach' }
@@ -31,7 +32,7 @@ function Assert-WaterLabRender {
     foreach ($Check in $Checks) {
         if ($Trace -notlike "*WaterLab: $Check*") { throw "Missing $Check in $Log" }
     }
-    if ($Trace -match 'Failed to compile Material|missing usage flag Nanite|Assertion failed|Ensure condition failed|LogTemp: Error:') {
+    if ($Trace -match 'Failed to compile Material|missing usage flag Nanite|Assertion failed|Ensure condition failed|LogLoad: Error:|LogTemp: Error:') {
         throw "See $Log"
     }
 }

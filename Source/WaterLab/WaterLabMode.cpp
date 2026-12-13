@@ -32,7 +32,8 @@ void AWaterLabHUD::BeginPlay()
     PlayerOwner->bAutoManageActiveCameraTarget=false;
     PlayerOwner->SetViewTarget(View);
     bShore=FParse::Param(FCommandLine::Get(),TEXT("WaterShore"));
-    bShowcase=bShore || FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
+    bFalls=!bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterFalls"));
+    bShowcase=bShore || bFalls || FParse::Param(FCommandLine::Get(),TEXT("WaterShowcase"));
     int32 Scene=int32(Domain->Preset);
     if (bShowcase && !Domain->CanUseGPU(true))
     {

@@ -58,6 +58,9 @@ def metadata(path):
     if scene=="Shore":
         waves,sunset=match(r"WaterLab: Waves (\w+), sunset=(\d)")
         settings.update(waves=waves,sunset=bool(int(sunset)))
+    if scene=="Falls":
+        rate,duration,contact=map(float,match(r"WaterLab: Falls flow=([\d.]+) duration=([\d.]+) first=([\d.]+)"))
+        settings.update(litres_per_second=rate,duration_seconds=duration,flight_seconds=contact)
     return settings
 
 def matched(captures):

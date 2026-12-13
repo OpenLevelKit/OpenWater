@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash')][string]$Action='Play',
-    [ValidateSet('Creek','Shore')][string]$Scene='Creek',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery')][string]$Action='Play',
+    [ValidateSet('Creek','Shore','Falls')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
@@ -18,15 +18,15 @@ Push-Location "$PSScriptRoot/.."
 try {
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    if ($Action -eq 'Swash') {
-        $Scene='Shore'
-        if ($Camera -or $Optics -or $Frame -or $Sunset -or $Waves -ne 'Rolling') { throw 'Swash uses the default view and an automatic capture schedule.' }
+    if ($Action -in 'Swash','Delivery') {
+        $Scene=if ($Action -eq 'Swash') { 'Shore' } else { 'Falls' }
+        if ($Camera -or $Optics -or $Frame -or $Sunset -or $Waves -ne 'Rolling') { throw "$Action uses the default view and an automatic capture schedule." }
     }
-    if (!$PSBoundParameters.ContainsKey('Scene') -and ($Sunset -or $PSBoundParameters.ContainsKey('Waves'))) { $Scene='Shore' }
-    if ($Scene -eq 'Creek' -and ($Sunset -or $PSBoundParameters.ContainsKey('Waves'))) { throw 'Sunset and Waves require Shore.' }
+    if ($Action -ne 'Delivery' -and !$PSBoundParameters.ContainsKey('Scene') -and ($Sunset -or $PSBoundParameters.ContainsKey('Waves'))) { $Scene='Shore' }
+    if ($Scene -ne 'Shore' -and ($Sunset -or $PSBoundParameters.ContainsKey('Waves'))) { throw 'Sunset and Waves require Shore.' }
     if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture') { throw 'Only Profile, Capture and Play take custom heights.' }
     # Normalize case for log checks and keep custom runs away from reference images.
-    $Scene=if ($Scene -eq 'Shore') { 'Shore' } else { 'Creek' }
+    $Scene=if ($Scene -eq 'Shore') { 'Shore' } elseif ($Scene -eq 'Falls') { 'Falls' } else { 'Creek' }
     if ($Runs -ne 1 -and $Action -ne 'Profile') { throw 'Runs applies to Profile.' }
     $SizeX=[int]($Height*16/9)
     $Bin="$EngineRoot\Engine\Binaries\Win64"
@@ -37,6 +37,11 @@ try {
         if ($Sunset) { $Options+='-WaterSunset' }
         $Movie="OpenWaterShore.mp4"
         if (!$PSBoundParameters.ContainsKey('Widths')) { $Widths=@(128,192,256,384,512) }
+    }
+    if ($Scene -eq 'Falls') {
+        $Options+='-WaterFalls'
+        $Movie="OpenWaterFalls.mp4"
+        if (!$PSBoundParameters.ContainsKey('Widths')) { $Widths=@(128,192,288,384,512) }
     }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
     if ($Action -eq 'Play') {
@@ -57,6 +62,20 @@ try {
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves}
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
+    if ($Action -eq 'Delivery') {
+        New-Item -ItemType Directory -Force Saved/FallsSeries | Out-Null
+        $Start=[DateTime]::UtcNow
+        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterDelivery '-WaterPourSeconds=2.5' > build/Falls/Delivery.log 2>&1
+        if ($LASTEXITCODE) { throw 'See build/Falls/Delivery.log' }
+        Assert-WaterLabRender @Settings -Log build/Falls/Delivery.log
+        foreach ($Index in 12,45,60,90,105,150) {
+            $Path='Saved/FallsSeries/Frame{0:D4}.png' -f $Index
+            if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
+        }
+        python Tools/check_falls.py
+        if ($LASTEXITCODE) { throw 'Delivery regression failed' }
+        return
+    }
     if ($Action -eq 'Swash') {
         New-Item -ItemType Directory -Force Saved/ShoreSeries | Out-Null
         $Start=[DateTime]::UtcNow
@@ -143,6 +162,7 @@ try {
             $Page=$Page.Replace('Forest Creek','Tidepool Cove').Replace('pines, rocks and fallen timber','pines and rocks')
             $Page=$Page.Replace('</select>','<option value="NoWind">Wind waves off</option></select>')
         }
+        if ($Scene -eq 'Falls') { $Page=$Page.Replace('Forest Creek','Fern Falls') }
         Set-Content -Path "$OutputDir/compare.html" -Encoding UTF8 -Value $Page
         Get-Item $OutputDir/compare.html
     }

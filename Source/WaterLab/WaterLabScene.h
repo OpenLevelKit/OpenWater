@@ -14,7 +14,7 @@ public:
     TArray<TObjectPtr<UStaticMeshComponent>> WetProps;
     TArray<TObjectPtr<UStaticMeshComponent>> Pines;
 
-    void BuildCreek();
+    void BuildCreek(bool bFalls);
     void BuildShore();
     class UMaterialInstanceDynamic* AddOffshore();
 
@@ -39,6 +39,7 @@ private:
     UMaterialInterface* Material(const FString& Name);
     UStaticMeshComponent* Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
         FRotator Rot,FVector Scale,EGroup Group=EGroup::Other);
+    void AddFalls();
     void Stone(FVector P,float Radius,float Height);
     int32 GridWidth(int32 Default) const;
 };

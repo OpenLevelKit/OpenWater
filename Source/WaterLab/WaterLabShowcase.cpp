@@ -45,7 +45,8 @@ void AWaterLabHUD::BuildShowcase()
 {
     bFallback=FParse::Param(FCommandLine::Get(),TEXT("WaterFallback"));
     bSunset=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSunset"));
-    Lighting.Apply(GetWorld(),bShore,bSunset);
+    Lighting.Apply(GetWorld(),bSunset ? EWaterLabSky::Sunset : bShore ? EWaterLabSky::Beach :
+        bFalls ? EWaterLabSky::Falls : EWaterLabSky::Creek);
     FWaterLabScene Scene(GetWorld(),Domain,bFallback);
     if (bShore)
     {
@@ -59,7 +60,7 @@ void AWaterLabHUD::BuildShowcase()
         const TCHAR* Waves=SelectWaves(WaveIndex);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Waves %s, sunset=%d"),Waves,bSunset);
     }
-    else Scene.BuildCreek();
+    else Scene.BuildCreek(bFalls);
     WetProps=MoveTemp(Scene.WetProps);
     Pines=MoveTemp(Scene.Pines);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
@@ -90,6 +91,7 @@ void AWaterLabHUD::BuildShowcase()
             Prop->SetMaterial(0,Instance);
         }
     }
+    bDelivery=bFalls && FParse::Param(FCommandLine::Get(),TEXT("WaterDelivery"));
     bSwash=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSwash"));
     bProfile=FParse::Param(FCommandLine::Get(),TEXT("WaterProfile"));
     FParse::Value(FCommandLine::Get(),TEXT("WaterOptics="),Optics);
@@ -97,7 +99,7 @@ void AWaterLabHUD::BuildShowcase()
     FParse::Value(FCommandLine::Get(),TEXT("WaterCamera="),Shot);
     bReel=FParse::Param(FCommandLine::Get(),TEXT("WaterReel"));
     bRipple=FParse::Param(FCommandLine::Get(),TEXT("WaterRipple"));
-    if (!(bReel || bCapture || bProfile || bSwash))
+    if (!(bReel || bCapture || bProfile || bSwash || bDelivery))
     {
         PlayerOwner->bShowMouseCursor=true;
         FInputModeGameAndUI Input;
@@ -115,13 +117,18 @@ void AWaterLabHUD::FrameShowcase()
         {{342,48,32},{-180,-50,5},{-57,-54,18},73},
         {{505,-155,212},{-38,33,-40},{-113,138,-49},66},
         {{35,109,54},{-480,-100,-8},{-79,-51,-15},73}};
+    static const FShot Falls[]={
+        {{298,-109,137},{-635,24,144},{-108,93,-50},66},
+        {{-165,7,41},{-586,16,89},{-80,-43,23},67},
+        {{-39,-165,305},{-638,14,172},{-75,122,-64},68},
+        {{-336,-86,67},{-550,-5,5},{-35,62,-26},58}};
     static const FShot Shore[]={
         {{859,-628,294},{263,90,4},{-104,92,-55},70},
         {{785,-281,139},{320,77,9},{-73,94,-37},64},
         {{619,-202,978},{277,42,-24},{-168,176,-121},64},
         {{270,-358,115},{-150,96,-4},{-145,101,-46},66}};
     Shot=FMath::Clamp(Shot,0,3);
-    const FShot& Camera=bShore ? Shore[Shot] : Creek[Shot];
+    const FShot& Camera=bShore ? Shore[Shot] : bFalls ? Falls[Shot] : Creek[Shot];
     View->GetCameraComponent()->FieldOfView=Camera.Fov;
     const float T=bReel ? FMath::Clamp((Frames%150-30)/119.f,0.f,1.f) : 0.f;
     const FVector Eye=Camera.Eye+T*Camera.Travel;
@@ -147,6 +154,9 @@ void AWaterLabHUD::SelectOptics(int32 Index)
 
 void AWaterLabHUD::TickShowcase()
 {
+    // Let streaming and temporal lighting settle while the source clock is
+    // paused. The first measurement must still see an airborne leading edge.
+    if (bDelivery && DeliveryWarmup<150) { ++DeliveryWarmup; return; }
     auto Notify=[](const TCHAR* Message)
     {
         if (GEngine) GEngine->AddOnScreenDebugMessage(728,2.f,FColor::White,Message);
@@ -161,7 +171,7 @@ void AWaterLabHUD::TickShowcase()
     if (bShore && (bGoldenCut || (!bReel && PlayerOwner->WasInputKeyJustPressed(EKeys::T))))
     {
         bSunset=!bSunset;
-        Lighting.Apply(GetWorld(),true,bSunset);
+        Lighting.Apply(GetWorld(),bSunset ? EWaterLabSky::Sunset : EWaterLabSky::Beach);
         FrameShowcase();
         if (!bReel) Notify(bSunset ? TEXT("Sunset") : TEXT("Daylight"));
     }
@@ -218,11 +228,11 @@ void AWaterLabHUD::TickShowcase()
         }
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(bReel ? 71 : CaptureFrame-8)))
-        Domain->AddWaterImpulse(bShore ? .61f : .727f,.48f,1.02f,2.45f);
+        Domain->AddWaterImpulse(bShore ? .61f : bFalls ? .431f : .727f,.48f,1.02f,2.45f);
     if (bRipple && bReel && Frames==217)
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
-        Domain->AdvanceResident((bCapture || bReel || bProfile || bSwash) ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
+        Domain->AdvanceResident((bCapture || bReel || bProfile || bSwash || bDelivery) ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
     if (Offshore)
     {
         Offshore->SetScalarParameterValue(TEXT("WindHeightMetres"),Domain->WindHeightMetres);
@@ -233,7 +243,7 @@ void AWaterLabHUD::TickShowcase()
         int32 SizeX=0,SizeY=0;
         PlayerOwner->GetViewportSize(SizeX,SizeY);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: View %s %d x %d, camera=%d, optics=%d"),
-            bShore ? TEXT("Shore") : TEXT("Creek"),SizeX,SizeY,Shot,Optics);
+            ShowcaseName(),SizeX,SizeY,Shot,Optics);
         for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
             TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite")})
         {
@@ -251,6 +261,7 @@ void AWaterLabHUD::TickShowcase()
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite proxies %d/%d, resident=%d, time=%.4f, volume=%.4f"),
             CountNanite(WetProps),WetProps.Num(),Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
     }
+    if (bDelivery) { CheckDelivery(); return; }
     if (bSwash || bProfile) SampleShowcase();
     if (bSwash)
     {
@@ -264,7 +275,7 @@ void AWaterLabHUD::TickShowcase()
         const int32 Frame=Frames-(bShore ? 150 : 0);
         if (Frame>0 && Frame<=600 && (Frame-1)%150>=30)
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
-                FString::Printf(TEXT("%sFilm/Frame%04d.png"),bShore ? TEXT("Shore") : TEXT("Creek"),FilmFrame++),false,false);
+                FString::Printf(TEXT("%sFilm/Frame%04d.png"),ShowcaseName(),FilmFrame++),false,false);
         if (Frame>610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
     else if (bProfile)
@@ -273,9 +284,31 @@ void AWaterLabHUD::TickShowcase()
     }
     else if (bCapture)
     {
-        if (Frames==CaptureFrame) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/(bShore ? TEXT("Shore.png") : TEXT("Creek.png")),false,false);
+        if (Frames==CaptureFrame) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("%s.png"),ShowcaseName()),false,false);
         if (Frames>CaptureFrame+10 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
+}
+
+void AWaterLabHUD::CheckDelivery()
+{
+    // Deliberate readbacks in the finite-pour regression only. Capture both
+    // ends of the flight window and the pool after the last parcel lands.
+    if (Frames==12 || Frames==45 || Frames==60 || Frames==90 || Frames==105 || Frames==150)
+    {
+        if (!Domain->SyncWaterSnapshot())
+        {
+            UE_LOG(LogTemp,Error,TEXT("WaterLab: Failed to read the delivery ledger"));
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        const auto Info=Domain->GetWaterStats();
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Delivery frame=%d seconds=%.8f pool=%.7f stored=%.7f airborne=%.7f landed=%.7f added=%.7f drained=%.7f error=%.8f"),
+            Frames,Info.Seconds,Info.Litres,Info.PourStoredLitres,Info.PourAirborneLitres,
+            Info.PourLandedLitres,Info.AddedLitres,Info.RemovedLitres,Info.ErrorLitres);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
+            FString::Printf(TEXT("FallsSeries/Frame%04d.png"),Frames),false,false);
+    }
+    if (Frames>160 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
 }
 
 void AWaterLabHUD::SampleShowcase()
