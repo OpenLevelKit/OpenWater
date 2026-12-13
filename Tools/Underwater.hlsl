@@ -40,7 +40,10 @@ bool exitSurface=false;
 }
 float3 extinction=max(Absorb.rgb+Scatter.rgb,1.e-7);
 float3 transmittance=exp(-100*extinction*path);
-float3 ambient=.78*Scatter.rgb/extinction;
+// The source illumination is an art control approximation. A near ray
+// receives less skylight than a direct look through the interface.
+float3 ambient=float3(.28,.23,.215)*Scatter.rgb/extinction;
+ambient*=.84+.28*dir.z;
 float3 source=Scene.rgb;
 float2 sampleUV=uv+stepUV*path;
 if (exitSurface)
@@ -59,15 +62,31 @@ if (exitSurface)
     float mu=saturate(dot(normal,dir));
     float window=smoothstep(.624,.695,mu);
     float foam=Texture2DSampleLevel(History,HistorySampler,sampleUV,0).r;
-    // Only the current view is available. Outside Snell's window approximate
-    // reflected light by the downwelling color of the water.
-    float3 reflection=ambient*(.5+.48*mu)+.06*source*exp(-100*extinction);
-    float2 viewport=GetViewportUV(Parameters);
+    // Project the reflected ray onto the visible bottom. Use attenuated
+    // in-scattering when the reflected point lies outside the viewport.
     float3 normalWS=float3(normal.x*Axis.xy+normal.y*float2(-Axis.y,Axis.x),normal.z);
+    float3 bounce=reflect(ray,normalWS);
+    float h=Texture2DSampleLevel(Field,FieldSampler,sampleUV,0).x;
+    float lengthToBed=min(12.,h/max(.06,-bounce.z));
+    float nearDistance=ResolvedView.NearPlane*.01/max(.001,dot(ray,ResolvedView.ViewForward));
+    float3 receiver=ray*(path+nearDistance)+bounce*lengthToBed;
+    float3 cam=float3(dot(receiver,ResolvedView.ViewRight),-dot(receiver,ResolvedView.ViewUp),
+        dot(receiver,ResolvedView.ViewForward));
+    float2 clipScale=float2(ResolvedView.ViewToClip[0][0],ResolvedView.ViewToClip[1][1]);
+    float2 coord=.5+.5*clipScale*cam.xy/max(.001,cam.z);
+    float2 border=min(coord,1-coord);
+    float weight=smoothstep(0,.1,min(border.x,border.y))*saturate(-bounce.z*12);
+    float2 refUV=ViewportUVToSceneTextureUV(clamp(coord,.001,.999),PPI_PostProcessInput0);
+    float3 bottom=SceneTextureLookup(Parameters,refUV,PPI_PostProcessInput0,true).rgb;
+    float3 secondary=exp(-100*extinction*lengthToBed);
+    // Limit leaks from sky or exposed rock when the true ray is occluded.
+    float3 reflection=ambient*(.56+.68*mu);
+    reflection+=secondary*weight*(min(bottom,.58)-ambient);
+    float2 viewport=GetViewportUV(Parameters);
     float2 bend=float2(dot(normalWS,ResolvedView.ViewRight),-dot(normalWS,ResolvedView.ViewUp));
-    float2 screen=saturate(viewport+.046*bend);
+    float2 screen=clamp(viewport+.17*bend,.001,.999);
     float2 colorUV=ViewportUVToSceneTextureUV(screen,PPI_PostProcessInput0);
-    float3 through=SceneTextureLookup(colorUV,PPI_PostProcessInput0,true).rgb*View.OneOverPreExposure;
+    float3 through=SceneTextureLookup(Parameters,colorUV,PPI_PostProcessInput0,true).rgb;
     source=lerp(reflection,through,window);
     source=lerp(source,float3(.31,.46,.43),saturate(foam*.85));
 }
