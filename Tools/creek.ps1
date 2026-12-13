@@ -184,6 +184,8 @@ try {
         }
         ffmpeg -v error -y -framerate 30 -i Saved/$Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
         if ($LASTEXITCODE) { throw 'ffmpeg failed' }
+        python Tools/check_film.py $OutputDir/$Movie
+        if ($LASTEXITCODE) { throw "Film check failed for $OutputDir/$Movie" }
         Get-Item $OutputDir/$Movie
         return
     }

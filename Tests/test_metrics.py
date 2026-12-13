@@ -13,6 +13,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check as check_views, check_reel, compare as view_change
 from check_falls import FRAMES, ledger
+from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_render import check_deck
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -50,6 +51,19 @@ class ValidationTests(unittest.TestCase):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_motion_and_waterline(self):
+        # A large and lasting change during a dive should pass. A flash,
+        # blank frame or repeated section from the encoder should fail.
+        data = [bytes([i+30+(50 if i >= 60 else 0)]) for i in range(LENGTH)]
+        check_film(shot(data))
+        for damage in ([bytes([0])], [bytes([222])], [data[32]]*6):
+            broken = data.copy()
+            broken[32:32+len(damage)] = damage
+            with self.assertRaises(ValueError):
+                check_film(shot(broken))
+        with self.assertRaises(ValueError):
+            shot(data[:-1])
+
     def test_deck_lighting(self):
         lit = bytearray([200] * (320*180*3))
         self.assertEqual(check_deck(lit, "control"), {"bright": 46*19, "dark": 0})

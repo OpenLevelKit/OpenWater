@@ -37,6 +37,8 @@ Epic describes [Single Layer Water](https://dev.epicgames.com/documentation/en-u
 
 Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg on PATH to capture 480 frames in four moving shots. Each shot includes a separate 30-frame warm-up. The first two shots trigger simulated impulses. Allow about 2 GB for intermediate PNGs under Saved/CreekFilm. The result is a 16-second 1080p H.264 movie in build/Creek. Playback cadence is independent of rendering speed.
 
+The Reel command runs [the film check](../Tools/check_film.py) after encoding. Run it again with `python Tools/check_film.py build/Creek/OpenWater.mp4` or pass several MP4 paths. Both FFmpeg and FFprobe must be on PATH. It checks all 480 decoded frames and the playback rate, then measures brightness, repeated frames and single-frame flashes on 96 × 54 luma images. It excludes camera cuts. A bright shift that persists on surfacing counts as motion, while an immediate reversal can indicate a flash. The per-shot results are next to each film in `*.motion.json`. Inspect the peak frames in context for artifacts the measurements miss.
+
 ## Windows graphics backends
 
 The default showcase uses D3D12 SM6. For a separate Windows Vulkan SM6 run add `-Vulkan` to Play, Capture, Compare, Effects, Reel or Profile. The command targets Vulkan SM6 for that process and places evidence under `build/<scene>/Vulkan`. Run the appearance checks against that directory with `--vulkan`. Leave time for a first shader compile.
