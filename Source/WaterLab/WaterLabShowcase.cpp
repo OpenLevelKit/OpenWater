@@ -41,11 +41,13 @@ const TCHAR* AWaterLabHUD::SelectWaves(int32 Index)
 
 void AWaterLabHUD::BuildShowcase()
 {
-    bFallback=FParse::Param(FCommandLine::Get(),TEXT("WaterFallback"));
+    bFallback=bPortable || FParse::Param(FCommandLine::Get(),TEXT("WaterFallback"));
     bSunset=IsCoast() && FParse::Param(FCommandLine::Get(),TEXT("WaterSunset"));
     Lighting.Apply(GetWorld(),bSunset ? EWaterLabSky::Sunset : IsCoast() ? EWaterLabSky::Beach :
         Showcase==EShowcase::Falls ? EWaterLabSky::Falls : EWaterLabSky::Creek);
     FWaterLabScene Scene(GetWorld(),Domain,bFallback);
+    if (bPortable && !Domain->SetPortableSurface(true))
+        UE_LOG(LogTemp,Error,TEXT("The portable creek needs its lightweight material and no custom water override"));
     if (IsCoast())
     {
         if (Showcase==EShowcase::Inlet)
@@ -93,7 +95,7 @@ void AWaterLabHUD::BuildShowcase()
     CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterCaustics")))
         Domain->SetWaterCaustics(Lighting.SunTravel(),.82f);
-    if (!Domain->AdvanceResident(0))
+    if (!bPortable && !Domain->AdvanceResident(0))
         UE_LOG(LogTemp,Error,TEXT("The showcase needs the resident water surface and a compute-capable GPU"));
     if (Domain->SurfaceHistory)
     {
@@ -220,7 +222,11 @@ void AWaterLabHUD::SelectOptics(int32 Index)
     Optics=FMath::Clamp(Index,0,2);
     const FLinearColor Absorption[]={{.008f,.0037f,.0047f},{.004f,.013f,.033f},{.052f,.13f,.21f}};
     const FLinearColor Scattering[]={{.00028f,.00082f,.00072f},{.002f,.001f,.0006f},{.0038f,.0018f,.0008f}};
-    if (IsCoast() && Optics==0)
+    // The mobile forward path blends transmitted scene light with one opacity.
+    // Use a clearer, blue-green stream preset under the warm forest sky.
+    if (bPortable && GetWorld()->GetFeatureLevel()<ERHIFeatureLevel::SM5 && Optics==0)
+        Domain->SetWaterOptics(FLinearColor(.020f,.006f,.0033f),FLinearColor(.00016f,.00135f,.00178f));
+    else if (IsCoast() && Optics==0)
         Domain->SetWaterOptics(FLinearColor(.009f,.003f,.0022f),FLinearColor(.00031f,.0012f,.0014f));
     else Domain->SetWaterOptics(Absorption[Optics],Scattering[Optics]);
     if (Offshore)
@@ -234,8 +240,8 @@ void AWaterLabHUD::TickShowcase()
 {
     // Let streaming and temporal lighting settle while the source clock is
     // paused. Keep both the leading edge of the fall and the hull on their marks.
-    const bool bWarmHull=Showcase==EShowcase::Survey && (Playback==ERun::Capture || IsReel());
-    if ((Playback==ERun::Delivery || Playback==ERun::Wake || bWarmHull) && CaptureWarmup<150)
+    const bool bWarmScene=(Showcase==EShowcase::Survey || bPortable) && (Playback==ERun::Capture || IsReel());
+    if ((Playback==ERun::Delivery || Playback==ERun::Wake || bWarmScene) && CaptureWarmup<150)
     {
         ++CaptureWarmup;
         return;
@@ -266,7 +272,7 @@ void AWaterLabHUD::TickShowcase()
         Domain->bWakeSpray=!Domain->bWakeSpray;
         Notify(Domain->bWakeSpray ? TEXT("Wake spray on") : TEXT("Wake spray off"));
     }
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::K))
+    if (!bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::K))
     {
         Domain->SetWaterCaustics(Lighting.SunTravel(),Domain->CausticStrength>0 ? 0 : .82f);
         Notify(Domain->CausticField ? TEXT("Projected caustics") : TEXT("Simple caustics"));
@@ -276,7 +282,7 @@ void AWaterLabHUD::TickShowcase()
         Domain->SetWindWaves(Domain->WindHeightMetres>0 ? 0 : WindOnMetres);
         Notify(Domain->WindHeightMetres>0 ? TEXT("Wind waves on") : TEXT("Wind waves off"));
     }
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::L))
+    if (!bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::L))
     {
         if (auto* Setting=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Water.SingleLayer.Reflection")))
         {
@@ -286,7 +292,7 @@ void AWaterLabHUD::TickShowcase()
                 Next==3 ? TEXT("Water reflections  /  Screen space") : TEXT("Water reflections  /  Off"));
         }
     }
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::N))
+    if (!bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::N))
     {
         bFallback=!bFallback;
         for (const auto* Group : {&WetProps,&Pines})
@@ -333,7 +339,11 @@ void AWaterLabHUD::TickShowcase()
     if (bRipple && IsReel() && Frames==217)
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
-        Domain->AdvanceResident(Playback!=ERun::Play ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
+    {
+        const float Seconds=Playback!=ERun::Play ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f);
+        if (bPortable) Domain->AdvanceWater(Seconds);
+        else Domain->AdvanceResident(Seconds);
+    }
     if (Showcase==EShowcase::Survey)
     {
         if (!bFrozen) UpdateLaunch();

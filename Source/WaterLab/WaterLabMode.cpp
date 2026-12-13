@@ -38,7 +38,8 @@ void AWaterLabHUD::BeginPlay()
     else if (FParse::Param(Args,TEXT("WaterFalls"))) Showcase=EShowcase::Falls;
     else if (FParse::Param(Args,TEXT("WaterShowcase"))) Showcase=EShowcase::Creek;
     int32 Scene=int32(Domain->Preset);
-    if (Showcase!=EShowcase::Lab && !Domain->CanUseGPU(true))
+    bPortable=Showcase==EShowcase::Creek && (FParse::Param(Args,TEXT("WaterPortable")) || !Domain->CanUseGPU(true));
+    if (Showcase!=EShowcase::Lab && !bPortable && !Domain->CanUseGPU(true))
     {
         Scene=int32(IsCoast() ? EOpenWaterPreset::Beach : EOpenWaterPreset::River);
         Showcase=EShowcase::Lab;

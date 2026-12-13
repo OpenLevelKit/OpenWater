@@ -49,6 +49,9 @@ def plan(suites, skip_build=False):
     if "mobile" in suites:
         for i in range(7):
             yield f"preview-{i}", lab + ["Capture", "-MobilePreview", "-GPU", "-SkipBuild", "-Scene", str(i)]
+        for name,mode in (("portable-creek", "-Portable"), ("mobile-creek", "-MobilePreview")):
+            yield name, creek + ["Effects", mode, "-SkipBuild"]
+            yield name+"-check", python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
     if "distribution" in suites:
         yield "isolated", ps + ["Tools/verify_plugin.ps1"]
         yield "cooked", ps + ["Tools/standalone.ps1", "-SkipBuild"]

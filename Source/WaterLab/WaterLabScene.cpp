@@ -80,7 +80,7 @@ void FWaterLabScene::Stone(FVector P,float Radius,float Height,const FBox2D& Cha
 
 int32 FWaterLabScene::GridWidth(int32 Default) const
 {
-    int32 W=Default;
+    int32 W=Domain->bPortableSurface ? 64 : Default;
     FParse::Value(FCommandLine::Get(),TEXT("WaterWidth="),W);
     W=FMath::Clamp(W,AOpenWaterDomain::MinResolution,AOpenWaterDomain::MaxResolution);
     const int32 H=W*3/4;

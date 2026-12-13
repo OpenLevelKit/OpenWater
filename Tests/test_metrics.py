@@ -15,6 +15,7 @@ from check_dive import check as check_views, check_reel, compare as view_change
 from check_falls import FRAMES, ledger
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
+from check_portable import check as check_portable
 from check_render import check_deck
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
@@ -134,6 +135,22 @@ class CaptureTests(unittest.TestCase):
             samples(log.replace("front=18","front=nan"))
         with self.assertRaisesRegex(ValueError, "unordered"):
             analyse(rows[:5] + rows[10:])
+
+    def test_cpu_shading(self):
+        def changed(delta, rgb):
+            return dict(mean_abs_difference=dict(water=delta,land=.2), mean_water_rgb=rgb)
+        report = dict(Clear=dict(mean_water_rgb=[90,135,142],contrast=26),
+                      Ripple=changed(1.4,[90,135,142]), Tannins=changed(18,[120,99,69]),
+                      Coffee=changed(50,[60,29,10]))
+        check_portable(report)
+        with self.assertRaisesRegex(ValueError, "pulse"):
+            check_portable(dict(report, Ripple=changed(0, [90,135,142])))
+        with self.assertRaisesRegex(ValueError, "optical"):
+            check_portable(dict(report, Tannins=changed(0, [90,135,142])))
+        lighting = changed(24, [135,80,52])
+        lighting["mean_abs_difference"]["land"] = 18
+        with self.assertRaisesRegex(ValueError, "optical"):
+            check_portable(dict(report, Tannins=lighting))
 
     def test_launch(self):
         for load in (0,1):

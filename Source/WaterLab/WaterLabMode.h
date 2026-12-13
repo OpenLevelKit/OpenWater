@@ -37,6 +37,7 @@ private:
     const TCHAR* ShowcaseName() const;
     void SelectPlayback();
     void RecordShowcase();
+    bool bPortable=false;
     bool bNoLoad=false;
     int32 Passage=-1;
     double Departure=1;

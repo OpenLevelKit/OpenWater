@@ -34,7 +34,7 @@ void AWaterLabHUD::SelectPlayback()
 
 void AWaterLabHUD::RecordShowcase()
 {
-    if (++Frames==90)
+    if (++Frames==(bPortable && Playback==ERun::Capture ? CaptureFrame : 90))
     {
         if (bDive) UE_LOG(LogTemp,Display,TEXT("WaterLab: Dive z=%.3f view=%d"),DiveHeight,Domain->IsUnderwaterViewActive());
         int32 SizeX=0,SizeY=0;
@@ -61,8 +61,12 @@ void AWaterLabHUD::RecordShowcase()
         };
         const FIntPoint Trees=CountNanite(Pines),Props=CountNanite(WetProps);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite pines %d/%d"),Trees.X,Trees.Y);
+        const auto Info=Domain->GetWaterStats();
+        if (bPortable)
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable active=%d gpu=%d resident=%d seconds=%.6f litres=%.6f error=%.8f"),
+                Domain->IsPortableSurfaceActive(),Info.bGPUActive,Info.bResident,Info.Seconds,Info.Litres,Info.ErrorLitres);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite wet instances %d/%d, resident=%d, time=%.4f, volume=%.4f"),
-            Props.X,Props.Y,Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
+            Props.X,Props.Y,Info.bResident,Info.Seconds,Info.Litres);
     }
     if (Playback==ERun::Wake) { CheckWake(); return; }
     if (Playback==ERun::Exchange) { CheckExchange(); return; }

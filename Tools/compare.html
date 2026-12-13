@@ -35,13 +35,17 @@ a {color:#82dac5}
 </section>
 <footer><span id="a">Lumen + Nanite</span><span id="b" aria-live="polite">Water reflections off</span></footer>
 <input id="position" type="range" aria-label="Image divider" min="0" max="100" value="50" step=".1">
-<p>Drag across the image or use the arrow keys. Both sides use the same camera and simulation step at 1920 × 1080. The water uses a displaced grid. Nanite renders pines, rocks and fallen timber.</p>
+<p>Drag across the image or use the arrow keys. Both sides use the same camera and simulation step at 1920 × 1080. <span id="description">The water uses a displaced grid. Nanite renders pines, rocks and fallen timber.</span></p>
 <script>
 const el=id=>document.getElementById(id);
 let flipped=false;
 const frame=el('frame'), mode=el('mode'), range=el('position');
+const desktop=el('description').textContent;
 function images(){
   const files=['Lumen',mode.value], labels=['Lumen + Nanite',mode.selectedOptions[0].textContent];
+  el('description').textContent=mode.value.endsWith('/Clear')
+    ? 'The CPU grid uses 64 × 48 cells and conventional meshes. The mobile preview changes lighting and optics too. Both renders were made on Windows.'
+    : desktop;
   if(flipped){files.reverse();labels.reverse()}
   el('reference').src=files[0]+'.png'; el('other').src=files[1]+'.png';
   el('reference').alt=el('a').textContent=labels[0];

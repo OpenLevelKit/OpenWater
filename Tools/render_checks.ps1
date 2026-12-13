@@ -5,9 +5,9 @@ function Get-WaterLabVulkanArguments {
 }
 
 function Assert-WaterLabBackend {
-    param([string]$Log,[switch]$Vulkan,[switch]$SM5)
-    $Backend=if ($Vulkan) { 'Vulkan' } elseif ($SM5) { 'D3D11' } else { 'D3D12' }
-    $Level=if ($SM5) { 'SM5' } else { 'SM6' }
+    param([string]$Log,[switch]$Vulkan,[switch]$SM5,[switch]$MobilePreview)
+    $Backend=if ($Vulkan) { 'Vulkan' } elseif ($SM5 -or $MobilePreview) { 'D3D11' } else { 'D3D12' }
+    $Level=if ($MobilePreview) { 'ES3_1' } elseif ($SM5) { 'SM5' } else { 'SM6' }
     if (!(Select-String -Quiet -LiteralPath $Log -Pattern "RHI $Backend with Feature Level $Level is supported and will be used")) {
         throw "$Backend $Level verification failed. Check $Log."
     }
@@ -28,6 +28,9 @@ function Assert-WaterLabRender {
         [int]$Height=1080,
         [switch]$Vulkan,
         [switch]$Caustics,
+        [switch]$Portable,
+        [switch]$MobilePreview,
+        [int]$CaptureFrame=135,
         [switch]$Sunset,
         [switch]$Reel,
         [int]$DiveHeight,
@@ -36,22 +39,32 @@ function Assert-WaterLabRender {
         [switch]$NoSpray,
         [string]$Waves='Rolling'
     )
-    Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan
+    Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan -MobilePreview:$MobilePreview
     $Trace=Get-Content -LiteralPath $Log -Raw
     $Width=[int]($Height*16/9)
     $Instances=@{Shore=379; Survey=379; Falls=454; Creek=369; Inlet=442}[$Scene]
     $Pines=@{Shore=30; Survey=30; Falls=92; Creek=92; Inlet=94}[$Scene]
-    $ExpectedPines=if ($Variant -eq 'Fallback') {0} else {$Pines}
-    $Expected=if ($Variant -eq 'Fallback') {0} else {$Instances}
+    $ExpectedPines=if ($Portable -or $Variant -eq 'Fallback') {0} else {$Pines}
+    $Expected=if ($Portable -or $Variant -eq 'Fallback') {0} else {$Instances}
     $Mode=if ($Variant -eq 'SSR') {3} elseif ($Variant -eq 'NoReflections') {0} else {1}
     $GI=if ($Variant -eq 'NoGI') {0} else {1}
     $Checks=@(
-        "View $Scene $Width x $Height,", "Nanite wet instances $Expected/$Instances, resident=1",
-        "Nanite pines $ExpectedPines/$Pines",
-        "r.Shadow.Virtual.Enable=1","r.Shadow.Virtual.NonNanite.UseHZB=0",
-        "r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
-        "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1"
+        "View $Scene $Width x $Height,", "Nanite wet instances $Expected/$Instances, resident=$([int](!$Portable))",
+        "Nanite pines $ExpectedPines/$Pines"
     )
+    if ($Portable) {
+        $Checks+='Grid 64 x 48'
+        if ($Trace -notmatch 'WaterLab: Portable active=1 gpu=0 resident=0 seconds=([0-9.]+) litres=([0-9.]+) error=([-0-9.]+)' -or
+            [math]::Abs([double]$Matches[1]-$CaptureFrame/30.0) -gt .001 -or [double]$Matches[2] -le 0 -or
+            [math]::Abs([double]$Matches[3]) -gt [double]$Matches[2]*.00002) {
+            throw "Portable surface, CPU simulation or clock check failed in $Log"
+        }
+    }
+    else {
+        $Checks+=@("r.Shadow.Virtual.Enable=1","r.Shadow.Virtual.NonNanite.UseHZB=0")
+        $Checks+=@("r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
+            "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1")
+    }
     if ($Caustics) { $Checks+='Caustics projected=1 strength=0.820' }
     elseif ($Trace -like '*WaterLab: Caustics projected=1*') { throw "Unexpected projected caustics in $Log" }
     if ($PSBoundParameters.ContainsKey('DiveHeight')) {

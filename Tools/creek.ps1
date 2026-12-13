@@ -11,6 +11,8 @@ param(
     [switch]$NoSpray,
     [switch]$Vulkan,
     [switch]$Caustics,
+    [switch]$Portable,
+    [switch]$MobilePreview,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [string]$EngineRoot=$env:UE_59_ROOT,
@@ -23,6 +25,11 @@ param(
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
+    if ($MobilePreview) { $Portable=$true }
+    if ($Portable -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Effects' -or $Vulkan -or
+        $Caustics -or $Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves'))) {
+        throw 'Portable and MobilePreview use Creek with Play, Capture or Effects. Omit Vulkan and Caustics.'
+    }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
     $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Exchange='Inlet'; Wake='Survey'}[$Action]
@@ -53,6 +60,10 @@ try {
     $Bin="$EngineRoot\Engine\Binaries\Win64"
     $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     . "$PSScriptRoot/render_checks.ps1"
+    if ($Portable) { $Options+='-WaterPortable' }
+    if ($MobilePreview) {
+        $Options+=@('-d3d11','-FeatureLevelES31','-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
+    }
     if ($Caustics) { $Options+='-WaterCaustics' }
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     $Movie="OpenWater.mp4"
@@ -83,6 +94,8 @@ try {
         return
     }
     $OutputDir="build/$Scene"
+    if ($MobilePreview) { $OutputDir+='/MobilePreview' }
+    elseif ($Portable) { $OutputDir+='/Portable' }
     if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($Caustics) { $OutputDir+='/Projected' }
     if ($NoLoad) { $OutputDir+='/NoLoad' }
@@ -102,7 +115,8 @@ try {
         if ($Frame) { $OutputDir+="/Frame$Frame" }
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
-    $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics}
+    $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
+    if ($Portable -and $Frame) { $Settings.CaptureFrame=$Frame }
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView }
@@ -220,6 +234,7 @@ try {
         return
     }
     $Cases=[ordered]@{Lumen=@()}
+    if ($Portable) { $Cases=[ordered]@{Base=@()} }
     if ($Action -eq 'Dive') {
         $Options+=@('-WaterDive','-WaterNoWind')
         $Cases=[ordered]@{}
@@ -272,6 +287,15 @@ try {
         $Page=Get-Content Tools/compare.html -Raw -Encoding UTF8
         if (!$Caustics) {
             $Page=$Page.Replace('</select>','<option value="Caustics">Projected sunlight</option></select>')
+        }
+        if ($Scene -eq 'Creek' -and !$Vulkan -and !$Caustics) {
+            $Modes=[ordered]@{Portable='CPU grid / desktop lighting'; MobilePreview='CPU grid / Windows ES3.1 preview'}
+            foreach ($Mode in $Modes.Keys) {
+                if (Test-Path "$OutputDir/$Mode/Clear.png") {
+                    $Option='<option value="{0}/Clear">{1}</option>' -f $Mode,$Modes[$Mode]
+                    $Page=$Page.Replace('</select>',$Option+'</select>')
+                }
+            }
         }
         if ($Coast) {
             $Title=if ($Scene -eq 'Inlet') { 'Driftwood Inlet' } elseif ($Scene -eq 'Survey') { 'Survey Launch' } else { 'Tidepool Cove' }

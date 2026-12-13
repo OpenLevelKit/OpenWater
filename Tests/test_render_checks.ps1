@@ -15,6 +15,10 @@ try {
 
     Test-BackendLog $D3D $true
     Test-BackendLog $D3D $false @{SM5=$true}
+    $Mobile=$D3D.Replace('D3D12','D3D11').Replace('SM6','ES3_1')
+    Test-BackendLog $Mobile $true @{MobilePreview=$true}
+    Test-BackendLog $Mobile $false @{SM5=$true}
+    Test-BackendLog $D3D $false @{MobilePreview=$true}
     Test-BackendLog 'LogRHI: Checking if RHI D3D12 with Feature Level SM6 is supported by your system.' $false
     Test-BackendLog ($D3D.Replace('D3D12','D3D11').Replace('SM6','SM5')) $true @{SM5=$true}
     Test-BackendLog "$D3D`nLogRHI: Error: Missing copy source flag on a buffer" $false
@@ -24,6 +28,28 @@ try {
     Test-BackendLog $Vk $false
     Test-BackendLog "$Vk`nLogVulkanRHI: Warning: ** LEAK 001" $false @{Vulkan=$true}
     Test-BackendLog "$Vk`nLogVulkanRHI: Fatal: Device lost" $false @{Vulkan=$true}
+    function Test-PortableLog([string]$Body,[bool]$Expected) {
+        Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
+        $Passed=$true
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Creek -Portable -MobilePreview }
+        catch { $Passed=$false }
+        if ($Passed -ne $Expected) { throw "Incorrect portable renderer result for $Body" }
+    }
+    $PortableTrace=@"
+$Mobile
+WaterLab: View Creek 1920 x 1080,
+WaterLab: Nanite wet instances 0/369, resident=0
+WaterLab: Nanite pines 0/92
+WaterLab: Grid 64 x 48
+WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 error=-0.025
+"@
+    Test-PortableLog $PortableTrace $true
+    Test-PortableLog ($PortableTrace.Replace('active=1','active=0')) $false
+    Test-PortableLog ($PortableTrace.Replace('gpu=0','gpu=1')) $false
+    Test-PortableLog ($PortableTrace.Replace('4.500000','3.000000')) $false
+    Test-PortableLog ($PortableTrace.Replace('-0.025','-50.000')) $false
+    Test-PortableLog ($PortableTrace.Replace('40000.00','0')) $false
+    Test-PortableLog ($PortableTrace.Replace('64 x 48','32 x 24')) $false
     Write-Output 'Graphics log checks passed'
 } finally {
     Remove-Item -LiteralPath $LogFile.FullName
