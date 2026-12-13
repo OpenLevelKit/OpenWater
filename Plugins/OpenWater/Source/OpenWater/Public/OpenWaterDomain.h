@@ -19,6 +19,9 @@ struct OPENWATER_API FOpenWaterStats
     GENERATED_BODY()
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double Seconds = 0;
+    /** Requested clock for the resident surface. Seconds is the latest completed sample. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    double ScheduledSeconds = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double Litres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")

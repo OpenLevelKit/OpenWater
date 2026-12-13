@@ -23,6 +23,7 @@ public:
 private:
     UPROPERTY() TObjectPtr<class AOpenWaterDomain> Domain;
     UPROPERTY() TObjectPtr<class ACameraActor> View;
+    UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Offshore;
     int32 Frames=0;
     int32 Shot=0;
     bool bShowcase=false;

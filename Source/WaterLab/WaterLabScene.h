@@ -15,6 +15,7 @@ public:
 
     void BuildCreek();
     void BuildShore();
+    class UMaterialInstanceDynamic* AddOffshore();
 
 private:
     UWorld* World;

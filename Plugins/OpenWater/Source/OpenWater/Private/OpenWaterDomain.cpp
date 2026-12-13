@@ -408,12 +408,14 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
     if (Resident)
     {
         FOpenWaterStats R=Latest;
+        R.ScheduledSeconds=Resident->Scheduled;
         R.bBroken=Grid.broken;
         R.ErrorLitres=R.Litres+R.RemovedLitres-R.AddedLitres-1000*Grid.initial;
         return R;
     }
     FOpenWaterStats Info;
     Info.Seconds = Grid.time;
+    Info.ScheduledSeconds = Grid.time;
     Info.Litres = 1000 * Grid.Volume();
     Info.AddedLitres = 1000 * Grid.added;
     Info.RemovedLitres = 1000 * Grid.removed;

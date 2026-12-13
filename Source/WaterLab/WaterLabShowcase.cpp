@@ -28,6 +28,7 @@ void AWaterLabHUD::BuildShowcase()
         UE_LOG(LogTemp,Error,TEXT("The showcase needs the resident water surface and a compute-capable GPU"));
     if (Domain->SurfaceHistory)
     {
+        if (bShore) Offshore=Scene.AddOffshore();
         if (auto* Sand=Cast<UMaterialInstanceDynamic>(Domain->BedMaterial))
             Sand->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
         TMap<UMaterialInterface*,UMaterialInstanceDynamic*> WetMaterials;
@@ -89,6 +90,11 @@ void AWaterLabHUD::SelectOptics(int32 Index)
     if (bShore && Optics==0)
         Domain->SetWaterOptics(FLinearColor(.009f,.003f,.0022f),FLinearColor(.00031f,.0012f,.0014f));
     else Domain->SetWaterOptics(Absorption[Optics],Scattering[Optics]);
+    if (Offshore)
+    {
+        Offshore->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Domain->Absorption);
+        Offshore->SetVectorParameterValue(TEXT("ScatteringCoefficients"),Domain->Scattering);
+    }
 }
 
 void AWaterLabHUD::TickShowcase()
@@ -152,6 +158,8 @@ void AWaterLabHUD::TickShowcase()
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
         Domain->AdvanceResident((bCapture || bReel || bProfile) ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
+    if (Offshore && !bFrozen)
+        Offshore->SetScalarParameterValue(TEXT("WaterTime"),float(Domain->GetWaterStats().ScheduledSeconds));
     if (++Frames==90)
     {
         for (const TCHAR* CVar : {TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),

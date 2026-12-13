@@ -24,7 +24,7 @@ def asset(d,name,cls,factory):
 def begin(name,d=host):
     global mat,pos
     mat=asset(d,name,u.Material,u.MaterialFactoryNew())
-    if name=="M_OpenWater":
+    if name in ("M_OpenWater","M_Offshore"):
         mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_DEFAULT_LIT)
     m.delete_all_material_expressions(mat)
     pos=0
@@ -171,8 +171,35 @@ return base*lerp(1,.42,W);
     link(custom("Sand normals","return normalize(float3(N.xy*lerp(.68,.23,W),N.z));",N=normal,W=wet),mp.MP_NORMAL)
     finish()
 
+def offshore():
+    begin("M_Offshore")
+    output=node("SingleLayerWaterMaterialOutput")
+    mat.set_editor_property("blend_mode",u.BlendMode.BLEND_OPAQUE)
+    placeholder=lib.load_asset(plugin+"/RT_Field")
+    params=dict(Field=node('TextureObjectParameter',parameter_name="WaterField",texture=placeholder,
+                           sampler_type=st.SAMPLERTYPE_LINEAR_COLOR),
+                Coord=node('TextureCoordinate'),
+                Pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.0625),
+                Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.0))
+    code=(Path(__file__).parent/"Offshore.hlsl").read_text()
+    swell=custom("Continue the boundary height",code,Footprint=constant(0),**params)
+    link(custom("Wave height in cm","return float3(0,0,100*S.z);",S=swell),mp.MP_WORLD_POSITION_OFFSET)
+    footprint=custom("Pixel span","float2 p=UV*float2(24,18); return max(length(ddx(p)),length(ddy(p)));",1,UV=params["Coord"])
+    detail=custom("Filtered swell",code,Footprint=footprint,**params)
+    link(custom("Offshore normals","return normalize(float3(-S.xy,1));",S=detail),mp.MP_NORMAL)
+    link(constant(.018),mp.MP_OPACITY)
+    link(constant(.078),mp.MP_ROUGHNESS)
+    link(constant(.255),mp.MP_SPECULAR)
+    link(constant((0.,0.,0.)),mp.MP_BASE_COLOR)
+    for pin,default in [("ScatteringCoefficients",(.00031,.0012,.0014)),("AbsorptionCoefficients",(.009,.003,.0022))]:
+        link(node("VectorParameter",parameter_name=pin,default_value=u.LinearColor(*default,1)),output,pin)
+    link(constant((1.,1.,1.)),output,"ColorScaleBehindWater")
+    link(constant(.24),output,"PhaseG")
+    mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
+    finish()
+
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"water":water,"creek":scene,"shore":shore}
+builders={"water":water,"creek":scene,"shore":shore,"offshore":offshore}
 if selection=="all":
     for build in builders.values():
         build()

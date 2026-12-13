@@ -19,7 +19,7 @@ double Beach(double X,double Y)
     const double Ripples=1.5*FMath::Sin(.022*X+.014*Y)+.8*FMath::Cos(.054*Y-.033*X)
         +.36*FMath::Sin(.095*X+.082*Y);
     const double Bank=FMath::Max(0.,FMath::Abs(Y)-665.);
-    return FMath::Max(-165.,.17*(X-480+Bend))+Ripples+Bank*Bank*.003;
+    return FMath::Max(-165.,.17*(X-480+Bend))+Ripples+Bank*Bank*.0016;
 }
 }
 
@@ -28,7 +28,7 @@ void FWaterLabScene::BuildShore()
     LightScene(TEXT("/Game/WaterLab/Scans/secluded_beach"),FRotator(-32,-39,0),1.2f,7.2f,FLinearColor(1,.86f,.68f));
     Random.Initialize(3621);
     for (const auto& R : Reef)
-        Stone(FVector(R.X,R.Y,Beach(R.X,R.Y)+R.Height*.29),R.Radius*1.05,R.Height*.73);
+        Stone(FVector(R.X,R.Y,Beach(R.X,R.Y)+R.Height*.06),R.Radius*1.16,R.Height*.96);
 
     // Frame the bay with a headland, then scatter smaller beach cobbles.
     for (int32 Side : {-1,1})
@@ -37,13 +37,14 @@ void FWaterLabScene::BuildShore()
         {
             const float X=-1360+I*158+Rand(-72,72);
             const float Y=Side*Rand(865,1045);
-            Stone(FVector(X,Y,Rand(-40,80)),Rand(153,286),Rand(128,337));
-            Stone(FVector(X,Y*.88,Rand(-76,42)),Rand(59,147),Rand(67,160));
-            Stone(FVector(X,Y*1.5,Rand(50,168)),Rand(290,500),Rand(220,490));
+            const double Hill=FMath::Clamp((X+1200)/1700.,0.,1.);
+            Stone(FVector(X,Y,Rand(-82,12)),Rand(131,220),Rand(108,166)+90*Hill);
+            Stone(FVector(X,Y*.88,Rand(-73,8)),Rand(38,123),Rand(41,112));
+            Stone(FVector(X,Y*1.55,Rand(-90,0)),Rand(270,460),Rand(185,292)+215*Hill);
         }
     }
     for (int32 I=0;I<14;++I)
-        Stone(FVector(-1410+Rand(-65,65),I*154-1000,0),Rand(261,387),Rand(185,387));
+        Stone(FVector(-13750+Rand(-700,700),I*415+4180,-85),Rand(460,1250),Rand(122,752));
     for (int32 I=0;I<170;++I)
     {
         const auto& R=Reef[I%UE_ARRAY_COUNT(Reef)];
@@ -70,7 +71,7 @@ void FWaterLabScene::BuildShore()
         for (const auto& R : Reef)
         {
             const double D=FMath::Square((X-R.X)/R.Radius)+FMath::Square((Y-R.Y)/R.Radius);
-            Rise=FMath::Max(Rise,R.Height*(1-D));
+            Rise=FMath::Max(Rise,R.Height*.80*(1-D*2.5));
         }
         Bed.Add(.01*(Beach(X,Y)+Rise));
     }
