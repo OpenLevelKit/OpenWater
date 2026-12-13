@@ -22,12 +22,13 @@ bool FWaterMathTest::RunTest(const FString&)
 class FWaterCompareCommand : public IAutomationLatentCommand
 {
     FAutomationTestBase* Test;
-    OpenWater::Grid GPU;
-    int32 Index;
+    OpenWater::Grid GPU, CPU;
+    int32 Index, Slots;
     double Started = 0;
     TSharedPtr<FWaterGPUJob,ESPMode::ThreadSafe> Job;
 public:
-    FWaterCompareCommand(FAutomationTestBase* InTest,int32 I) : Test(InTest),Index(I) {}
+    FWaterCompareCommand(FAutomationTestBase* InTest,int32 I,int32 InSlots=32)
+        : Test(InTest),Index(I),Slots(InSlots) {}
     bool Update() override
     {
         if (!Job)
@@ -35,8 +36,15 @@ public:
             GPU.Reset(OpenWater::Scene(Index),67); // deliberately partial final group
             if (Index==2) GPU.BreakWall();
             if (Index==5) { GPU.time=7200.25; GPU.SetWaveMaker({2,3,2,1.1f}); }
+            if (GPU.scene==OpenWater::Scene::Custom)
+            {
+                // No initial signal anywhere. Even a source in the last partial
+                // group must reach the final buffer when the first step finishes.
+                GPU.rates.back()=.1f;
+            }
+            CPU=GPU;
             Started=FPlatformTime::Seconds();
-            Job=FWaterGPUJob::Dispatch(GPU,0.14f,32);
+            Job=FWaterGPUJob::Dispatch(GPU,0.14f,Slots);
             return false;
         }
         if (!Job->Collect(GPU))
@@ -45,11 +53,7 @@ public:
             Test->AddError(TEXT("GPU readback timeout"));
             return true;
         }
-        OpenWater::Grid CPU;
-        CPU.Reset(OpenWater::Scene(Index),67);
-        if (Index==2) CPU.BreakWall();
-        if (Index==5) { CPU.time=7200.25; CPU.SetWaveMaker({2,3,2,1.1f}); }
-        CPU.Advance(0.14f,32);
+        CPU.Advance(0.14f,Slots);
         float Error=0;
         for (size_t I=0;I<GPU.cells.size();++I)
         {
@@ -61,7 +65,12 @@ public:
         Test->AddInfo(FString::Printf(TEXT("%s max cell L1 difference %.8g"),UTF8_TO_TCHAR(OpenWater::Names[Index]),Error));
         Test->TestTrue(TEXT("CPU/GPU fields agree"),Error<0.0001f);
         Test->TestTrue(TEXT("GPU duration"),FMath::Abs(GPU.time-CPU.time)<1.e-6);
-        Test->TestTrue(TEXT("GPU mass"),FMath::Abs(GPU.Volume()+GPU.removed-GPU.initial-GPU.added)<GPU.initial*2.e-5);
+        Test->TestTrue(TEXT("GPU mass"),FMath::Abs(GPU.Volume()+GPU.removed-GPU.initial-GPU.added)<(GPU.initial+GPU.added)*2.e-5);
+        if (GPU.scene==OpenWater::Scene::Custom)
+        {
+            Test->TestTrue(TEXT("Dry source filled"),FMath::Abs(GPU.cells.back().h-.014f)<1.e-6f);
+            Test->TestTrue(TEXT("Dry source ledger"),FMath::Abs(GPU.added-CPU.added)<1.e-8);
+        }
         return true;
     }
 };
@@ -123,6 +132,8 @@ bool FWaterComputeTest::RunTest(const FString&)
 {
     if (!FWaterGPUJob::Supported()) { AddWarning(TEXT("Requires SM5 compute")); return true; }
     for (int32 I=0;I<7;++I) ADD_LATENT_AUTOMATION_COMMAND(FWaterCompareCommand(this,I));
+    for (int32 Count : {1,2,3,4,15,16})
+        ADD_LATENT_AUTOMATION_COMMAND(FWaterCompareCommand(this,int32(OpenWater::Scene::Custom),Count));
     ADD_LATENT_AUTOMATION_COMMAND(FWaterBreachSequence(this));
     return true;
 }
