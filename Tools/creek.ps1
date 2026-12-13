@@ -9,6 +9,7 @@ param(
     [switch]$NoView,
     [switch]$NoLoad,
     [switch]$NoSpray,
+    [switch]$Vulkan,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [string]$EngineRoot=$env:UE_59_ROOT,
@@ -24,6 +25,7 @@ try {
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
     $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Exchange='Inlet'; Wake='Survey'}[$Action]
+    if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
     if ($Regression) {
         $Scene=$Regression
         if ($Camera -or $Optics -or $Frame -or $Sunset -or $PSBoundParameters.ContainsKey('Waves')) { throw "$Action uses a fixed view, wave preset and capture schedule." }
@@ -48,6 +50,8 @@ try {
     $SizeX=[int]($Height*16/9)
     $Bin="$EngineRoot\Engine\Binaries\Win64"
     $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
+    . "$PSScriptRoot/render_checks.ps1"
+    if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     $Movie="OpenWater.mp4"
     if ($Coast) {
         $Options+=@("-Water$Scene","-WaterWaves=$Waves")
@@ -76,6 +80,7 @@ try {
         return
     }
     $OutputDir="build/$Scene"
+    if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($NoLoad) { $OutputDir+='/NoLoad' }
     if ($NoSpray) { $OutputDir+='/NoSpray' }
     if ($Action -eq 'Dive') { $OutputDir+='/Dive' }
@@ -93,22 +98,22 @@ try {
         if ($Frame) { $OutputDir+="/Frame$Frame" }
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
-    . "$PSScriptRoot/render_checks.ps1"
-    $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves}
+    $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan}
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView }
     if ($Action -eq 'Wake') {
-        foreach ($Case in 'SurveySeries','SurveyControl') {
+        foreach ($Case in 'SurveySeries','SurveyControl','SurveyNoSpray') {
             $Control=$Case -eq 'SurveyControl'
             $Extra=@('-WaterWakeTest')
             if ($Control) { $Extra+='-WaterNoLoad' }
+            if ($Case -eq 'SurveyNoSpray') { $Extra+='-WaterNoSpray' }
             New-Item -ItemType Directory -Force "Saved/$Case" | Out-Null
             $Start=[DateTime]::UtcNow
             $Log="$OutputDir/$Case.log"
             & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra > $Log 2>&1
             if ($LASTEXITCODE) { throw "See $Log" }
-            Assert-WaterLabRender @Settings -Log $Log -NoLoad:$Control
+            Assert-WaterLabRender @Settings -Log $Log -NoLoad:$Control -NoSpray:($Case -eq 'SurveyNoSpray')
             foreach ($FrameNumber in 15,45,69,90,114,144) {
                 $Path="Saved/$Case/Frame{0:D4}.png" -f $FrameNumber
                 if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }

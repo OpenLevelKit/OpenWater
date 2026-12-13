@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check as check_views, check_reel, compare as view_change
 from check_falls import FRAMES, ledger
 from check_inlet import analyse as exchange
-from check_wake import FRAMES as WAKE_FRAMES, passage
+from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from profile import combine, compare, profile
 from unreal_log import read_log
@@ -79,16 +79,23 @@ class CaptureTests(unittest.TestCase):
 
     def test_launch(self):
         for load in (0,1):
-            lines = [f"WaterLab: Launch load={load} length=2.44 beam=1 head=.235 speed=4"]
+            lines = [f"WaterLab: Launch load={load} length=2.44 beam=1 head=.235 speed=4 spray={load}"]
             for frame in WAKE_FRAMES:
                 t = frame/30
                 distance = min(11,max(0,t-1)*4)
                 active = int(1<=t<3.75)*load
                 wave = .1*load*(t>1)
                 lines.append(f"WaterLab: Wake frame={frame} time={t} y={distance-5.5} progress={distance*load/11} "
-                             f"active={active} peak={wave} trail={wave} pool=285000 added=0 removed=0 error=0")
+                             f"active={active} peak={wave} trail={wave} pool=285000 added=0 removed=0 error=0 crc={frame}")
             log = "\n".join(lines)
-            self.assertEqual(passage(log,load)["peak_relative_error"],0)
+            run = passage(log,load)
+            self.assertEqual(run["peak_relative_error"],0)
+            if load:
+                no_spray = passage(log.replace("spray=1","spray=0"),True,False)
+                check_cells(run,no_spray)
+                no_spray["samples"][2]["crc"] += 1
+                with self.assertRaisesRegex(ValueError,"field at frame 69"):
+                    check_cells(run,no_spray)
             for good, bad in [("time=1.5","time=1.4"),("y=5.5","y=0"),("added=0","added=1"),
                               ("pool=285000","pool=286000"),("error=0","error=nan"),
                               ("trail=0.1","trail=0") if load else ("peak=0.0","peak=0.1")]:

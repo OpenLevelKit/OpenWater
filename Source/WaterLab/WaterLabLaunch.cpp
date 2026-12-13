@@ -4,6 +4,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 #include "Misc/Paths.h"
+#include "Misc/Crc.h"
 #include "UnrealClient.h"
 
 namespace
@@ -262,10 +263,12 @@ void AWaterLabHUD::CheckWake()
             Peak=FMath::Max(Peak,Elevation);
             if ((I/Grid.width+.5)*Grid.dx-9<Y-1.6) Trail=FMath::Max(Trail,Elevation);
         }
-        UE_LOG(LogTemp,Display,TEXT("WaterLab: Wake frame=%d time=%.8f y=%.8f progress=%.8f active=%d peak=%.8f trail=%.8f pool=%.8f added=%.8f removed=%.8f error=%.8g"),
+        // Compare the entire cell buffer on the same GPU with spray on and off.
+        const uint32 FieldCRC=FCrc::MemCrc32(Grid.cells.data(),int32(Grid.cells.size()*sizeof(OpenWater::Cell)));
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Wake frame=%d time=%.8f y=%.8f progress=%.8f active=%d peak=%.8f trail=%.8f pool=%.8f added=%.8f removed=%.8f error=%.8g crc=%u"),
             Frames,Info.Seconds,Y,Info.WakeProgress,Info.bWakeActive,Peak,Trail,Info.Litres,
-            Info.AddedLitres,Info.RemovedLitres,Info.ErrorLitres);
-        const FString Series=bNoLoad ? TEXT("SurveyControl") : TEXT("SurveySeries");
+            Info.AddedLitres,Info.RemovedLitres,Info.ErrorLitres,FieldCRC);
+        const FString Series=bNoLoad ? TEXT("SurveyControl") : Domain->bWakeSpray ? TEXT("SurveySeries") : TEXT("SurveyNoSpray");
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/Series/
             FString::Printf(TEXT("Frame%04d.png"),Frames),false,false);
     }

@@ -6,12 +6,12 @@ from check_render import ROOT, patch, read_frame
 from unreal_log import read_log, telemetry
 
 FRAMES = [15,45,69,90,114,144]
-FIELDS = "frame time y progress active peak trail pool added removed error".split()
+FIELDS = "frame time y progress active peak trail pool added removed error crc".split()
 
 
-def passage(log, loaded):
-    [settings] = telemetry(log, "Launch", "load length beam head speed".split())
-    if settings != dict(load=float(loaded),length=2.44,beam=1,head=.235,speed=4):
+def passage(log, loaded, spray=True):
+    [settings] = telemetry(log, "Launch", "load length beam head speed spray".split())
+    if settings != dict(load=float(loaded),length=2.44,beam=1,head=.235,speed=4,spray=float(loaded and spray)):
         raise ValueError(f"Unexpected boat setup {settings}")
     rows = list(telemetry(log, "Wake", FIELDS))
     if [row["frame"] for row in rows] != FRAMES:
@@ -39,6 +39,12 @@ def passage(log, loaded):
     return dict(peak_relative_error=residual,samples=rows)
 
 
+def check_cells(loaded, no_spray):
+    for left,right in zip(loaded["samples"],no_spray["samples"],strict=True):
+        if left["crc"] != right["crc"]:
+            raise ValueError(f"Spray changed the simulated field at frame {left['frame']}")
+
+
 def images():
     changes = []
     for frame in FRAMES:
@@ -54,8 +60,9 @@ def images():
 
 if __name__ == "__main__":
     folder = ROOT/"Survey"
-    result = {case:passage(read_log(folder/f"{case}.log"),case=="SurveySeries")
-              for case in ("SurveyControl","SurveySeries")}
+    result = {case:passage(read_log(folder/f"{case}.log"),case!="SurveyControl",case!="SurveyNoSpray")
+              for case in ("SurveyControl","SurveySeries","SurveyNoSpray")}
+    check_cells(result["SurveySeries"],result["SurveyNoSpray"])
     result["differences"] = images()
     (folder/"wake.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
     print("Survey pass verified",result["differences"],

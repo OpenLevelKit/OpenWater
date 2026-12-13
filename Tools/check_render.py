@@ -24,17 +24,23 @@ def patch(frame, x, y, width, height):
     return b"".join(frame[(i*320+x)*3:(i*320+x+width)*3] for i in range(y,y+height))
 
 
-def image(scene, name):
-    frame = read_frame(ROOT / scene / (name + ".png"))
+def image(scene, name, folder=None):
+    frame = read_frame((folder or ROOT / scene) / (name + ".png"))
     if scene == "Shore":
         water, land = (162, 60, 125, 55), (35, 14, 80, 18)
     elif scene == "Inlet":
         water, land = (141, 111, 46, 45), (6, 33, 64, 19)
+    elif scene == "Survey":
+        water, land = (104, 91, 63, 27), (6, 14, 31, 30)
     elif scene == "Falls":
         water, land = (132, 131, 56, 23), (43, 53, 34, 27)
     else:
         water, land = (125, 113, 60, 51), (99, 6, 118, 45)
-    return {"frame": frame, "water": patch(frame, *water), "land": patch(frame, *land)}
+    regions = {"frame": frame, "water": patch(frame, *water), "land": patch(frame, *land)}
+    if scene == "Survey":
+        # Bow droplets are a local effect. Keep the optical patch below the hull.
+        regions["bow"] = patch(frame, 97, 81, 27, 10)
+    return regions
 
 def metrics(reference, frame):
     differences = {k: round(statistics.mean(abs(a-b) for a,b in zip(reference[k],frame[k])), 3)
@@ -44,10 +50,17 @@ def metrics(reference, frame):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=["Creek", "Shore", "Falls", "Inlet"], default="Creek")
-    scene = parser.parse_args().scene
-    cases = NAMES + (["NoWind"] if scene in ("Shore", "Inlet") else [])
-    frames = {key: image(scene, key) for key in cases}
+    parser.add_argument("--scene", choices=["Creek", "Shore", "Falls", "Inlet", "Survey"], default="Creek")
+    parser.add_argument("--vulkan", action="store_true", help="Check Windows Vulkan SM6 renders")
+    options = parser.parse_args()
+    scene = options.scene
+    folder = ROOT / scene
+    if options.vulkan:
+        folder /= "Vulkan"
+    cases = NAMES + (["NoWind"] if scene in ("Shore", "Inlet", "Survey") else [])
+    if scene == "Survey":
+        cases.extend(["NoLoad","NoSpray"])
+    frames = {key: image(scene, key, folder) for key in cases}
     report = {key: metrics(frames["Lumen"], value) for key,value in frames.items()}
     if scene == "Shore":
         # Fixed shallow patch beneath the approaching crest. Sand with an air
@@ -55,7 +68,7 @@ def main():
         sand = patch(frames["Lumen"]["frame"], 171, 101, 47, 22)
         bright = sum(min(sand[i:i+3]) > 185 for i in range(0,len(sand),3))
         report["Lumen"]["bright_shallows_fraction"] = round(3*bright/len(sand), 4)
-    out = ROOT / scene / "appearance.json"
+    out = folder / "appearance.json"
     out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     def change(case, region="water"):
         return report[case]["mean_abs_difference"][region]
@@ -76,8 +89,11 @@ def main():
     }
     if scene == "Shore":
         tests["submerged sand glare"] = report["Lumen"]["bright_shallows_fraction"] < .09
-    if scene in ("Shore", "Inlet"):
+    if scene in ("Shore", "Inlet", "Survey"):
         tests["wind response"] = change("NoWind") > max(3, 3*change("Clear"), 3*change("NoWind","land"))
+    if scene == "Survey":
+        tests["bow spray response"] = change("NoSpray","bow") > max(2, 3*change("Clear","bow"), 3*change("NoSpray","land"))
+        tests["hull pressure response"] = change("NoLoad") > max(3, 3*change("Clear"), 3*change("NoLoad","land"))
     failed = [key for key,value in tests.items() if not value]
     if failed:
         raise SystemExit(f"{', '.join(failed)} failed. Review {out} and the corresponding images.")
