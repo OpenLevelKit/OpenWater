@@ -92,6 +92,7 @@ try {
         $Cases['NoReflections']=@('-ExecCmds=r.Water.SingleLayer.Reflection 0')
         $Cases['NoGI']=@('-ExecCmds=r.Lumen.DiffuseIndirect.Allow 0')
         $Cases['Fallback']=@('-WaterFallback')
+        if ($Scene -eq 'Shore') { $Cases['NoWind']=@('-WaterNoWind') }
     }
     foreach ($Name in $Cases.Keys) {
         $Extra=$Cases[$Name]
@@ -115,6 +116,7 @@ try {
         $Page=Get-Content Tools/compare.html -Raw -Encoding UTF8
         if ($Scene -eq 'Shore') {
             $Page=$Page.Replace('Forest Creek','Tidepool Cove').Replace('rocks and fallen timber','the rocks')
+            $Page=$Page.Replace('</select>','<option value="NoWind">Wind waves off</option></select>')
         }
         Set-Content -Path "build/$Scene/compare.html" -Encoding UTF8 -Value $Page
         Get-Item build/$Scene/compare.html

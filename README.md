@@ -14,7 +14,7 @@ Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU
 ./Tools/creek.ps1 Play
 ```
 
-**Click** the stream to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks and wood between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **Space** pauses the simulation.
+**Click** the stream to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks and wood between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **Space** pauses the simulation.
 
 The launcher prefers an existing cooked game in Saved/StagedBuilds/Windows. After code changes, use the PowerShell command above to build and run the latest source or `./Tools/standalone.ps1` to cook, stage and test a fresh Win64 Development package.
 
@@ -43,7 +43,7 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 
 1. Copy [Plugins/OpenWater](Plugins/OpenWater) into a UE 5.9 C++ project's Plugins directory. Omit Binaries and Intermediate. Enable OpenWater, regenerate project files if needed and build the editor target.
 2. Add **Open Water Domain**. Choose a preset, import an elevation array or sample simple collision. For the displaced water material, enable **Use GPU** and **Resident Surface**. Keep the actor upright and at unit scale. Press Play.
-3. For agent control, optionally add [OpenWaterAgents](Plugins/OpenWaterAgents) to editor targets. It registers twelve native tools through Epic's experimental ToolsetRegistry. Follow the [Blueprint, terrain and MCP guide](Docs/Automation.md).
+3. For agent control, optionally add [OpenWaterAgents](Plugins/OpenWaterAgents) to editor targets. It registers thirteen native tools through Epic's experimental ToolsetRegistry. Follow the [Blueprint, terrain and MCP guide](Docs/Automation.md).
 
 ## Verify changes
 

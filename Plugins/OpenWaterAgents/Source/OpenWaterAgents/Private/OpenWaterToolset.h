@@ -15,6 +15,7 @@ struct FWaterReport
     UPROPERTY() int32 Width = 0;
     UPROPERTY() bool Running = false;
     UPROPERTY() FOpenWaterStats Stats;
+    UPROPERTY() float WindHeightMetres = 0;
     UPROPERTY() float WaveAcceleration = 0;
     UPROPERTY() float WavePeriodSeconds = 0;
     UPROPERTY() float WaveBandMetres = 0;
@@ -82,6 +83,10 @@ public:
     /** Apply an outward (negative inward) radial velocity pulse to wet cells without adding water. Speed up to 4 m/s. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport ImpulseWater(const FString& Id, float U, float V, float RadiusMetres, float SpeedMetresPerSecond);
+
+    /** Set visual wind waves in metres, 0 to 0.12. Zero disables the effect. Probes still read the simulated depth. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWindWaves(const FString& Id, float MaxHeightMetres);
 
     /** Periodic wave tank at negative X. Acceleration in m/s² (0 stops), band in metres, phase lag in radians across Y. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

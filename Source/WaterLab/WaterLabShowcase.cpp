@@ -21,6 +21,7 @@ void AWaterLabHUD::BuildShowcase()
     FWaterLabScene Scene(GetWorld(),Domain,Rocks,bFallback);
     if (bShore) Scene.BuildShore();
     else Scene.BuildCreek();
+    if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
     CaptureFrame=bShore ? 291 : 135;
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
     CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
@@ -109,6 +110,11 @@ void AWaterLabHUD::TickShowcase()
         SelectOptics((Optics+1)%3);
         Notify(Optics==0 ? TEXT("Clear water") : Optics==1 ? TEXT("Tannin-stained water") : TEXT("Coffee"));
     }
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::W))
+    {
+        Domain->SetWindWaves(Domain->WindHeightMetres>0 ? 0 : .093f);
+        Notify(Domain->WindHeightMetres>0 ? TEXT("Wind waves on") : TEXT("Wind waves off"));
+    }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::L))
     {
         if (auto* Setting=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Water.SingleLayer.Reflection")))
@@ -159,8 +165,11 @@ void AWaterLabHUD::TickShowcase()
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
         Domain->AdvanceResident((bCapture || bReel || bProfile || bSwash) ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f));
-    if (Offshore && !bFrozen)
-        Offshore->SetScalarParameterValue(TEXT("WaterTime"),float(Domain->GetWaterStats().ScheduledSeconds));
+    if (Offshore)
+    {
+        Offshore->SetScalarParameterValue(TEXT("WindHeightMetres"),Domain->WindHeightMetres);
+        if (!bFrozen) Offshore->SetScalarParameterValue(TEXT("WaterTime"),float(Domain->GetWaterStats().ScheduledSeconds));
+    }
     if (++Frames==90)
     {
         for (const TCHAR* CVar : {TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),

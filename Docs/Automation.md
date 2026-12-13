@@ -49,10 +49,13 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | ProbeWater | Queue one live GPU sample with u,v and ticket=0. Poll with the same id and returned ticket until ready |
 | SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
 | ImpulseWater | Apply a single pulse at u,v with radiusMetres and speedMetresPerSecond. A valid pulse over dry ground has no effect |
+| SetWindWaves | Set maxHeightMetres in [0,0.12] to bound visual displacement. Zero disables wind waves. Inspect windHeightMetres to read the setting |
 | SetWaveMaker | Supply peakAcceleration in [0,8] m/s², periodSeconds in [0.5,30], bandMetres from two cells to half the grid width, and phaseLag in [−2π,2π] radians across Y. Zero acceleration stops the forcing |
 | PaintFlow | Set u,v,radius and metresPerSecond for a temporary source or drain |
 | SetWaterPreview | Set useGPU and linear red, green, blue in [0,1] |
 | BakeWaterTerrain | Supply spacing, level and optional halfRange in local metres |
+
+Set Wind Waves adds short waves to the rendered surface. They do not change simulated depth or velocity. The default is zero in the runtime plugin.
 
 For a wave experiment, create a paused lake at width 64. Pass its ID to SetWaveMaker with peakAcceleration 2, periodSeconds 4, bandMetres 3 and phaseLag 0.5. Step 0.12 s and inspect u=0.09, v=0.5. Expect a positive X velocity and no volume source. A report includes waveAcceleration, wavePeriodSeconds, waveBandMetres and wavePhaseLag. When disabled, waveAcceleration is zero. To run on the GPU use the same controls below.
 

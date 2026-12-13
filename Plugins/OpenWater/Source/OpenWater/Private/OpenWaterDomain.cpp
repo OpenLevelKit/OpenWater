@@ -93,6 +93,14 @@ bool AOpenWaterDomain::SetWaterOptics(FLinearColor InAbsorption,FLinearColor InS
     return true;
 }
 
+bool AOpenWaterDomain::SetWindWaves(float MaxHeightMetres)
+{
+    if (!(MaxHeightMetres>=0 && MaxHeightMetres<=.12f)) return false;
+    WindHeightMetres=MaxHeightMetres;
+    if (WaterMID) WaterMID->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
+    return true;
+}
+
 bool AOpenWaterDomain::SupportsResidentSurface()
 {
     if (!FWaterGPUJob::Supported()) return false;
@@ -213,6 +221,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         WaterMID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
         WaterMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
         SetWaterOptics(Absorption,Scattering);
+        SetWindWaves(WindHeightMetres);
         Latest=GetWaterStats();
         Latest.bResident=true;
         Resident=MakeShared<FWaterResident,ESPMode::ThreadSafe>();

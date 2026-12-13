@@ -102,6 +102,7 @@ void FWaterLabScene::BuildShore()
         }
         Bed.Add(.01*(Beach(X,Y)+Rise));
     }
+    Domain->SetWindWaves(.093f);
     Domain->BedMaterial=UMaterialInstanceDynamic::Create(Material(TEXT("Sand")),Domain);
     if (!Domain->LoadTerrain(W,Dx,0,Bed) || !Domain->SetWaveMaker(3.15f,4.5f,4.5f,1.25f))
         UE_LOG(LogTemp,Error,TEXT("Could not configure the shore wave tank"));

@@ -52,6 +52,7 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.Running=Actor->bRunning;
     R.Stats=Actor->GetWaterStats();
     const auto& Waves=Actor->GetGrid().waves;
+    R.WindHeightMetres=Actor->WindHeightMetres;
     R.WaveAcceleration=Waves.acceleration;
     R.WavePeriodSeconds=Waves.period;
     R.WaveBandMetres=Waves.band;
@@ -187,6 +188,14 @@ FWaterReport UOpenWaterToolset::ImpulseWater(const FString& Id,float U,float V,f
     return Report(Actor,U,V);
 }
 
+FWaterReport UOpenWaterToolset::SetWindWaves(const FString& Id,float MaxHeightMetres)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->SetWindWaves(MaxHeightMetres))
+        return Failure(TEXT("Check Id and visual wind height from 0 to 0.12 m."));
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::SetWaveMaker(const FString& Id,float PeakAcceleration,float PeriodSeconds,
     float BandMetres,float PhaseLag)
 {
@@ -289,6 +298,8 @@ bool FWaterToolTest::RunTest(const FString&)
     Actor->MaxResidentSteps=1;
     if (Actor->SetResidentSurface(true))
     {
+        TestFalse(TEXT("Reject excess displacement"),T::SetWindWaves(R.Id,.2f).Error.IsEmpty());
+        TestTrue(TEXT("Visual wind waves"),T::SetWindWaves(R.Id,.05f).WindHeightMetres==.05f);
         TestFalse(TEXT("Reject bad optics"),T::SetWaterOptics(R.Id,-.001f,0,0,0,0,0).Error.IsEmpty());
         TestTrue(TEXT("Absorption updated"),T::SetWaterOptics(R.Id,.02f,.01f,.01f,0,0,0).Absorption.R==.02f);
         TestTrue(TEXT("Invalid UV refused"),Actor->RequestWaterProbes({FVector2D(0,-1)})==0);

@@ -74,6 +74,11 @@ public:
     FLinearColor Scattering = FLinearColor(.00028f,.00082f,.00072f);
     UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
     bool SetWaterOptics(FLinearColor InAbsorption, FLinearColor InScattering);
+    /** Visual displacement only. The combined short-wave height is bounded by this many metres. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics",meta=(ClampMin="0",ClampMax="0.12"))
+    float WindHeightMetres = 0;
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool SetWindWaves(float MaxHeightMetres);
     /** Check the active RHI for compute, filtered texture and UAV support. */
     UFUNCTION(BlueprintPure, Category="OpenWater")
     static bool SupportsResidentSurface();

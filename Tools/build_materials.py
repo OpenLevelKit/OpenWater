@@ -105,6 +105,11 @@ return max(.45*Base,splash*sampleValue.g*inside);
     link(custom("Daylight","return 1.5*min(C,12);",C=sky),mp.MP_EMISSIVE_COLOR)
     finish()
 
+def wind_waves(params):
+    code=(Path(__file__).parent/"WindWaves.hlsl").read_text()
+    height=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.0)
+    return custom("Wind chop and derivatives",code,WindHeight=height,**params)
+
 def water():
     begin("M_OpenWater",plugin)
     output=node("SingleLayerWaterMaterialOutput")
@@ -118,12 +123,13 @@ def water():
     pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=0.1)
     clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.0)
     params=dict(Field=field,Coord=uv,Pitch=pitch,Clock=clock)
+    wind=wind_waves(params)
     state=custom("Depth and current","return Texture2DSampleLevel(Field,FieldSampler,Coord,0);",4,Field=field,Coord=uv)
-    lift=custom("Free surface in cm","return float3(0,0,100*(S.x+S.w));",S=state)
+    lift=custom("Free surface in cm","return float3(0,0,100*(S.x+S.w+Wind.z));",S=state,Wind=wind)
     link(lift,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
     code=(Path(__file__).parent/"WaterNormal.hlsl").read_text()
-    link(custom("Flow-driven wave slopes",code,**params),mp.MP_NORMAL)
+    link(custom("Flow-driven wave slopes",code,Wind=wind,**params),mp.MP_NORMAL)
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     code=(Path(__file__).parent/"Foam.hlsl").read_text()
     foam=custom("Advected whitewater",code,1,S=state,History=history,Coord=uv,Pitch=pitch,Clock=clock)
@@ -182,11 +188,12 @@ def offshore():
                 Pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.0625),
                 Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.0))
     code=(Path(__file__).parent/"Offshore.hlsl").read_text()
+    wind=wind_waves(params)
     swell=custom("Continue the boundary height",code,Footprint=constant(0),**params)
-    link(custom("Wave height in cm","return float3(0,0,100*S.z);",S=swell),mp.MP_WORLD_POSITION_OFFSET)
+    link(custom("Wave height in cm","return float3(0,0,100*(S.z+Wind.z));",S=swell,Wind=wind),mp.MP_WORLD_POSITION_OFFSET)
     footprint=custom("Pixel span","float2 p=UV*float2(24,18); return max(length(ddx(p)),length(ddy(p)));",1,UV=params["Coord"])
     detail=custom("Filtered swell",code,Footprint=footprint,**params)
-    link(custom("Offshore normals","return normalize(float3(-S.xy,1));",S=detail),mp.MP_NORMAL)
+    link(custom("Offshore normals","return normalize(float3(-S.xy-Wind.xy,1));",S=detail,Wind=wind),mp.MP_NORMAL)
     link(constant(.018),mp.MP_OPACITY)
     link(constant(.078),mp.MP_ROUGHNESS)
     link(constant(.255),mp.MP_SPECULAR)
@@ -204,5 +211,6 @@ if selection=="all":
     for build in builders.values():
         build()
 else:
-    builders[selection]()
+    for component in selection.split(","):
+        builders[component]()
 print("OW_MATERIALS_COMPLETE")

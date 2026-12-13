@@ -110,6 +110,8 @@ for _ in range(10):
 optics = water("SetWaterOptics",id=key,absorbRed=.004,absorbGreen=.013,absorbBlue=.033,
                scatterRed=.002,scatterGreen=.001,scatterBlue=.0006)
 assert optics["stats"]["bSamplesStale"]
+chop = water("SetWindWaves",id=key,maxHeightMetres=.05)
+assert abs(chop["windHeightMetres"]-.05)<1.e-6 and chop["stats"]["bResident"]
 ticket = water("ProbeWater",id=key,u=.36,v=.5)["ticket"]
 assert ticket>0
 for _ in range(100):
