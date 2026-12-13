@@ -94,4 +94,24 @@ UE 5.9.0 on Windows, desktop GPU, D3D12 SM6, 384 × 288 grid at 6.25 cm spacing,
 
 The control stayed level at the recorded precision. All six spray-on and spray-off checksums agreed. The largest volume residual in the loaded run was 3.04 × 10⁻⁸ of the initial pool volume. A wake remained after the pressure stopped at 3.75 s.
 
-Open `build/Survey/compare.html` after Compare. Slide between the loaded run and the control or isolate the droplets. The image checks use a fixed 320 × 180 area reduction on a 0–255 channel scale. In the water patch, disabling pressure changed the mean absolute channel value by 59.93, compared with 0.25 for a repeated render. At the bow, disabling spray changed it by 7.28 compared with 0.20 for the repeat. This checks that each effect is visible in the intended area. It does not measure physical accuracy.
+Open `build/Survey/compare.html` after Compare. Slide between the loaded run and the control or isolate the droplets. The image checks use a fixed 320 × 180 area reduction on a 0–255 channel scale. In the water patch, disabling pressure changed the mean absolute channel value by 60.29, compared with 0.02 for a repeated render. At the bow, disabling spray changed it by 7.20 compared with 0.05 for the repeat. This checks that each effect is visible in the intended area. It does not measure physical accuracy.
+
+## GPU time for a passage
+
+In the same scene at 2560 × 1440, with Lumen, Nanite scenery and native screen percentage, the median whole-scene GPU cost of pressure and spray together was 0.0582 ms above the control. The control includes the moving boat. The difference includes extra shading of the disturbed water and changes to reflection and shadow workloads.
+
+| Mode | Solver | Surface export | Single Layer Water | Whole GPU | Frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| No pressure | 0.0379 / 0.0388 | 0.0079 / 0.0085 | 0.369 / 0.566 | 3.986 / 4.988 | 5.440 / 6.349 |
+| Pressure | 0.0381 / 0.0391 | 0.0078 / 0.0082 | 0.392 / 0.620 | 3.995 / 5.016 | 5.366 / 6.475 |
+| Pressure and spray | 0.0380 / 0.0389 | 0.0076 / 0.0082 | 0.395 / 0.624 | 4.044 / 5.073 | 5.568 / 6.723 |
+
+Each pair gives median / p95 milliseconds. The host used UE 5.9.0 build 61469031, Windows D3D12 SM6, desktop GPU, camera 0, clear daylight, a 384 × 288 grid and eight integration slots per 1/30 s frame. Projected caustics were off. Three runs per mode used 240 frames each after skipping 100 frames. The order rotated by one place each round. Values are medians of the three run statistics. Every process reported 12.166667 s scheduled and completed. The solver timings differ by only tenths of a microsecond. Use the whole-scene GPU numbers when budgeting the visual effect.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Survey -Height 1440 -Widths 384 -NoLoad -SkipBuild
+./Tools/creek.ps1 Profile -Scene Survey -Height 1440 -Widths 384 -NoSpray -SkipBuild
+./Tools/creek.ps1 Profile -Scene Survey -Height 1440 -Widths 384 -SkipBuild
+```
+
+Save each `profile-384.json` before repeating the sequence. The three locations are `build/Survey/NoLoad/1440p`, `build/Survey/NoSpray/1440p` and `build/Survey/1440p`. Use `python Tools/profile.py --combine` within each mode. The automated percentage comparison requires identical render settings and rejects comparisons across these three modes.
