@@ -48,8 +48,8 @@ void FWaterLabScene::BuildCreek()
     for (int32 I=0;I<12;++I) Stone(FVector(-1260+Rand(-80,50),-480+I*85,4),Rand(72,142),Rand(75,187));
     auto* Wood=SceneAsset<UStaticMesh>(TEXT("/Game/WaterLab/Scans/SM_dead_tree_trunk_02_0"));
     auto* WoodMat=Material(TEXT("dead_tree_trunk_02"));
-    Place(Wood,WoodMat,FVector(-663,76,86),FRotator(17,78,18),FVector(1.62,1.15,1.15),true);
-    Place(Wood,WoodMat,FVector(164,246,33),FRotator(-10,13,107),FVector(.89,.64,.64),true);
+    Place(Wood,WoodMat,FVector(-663,76,86),FRotator(17,78,18),FVector(1.62,1.15,1.15),EGroup::WetProp);
+    Place(Wood,WoodMat,FVector(164,246,33),FRotator(-10,13,107),FVector(.89,.64,.64),EGroup::WetProp);
     UStaticMesh* Trees[]={
         SceneAsset<UStaticMesh>(TEXT("/Game/WaterLab/Scans/SM_pine_sapling_small_0")),
         SceneAsset<UStaticMesh>(TEXT("/Game/WaterLab/Scans/SM_pine_sapling_small_1"))};
@@ -64,7 +64,7 @@ void FWaterLabScene::BuildCreek()
         const float Height=Far ? Rand(590,1800) : Rand(415,1250);
         const float Scale=Height/(Species ? 105 : 130);
         auto* Tree=Place(Trees[Species],Bark,FVector(X,Y,Height*.5+Rand(-100,60)),
-            FRotator(Rand(-8,8),Rand(0,360),Rand(-8,8)),FVector(Scale*.80,Scale*.80,Scale));
+            FRotator(Rand(-8,8),Rand(0,360),Rand(-8,8)),FVector(Scale*.80,Scale*.80,Scale),EGroup::Pine);
         Tree->SetMaterial(1,Tips);
     }
     // A second tier of pines breaks up the skyline beyond the headwater pool.
@@ -73,7 +73,7 @@ void FWaterLabScene::BuildCreek()
         const float Height=Rand(840,2080);
         const float Scale=Height/130;
         auto* Tree=Place(Trees[0],Bark,FVector(Rand(-3100,-2000),Rand(-1900,1900),Height*.5-260),
-            FRotator(0,Rand(0,360),0),FVector(Scale*.72,Scale*.72,Scale));
+            FRotator(0,Rand(0,360),0),FVector(Scale*.72,Scale*.72,Scale),EGroup::Pine);
         Tree->SetMaterial(1,Tips);
     }
     const int32 W=GridWidth(192),H=W*3/4;

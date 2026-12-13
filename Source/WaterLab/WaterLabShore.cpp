@@ -78,7 +78,7 @@ void FWaterLabScene::BuildShore()
         const float Height=Rand(287,660)*FMath::Clamp((X+1300)/1350,.72f,1.7f);
         const float Scale=Height/130;
         auto* Tree=Place(Pine,Bark,FVector(X,Rand(1090,1630),Height*.5+Rand(74,191)),
-            FRotator(Rand(-7,7),Rand(0,360),Rand(-7,7)),FVector(.83*Scale,.83*Scale,Scale));
+            FRotator(Rand(-7,7),Rand(0,360),Rand(-7,7)),FVector(.83*Scale,.83*Scale,Scale),EGroup::Pine);
         Tree->SetMaterial(1,Tips);
     }
     for (int32 I=0;I<65;++I)

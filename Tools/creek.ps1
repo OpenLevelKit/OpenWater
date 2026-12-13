@@ -140,7 +140,7 @@ try {
     if ($Action -eq 'Compare') {
         $Page=Get-Content Tools/compare.html -Raw -Encoding UTF8
         if ($Scene -eq 'Shore') {
-            $Page=$Page.Replace('Forest Creek','Tidepool Cove').Replace('rocks and fallen timber','the rocks')
+            $Page=$Page.Replace('Forest Creek','Tidepool Cove').Replace('pines, rocks and fallen timber','pines and rocks')
             $Page=$Page.Replace('</select>','<option value="NoWind">Wind waves off</option></select>')
         }
         Set-Content -Path "$OutputDir/compare.html" -Encoding UTF8 -Value $Page

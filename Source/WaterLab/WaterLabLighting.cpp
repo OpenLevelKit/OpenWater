@@ -20,17 +20,17 @@ struct FSkySetting
     float SkyIntensity,SunIntensity;
     FLinearColor SunColor,SkyScale;
 };
-const FSkySetting Creek={TEXT("/Game/WaterLab/Scans/monbachtal_riverbank"),
+const FSkySetting CreekSky={TEXT("/Game/WaterLab/Scans/monbachtal_riverbank"),
     {-38,34,0},1.25f,6.2f,{1,.84f,.64f},{4.6f,4.8f,5.f}};
-const FSkySetting Beach={TEXT("/Game/WaterLab/Scans/secluded_beach"),
+const FSkySetting BeachSky={TEXT("/Game/WaterLab/Scans/secluded_beach"),
     {-51,-25,0},1.1f,6.f,{1,.84f,.68f},{.62f,1.06f,1.85f}};
-const FSkySetting Sunset={TEXT("/Game/WaterLab/Scans/qwantani_sunset_puresky"),
+const FSkySetting SunsetSky={TEXT("/Game/WaterLab/Scans/qwantani_sunset_puresky"),
     {-7.4,-27,0},.56f,6.6f,{1,.525f,.23f},{1.25f,.93f,.89f}};
 }
 
 void FWaterLabLighting::Apply(UWorld* World,bool bShore,bool bSunset)
 {
-    const FSkySetting& Setting=bSunset ? Sunset : bShore ? Beach : Creek;
+    const FSkySetting& Setting=bSunset ? SunsetSky : bShore ? BeachSky : CreekSky;
     auto* Environment=LoadObject<UTextureCube>(nullptr,Setting.Environment);
     if (!Environment)
     {

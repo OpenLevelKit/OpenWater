@@ -46,7 +46,9 @@ private:
     int32 Optics=0;
     void SelectOptics(int32 Index);
     UPROPERTY()
-    TArray<TObjectPtr<class UStaticMeshComponent>> Rocks;
+    TArray<TObjectPtr<class UStaticMeshComponent>> WetProps;
+    UPROPERTY()
+    TArray<TObjectPtr<class UStaticMeshComponent>> Pines;
     void BuildShowcase();
     void FrameShowcase();
     void TickShowcase();

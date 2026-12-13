@@ -46,7 +46,7 @@ void AWaterLabHUD::BuildShowcase()
     bFallback=FParse::Param(FCommandLine::Get(),TEXT("WaterFallback"));
     bSunset=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSunset"));
     Lighting.Apply(GetWorld(),bShore,bSunset);
-    FWaterLabScene Scene(GetWorld(),Domain,Rocks,bFallback);
+    FWaterLabScene Scene(GetWorld(),Domain,bFallback);
     if (bShore)
     {
         Scene.BuildShore();
@@ -60,6 +60,8 @@ void AWaterLabHUD::BuildShowcase()
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Waves %s, sunset=%d"),Waves,bSunset);
     }
     else Scene.BuildCreek();
+    WetProps=MoveTemp(Scene.WetProps);
+    Pines=MoveTemp(Scene.Pines);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
     CaptureFrame=bShore ? 343 : 135;
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
@@ -75,9 +77,9 @@ void AWaterLabHUD::BuildShowcase()
             if (bShore) Bed->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
         }
         TMap<UMaterialInterface*,UMaterialInstanceDynamic*> WetMaterials;
-        for (UStaticMeshComponent* Rock : Rocks)
+        for (UStaticMeshComponent* Prop : WetProps)
         {
-            UMaterialInterface* Parent=Rock->GetMaterial(0);
+            UMaterialInterface* Parent=Prop->GetMaterial(0);
             if (!Parent) continue;
             UMaterialInstanceDynamic*& Instance=WetMaterials.FindOrAdd(Parent);
             if (!Instance)
@@ -85,7 +87,7 @@ void AWaterLabHUD::BuildShowcase()
                 Instance=UMaterialInstanceDynamic::Create(Parent,this);
                 Instance->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
             }
-            Rock->SetMaterial(0,Instance);
+            Prop->SetMaterial(0,Instance);
         }
     }
     bSwash=bShore && FParse::Param(FCommandLine::Get(),TEXT("WaterSwash"));
@@ -183,8 +185,9 @@ void AWaterLabHUD::TickShowcase()
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::N))
     {
         bFallback=!bFallback;
-        for (UStaticMeshComponent* Component : Rocks) Component->SetForceDisableNanite(bFallback);
-        Notify(bFallback ? TEXT("Rocks and wood  /  Fallback mesh") : TEXT("Rocks and wood  /  Nanite"));
+        for (const auto* Group : {&WetProps,&Pines})
+            for (UStaticMeshComponent* Component : *Group) Component->SetForceDisableNanite(bFallback);
+        Notify(bFallback ? TEXT("Landscape props  /  Fallback mesh") : TEXT("Landscape props  /  Nanite"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::SpaceBar)) bFrozen=!bFrozen;
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::C))
@@ -237,10 +240,16 @@ void AWaterLabHUD::TickShowcase()
             if (auto* Setting=IConsoleManager::Get().FindConsoleVariable(CVar))
                 UE_LOG(LogTemp,Display,TEXT("WaterLab: %s=%s"),CVar,*Setting->GetString());
         }
-        int32 Count=0;
-        for (UStaticMeshComponent* Component : Rocks) if (Component->GetSceneProxy() && Component->GetSceneProxy()->IsNaniteMesh()) ++Count;
+        auto CountNanite=[](const auto& Components)
+        {
+            int32 Count=0;
+            for (const UStaticMeshComponent* Component : Components)
+                if (Component->GetSceneProxy() && Component->GetSceneProxy()->IsNaniteMesh()) ++Count;
+            return Count;
+        };
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite pines %d/%d"),CountNanite(Pines),Pines.Num());
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite proxies %d/%d, resident=%d, time=%.4f, volume=%.4f"),
-            Count,Rocks.Num(),Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
+            CountNanite(WetProps),WetProps.Num(),Domain->GetWaterStats().bResident,Domain->GetWaterStats().Seconds,Domain->GetWaterStats().Litres);
     }
     if (bSwash || bProfile) SampleShowcase();
     if (bSwash)

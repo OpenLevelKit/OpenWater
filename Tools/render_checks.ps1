@@ -12,11 +12,14 @@ function Assert-WaterLabRender {
     $Trace=Get-Content -LiteralPath $Log -Raw
     $Width=[int]($Height*16/9)
     $Proxies=if ($Scene -eq 'Shore') {379} else {369}
+    $Pines=if ($Scene -eq 'Shore') {30} else {92}
+    $ExpectedPines=if ($Variant -eq 'Fallback') {0} else {$Pines}
     $Expected=if ($Variant -eq 'Fallback') {0} else {$Proxies}
     $Mode=if ($Variant -eq 'SSR') {3} elseif ($Variant -eq 'NoReflections') {0} else {1}
     $GI=if ($Variant -eq 'NoGI') {0} else {1}
     $Checks=@(
         "View $Scene $Width x $Height,", "Nanite proxies $Expected/$Proxies, resident=1",
+        "Nanite pines $ExpectedPines/$Pines",
         "r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
         "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1"
     )

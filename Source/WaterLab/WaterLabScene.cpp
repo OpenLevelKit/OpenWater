@@ -6,9 +6,8 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 
-FWaterLabScene::FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,
-    TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback)
-    : World(InWorld),Domain(InDomain),Rocks(InRocks),bFallback(bUseFallback)
+FWaterLabScene::FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,bool bUseFallback)
+    : World(InWorld),Domain(InDomain),bFallback(bUseFallback)
 {
     for (int32 Set=1;Set<=2;++Set)
         for (int32 I=0;I<5+Set;++I)
@@ -26,7 +25,7 @@ UMaterialInterface* FWaterLabScene::Material(const FString& Name)
 }
 
 UStaticMeshComponent* FWaterLabScene::Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
-    FRotator Rot,FVector Scale,bool Rock)
+    FRotator Rot,FVector Scale,EGroup Group)
 {
     auto* Obj=World->SpawnActor<AStaticMeshActor>(Location,Rot);
     auto* C=Obj->GetStaticMeshComponent();
@@ -35,10 +34,10 @@ UStaticMeshComponent* FWaterLabScene::Place(UStaticMesh* Shape,UMaterialInterfac
     C->SetStaticMesh(Shape);
     C->SetMaterial(0,Mat);
     C->SetWorldScale3D(Scale);
-    if (Rock)
+    if (Group!=EGroup::Other)
     {
         C->SetForceDisableNanite(bFallback);
-        Rocks.Add(C);
+        (Group==EGroup::Pine ? Pines : WetProps).Add(C);
     }
     return C;
 }
@@ -50,7 +49,7 @@ void FWaterLabScene::Stone(FVector P,float Radius,float Height)
     if (!Shape) return;
     const FVector E=Shape->GetBounds().BoxExtent;
     FVector Scale(Radius/E.X,Radius*Rand(.78f,1.35f)/E.Y,Height/E.Z);
-    Place(Shape,I<6 ? RockA : RockB,P,FRotator(Rand(-16,16),Rand(0,360),Rand(-14,14)),Scale,true);
+    Place(Shape,I<6 ? RockA : RockB,P,FRotator(Rand(-16,16),Rand(0,360),Rand(-14,14)),Scale,EGroup::WetProp);
 }
 
 int32 FWaterLabScene::GridWidth(int32 Default) const

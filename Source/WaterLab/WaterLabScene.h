@@ -10,8 +10,9 @@ class UStaticMeshComponent;
 class FWaterLabScene
 {
 public:
-    FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,
-        TArray<TObjectPtr<UStaticMeshComponent>>& InRocks,bool bUseFallback);
+    FWaterLabScene(UWorld* InWorld,AOpenWaterDomain* InDomain,bool bUseFallback);
+    TArray<TObjectPtr<UStaticMeshComponent>> WetProps;
+    TArray<TObjectPtr<UStaticMeshComponent>> Pines;
 
     void BuildCreek();
     void BuildShore();
@@ -20,7 +21,7 @@ public:
 private:
     UWorld* World;
     AOpenWaterDomain* Domain;
-    TArray<TObjectPtr<UStaticMeshComponent>>& Rocks;
+    enum class EGroup { Other, WetProp, Pine };
     bool bFallback;
     FRandomStream Random{3176};
     TArray<UStaticMesh*> Boulder;
@@ -37,7 +38,7 @@ private:
     }
     UMaterialInterface* Material(const FString& Name);
     UStaticMeshComponent* Place(UStaticMesh* Shape,UMaterialInterface* Mat,FVector Location,
-        FRotator Rot,FVector Scale,bool Rock=false);
+        FRotator Rot,FVector Scale,EGroup Group=EGroup::Other);
     void Stone(FVector P,float Radius,float Height);
     int32 GridWidth(int32 Default) const;
 };
