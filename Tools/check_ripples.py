@@ -2,6 +2,7 @@
 import argparse
 import json
 import math
+from operator import mul
 from pathlib import Path
 import statistics
 import struct
@@ -12,39 +13,76 @@ from check_render import ROOT, luma, patch, read_frame, reflection_detail, requi
 WIDTH, HEIGHT = 256, 192
 OPENING_FRAMES = range(30)
 CROSSING_FRAMES = range(334,403)
+CREST_FRAMES = range(248,277)
 SUNSET_FRAMES = (459, 464, 469, 474, 479)
 
 
-def band(image,x,y):
+def filtered_rows(image, x, y, width, height, fine, coarse, border=0):
     """Remove broad lighting gradients and pixel shimmer before comparing shifts."""
     require_native_frame(image)
-    # Allow the kernels to see the pixels outside the target crops.
-    graph = (f"crop={WIDTH*3+32}:{HEIGHT+32}:{x-16}:{y-16},split[a][b];"
-             "[a]gblur=sigma=1.35:steps=3[fine];[b]gblur=sigma=5.25:steps=3[coarse];"
-             "[fine][coarse]blend=all_expr='128+A-B',crop=iw-32:ih-32")
-    pixels = luma(image, graph, WIDTH*3*HEIGHT)
-    return [pixels[i:i+WIDTH*3] for i in range(0, len(pixels), WIDTH*3)]
+    graph = (f"crop={width+2*border}:{height+2*border}:{x-border}:{y-border},split[a][b];"
+             f"[a]gblur=sigma={fine}:steps=3[fine];[b]gblur=sigma={coarse}:steps=3[coarse];"
+             "[fine][coarse]blend=all_expr='128+A-B'")
+    if border:
+        graph += f",crop={width}:{height}:{border}:{border}"
+    pixels = luma(image, graph, width*height)
+    return [pixels[i:i+width] for i in range(0,len(pixels),width)]
+
+
+def repetition(rows, points, offsets):
+    """Compare a fixed patch with its neighbors. Keep left and right peaks separate."""
+    base = [rows[y][x]-128 for x,y in points]
+    energy = sum(map(mul,base,base))
+    peaks = [0.,0.]
+    if energy:
+        for dx,dy in offsets:
+            other = [rows[y+dy][x+dx]-128 for x,y in points]
+            power = sum(map(mul,other,other))
+            if power:
+                correlation = sum(map(mul,base,other))/math.sqrt(power*energy)
+                side = int(dx>0)
+                peaks[side] = max(peaks[side],correlation)
+    return round(math.sqrt(energy/len(base)),3), peaks
 
 
 def measure(rows, x):
-    """Peak normalized autocorrelation at offsets well beyond the filter width."""
-    # Use the same interior for every displacement. Small offsets mostly
-    # measure the width of a single ripple, not whether the pattern repeats.
+    # Small offsets measure the width of a single ripple.
     points = [(u,v) for v in range(36, HEIGHT-36, 3) for u in range(x+48, x+WIDTH-48, 3)]
-    base = [rows[v][u]-128 for u,v in points]
-    energy = sum(n*n for n in base)
-    peak = 0
-    if energy:
-        for dy in range(0,37,4):
-            for dx in range(-48,49,4):
-                if dx*dx+dy*dy <= 16**2:
-                    continue
-                shifted = [rows[v+dy][u+dx]-128 for u,v in points]
-                cross = sum(a*b for a,b in zip(base,shifted))
-                power = sum(n*n for n in shifted)
-                if power:
-                    peak = max(peak, cross/math.sqrt(power*energy))
-    return dict(rms=round(math.sqrt(energy/len(base)),3), peak=round(peak,3))
+    offsets = ((dx,dy) for dy in range(0,37,4) for dx in range(-48,49,4) if dx*dx+dy*dy>16**2)
+    rms,peaks = repetition(rows,points,offsets)
+    return dict(rms=rms, peak=round(max(peaks),3))
+
+
+def crest_stats(rows):
+    # Follow both diagonals of the diamonds behind the rising breaker.
+    # At this angle the pattern is compressed vertically by roughly half.
+    points = [(x,y) for y in range(62,116,3) for x in range(125,395,4)]
+    offsets = ((dx,dy) for dy in range(6,35,2) for dx in range(-84,85,4)
+               if abs(dx)>=28 and dx*dx+4*dy*dy>33**2)
+    rms,peaks = repetition(rows,points,offsets)
+    return dict(contrast=rms, peak=round(max(peaks),4), crossed=round(min(peaks),4))
+
+
+def measure_crest(image):
+    return crest_stats(filtered_rows(image,1240,378,562,186,2.55,12.5))
+
+
+def check_reflected_crest(frames):
+    if set(frames)!=set(CREST_FRAMES):
+        raise ValueError("Expected consecutive crest frames")
+    for n,s in frames.items():
+        if not 5<=s["contrast"]<=18:
+            raise ValueError(f"Check wind detail on the breaker in frame {n} ({s})")
+        if s["peak"]>.64 or s["crossed"]>.53:
+            raise ValueError(f"Repeated highlights on the breaker in frame {n} ({s})")
+    means = {k:round(statistics.fmean(s[k] for s in frames.values()),4) for k in ("peak","crossed","contrast")}
+    if means["peak"]>.5 or means["crossed"]>.38:
+        raise ValueError(f"Repeated highlights across the breaker ({means})")
+    contrast = [frames[n]["contrast"] for n in CREST_FRAMES]
+    change = statistics.median(abs(a-b) for a,b in zip(contrast,contrast[1:]))
+    if means["contrast"]<8 or change<.04:
+        raise ValueError("Missing or static wind waves on the breaker")
+    return dict(**means,median_contrast_change=round(change,3),frames=frames)
 
 
 def check(patches, *, low=1.95, high=6, limit=.38):
@@ -58,7 +96,7 @@ def check(patches, *, low=1.95, high=6, limit=.38):
 
 
 def sample(image, x, y):
-    rows = band(image,x,y)
+    rows = filtered_rows(image,x,y,WIDTH*3,HEIGHT,1.35,5.25,border=16)
     return [measure(rows,u) for u in (0, WIDTH, WIDTH*2)]
 
 
@@ -221,6 +259,7 @@ def main():
     mode.add_argument("--ledge", action="store_true", help="Check rock shadow coverage in Shore camera 3")
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
+    mode.add_argument("--crest", action="store_true", help="Check the reflection on a rising breaker")
     mode.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
     parser.add_argument("--mobile",action="store_true",help="Use ES3.1 lighting bounds with --opening")
     parser.add_argument("--height",type=int,choices=(720,1080,1440,2160),default=1080,
@@ -256,6 +295,12 @@ def main():
         out = check_crossing(frames)
         path = folder / "crossing.ripples.json"
         print("Waterline motion passed", {k:v for k,v in out.items() if k!="frames"})
+    elif args.crest:
+        folder = args.source or ROOT / "Shore" / "Breakers" / "Samples"
+        frames = {n:measure_crest(folder/f"Frame{n:04d}.png") for n in CREST_FRAMES}
+        out = check_reflected_crest(frames)
+        path = folder / "crest.ripples.json"
+        print("Breaker reflection passed", {k:v for k,v in out.items() if k!="frames"})
     elif args.sunset:
         folder = args.source or ROOT / "Shore" / "Breakers" / "Samples"
         frames = {i:sample(folder / f"Frame{i:04d}.png",552,872) for i in SUNSET_FRAMES}

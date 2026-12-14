@@ -33,6 +33,7 @@ from check_portable import GLARE_FRAMES, IMPACT_FRAMES, check_impact, check_glar
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints, require_native_frame
+from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -441,6 +442,28 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Repeated"):
             check_ripples([ripple_stats(grid,0)])
         self.assertLess(check_ripples([ripple_stats(varied,0)])["correlation"], .15)
+
+    def test_diamonds_behind_the_breaker(self):
+        # The crest flattens a reflection vertically. Its diagonals repeat
+        # 40 pixels across and 20 down, beyond the fine ripple check.
+        grid = [bytes(128+round(9*math.cos(math.pi*x/40)*math.cos(math.pi*y/20))
+                      for x in range(562)) for y in range(186)]
+        diamonds = crest_stats(grid)
+        self.assertAlmostEqual(diamonds["crossed"],1)
+        noise = random.Random(96)
+        natural = crest_stats([bytes(noise.randrange(111,146) for x in range(562)) for y in range(186)])
+        self.assertLess(natural["peak"],.15)
+        series = {n:dict(natural,contrast=9+n%5) for n in CREST_FRAMES}
+        self.assertGreater(check_reflected_crest(series)["median_contrast_change"],.5)
+        with self.assertRaisesRegex(ValueError,"consecutive"):
+            check_reflected_crest({248:diamonds})
+        for sample in (diamonds,dict(natural,contrast=4),dict(natural,contrast=24),
+                       dict(natural,peak=.69),dict(natural,peak=.55,crossed=.55)):
+            with self.assertRaises(ValueError):
+                check_reflected_crest({**series,270:sample})
+        for patch in (dict(peak=.53),dict(peak=.44,crossed=.41),dict(contrast=9),dict(contrast=7)):
+            with self.assertRaises(ValueError):
+                check_reflected_crest({n:dict(s,**patch) for n,s in series.items()})
 
     def test_capture_size_before_measurement(self):
         with tempfile.TemporaryDirectory() as folder:
