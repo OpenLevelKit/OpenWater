@@ -43,6 +43,9 @@ AOpenWaterDomain::AOpenWaterDomain()
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Underwater(
             TEXT("/OpenWater/Materials/M_OpenWaterUnderwater.M_OpenWaterUnderwater"));
         UnderwaterMaterial=Underwater.Object;
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> PortableView(
+            TEXT("/OpenWater/Materials/M_OpenWaterPortableView.M_OpenWaterPortableView"));
+        PortableViewMaterial=PortableView.Object;
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Submerged(
             TEXT("/OpenWater/Materials/M_OpenWaterSubmerged.M_OpenWaterSubmerged"));
         SubmergedMaterial=Submerged.Object;
@@ -376,6 +379,7 @@ void AOpenWaterDomain::AdvanceResidentSlice(float Seconds,float SurfaceSeconds)
 {
     if (!Resident)
     {
+        if (UnderwaterMID) ReleaseView();
         CancelWaterTraces();
         CancelWaterProbes();
         Pending.Reset();
@@ -960,6 +964,11 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
     {
         CSV_SCOPED_TIMING_STAT(OpenWater,CPUDistortion);
         UpdateMobileDistortion(Rebuild);
+    }
+    if ((PortableMID && bUnderwaterView) || PortableField)
+    {
+        CSV_SCOPED_TIMING_STAT(OpenWater,CPUUnderwater);
+        UpdatePortableView(Rebuild);
     }
     if (Rebuild)
     {

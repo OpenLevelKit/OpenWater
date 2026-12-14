@@ -4,6 +4,10 @@
 #include "GlobalRenderResources.h"
 #include "LocalVertexFactory.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "RenderUtils.h"
 #include "MeshElementCollector.h"
 #include "PrimitiveSceneProxy.h"
 #include "PrimitiveUniformShaderParametersBuilder.h"
@@ -204,6 +208,45 @@ void UOpenWaterMobileSurface::UpdateGrid(const FOpenWaterPortableSurface& Surfac
     auto* Proxy=static_cast<FMobileWaterProxy*>(SceneProxy);
     ENQUEUE_RENDER_COMMAND(OpenWaterMobileUpload)(
         [Proxy,Frame=MoveTemp(Frame)](FRHICommandListImmediate& Cmd) { Proxy->Update(Cmd,Frame); });
+}
+
+void AOpenWaterDomain::SetMobileDistortion(bool Enabled)
+{
+    if (bMobileDistortion==Enabled) return;
+    bMobileDistortion=Enabled;
+    if (PortableMID) UpdateMobileDistortion(false);
+}
+
+static bool SupportsMobileDistortion(const UWorld* World)
+{
+    if (!World) return false;
+    const auto Platform=GetFeatureLevelShaderPlatform(World->GetFeatureLevel());
+    if (!IsMobilePlatform(Platform) || !IsMobileHDR() || !IsUsingSingleLayerWaterFallback(Platform))
+        return false;
+    // Read the current scalability state. A second pass before translucency
+    // does not have the composited fallback water to distort.
+    static auto* Quality=IConsoleManager::Get().FindConsoleVariable(TEXT("r.RefractionQuality"));
+    static auto* Disabled=IConsoleManager::Get().FindConsoleVariable(TEXT("r.DisableDistortion"));
+    static auto* Before=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Mobile.Distortion.BeforeTranslucency"));
+    return Quality && Quality->GetInt()>0 && Disabled && !Disabled->GetBool() && Before && !Before->GetBool();
+}
+
+void AOpenWaterDomain::UpdateMobileDistortion(bool Rebuild)
+{
+    if (!MobileSurface || !bMobileDistortion || !BendMaterial || !SupportsMobileDistortion(GetWorld()))
+    {
+        if (MobileSurface && BendMID) MobileSurface->SetMaterial(1,nullptr);
+        BendMID=nullptr;
+        return;
+    }
+    if (Rebuild || !BendMID)
+    {
+        if (!BendMID) BendMID=UMaterialInstanceDynamic::Create(BendMaterial,this);
+        BendMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(Grid.width*Grid.dx,Grid.height*Grid.dx,0));
+        BendMID->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
+        MobileSurface->SetMaterial(1,BendMID);
+    }
+    BendMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

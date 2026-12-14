@@ -655,10 +655,13 @@ return float4(c.rgb*Tint.rgb,all(abs(q-.5)<=.5) ? c.a*Alpha : 0);
         link(custom("Marker alpha","return L.w;",1,L=layer),mp.MP_OPACITY_MASK if solid else mp.MP_OPACITY)
         finish()
 
-def underwater():
-    begin("M_OpenWaterUnderwater",plugin)
+def underwater(portable_view=False):
+    begin("M_OpenWaterPortableView" if portable_view else "M_OpenWaterUnderwater",plugin)
     mat.set_editor_properties(dict(material_domain=u.MaterialDomain.MD_POST_PROCESS, is_blendable=False,
         blendable_location=u.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM))
+    if portable_view:
+        # Keep the near plane and ray traversal in float on mobile GPUs.
+        mat.set_editor_property("float_precision_mode",u.MaterialFloatPrecisionMode.MFPM_FULL)
     field=water_texture("WaterField")
     pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.0625)
     clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.)
@@ -668,22 +671,26 @@ def underwater():
         ToEye=node("CameraVectorWS"),Field=field,Pitch=pitch)
     wind=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.)
     scene=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_POST_PROCESS_INPUT0)
-    image=custom("Waterline and extinction",shader("Underwater"),Scene=scene,
+    name="PortableUnderwater" if portable_view else "Underwater"
+    extras={} if portable_view else dict(History=water_texture("SurfaceHistory"),**caustics())
+    image=custom("Waterline and extinction",shader(name),Scene=scene,
         ZBuffer=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_SCENE_DEPTH),
         ToEye=node("CameraVectorWS"),Axis=axis,Point=near,
         Grain=node("TextureObjectParameter",parameter_name="BedAlbedo",
             texture=lib.load_asset("/Engine/EngineResources/DefaultTexture"),sampler_type=st.SAMPLERTYPE_COLOR),
         BedTile=node("ScalarParameter",parameter_name="BedTileMetres",default_value=0),
         BedGain=node("ScalarParameter",parameter_name="BedBrightness",default_value=1),
-        Field=field,History=water_texture("SurfaceHistory"),Pitch=pitch,WindHeight=wind,Clock=clock,
+        Field=field,Pitch=pitch,WindHeight=wind,Clock=clock,
         Absorb=water_vector("AbsorptionCoefficients",(.008,.0037,.0047)),
-        Scatter=water_vector("ScatteringCoefficients",(.00028,.00082,.00072)),**caustics())
-    # Unreal validates scene texture references in custom nodes even inside
-    # preprocessor guards. ES3.1 has no resident water pass or GBuffer lookup.
-    output=node("FeatureLevelSwitch")
-    link(image,output,"Default")
-    link(scene,output,"ES3_1")
-    link(output,mp.MP_EMISSIVE_COLOR)
+        Scatter=water_vector("ScatteringCoefficients",(.00028,.00082,.00072)),**extras)
+    if not portable_view:
+        # Unreal checks custom node scene texture references even inside
+        # preprocessor guards. Only the resident view needs the GBuffer.
+        output=node("FeatureLevelSwitch")
+        link(image,output,"Default")
+        link(scene,output,"ES3_1")
+        image=output
+    link(image,mp.MP_EMISSIVE_COLOR)
     finish()
 
 def offshore():
@@ -708,7 +715,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"bend":lambda: portable(True),"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"cedar":cedar,"window":window,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"bend":lambda: portable(True),"underwater":underwater,"portableview":lambda: underwater(True),"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"cedar":cedar,"window":window,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

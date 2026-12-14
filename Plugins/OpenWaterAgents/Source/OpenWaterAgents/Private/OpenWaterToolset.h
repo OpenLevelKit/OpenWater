@@ -154,7 +154,7 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterCaustics(const FString& Id, float SunX, float SunY, float SunZ, float Strength);
 
-    /** Opt in to the underwater post process. Requires a resident field to activate. */
+    /** Enable underwater optics on resident or portable water. Check UnderwaterActive for the live pass. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetUnderwaterView(const FString& Id, bool Enabled);
 

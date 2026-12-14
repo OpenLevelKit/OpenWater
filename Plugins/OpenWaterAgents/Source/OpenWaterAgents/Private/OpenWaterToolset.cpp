@@ -274,7 +274,7 @@ FWaterReport UOpenWaterToolset::SetUnderwaterView(const FString& Id,bool Enabled
     if (!Actor->SetUnderwaterView(Enabled))
     {
         Edit.Cancel();
-        return Failure(TEXT("Missing underwater material."));
+        return Failure(TEXT("Check underwater materials, mobile HDR and texture filtering support."));
     }
     return Report(Actor);
 }
@@ -683,12 +683,17 @@ bool FWaterToolTest::RunTest(const FString&)
     Actor->Configure(EOpenWaterPreset::Breach,64);
     Actor->MaxResidentSteps=1;
     const auto Requested=T::SetUnderwaterView(R.Id,true);
-    TestTrue(TEXT("Defer underwater rendering until resident"),Requested.UnderwaterEnabled && !Requested.UnderwaterActive);
+    TestTrue(TEXT("No underwater rendering on diagnostic geometry"),Requested.UnderwaterEnabled && !Requested.UnderwaterActive);
     if (Actor->SetResidentSurface(true))
     {
         TestTrue(TEXT("Activate underwater rendering"),T::InspectWater(R.Id).UnderwaterActive);
         TestTrue(TEXT("Repeat active request"),T::SetUnderwaterView(R.Id,true).UnderwaterActive);
-        TestFalse(TEXT("Release view on CPU handoff"),T::ControlWater(R.Id,TEXT("diagnostic")).UnderwaterActive);
+        const auto Portable=T::ControlWater(R.Id,TEXT("portable"));
+        TestTrue(TEXT("Handoff view to the CPU mesh"),Portable.PortableActive && Portable.UnderwaterActive && !Portable.Stats.bResident);
+        TestFalse(TEXT("Release portable view"),T::SetUnderwaterView(R.Id,false).UnderwaterActive);
+        TestTrue(TEXT("Enable portable view while paused"),T::SetUnderwaterView(R.Id,true).UnderwaterActive);
+        TestTrue(TEXT("Switch directly to resident view"),T::ControlWater(R.Id,TEXT("resident")).UnderwaterActive);
+        TestFalse(TEXT("Release view in diagnostic mode"),T::ControlWater(R.Id,TEXT("diagnostic")).UnderwaterActive);
         TestTrue(TEXT("Restore view after handoff"),T::ControlWater(R.Id,TEXT("resident")).UnderwaterActive);
         TestFalse(TEXT("Disable underwater rendering"),T::SetUnderwaterView(R.Id,false).UnderwaterActive);
         TestFalse(TEXT("Reject excess displacement"),T::SetWindWaves(R.Id,.2f).Error.IsEmpty());

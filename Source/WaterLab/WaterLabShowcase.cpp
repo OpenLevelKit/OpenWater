@@ -191,11 +191,12 @@ void AWaterLabHUD::BuildShowcase()
         if (FParse::Param(FCommandLine::Get(),TEXT("WaterBuoy"))) BuildBuoy();
         UpdateLaunch();
     }
-    bDive=IsCoast() && !bPortable && FParse::Param(FCommandLine::Get(),TEXT("WaterDive"));
+    bDive=IsCoast() && FParse::Param(FCommandLine::Get(),TEXT("WaterDive"));
     if (bDive)
     {
         FParse::Value(FCommandLine::Get(),TEXT("WaterDiveZ="),DiveHeight);
-        Domain->SetUnderwaterView(!FParse::Param(FCommandLine::Get(),TEXT("WaterNoView")));
+        if (!Domain->SetUnderwaterView(!FParse::Param(FCommandLine::Get(),TEXT("WaterNoView"))))
+            UE_LOG(LogTemp,Error,TEXT("WaterLab: Could not enable underwater rendering on this device"));
         if (FParse::Param(FCommandLine::Get(),TEXT("WaterFar")))
         {
             // Exercise sub-centimetre near-plane precision beyond the
@@ -324,14 +325,23 @@ void AWaterLabHUD::SelectOptics(int32 Index)
         }
         return;
     }
-    // The mobile forward path blends transmitted scene light with one opacity.
-    if (bPortable && GetWorld()->GetFeatureLevel()<ERHIFeatureLevel::SM5 && Optics==0)
+    const bool Mobile=bPortable && GetWorld()->GetFeatureLevel()<ERHIFeatureLevel::SM5;
+    if (IsCoast() && Optics==0)
     {
-        if (IsCoast()) Domain->SetWaterOptics(FLinearColor(.0136f,.0045f,.0031f),FLinearColor(.00105f,.00321f,.00336f));
-        else Domain->SetWaterOptics(FLinearColor(.020f,.006f,.0033f),FLinearColor(.00016f,.00135f,.00178f));
-    }
-    else if (IsCoast() && Optics==0)
+        // Absorption under water is RGB on every path. Keep the surface
+        // calibration for the preview out of the camera's extinction.
         Domain->SetWaterOptics(FLinearColor(.009f,.003f,.0022f),FLinearColor(.00031f,.0012f,.0014f));
+        if (Mobile)
+        {
+            if (auto* Surface=Cast<UMaterialInstanceDynamic>(Domain->GetPortableSurface().Material))
+            {
+                Surface->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),FLinearColor(.0136f,.0045f,.0031f));
+                Surface->SetVectorParameterValue(TEXT("ScatteringCoefficients"),FLinearColor(.00105f,.00321f,.00336f));
+            }
+        }
+    }
+    else if (Mobile && !Optics)
+        Domain->SetWaterOptics(FLinearColor(.020f,.006f,.0033f),FLinearColor(.00016f,.00135f,.00178f));
     else Domain->SetWaterOptics(Absorption[Optics],Scattering[Optics]);
     if (Offshore)
     {
@@ -522,11 +532,14 @@ void AWaterLabHUD::TickShowcase()
         }
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::SpaceBar)) bFrozen=!bFrozen;
-    if (IsCoast() && !bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::U))
+    if (IsCoast() && PlayerOwner->WasInputKeyJustPressed(EKeys::U))
     {
-        bDive=!bDive;
-        Domain->SetUnderwaterView(bDive);
-        FrameShowcase();
+        if (Domain->SetUnderwaterView(!bDive))
+        {
+            bDive=!bDive;
+            FrameShowcase();
+        }
+        else Notify(TEXT("Underwater optics unavailable on this device"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::C))
     {

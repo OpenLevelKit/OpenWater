@@ -1,53 +1,19 @@
 #include "OpenWaterDomain.h"
 #include "OpenWaterGPU.h"
-#include "Engine/Texture2D.h"
+#include "OpenWaterPortableFrame.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "OpenWaterSurfaceComponent.h"
-#include "OpenWaterMobileSurface.h"
-#include "Engine/World.h"
-#include "HAL/IConsoleManager.h"
-#include "RenderUtils.h"
 #include "RHIGlobals.h"
-#include "RHITypes.h"
 #include "Misc/App.h"
 
 namespace
 {
 constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5, SideSection=6;
 
-// One upload per field. Keep both pointers alive until the RHI is
-// through with the frame, even if the domain changes backend in between.
-struct FPortableFrame
-{
-    TArray<FLinearColor> Texels;
-    FUpdateTextureRegion2D Region;
-};
-
-UTexture2D* MakePortableField(int32 Width,int32 Height)
-{
-    auto* Field=UTexture2D::CreateTransient(Width,Height,PF_A32B32G32R32F);
-    if (!Field) return nullptr;
-    Field->SRGB=false;
-    Field->NeverStream=true;
-    Field->Filter=TF_Nearest;
-    Field->AddressX=TA_Clamp;
-    Field->AddressY=TA_Clamp;
-    Field->UpdateResource();
-    return Field;
-}
-
-void UploadPortableFrame(UTexture2D* Field,const TSharedRef<FPortableFrame,ESPMode::ThreadSafe>& Frame)
-{
-    if (Frame->Texels.IsEmpty()) return;
-    Field->UpdateTextureRegions(0,1,&Frame->Region,Frame->Region.Width*sizeof(FLinearColor),
-        sizeof(FLinearColor),reinterpret_cast<uint8*>(Frame->Texels.GetData()),
-        [Frame](uint8*,const FUpdateTextureRegion2D*){});
-}
-
 // Same compact pairs as FlightCS. Keep positions in float even on the
 // portable path, since a local surface may be far above the vertical origin.
-struct FPortableBreakerFrame : FPortableFrame
+struct FPortableBreakerFrame : OpenWater::Portable::TFrame<FLinearColor>
 {
     int32 Pack(const OpenWater::Grid& Grid,int32 Width,int32 Rows,int32 PreviousRows)
     {
@@ -380,45 +346,6 @@ bool AOpenWaterDomain::RebuildWaterSides()
     return false;
 }
 
-void AOpenWaterDomain::SetMobileDistortion(bool Enabled)
-{
-    if (bMobileDistortion==Enabled) return;
-    bMobileDistortion=Enabled;
-    if (PortableMID) UpdateMobileDistortion(false);
-}
-
-static bool SupportsMobileDistortion(const UWorld* World)
-{
-    if (!World) return false;
-    const auto Platform=GetFeatureLevelShaderPlatform(World->GetFeatureLevel());
-    if (!IsMobilePlatform(Platform) || !IsMobileHDR() || !IsUsingSingleLayerWaterFallback(Platform))
-        return false;
-    // Read the current scalability state. A second pass before translucency
-    // does not have the composited fallback water to distort.
-    static auto* Quality=IConsoleManager::Get().FindConsoleVariable(TEXT("r.RefractionQuality"));
-    static auto* Disabled=IConsoleManager::Get().FindConsoleVariable(TEXT("r.DisableDistortion"));
-    static auto* Before=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Mobile.Distortion.BeforeTranslucency"));
-    return Quality && Quality->GetInt()>0 && Disabled && !Disabled->GetBool() && Before && !Before->GetBool();
-}
-
-void AOpenWaterDomain::UpdateMobileDistortion(bool Rebuild)
-{
-    if (!MobileSurface || !bMobileDistortion || !BendMaterial || !SupportsMobileDistortion(GetWorld()))
-    {
-        if (MobileSurface && BendMID) MobileSurface->SetMaterial(1,nullptr);
-        BendMID=nullptr;
-        return;
-    }
-    if (Rebuild || !BendMID)
-    {
-        if (!BendMID) BendMID=UMaterialInstanceDynamic::Create(BendMaterial,this);
-        BendMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(Grid.width*Grid.dx,Grid.height*Grid.dx,0));
-        BendMID->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
-        MobileSurface->SetMaterial(1,BendMID);
-    }
-    BendMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));
-}
-
 void AOpenWaterDomain::UploadPortableBreakers()
 {
     const int32 Width=PortableBreakField->GetSizeX();
@@ -426,7 +353,7 @@ void AOpenWaterDomain::UploadPortableBreakers()
     PortableBreakerRows=Frame->Pack(Grid,Width,PortableBreakField->GetSizeY(),PortableBreakerRows);
     if (Mesh->IsMeshSectionVisible(BreakerSection)!=(PortableBreakerRows>0))
         ShowSection(BreakerSection,PortableBreakerRows>0);
-    UploadPortableFrame(PortableBreakField,Frame);
+    OpenWater::Portable::Upload(PortableBreakField,Frame);
 }
 
 void AOpenWaterDomain::RebuildBreakerMesh()
@@ -455,7 +382,7 @@ void AOpenWaterDomain::RebuildBreakerMesh()
         BreakField=MakeWaterTarget(PF_A32B32G32R32F,FIntPoint(2*Columns,Rows));
     else
     {
-        PortableBreakField=MakePortableField(2*Columns,Rows);
+        PortableBreakField=OpenWater::Portable::MakeField(2*Columns,Rows,PF_A32B32G32R32F,TF_Nearest);
         if (!PortableBreakField) { BreakerMID=nullptr; return; }
         PortableBreakerRows=Rows; // Initialize the entire texture once.
     }

@@ -205,7 +205,7 @@ public:
     /** Twice the grid resolution. RGBA16F = relative power, surface Z, bed Z, contribution weight. */
     UPROPERTY(Transient, BlueprintReadOnly, Category="OpenWater|Optics")
     TObjectPtr<class UTextureRenderTarget2D> CausticField;
-    /** Enable the waterline post process for views inside this domain while GPU resident. */
+    /** Enable the waterline post process for views inside resident or portable water. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
     bool bUnderwaterView = false;
     UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
@@ -446,7 +446,14 @@ private:
     TObjectPtr<UMaterialInterface> BendMaterial;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> BendMID;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> PortableField;
+    float PortableViewOrigin=0;
     void UpdateMobileDistortion(bool Rebuild);
+    void UpdatePortableView(bool Rebuild);
+    void RegisterWaterView();
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> PortableViewMaterial;
     UPROPERTY()
     TObjectPtr<UMaterialInterface> UnderwaterMaterial;
     UPROPERTY(Transient)
