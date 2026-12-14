@@ -24,6 +24,7 @@ ALLOWED = [
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/gallery.html", "Docs/breach.png",
+    "Docs/waterline-original.png", "Docs/waterline-early.png", "Docs/waterline-revised.png",
     "Docs/tidepool-sunset.jpg", "Docs/tidepool-breakers.jpg", "Docs/portable-creek.jpg",
     "Tests/*.cpp", "Tests/*.py", "Tests/*.ps1",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",

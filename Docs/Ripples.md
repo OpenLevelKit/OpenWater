@@ -1,5 +1,7 @@
 # Keeping the solver grid out of reflections
 
+[Drag across the waterline in the offline comparison](../Tools/compare.html). The [original](waterline-original.png), [first surface fix](waterline-early.png) and [revised water and reef](waterline-revised.png) are native crops from our own UE renders. Each shows the same 1280 × 720 area starting at (112, 360) of a 1920 × 1080 capture. The intermediate view keeps the original reef so you can separate the change to the water from the change to the near rock.
+
 ## Reproduce the waterline
 
 Use WaterLab on Windows with UE 5.9, a D3D12 SM6 GPU and FFmpeg. This view uses the moving wave preset with the camera at zero centimetres above mean level.

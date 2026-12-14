@@ -51,7 +51,14 @@ a {color:#82dac5}
 const el=id=>document.getElementById(id);
 let flipped=false;
 const frame=el('frame'), mode=el('mode'), range=el('position');
-const data=JSON.parse(el('config').textContent), views=data.views||[data];
+const raw=el('config').textContent.trim();
+const data=raw.startsWith('__') ? {
+  title:'Tidepool Cove · waterline', file:'../Docs/waterline-revised',
+  label:'Revised water and reef', focus:'42% 73%',
+  modes:{'../Docs/waterline-original':'Original water and reef','../Docs/waterline-early':'First surface fix, original reef'},
+  description:'These are unscaled crops of frame 343. Look under the near rock and at the ripples to its right. The first surface fix keeps the original rock in place.'
+} : JSON.parse(raw);
+const views=data.views||[data];
 const scene=el('scene'), zoom=el('zoom');
 let config;
 for(const [i,view] of views.entries()) scene.add(new Option(view.title,i));
