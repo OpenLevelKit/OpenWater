@@ -4,11 +4,10 @@ import json
 import statistics
 import struct
 
-from check_render import (ROOT, check_deck, check_glints, check_highlights, highlight_sample,
+from check_render import (ROOT, check_deck, check_highlights, highlight_sample,
                           image, luma, metrics, motion_frames, patch, read_frame, require_native_frame)
-from check_ripples import check as check_ripples, sample
+from check_ripples import GLARE_FRAMES, check as check_ripples, check_glare, sample
 
-GLARE_FRAMES = range(166,196)
 IMPACT_FRAMES = range(469,505)
 IMPACT_PATCH = (156,89,27,13)
 
@@ -90,18 +89,6 @@ def check_launch(loaded,control):
         raise ValueError(f"Missing localized wake ({response:.2f} near stern, {away:.2f} offshore)")
     return dict(white_wake=round(wake,4),white_control=round(still,4),
                 response=round(response,3),offshore=round(away,3))
-
-
-def check_glare(frames):
-    if set(frames)!=set(GLARE_FRAMES):
-        raise ValueError("Expected the full second of Survey highlights")
-    for n,sample in frames.items():
-        check_glints(sample,n)
-    axes=statistics.mean(v["axes"] for v in frames.values())
-    changes=[v["change"] for n,v in frames.items() if n!=GLARE_FRAMES.start]
-    if axes>.17 or min(changes)<2 or max(changes)>20:
-        raise ValueError(f"Repeated, frozen or flickering glints ({axes:.3f}, {min(changes)}..{max(changes)})")
-    return dict(axes=round(axes,4),frames=frames)
 
 
 def check_shallows(lit,control):

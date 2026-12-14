@@ -7,7 +7,7 @@ from pathlib import Path
 import statistics
 import struct
 
-from check_render import (ROOT, check_stone, creek_sample, luma, motion_frames, patch,
+from check_render import (ROOT, check_glints, check_stone, creek_sample, highlight_sample, luma, motion_frames, patch,
                           read_frame, reflection_detail, require_native_frame)
 
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
@@ -16,6 +16,8 @@ OPENING_FRAMES = range(30)
 DESCENT_FRAMES = range(OPENING_FRAMES.stop,86)
 CROSSING_FRAMES = range(334,403)
 CREEK_FRAMES = range(120)
+GLARE_FRAMES = range(166,196)
+LAUNCH_FRAMES = range(90,210)
 CREST_FRAMES = range(248,277)
 SUNSET_FRAMES = (459, 464, 469, 474, 479)
 
@@ -272,6 +274,28 @@ def check_scale(half, full):
     return dict(half=a, full=b, row_pixels=6)
 
 
+def check_glare(frames, *, resident=False):
+    """Include the hull crossing the reflection in the longer resident shot."""
+    expected=LAUNCH_FRAMES if resident else GLARE_FRAMES
+    if set(frames)!=set(expected):
+        raise ValueError(f"Expected Survey highlights for frames {expected.start} through {expected[-1]}")
+    for n,sample in frames.items():
+        check_glints(sample,n)
+    def check_window(window, max_change):
+        axes=statistics.fmean(frames[n]["axes"] for n in window)
+        changes=[frames[n]["change"] for n in window[1:]]
+        if axes>.17 or min(changes)<2 or max(changes)>max_change:
+            raise ValueError(f"Repeated, frozen or flickering glints ({axes:.3f}, {min(changes)}..{max(changes)})")
+        return axes
+
+    # The wake crosses the patch earlier in the shot. Once it clears,
+    # both paths use the same one-second motion and contrast checks.
+    axes=check_window(expected,36 if resident else 20)
+    if resident:
+        check_window(GLARE_FRAMES,20)
+    return dict(axes=round(axes,4),frames=frames)
+
+
 def check_creek(frames):
     if set(frames) != set(CREEK_FRAMES):
         raise ValueError("Expected the entire first shot of Forest Creek")
@@ -295,6 +319,7 @@ def main():
     mode.add_argument("--descent", action="store_true", help="Follow the ledge through frame 85 after --opening")
     mode.add_argument("--ledge", action="store_true", help="Check rock shadow coverage in Shore camera 3")
     mode.add_argument("--creek", action="store_true", help="Follow the submerged stone in Forest Creek")
+    mode.add_argument("--glare", action="store_true", help="Follow the highlights beneath Survey Launch")
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
     mode.add_argument("--crest", action="store_true", help="Check the reflection on a rising breaker")
@@ -307,7 +332,12 @@ def main():
         parser.error("--mobile requires --opening")
     if args.height!=1080 and not args.opening:
         parser.error("--height requires --opening")
-    if args.creek:
+    if args.glare:
+        folder = args.source or ROOT / "Survey" / f"Frame{LAUNCH_FRAMES.start}" / f"Clip{len(LAUNCH_FRAMES)}"
+        out = check_glare(motion_frames(folder,LAUNCH_FRAMES,highlight_sample),resident=True)
+        path = folder / "glare.json"
+        print("Launch highlights verified",out["axes"])
+    elif args.creek:
         folder = args.source or ROOT / "Creek" / "Samples"
         out = check_creek(motion_frames(folder,CREEK_FRAMES,creek_sample))
         path = folder / "stone.json"

@@ -30,19 +30,19 @@ from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, la
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
-from check_portable import GLARE_FRAMES, IMPACT_FRAMES, check_impact, check_glare
+from check_portable import IMPACT_FRAMES, check_impact
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_stone, creek_stone
 from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
-from check_ripples import CREEK_FRAMES, check_creek
+from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
 from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from compare_runs import CAMERAS, page as review_page, snapshot
-from profile import combine, compare, metadata, profile
+from profile import combine, compare, grid_height, metadata, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
 from water_hlsl import shader
@@ -234,6 +234,8 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(commands["server"][-3:],["Tools/lab.ps1","Server","-SkipBuild"])
         self.assertNotIn("build", dict(plan(SUITES, skip_build=True)))
         self.assertNotIn("build", dict(plan(["portable"])))
+        for target,width,rows in (("narrow-creek",384,160),("portable-narrow-creek",64,32),("mobile-narrow-creek",64,32)):
+            self.assertEqual(commands[target][-7:],["-Scene","Creek","-Widths",str(width),"-GridRows",str(rows),"-SkipBuild"])
         self.assertIn("-Vulkan", commands["vulkan-survey-compare"])
         self.assertIn("--vulkan", commands["vulkan-survey"])
         self.assertNotIn("--vulkan", commands["appearance-survey"])
@@ -314,6 +316,12 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("-Scene Creek -HideSurface",commands["creek-bed"][-1])
         self.assertIn("-SampleFrames 0,30,113",commands["creek-bed"][-1])
         self.assertIn("-Underwater -NoView -HideSurface",commands["cove-bed"][-1])
+        for suite,prefix in (("appearance",""),("vulkan","Vulkan/")):
+            capture=commands[suite+"-glare-frames"]
+            self.assertEqual("-Vulkan" in capture,bool(prefix))
+            self.assertIn("Survey",capture)
+            self.assertEqual(capture[capture.index("-Frame")+1:][:3],["90","-ClipFrames","120"])
+            self.assertEqual(commands[suite+"-glare-check"][-2:],["--glare",f"build/Survey/{prefix}Frame90/Clip120"])
         self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])
         self.assertIn("Transmission",commands["transmission"])
         self.assertIn("Slosh",commands["slosh"])
@@ -811,6 +819,14 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             with self.assertRaisesRegex(ValueError,"Mobile"):
                 read(trace.replace("Mobile deferred=", "Missing="))
 
+    def test_grid_dimensions_in_timings(self):
+        grid="WaterLab: Grid 384 x 160, cell 0.062500 m"
+        self.assertEqual(grid_height(grid,384),160)
+        for invalid in ("",grid.replace("160","23"),grid.replace("160","1025"),
+                        grid.replace("384","383"),grid.replace(".062500",".125000")):
+            with self.assertRaisesRegex(ValueError,"dimensions"):
+                grid_height(invalid,384)
+
     def test_cpu_profile(self):
         integration="OpenWater/GameThread/CPUIntegration"
         refresh="OpenWater/GameThread/CPURefresh"
@@ -1086,6 +1102,14 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         del frames[177]
         with self.assertRaises(ValueError):
             check_glare(frames)
+        full={n:dict(control,change=8) for n in LAUNCH_FRAMES}
+        full[100]["change"]=30
+        check_glare(full,resident=True)
+        for n, attrs in ((90,{"axes":.26}),(131,{"change":37}),(166,{"change":1}),(180,{"change":24})):
+            with self.assertRaises(ValueError):
+                check_glare({**full,n:dict(full[n],**attrs)},resident=True)
+        with self.assertRaises(ValueError):
+            check_glare({n:dict(s,axes=.21 if n in GLARE_FRAMES else .1) for n,s in full.items()},resident=True)
 
     def test_portable_shallows(self):
         def band(contrast,peak):

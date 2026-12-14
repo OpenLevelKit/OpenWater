@@ -10,9 +10,10 @@ import time
 from check_dive import DIVE_FRAMES, PORTABLE_FRAMES, WINDOW_FRAMES
 from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
-from check_portable import GLARE_FRAMES, IMPACT_FRAMES
+from check_portable import IMPACT_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
-from check_ripples import CREEK_FRAMES, CREST_FRAMES, CROSSING_FRAMES, DESCENT_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
+from check_ripples import (CREEK_FRAMES, CREST_FRAMES, CROSSING_FRAMES, DESCENT_FRAMES,
+                           GLARE_FRAMES, LAUNCH_FRAMES, OPENING_FRAMES, SUNSET_FRAMES)
 from openwater_version import ROOT, VERSION
 
 SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
@@ -104,6 +105,7 @@ def plan(suites, skip_build=False):
         yield "d3d11", lab + ["Test", "-SM5", "-SkipBuild"]
         yield "mcp", lab + ["MCP", "-SkipBuild"]
     if "dynamics" in suites:
+        yield "narrow-creek", creek + ["Profile","-Scene","Creek","-Widths","384","-GridRows","160","-SkipBuild"]
         for action in ("Swash", "Breakers", "Delivery", "Exchange", "Wake", "Buoyancy", "Slosh", "Drain", "Dive", "Precision", "Pick"):
             yield action.lower(), creek + [action, "-SkipBuild"]
         # PowerShell -File does not bind native command-line arrays.
@@ -125,6 +127,11 @@ def plan(suites, skip_build=False):
                 yield f"{name}-{mode.lower()}", args + (["-Vulkan"] if vk else [])
             check = python + ["Tools/check_render.py", "--scene", scene]
             yield name, check + (["--vulkan"] if vk else [])
+        start,count = LAUNCH_FRAMES.start,len(LAUNCH_FRAMES)
+        launch = creek + ["Capture","-Scene","Survey","-SkipBuild","-Frame",str(start),"-ClipFrames",str(count)]
+        output = f"build/Survey/{'Vulkan/' if vk else ''}Frame{start}/Clip{count}"
+        yield suite+"-glare-frames", launch + (["-Vulkan"] if vk else [])
+        yield suite+"-glare-check", python + ["Tools/check_ripples.py","--glare",output]
     falls = f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})"
     if "appearance" in suites:
         yield "comparison-clips", python + ["Tools/gallery.py","--check-pairs"]
@@ -176,6 +183,7 @@ def plan(suites, skip_build=False):
             check = python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
             yield name+"-creek", creek + ["Effects", mode, "-SkipBuild"]
             yield name+"-creek-check", check
+            yield name+"-narrow-creek", creek+["Profile",mode,"-Scene","Creek","-Widths","64","-GridRows","32","-SkipBuild"]
             yield from crossing(name+"-dive",mode,"Portable" if mode=="-Portable" else "MobilePreview",
                                 reflection=mode=="-MobilePreview")
             for action in ("Delivery","Swash","Exchange","Breakers","Dive","Precision"):
