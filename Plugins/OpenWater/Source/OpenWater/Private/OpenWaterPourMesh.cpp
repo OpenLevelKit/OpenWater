@@ -165,7 +165,7 @@ void AOpenWaterDomain::RebuildPourMesh()
     }
     const auto& Pour=Grid.pour;
     const auto& S=Pour.source;
-    if (S.flow<=0 || !SheetMaterial || !SprayMaterial || !CanUseGPU())
+    if (S.flow<=0 || !SheetMaterial || !SprayMaterial || (!PortableMID && !CanUseGPU()))
     {
         RefreshRaySection(SheetSection);
         RefreshRaySection(SpraySection);
@@ -201,6 +201,30 @@ void AOpenWaterDomain::UpdatePourMesh(double Clock)
     const float Age=float(Clock-Grid.pour.start);
     SheetMID->SetScalarParameterValue(TEXT("PourAge"),Age);
     SprayMID->SetScalarParameterValue(TEXT("PourAge"),Age);
+    if (!Resident)
+    {
+        // CPU domains have no resident field. Send the local current and
+        // rise at three points across the landing strip to both materials.
+        // The alpha values specify UV center and inverse lateral spacing.
+        const auto& Pour=Grid.pour;
+        const float U=.5f*(Pour.x0+Pour.x1)/Grid.width;
+        const float V=Pour.source.v;
+        const float Offset=.375f*(Pour.y1-Pour.y0)/Grid.height;
+        auto Contact=[&](FName Name,float Y,float Scale)
+        {
+            const auto C=SampleWater(U,Y);
+            const auto Pool=C.X>.001 ?
+                FLinearColor(C.Y,C.Z,FMath::Max(0.,C.X+C.W-PourPlaneMetres),Scale) :
+                FLinearColor(0,0,0,Scale);
+            SheetMID->SetVectorParameterValue(Name,Pool);
+            SprayMID->SetVectorParameterValue(Name,Pool);
+        };
+        Contact(TEXT("PoolLeft"),V-Offset,V);
+        // A jet narrower than a cell cannot resolve subcell changes.
+        // Bound the reciprocal before it reaches a half-precision shader.
+        Contact(TEXT("PoolMid"),V,FMath::Min(1.f/Offset,2.f*Grid.height));
+        Contact(TEXT("PoolRight"),V+Offset,0);
+    }
     const double Completed=Resident ? Latest.Seconds : Grid.time;
     if (Completed>Grid.pour.LastImpact()+1.)
     {

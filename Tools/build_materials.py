@@ -388,25 +388,42 @@ def water():
                         ToEye=node("CameraVectorWS"),**params,**caustics())
     finish_water((.00028,.00082,.00072),(.008,.0037,.0047),transmission,foam)
 
-def completed_age(parameter):
+def completed_age(parameter, cpu=None):
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",
         texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     clock=node("ScalarParameter",parameter_name=parameter,default_value=1.)
-    return custom("Completed emission time",
-        "return Clock+min(0,Texture2DSampleLevel(History,HistorySampler,float2(.5,.5),0).a);",
-        1,Clock=clock,History=history)
+    expr="return Clock+min(0,Texture2DSampleLevel(History,HistorySampler,float2(.5,.5),0).a);"
+    if cpu is None:
+        return custom("Completed emission time",expr,1,Clock=clock,History=history)
+    return custom("Completed emission time","""
+#if SHADING_PATH_MOBILE
+return Clock;
+#else
+if (Mid.a>0) return Clock;
+"""+expr+"\n#endif",1,Clock=clock,History=history,Mid=cpu)
 
 def pour_inputs():
-    age=completed_age("PourAge")
     dims=node("VectorParameter",parameter_name="SheetDimensions",default_value=u.LinearColor(1,.75,.1,1))
     duration=node("ScalarParameter",parameter_name="PourDuration",default_value=60.)
     water=node('TextureObjectParameter',parameter_name="WaterField",
         texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     plane=node("ScalarParameter",parameter_name="ReceiverZ",default_value=0.)
+    def pool(name):
+        return node("VectorParameter",parameter_name="Pool"+name,default_value=u.LinearColor(0,0,0,0)),"RGBA"
+    mid=pool("Mid")
+    age=completed_age("PourAge",mid)
     contact=custom("Live receiving surface","""
-float4 c=Texture2DSampleLevel(Field,FieldSampler,saturate(UV),0);
-return c.r>.001 ? float3(c.yz,max(0,c.r+c.a-Plane)) : float3(0,0,0);
-""",Field=water,Plane=plane,UV=node("TextureCoordinate",coordinate_index=1))
+#if !SHADING_PATH_MOBILE
+if (Mid.a<=0)
+{
+    float4 c=Texture2DSampleLevel(Field,FieldSampler,saturate(UV),0);
+    return c.r>.001 ? float3(c.yz,max(0,c.r+c.a-Plane)) : float3(0,0,0);
+}
+#endif
+float side=clamp((UV.y-Left.a)*Mid.a,-1,1);
+return lerp(Mid.rgb,side<0 ? Left.rgb : Right.rgb,abs(side));
+""",Field=water,Plane=plane,UV=node("TextureCoordinate",coordinate_index=1),
+        Mid=mid,Left=pool("Left"),Right=pool("Right"))
     return dict(Age=age,Dims=(dims,"RGBA"),Duration=duration,Pool=contact)
 
 def sheet():

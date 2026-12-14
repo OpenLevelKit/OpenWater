@@ -59,6 +59,32 @@ bool FWaterPortableTest::RunTest(const FString&)
     TestTrue(TEXT("Return to CPU"),Pool->SetResidentSurface(false) && Pool->IsPortableSurfaceActive());
     TestTrue(TEXT("Restore diagnostic"),Pool->SetPortableSurface(false) && !Pool->IsPortableSurfaceActive() &&
         Mesh->GetMaterial(1)==Diagnostic);
+    // A CPU pour receives no resident texture. Follow a real pool below
+    // the lip and check that its material clock follows completed steps.
+    Pool->Configure(EOpenWaterPreset::Lake,64);
+    if (!TestTrue(TEXT("Portable lake"),Pool->SetPortableSurface(true))) return false;
+    constexpr float Plane=.72f;
+    if (!TestTrue(TEXT("Start finite sheet"),Pool->StartWaterPour(.24f,.5f,.52f,.75f,1.2f,42.f,.42f,Plane)))
+        return false;
+    auto* Sheet=Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(2));
+    auto* Spray=Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(3));
+    if (!TestNotNull(TEXT("CPU sheet"),Sheet) || !TestNotNull(TEXT("CPU spray"),Spray)) return false;
+    auto Contact=[&](UMaterialInstanceDynamic* MID)
+    {
+        const auto Height=MID->K2_GetVectorParameterValue(TEXT("PoolMid"));
+        const auto UV=Pool->GetWaterStats().PourImpactUV;
+        const auto Cell=Pool->SampleWater(UV.X,UV.Y);
+        return Height.A>0 && FMath::Abs(Height.B-(Cell.X+Cell.W-Plane))<1.e-5 &&
+            FMath::Abs(Height.R-Cell.Y)<1.e-5 && FMath::Abs(Height.G-Cell.Z)<1.e-5;
+    };
+    TestTrue(TEXT("CPU sheet receives pool height"),Contact(Sheet));
+    for (int I=0;I<15;++I) Pool->AdvanceWater(1./30.);
+    TestTrue(TEXT("CPU sheet and spray follow impact"),Contact(Sheet) && Contact(Spray));
+    TestTrue(TEXT("CPU sheet clock"),FMath::Abs(Sheet->K2_GetScalarParameterValue(TEXT("PourAge"))-.5f)<1.e-5f);
+    TestTrue(TEXT("Partial delivery"),Pool->GetWaterStats().PourLandedLitres>0 && Pool->GetWaterStats().PourAirborneLitres>0);
+    for (int I=0;I<42;++I) Pool->AdvanceWater(1./30.);
+    TestTrue(TEXT("CPU sheet and spray retire"),!Mesh->GetMaterial(2) && !Mesh->GetMaterial(3));
+    TestTrue(TEXT("All emitted water landed"),FMath::Abs(Pool->GetWaterStats().PourLandedLitres-17.64)<.001);
     return true;
 }
 #endif
