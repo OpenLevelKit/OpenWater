@@ -3,6 +3,9 @@
 #include "OpenWaterDomain.h"
 #include "OpenWaterRayMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Texture2D.h"
+#include "Math/Float16Color.h"
+#include "RHITypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
 
@@ -181,6 +184,7 @@ void AWaterLabHUD::UpdatePortableSea()
         }
     }
     PortableSea->UpdateMeshSection(0,SeaStrip,SeaNormals,{},SeaColors,{});
+    UpdatePortableBed();
 }
 
 void AWaterLabHUD::ReportPortableSea() const
@@ -200,5 +204,67 @@ void AWaterLabHUD::ReportPortableSea() const
                 A.UV0.Equals(B.UV0,.00001) && A.Color==B.Color;
         }
     }
+    if (PortableBed)
+    {
+        int32 Wet=0,Damp=0;
+        for (int32 I=0;I<BedMarks.Num();++I)
+        {
+            Wet+=Grid.cells[I].h>.009f;
+            Damp+=Grid.cells[I].h<.0003f && BedMarks[I].X>.02f;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable bed wet=%d damp=%d cells=%d seconds=%.6f"),
+            Wet,Damp,BedMarks.Num(),BedTime);
+    }
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable horizon matched=%d/%d vertices=%d"),Matched,Grid.height,SeaStrip.Num());
+}
+
+// Sand and rocks only need four channels of the resident textures.
+// Feed both material parameters from one small, clamp-filtered texture.
+void AWaterLabHUD::CreatePortableBed()
+{
+    const auto& Grid=Domain->GetGrid();
+    if (!GPixelFormats[PF_FloatRGBA].Supported) return;
+    PortableBed=UTexture2D::CreateTransient(Grid.width,Grid.height,PF_FloatRGBA);
+    if (!PortableBed) return;
+    PortableBed->SRGB=false;
+    PortableBed->NeverStream=true;
+    PortableBed->Filter=TF_Bilinear;
+    PortableBed->AddressX=TA_Clamp;
+    PortableBed->AddressY=TA_Clamp;
+    PortableBed->UpdateResource();
+    BedMarks.SetNumZeroed(Grid.width*Grid.height);
+}
+
+void AWaterLabHUD::UpdatePortableBed()
+{
+    const auto& Grid=Domain->GetGrid();
+    if (!PortableBed || BedTime==Grid.time || BedMarks.Num()!=int32(Grid.cells.size())) return;
+    const float Dt=float(FMath::Max(0.,Grid.time-BedTime));
+    if (Grid.time<BedTime) FMemory::Memzero(BedMarks.GetData(),BedMarks.Num()*sizeof(FVector2f));
+    BedTime=Grid.time;
+
+    // Both pointers passed to the render thread must outlive this frame.
+    struct FBedFrame
+    {
+        FUpdateTextureRegion2D Region;
+        TArray<FFloat16Color> Data;
+    };
+    const auto Frame=MakeShared<FBedFrame,ESPMode::ThreadSafe>();
+    Frame->Region=FUpdateTextureRegion2D(0,0,0,0,Grid.width,Grid.height);
+    Frame->Data.Reserve(BedMarks.Num());
+    for (int32 I=0;I<BedMarks.Num();++I)
+    {
+        const auto& Cell=Grid.cells[I];
+        auto& Mark=BedMarks[I];
+        const float Z=Cell.bed+Cell.h;
+        // Match SurfaceMemory in OpenWater.usf. Retain the history in
+        // float so the slow retreat of a high-water mark survives rounding.
+        Mark.Y=Mark.X>0 ? Mark.Y-.018f*Dt : Z;
+        if (Cell.h>.0003f) Mark.Y=FMath::Max(Mark.Y,Z);
+        Mark.X=FMath::Max(FMath::SmoothStep(.0003f,.009f,Cell.h),Mark.X-.14f*Dt);
+        Frame->Data.Emplace(FLinearColor(Cell.h,Mark.X,Mark.Y,Cell.bed));
+    }
+    PortableBed->UpdateTextureRegions(0,1,&Frame->Region,Grid.width*sizeof(FFloat16Color),
+        sizeof(FFloat16Color),reinterpret_cast<uint8*>(Frame->Data.GetData()),
+        [Frame](uint8*,const FUpdateTextureRegion2D*){});
 }

@@ -95,6 +95,11 @@ function Assert-WaterLabRender {
         else {
             $Checks+='Grid 96 x 72'
             $Checks+='Portable horizon matched=72/72 vertices=1760'
+            if ($Trace -notmatch 'WaterLab: Portable bed wet=(\d+) damp=(\d+) cells=6912 seconds=([0-9.]+)' -or
+                [int]$Matches[1] -le 0 -or ([int]$Matches[1]+[int]$Matches[2]) -gt 6912 -or
+                [math]::Abs([double]$Matches[3]-$CaptureFrame/30.0) -gt .001) {
+                throw "Portable shore texture or clock check failed in $Log"
+            }
         }
         if ($Trace -notmatch 'WaterLab: Portable active=1 gpu=0 resident=0 seconds=([0-9.]+) litres=([0-9.]+) error=([-0-9.]+)' -or
             [math]::Abs([double]$Matches[1]-$CaptureFrame/30.0) -gt .001 -or [double]$Matches[2] -le 0 -or

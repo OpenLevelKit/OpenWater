@@ -11,6 +11,7 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Texture2D.h"
 #include "Misc/CommandLine.h"
 #include "ContentStreaming.h"
 #include "Engine/LocalPlayer.h"
@@ -125,14 +126,21 @@ void AWaterLabHUD::BuildShowcase()
         }
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Displaced ray mesh created in %.3f ms"),1000*(FPlatformTime::Seconds()-Start));
     }
-    if (bPortable && IsCoast()) BuildPortableSea();
-    if (Domain->SurfaceHistory)
+    if (bPortable && IsCoast())
     {
-        if (IsCoast()) Offshore=Scene.AddOffshore();
+        CreatePortableBed();
+        BuildPortableSea();
+    }
+    UTexture* History=Domain->SurfaceHistory.Get();
+    UTexture* Field=Domain->WaterField.Get();
+    if (PortableBed) History=Field=PortableBed.Get();
+    if (History)
+    {
+        if (IsCoast() && !bPortable) Offshore=Scene.AddOffshore();
         if (auto* Bed=Cast<UMaterialInstanceDynamic>(Domain->BedMaterial))
         {
-            Bed->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
-            if (IsCoast()) Bed->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
+            Bed->SetTextureParameterValue(TEXT("SurfaceHistory"),History);
+            if (IsCoast()) Bed->SetTextureParameterValue(TEXT("WaterField"),Field);
         }
         TMap<UMaterialInterface*,UMaterialInstanceDynamic*> WetMaterials;
         for (UStaticMeshComponent* Prop : WetProps)
@@ -143,9 +151,9 @@ void AWaterLabHUD::BuildShowcase()
             if (!Instance)
             {
                 Instance=UMaterialInstanceDynamic::Create(Parent,this);
-                Instance->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
+                Instance->SetTextureParameterValue(TEXT("SurfaceHistory"),History);
                 if (Showcase==EShowcase::Shore || Showcase==EShowcase::Survey)
-                    Instance->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
+                    Instance->SetTextureParameterValue(TEXT("WaterField"),Field);
             }
             Prop->SetMaterial(0,Instance);
         }

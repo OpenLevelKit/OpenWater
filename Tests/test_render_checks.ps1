@@ -28,10 +28,10 @@ try {
     Test-BackendLog $Vk $false
     Test-BackendLog "$Vk`nLogVulkanRHI: Warning: ** LEAK 001" $false @{Vulkan=$true}
     Test-BackendLog "$Vk`nLogVulkanRHI: Fatal: Device lost" $false @{Vulkan=$true}
-    function Test-PortableLog([string]$Body,[bool]$Expected) {
+    function Test-PortableLog([string]$Body,[bool]$Expected,[string]$Scene='Creek') {
         Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
         $Passed=$true
-        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Creek -Portable -MobilePreview -FixedView }
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene $Scene -Portable -MobilePreview -FixedView }
         catch { $Passed=$false }
         if ($Passed -ne $Expected) { throw "Incorrect portable renderer result for $Body" }
     }
@@ -55,6 +55,17 @@ WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 er
     Test-PortableLog ($PortableTrace.Replace('-0.025','-50.000')) $false
     Test-PortableLog ($PortableTrace.Replace('40000.00','0')) $false
     Test-PortableLog ($PortableTrace.Replace('64 x 48','32 x 24')) $false
+    $ShoreTrace=$PortableTrace.Replace('Creek','Shore').Replace('0/369','0/390').Replace('0/92','0/30').Replace('64 x 48','96 x 72')+@"
+`nWaterLab: Sky /Game/WaterLab/Scans/secluded_beach
+WaterLab: Waves Rolling, sunset=0
+WaterLab: Portable bed wet=5122 damp=33 cells=6912 seconds=4.5
+WaterLab: Portable horizon matched=72/72 vertices=1760
+"@
+    Test-PortableLog $ShoreTrace $true Shore
+    Test-PortableLog ($ShoreTrace.Replace('72/72','71/72')) $false Shore
+    Test-PortableLog ($ShoreTrace.Replace('wet=5122','wet=0')) $false Shore
+    Test-PortableLog ($ShoreTrace.Replace('damp=33','damp=2100')) $false Shore
+    Test-PortableLog ($ShoreTrace.Replace('6912 seconds=4.5','6912 seconds=4.4')) $false Shore
     $RayTrace=@"
 $D3D
 LogRendererCore: Ray tracing is enabled.

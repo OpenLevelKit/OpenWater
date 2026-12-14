@@ -28,6 +28,11 @@ private:
     UPROPERTY() TObjectPtr<class UProceduralMeshComponent> PortableSea;
     TArray<FVector> SeaStrip,SeaNormals;
     TArray<FColor> SeaColors;
+    UPROPERTY() TObjectPtr<class UTexture2D> PortableBed;
+    TArray<FVector2f> BedMarks;
+    double BedTime=-1;
+    void CreatePortableBed();
+    void UpdatePortableBed();
     void BuildPortableSea();
     void UpdatePortableSea();
     void ReportPortableSea() const;
