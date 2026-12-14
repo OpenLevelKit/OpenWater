@@ -448,13 +448,16 @@ bool AOpenWaterDomain::SetContainerMotion(FVector2D LocalAcceleration,float YawR
     return Grid.SetContainerMotion({float(LocalAcceleration.X),float(LocalAcceleration.Y),YawRateRadians,YawAccelerationRadians});
 }
 
-bool AOpenWaterDomain::SetWaterPose(FVector WorldCm,double YawDegrees)
+bool AOpenWaterDomain::SetWaterPose(FVector WorldCm,double YawDegrees,bool Continuous)
 {
     if (WorldCm.ContainsNaN() || !FMath::IsFinite(YawDegrees) ||
         !GetActorScale3D().Equals(FVector::OneVector)) return false;
     const FQuat Previous=GetActorQuat();
     const FRotator Pose(0,FRotator::NormalizeAxis(YawDegrees),0);
-    if (!SetActorLocationAndRotation(WorldCm,Pose,false,nullptr,ETeleportType::TeleportPhysics)) return false;
+    // A teleport explicitly discards previous transforms for the renderer.
+    // A tracking camera then leaves trails even on a steady glass scale.
+    const auto Mode=Continuous ? ETeleportType::None : ETeleportType::TeleportPhysics;
+    if (!SetActorLocationAndRotation(WorldCm,Pose,false,nullptr,Mode)) return false;
 
     // The solver and projected light stay in local metres. Only a turn
     // changes the local sun direction. Update paused views as well.

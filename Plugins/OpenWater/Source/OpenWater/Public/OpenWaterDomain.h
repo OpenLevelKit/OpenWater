@@ -281,9 +281,10 @@ public:
     /** Sample first visibility collision along local Z, ignoring this actor. Requires complete coverage. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
     bool SampleTerrain(float HalfRangeMetres = 20);
-    /** Carry the local bed, water and active sources to a new upright pose, without resampling. */
+    /** Carry the local bed, water and active sources to a new upright pose.
+     *  Set Continuous for animated steps to retain rendering velocity. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
-    bool SetWaterPose(FVector WorldCm,double YawDegrees);
+    bool SetWaterPose(FVector WorldCm,double YawDegrees,bool Continuous=false);
 
     /** Hold inertial inputs for future steps. Acceleration in actor-local m/s^2,
      *  positive yaw turns X to Y. Zero inputs resume free motion. Does not move the actor. */

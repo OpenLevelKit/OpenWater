@@ -114,9 +114,9 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport CreateWater(const FString& Scenario, int32 Width=64, float X=0, float Y=0, float Z=0);
 
-    /** Carry a unit-scale domain to world centimetres with an upright yaw. Retains water, bed, clock and local sources. */
+    /** Carry a unit-scale domain to world centimetres with an upright yaw. Retains water, bed, clock and local sources. Enable Continuous during animation. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
-    static FWaterReport MoveWaterDomain(const FString& Id,FVector WorldCm,double YawDegrees);
+    static FWaterReport MoveWaterDomain(const FString& Id,FVector WorldCm,double YawDegrees,bool Continuous=false);
 
     /** Expose the outer edges of a tank. Stats.bWaterSidesActive is true while the resident renderer draws them. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

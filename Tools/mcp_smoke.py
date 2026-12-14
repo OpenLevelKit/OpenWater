@@ -249,7 +249,7 @@ dx, dy = rotate(-21.25,1.25)
 stream = [segment(origin["x"]+dx,origin["y"]+dy),pair[1]]
 queued = water("TraceWater",id=key,segments=stream)
 assert not queued["ready"] and queued["ticket"]>0
-water("MoveWaterDomain",id=key,worldCm={**origin,"z":origin["z"]+800},yawDegrees=-11)
+water("MoveWaterDomain",id=key,worldCm={**origin,"z":origin["z"]+800},yawDegrees=-11,continuous=True)
 for _ in range(100):
     probe = water("ProbeWater",id=key,ticket=ticket)
     if probe["ready"]: break

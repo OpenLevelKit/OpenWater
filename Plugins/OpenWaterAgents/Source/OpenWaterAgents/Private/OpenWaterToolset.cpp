@@ -158,14 +158,14 @@ FWaterReport UOpenWaterToolset::CreateWater(const FString& Scenario,int32 Width,
     return Report(Actor);
 }
 
-FWaterReport UOpenWaterToolset::MoveWaterDomain(const FString& Id,FVector WorldCm,double YawDegrees)
+FWaterReport UOpenWaterToolset::MoveWaterDomain(const FString& Id,FVector WorldCm,double YawDegrees,bool Continuous)
 {
     auto* Actor=FindWater(Id);
     if (!Actor) return Failure(TEXT("Unknown domain. Call ListWater."));
     FScopedTransaction Edit(NSLOCTEXT("OpenWater","Move","Move OpenWater domain"), !Actor->GetWorld()->IsGameWorld());
     Actor->Modify();
     Actor->GetRootComponent()->Modify();
-    if (!Actor->SetWaterPose(WorldCm,YawDegrees))
+    if (!Actor->SetWaterPose(WorldCm,YawDegrees,Continuous))
     {
         Edit.Cancel();
         return Failure(TEXT("Check mobility, unit scale, world position in centimetres and yaw in degrees."));
