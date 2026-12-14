@@ -4,6 +4,8 @@ Use **Hardware Lumen** for moving scenes on a compatible D3D12 SM6 GPU. Use the 
 
 Epic lists [Single Layer Water in the path tracer](https://dev.epicgames.com/documentation/en-us/unreal-engine/path-tracer-in-unreal-engine) as experimental. This workflow targets the installed Windows UE 5.9 editor and a DXR GPU. It leaves the project's engine settings unchanged.
 
+For a matched comparison, the standard WaterLab run starts with project ray tracing disabled. The preference `r.Lumen.HardwareRayTracing` can still read 1 in this run. [Capture checks](../Tools/render_checks.ps1) require the renderer startup log to confirm the actual state. The hardware view must also report hardware Lumen and a displaced ray mesh. The path-traced control must report the switch to path tracing and its final sample count.
+
 ## Try it
 
 Run from the repository root. The first command builds WaterLab. Click **Detail** in the comparison to examine the crest on the beach or the submerged rock at the waterline.

@@ -146,7 +146,9 @@ WaterLab: r.PathTracing.EnableReferenceAtmosphere=1
 WaterLab: r.RayTracing.NonBlockingPipelineCreation=0
 WaterLab: r.Lumen.HardwareRayTracing=0
 "@
-    $Fixture=$RayTrace.Replace("Shore","Creek").Replace('390/390','369/369').Replace('30/30','92/92')
+    # The hardware Lumen preference can be on while project ray tracing is off.
+    $Software=$RayTrace.Replace('Ray tracing is enabled.', 'Ray tracing is disabled.').Replace('HardwareRayTracing=0','HardwareRayTracing=1')
+    $Fixture=$Software.Replace("Shore","Creek").Replace('390/390','369/369').Replace('30/30','92/92')
     $Pair=@"
 $Fixture
 WaterLab: Creek supply=1.75 demand=1.75
@@ -163,6 +165,9 @@ WaterLab: Outlet seconds=16.0000008 travel=1.0000 balance=0.00000000 stale=0
         if ($Passed -ne $Expected) { throw "Incorrect outlet check for $Body" }
     }
     Test-OutletLog $Pair $true
+    Test-OutletLog ($Pair.Replace('Ray tracing is disabled.', 'Ray tracing is enabled.')) $false
+    Test-OutletLog ($Pair.Replace('Ray tracing is disabled.', 'missing')) $false
+    Test-OutletLog "$Pair`nLogRendererCore: Ray tracing is enabled." $false
     foreach ($Setting in 'ShadersSupportVSMFiltering','VSMFiltering','DepthPrepass','Reflection.Denoising') {
         $Flag="r.Water.SingleLayer.$Setting"
         Test-OutletLog ($Pair.Replace("$Flag=1","$Flag=0")) $false
@@ -173,7 +178,7 @@ WaterLab: Outlet seconds=16.0000008 travel=1.0000 balance=0.00000000 stale=0
         Test-OutletLog ($Pair.Replace($Value,'missing')) $false
     }
     function Test-InputScaleLog([int]$InputScale,[int]$Dynamic,[bool]$Expected) {
-        $ScaleLog="$RayTrace`nWaterLab: r.ScreenPercentage=$InputScale`nWaterLab: r.DynamicRes.OperationMode=$Dynamic`n"
+        $ScaleLog="$Software`nWaterLab: r.ScreenPercentage=$InputScale`nWaterLab: r.DynamicRes.OperationMode=$Dynamic`n"
         Set-Content -LiteralPath $LogFile.FullName -Value $ScaleLog -Encoding utf8
         $Passed=$true
         try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -InputPercent 50 }
@@ -202,6 +207,7 @@ WaterLab: Path traced frame=343 samples=96 seconds=11.433334 displaced=1
     }
     $Trace="$RayTrace`n$Mesh`n$Still"
     Test-RayLog $Trace $true
+    Test-RayLog "$Trace`nLogRendererCore: Ray tracing is disabled." $false
     Test-RayLog "$Trace`nLogEnhancedInput: Error: [AppendTagsToInputMode] Null player input" $false
     foreach ($Value in 'Ray tracing is enabled','Displaced ray mesh','Displaced offshore mesh','viewmode: PathTracing',
              'Path async shaders=0','PathTracing.Denoiser=1','EnableReferenceAtmosphere=1','samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {

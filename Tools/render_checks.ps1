@@ -182,8 +182,17 @@ function Assert-WaterLabRender {
         $Checks+=@("r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
             "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1")
     }
+    # r.Lumen.HardwareRayTracing is a preference. Even a software reference
+    # can log 1. Verify what the renderer started before labelling the shot.
+    if (!$Portable) {
+        $Enabled=$Trace.Contains('LogRendererCore: Ray tracing is enabled.')
+        $Disabled=$Trace.Contains('LogRendererCore: Ray tracing is disabled.')
+        if ($Enabled -eq $Disabled -or $Enabled -ne [bool]$RayTracing) {
+            $Expected=if ($RayTracing) { 'enabled' } else { 'disabled' }
+            throw "Expected an unambiguous ray tracing startup state of $Expected in $Log"
+        }
+    }
     if ($RayTracing) {
-        if (!$Trace.Contains('LogRendererCore: Ray tracing is enabled.')) { throw "No hardware ray tracing in $Log" }
         $Checks+="r.Lumen.HardwareRayTracing=$([int](!$PathSamples))"
         $Coast=$Scene -in 'Shore','Inlet','Survey'
         $Checks+='Displaced ray mesh created in'
