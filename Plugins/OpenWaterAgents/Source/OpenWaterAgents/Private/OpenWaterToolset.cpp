@@ -448,6 +448,20 @@ FWaterReport UOpenWaterToolset::SetBreakingWaves(const FString& Id,bool Enabled,
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::SetWaterSides(const FString& Id,bool Enabled)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Sides","Change tank sides"),!Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    if (!Actor->SetWaterSides(Enabled))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Could not build the resident water sides."));
+    }
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::SetContainerMotion(const FString& Id,float AccelerationX,float AccelerationY,
     float YawRateRadians,float YawAccelerationRadians)
 {

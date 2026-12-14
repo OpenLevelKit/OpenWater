@@ -118,6 +118,10 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport MoveWaterDomain(const FString& Id,FVector WorldCm,double YawDegrees);
 
+    /** Expose the outer edges of a tank. Stats.bWaterSidesActive is true while the resident renderer draws them. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWaterSides(const FString& Id,bool Enabled);
+
     /** Hold local acceleration in m/s^2 and yaw derivatives (rad/s and rad/s^2) for the next steps. All zeros to release. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetContainerMotion(const FString& Id,float AccelerationX=0.f,float AccelerationY=0.f,

@@ -177,12 +177,14 @@ else:
     raise AssertionError("Accepted a zero-length water segment")
 # An upright tank accelerating along local X tilts toward -X even at yaw 37.
 water("ControlWater",id=key,action="resident")
+assert water("SetWaterSides",id=key,enabled=True)["stats"]["bWaterSidesActive"]
 tank = water("SetContainerMotion",id=key,accelerationX=1.5)
 assert tank["stats"]["bResident"] and tank["accelerationX"]==1.5
 for _ in range(8):
     water("ControlWater",id=key,action="gpu_step",seconds=.05)
 stats = water("ControlWater",id=key,action="sync")["stats"]
 left,right = [water("InspectWater",id=key,u=u,v=.5)["depthMetres"] for u in (.06,.94)]
+assert stats["bWaterSidesActive"] and not water("SetWaterSides",id=key,enabled=False)["stats"]["bWaterSidesActive"]
 assert left>1.32 and right<1.18 and abs(stats["errorLitres"])<.1
 rotating = water("SetContainerMotion",id=key,yawRateRadians=.75,yawAccelerationRadians=.2)
 assert rotating["yawRateRadians"]==.75 and rotating["accelerationX"]==0
