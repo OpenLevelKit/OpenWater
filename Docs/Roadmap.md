@@ -1,6 +1,6 @@
 # OpenWater development plan
 
-The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchronous point samples, a [Single Layer Water renderer](Rendering.md), a playable creek, [Fern Falls](Falls.md), [Tidepool Cove](Shore.md), [Driftwood Inlet](Ocean.md), [underwater views](Underwater.md), [moving pressure wakes](Wakes.md) and native editor tools. Keep physics, appearance and gameplay sampling independently testable.
+The 0.3 development build includes a [GPU-resident solver](Numerics.md), asynchronous point samples and [segment traces](Queries.md), a [Single Layer Water renderer](Rendering.md), a playable creek, [Fern Falls](Falls.md), [Tidepool Cove](Shore.md), [Driftwood Inlet](Ocean.md), [underwater views](Underwater.md), [moving pressure wakes](Wakes.md) and native editor tools. Keep physics, appearance and gameplay sampling independently testable.
 
 See the [capability checklist](Limitations.md) for geometry, queries, platform constraints and the evidence needed to close each gap.
 

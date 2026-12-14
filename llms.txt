@@ -3,6 +3,7 @@
 > Free, MIT-licensed Unreal Engine 5.9 water simulation for hobbyists, studios and AI-assisted projects. Optional donations and commercial sponsorship. No revenue threshold.
 
 - [Quick start and tested features](README.md)
+- [CPU and GPU water surface traces in Blueprint, C++ and MCP](Docs/Queries.md)
 - [Simulated buoyancy and floating bodies](Docs/Buoyancy.md)
 - [Renderer and solver limits](Docs/Limitations.md)
 - [Ripples, refraction and surface regression tests](Docs/Ripples.md)

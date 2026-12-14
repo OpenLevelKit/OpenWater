@@ -183,6 +183,24 @@ FWaterProbeReport UOpenWaterToolset::ProbeWater(const FString& Id,int32 Ticket,f
     return R;
 }
 
+FWaterTraceReport UOpenWaterToolset::TraceWater(const FString& Id,const TArray<FOpenWaterSegment>& Segments,int32 Ticket)
+{
+    FWaterTraceReport R;
+    auto* Actor=FindWater(Id);
+    if (!Actor) { R.Error=TEXT("Unknown domain."); return R; }
+    if (Ticket && !Segments.IsEmpty()) { R.Error=TEXT("Poll with an empty segments array."); return R; }
+    R.Ticket=Ticket ? Ticket : Actor->RequestWaterTraces(Segments);
+    if (!R.Ticket)
+    {
+        R.Error=TEXT("Use 1-64 finite, nonzero segments on an upright unit-scale domain. Finish any prior trace.");
+        return R;
+    }
+    const auto State=Actor->PollWaterTraces(R.Ticket,R.Hits,R.Seconds);
+    if (State==EOpenWaterProbeState::Unavailable) R.Error=TEXT("Unknown, expired or unreadable trace.");
+    R.Ready=State==EOpenWaterProbeState::Ready;
+    return R;
+}
+
 FWaterReport UOpenWaterToolset::SetWaterOptics(const FString& Id,float AbsorbRed,float AbsorbGreen,
     float AbsorbBlue,float ScatterRed,float ScatterGreen,float ScatterBlue)
 {
@@ -288,6 +306,7 @@ FWaterReport UOpenWaterToolset::ControlWater(const FString& Id,const FString& Ac
         if (!Actor->AdvanceResident(Seconds)) return Failure(TEXT("Enable resident first and use 0 to 1 seconds."));
     }
     else if (Action==TEXT("cancel_probe")) Actor->CancelWaterProbes();
+    else if (Action==TEXT("cancel_trace")) Actor->CancelWaterTraces();
     else if (Action==TEXT("sync"))
     {
         if (!Actor->SyncWaterSnapshot()) return Failure(TEXT("GPU snapshot unavailable."));

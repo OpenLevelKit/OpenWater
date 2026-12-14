@@ -36,7 +36,7 @@ The Win64 GPU test on UE 5.9.0 and desktop GPU starts at 7200.375 s. It allows j
 
 All paths can lag real time. Use small requests, monitor the returned clock and avoid queuing time faster than the solver can consume it. User edits take effect on the next submission. They do not include a timestamp for replay.
 
-The readback paths share one buffer constructor. Each simulation buffer can hold the last substep, so both carry `EBufferUsageFlags::SourceCopy`. The totals and point probe buffers need the same flag. Initial data is owned by the render command until the graph executes. Ending play releases the domain's references to outstanding jobs. Render commands keep their own references until submission completes.
+The readback paths share one buffer constructor. Each simulation buffer can hold the last substep, so both carry `EBufferUsageFlags::SourceCopy`. The totals, point probe and segment trace buffers need the same flag. Initial data is owned by the render command until the graph executes. Ending play releases the domain's references to outstanding jobs. Render commands keep their own references until submission completes.
 
 `./Tools/lab.ps1 Test` enables Unreal RHI validation. A Win64 D3D12 run on the desktop GPU originally reported 16 copy-source errors across five buffers even though Unreal exited with code zero. After adding the missing flags the same ten tests passed with no RHI errors. The [graphics log regression](../Tests/test_render_checks.ps1) checks backend selection, failure detection and the distinction between an allocator warning and an explicit leak record.
 
@@ -90,6 +90,8 @@ A second GPU test advances a 64×48 sink in twenty 0.1 s batches. It opens the w
 **GPU swash.** Start the same tank at 7200.375 s with a 0.65 radian phase lag across Y. Schedule 200 batches of 0.1 s. Allow just one substep for the first batch and twelve thereafter. The next batch must recover the debt. Each fourth batch compares the full depth field, volume, clock and run-up with the CPU, using blocking snapshots only in the test. Both SM6 and SM5 completed three cycles. Peak normalized depth errors were 3.18 × 10⁻⁷ and 3.19 × 10⁻⁷. Peak relative volume errors were 3.29 × 10⁻⁸ and 1.09 × 10⁻⁸. The diagnostic lake case also drives an angled wave at a late start time.
 
 **Moving pressure.** The [wake test](Wakes.md) follows a compact elliptical pressure field in SI units. The pressure gradient adds momentum during the part of each substep that intersects the prescribed trip. Time stepping accounts for the speed of the pressure field, gravity wave speed based on its maximum head and a minimum of 32 steps per full track. Compare the mirrored tracks in the portable suite and the axial and oblique paths in `OpenWater.GPU.Wake`.
+
+**Trace regression.** Compare the first simulated surface crossing, height, gradients, depth, horizontal velocity and sample time on the [GPU and CPU](Queries.md). An independent exhaustive search checks the portable grid traversal.
 
 **Probe regression.** Queue 6 and 64 points including duplicates and boundary cells in a dam break, intentionally limit work to two steps, advance again before reading, and compare the ordered depth, velocity, bed and original timestamp with the CPU at 10⁻⁵ tolerance.
 

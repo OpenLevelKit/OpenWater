@@ -68,6 +68,17 @@ struct FWaterProbeReport
     UPROPERTY() double BedMetres=0;
 };
 
+USTRUCT()
+struct FWaterTraceReport
+{
+    GENERATED_BODY()
+    UPROPERTY() FString Error;
+    UPROPERTY() int32 Ticket=0;
+    UPROPERTY() bool Ready=false;
+    UPROPERTY() double Seconds=0;
+    UPROPERTY() TArray<FOpenWaterHit> Hits;
+};
+
 /** OpenWater depth simulation, level editing and measurement. Uses PIE when active. */
 UCLASS()
 class UOpenWaterToolset : public UEditorSubsystem, public IToolsetProvider
@@ -101,6 +112,10 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
     static FWaterProbeReport ProbeWater(const FString& Id, int32 Ticket=0, float U=0.5f, float V=0.5f);
 
+    /** Trace 1-64 world segments in cm against wet solver triangles. If not ready, poll with empty Segments and the returned Ticket. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
+    static FWaterTraceReport TraceWater(const FString& Id,const TArray<FOpenWaterSegment>& Segments,int32 Ticket=0);
+
     /** Set absorption and scattering in RGB inverse centimetres on the resident material. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterOptics(const FString& Id, float AbsorbRed, float AbsorbGreen, float AbsorbBlue,
@@ -122,7 +137,7 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterBuoyancy(const FString& Id,const FString& ActorPath,const TArray<FOpenWaterSphere>& Spheres);
 
-    /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), portable (CPU with water material), diagnostic (preview colors), cancel_probe, break, reset, pause or play. */
+    /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), portable (CPU with water material), diagnostic (preview colors), cancel_probe, cancel_trace, break, reset, pause or play. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport ControlWater(const FString& Id, const FString& Action, float Seconds=0.033333f);
 

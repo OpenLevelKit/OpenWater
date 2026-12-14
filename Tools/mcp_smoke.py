@@ -1,6 +1,7 @@
 """Exercise native UE 5.9 MCP on a new disposable WaterLab editor process."""
 import atexit
 import json
+import math
 import socket
 import subprocess
 import sys
@@ -139,6 +140,25 @@ assert abs(above["bedMetres"]-.9)<.001 and above["depthMetres"]==0
 below = water("BakeWaterLayer",**layer,ignoredActors=[dict(refPath=bridge)])
 assert abs(below["depthMetres"]-1.25)<.001 and abs(below["spacingMetres"]-.1)<1.e-5
 assert below["stats"]["seconds"]==0
+
+def segment(x, y, top=100, bottom=-100):
+    return dict(startCm=dict(x=x,y=y,z=origin["z"]+top),endCm=dict(x=x,y=y,z=origin["z"]+bottom))
+
+
+pair = [segment(origin["x"],origin["y"]),segment(origin["x"]+1000,origin["y"])]
+traced = water("TraceWater",id=key,segments=pair)
+assert traced["ready"] and traced["seconds"]==0
+hit, miss = traced["hits"]
+assert hit["bHit"] and abs(hit["fraction"]-.5)<1.e-6 and abs(hit["depthMetres"]-1.25)<1.e-5
+assert abs(hit["surfaceUV"]["x"]-.5)<.00001 and abs(hit["surfaceUV"]["y"]-.5)<.00001
+assert hit["normal"]["z"]>.9999 and abs(hit["positionCm"]["z"]-origin["z"])<.0001
+assert not miss["bHit"] and miss["fraction"]==-1
+try:
+    water("TraceWater",id=key,segments=[*pair,segment(0,0,0,0)])
+except RuntimeError as error:
+    assert "nonzero" in str(error)
+else:
+    raise AssertionError("Accepted a zero-length water segment")
 water("ConfigureWater",id=key,scenario="lake",width=64)
 maker = water("SetWaveMaker",id=key,peakAcceleration=2.0,periodSeconds=4.0,bandMetres=3.0,phaseLag=.5)
 assert maker["waveAcceleration"] == 2.0 and maker["wavePeriodSeconds"] == 4.0
@@ -177,6 +197,18 @@ assert lighting["causticsActive"] and abs(lighting["causticStrength"]-.82)<1.e-6
 assert lighting["stats"]["scheduledSeconds"] == chop["stats"]["scheduledSeconds"]
 ticket = water("ProbeWater",id=key,u=.36,v=.5)["ticket"]
 assert ticket>0
+# Match the resident probe at the same cell centre. Move the domain
+# between dispatch and polling to verify world-space submission coordinates.
+cs, sn = math.cos(math.radians(37)), math.sin(math.radians(37))
+def rotate(x, y):
+    return x*cs-y*sn, x*sn+y*cs
+
+
+dx, dy = rotate(-21.25,1.25)
+stream = [segment(origin["x"]+dx,origin["y"]+dy),pair[1]]
+queued = water("TraceWater",id=key,segments=stream)
+assert not queued["ready"] and queued["ticket"]>0
+water("MoveWaterDomain",id=key,worldCm={**origin,"z":origin["z"]+800},yawDegrees=-11)
 for _ in range(100):
     probe = water("ProbeWater",id=key,ticket=ticket)
     if probe["ready"]: break
@@ -184,6 +216,29 @@ for _ in range(100):
 else:
     raise RuntimeError("Timed out polling GPU probe")
 assert abs(probe["seconds"]-.5)<.001
+for _ in range(100):
+    measured = water("TraceWater",id=key,segments=[],ticket=queued["ticket"])
+    if measured["ready"]: break
+    time.sleep(.02)
+else:
+    raise RuntimeError("Timed out polling GPU traces")
+assert abs(measured["seconds"]-probe["seconds"])<1.e-6
+hit, miss = measured["hits"]
+assert hit["bHit"] and not miss["bHit"] and abs(hit["depthMetres"]-probe["depthMetres"])<1.e-5
+vx, vy = rotate(probe["velocityX"],probe["velocityY"])
+velocity = hit["velocityMetresPerSecond"]
+assert abs(velocity["x"]-vx)<1.e-5 and abs(velocity["y"]-vy)<1.e-5
+z = origin["z"]+100*(probe["depthMetres"]+probe["bedMetres"])
+assert abs(hit["positionCm"]["z"]-z)<.001
+water("MoveWaterDomain",id=key,worldCm=origin,yawDegrees=37)
+cancel = water("TraceWater",id=key,segments=pair)
+water("ControlWater",id=key,action="cancel_trace")
+try:
+    water("TraceWater",id=key,segments=[],ticket=cancel["ticket"])
+except RuntimeError as error:
+    assert "expired" in str(error)
+else:
+    raise AssertionError("Canceled trace was still available")
 assert water("InspectWater",id=key)["stats"]["bSamplesStale"]
 gpu = water("ControlWater",id=key,action="sync")
 point = water("InspectWater",id=key,u=.36,v=.5)
@@ -245,6 +300,6 @@ for _ in range(20):
 wake = water("ControlWater",id=key,action="sync")["stats"]
 assert abs(wake["wakeProgress"]-.5)<1.e-5 and abs(wake["errorLitres"])<.1
 assert wake["addedLitres"]==wake["removedLitres"]==0
-print(json.dumps(dict(spill=spill,layer=below,source=result,resident=gpu,probe=probe,delivery=delivery,tide=tide,wake=wake),indent=2))
+print(json.dumps(dict(spill=spill,layer=below,source=result,resident=gpu,probe=probe,traces=measured,delivery=delivery,tide=tide,wake=wake),indent=2))
 if process.wait(timeout=90):
     raise RuntimeError("Unreal exited with an error, see build/mcp.log")
