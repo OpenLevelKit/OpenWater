@@ -11,7 +11,7 @@ from check_dive import DIVE_FRAMES, PORTABLE_FRAMES
 from check_falls import FOAM_SEQUENCE, LANDING_FRAMES
 from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_rays import CAMERAS as RAY_CAMERAS
-from check_ripples import CROSSING_FRAMES, SUNSET_FRAMES
+from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
 
 SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
@@ -80,6 +80,10 @@ def plan(suites, skip_build=False):
                 yield f"transmission-{mode.lower()}-{pct}", creek + ["Capture","-LayerMode",mode,"-SkipBuild",
                         "-Waves","Off","-Frame","343","-InputPercent",str(pct)]
         yield "transmission-scale", python + ["Tools/check_transmission.py","--scale"]
+        opening=f"({OPENING_FRAMES.start}..{OPENING_FRAMES[-1]})"
+        yield "opening-frames", ps[:-1]+["-Command",
+                f"./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames {opening}"]
+        yield "opening-ledge", python + ["Tools/check_ripples.py", "--opening"]
         eye = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-SkipBuild"]
         yield "crossing-frames", eye + ["-Frame", str(CROSSING_FRAMES[0]), "-ClipFrames", str(len(CROSSING_FRAMES))]
         yield "crossing-ripples", python + ["Tools/check_ripples.py", "--crossing"]

@@ -29,7 +29,7 @@ from check_pick import picked
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
-from check_ripples import CROSSING_FRAMES, check_crossing, check_ledge
+from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
@@ -156,6 +156,8 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("--sunset", commands["sunset-ripples"])
         self.assertEqual(commands["crossing-frames"][-4:], ["-Frame","334","-ClipFrames","69"])
         self.assertIn("--crossing", commands["crossing-ripples"])
+        self.assertIn("-Underwater -SkipBuild -SampleFrames (0..29)",commands["opening-frames"][-1])
+        self.assertIn("--opening",commands["opening-ledge"])
         for pct in (50, 100):
             self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
         self.assertIn("--scale", commands["waterline-scale"])
@@ -408,6 +410,28 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Repeated"):
             check_ripples([ripple_stats(grid,0)])
         self.assertLess(check_ripples([ripple_stats(varied,0)])["correlation"], .15)
+
+    def test_opening_rock(self):
+        # A bent edge covers the same area but crosses different columns.
+        def slope(shift):
+            return b"".join(bytes([64])*x+bytes([100])*(368-x) for x in
+                            (100+int(row*shift) for row in range(300)))
+        straight, sloped = (rim_sample(slope(rate)) for rate in (0,.33))
+        self.assertEqual(straight["rows"],300)
+        self.assertLess(sloped["rows"],50)
+        with self.assertRaisesRegex(ValueError,"native"):
+            rim_sample(slope(0)[:-1])
+        series = {i:dict(sloped,face=14,reflection=30,sand=6+i*.16) for i in OPENING_FRAMES}
+        self.assertEqual(check_opening(series)["worst_rows"],sloped["rows"])
+        for key,v in (("rows",300),("contrast",0),("face",0),("reflection",0),("sand",0)):
+            with self.assertRaises(ValueError):
+                check_opening({**series,0:{**series[0],key:v}})
+        for key,v in (("rows",96),("sand",6)):
+            with self.assertRaises(ValueError):
+                check_opening({i:{**s,key:v} for i,s in series.items()})
+        del series[0]
+        with self.assertRaises(ValueError):
+            check_opening(series)
 
     def test_rock_and_broken_shadow(self):
         sand, rock = bytes([106]*9), bytes([38]*9)

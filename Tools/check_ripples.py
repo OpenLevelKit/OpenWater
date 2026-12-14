@@ -10,6 +10,7 @@ from check_render import ROOT, luma, patch, read_frame, reflection_detail, requi
 
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
 WIDTH, HEIGHT = 256, 192
+OPENING_FRAMES = range(30)
 CROSSING_FRAMES = range(334,403)
 SUNSET_FRAMES = (459, 464, 469, 474, 479)
 
@@ -67,6 +68,51 @@ def check_bank(pixels, width):
     if not 1.2 <= stats["residual"] <= 4.2 or stats["contrast"] < 8.5 or statistics.mean(pixels) < 55:
         raise ValueError(f"Missing or noisy far-bank reflection ({stats})")
     return stats
+
+
+def rim_sample(pixels):
+    """At each column count rows with the same abrupt step into brighter water."""
+    w,h,span = 368,300,14
+    if len(pixels)!=w*h:
+        raise ValueError("Expected the native submerged rock patch")
+    counts = [sum(b>a+12 for a,b in zip(pixels[x::w],pixels[x+span::w])) for x in range(w-span)]
+    peak = max(counts)
+    return dict(rows=peak, column=92+counts.index(peak)+span//2, contrast=round(statistics.pstdev(pixels),2))
+
+
+def rim_frame(path):
+    require_native_frame(path)
+    # All three regions come from one native frame. The controls prevent
+    # replacing the ledge with blank or uniformly darkened water.
+    w,h = 860,552
+    area = luma(path,f"crop={w}:{h}:0:504",w*h)
+    def rect(x,y,width,height):
+        return b"".join(area[j*w+x:j*w+x+width] for j in range(y-504,y-504+height))
+    result = rim_sample(rect(92,743,368,300))
+    rock = rect(36,534,127,42)
+    sky = rect(384,574,232,110)
+    sand = rect(492,761,348,245)
+    result.update(face=round(statistics.pstdev(rock),2),
+                  reflection=round(statistics.fmean(sky)-statistics.fmean(rock),2),
+                  sand=round(statistics.pstdev(sand),2))
+    return result
+
+
+def check_opening(frames):
+    if set(frames)!=set(OPENING_FRAMES):
+        raise ValueError("Expected the first second of the dive")
+    for n,sample in frames.items():
+        if sample["rows"]>115:
+            raise ValueError(f"Straight submerged ledge in frame {n} ({sample})")
+        if not (10<sample["contrast"]<32 and sample["face"]>10 and
+                sample["reflection"]>18 and 3<sample["sand"]<18):
+            raise ValueError(f"Check exposed rock, shadow and sand in frame {n} ({sample})")
+    mean = statistics.fmean(sample["rows"] for sample in frames.values())
+    if mean>82:
+        raise ValueError(f"Persistent vertical edge under the rock ({mean:.1f} rows)")
+    if max(s["sand"] for s in frames.values())-min(s["sand"] for s in frames.values())<1:
+        raise ValueError("Check for a frozen wave over the sand")
+    return dict(mean_rows=round(mean,2),worst_rows=max(s["rows"] for s in frames.values()),frames=frames)
 
 
 def check_ledge(sand, shelf, face):
@@ -163,6 +209,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or sample directory")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--opening",action="store_true",help="Check the submerged rock in the first second of the dive")
     mode.add_argument("--ledge", action="store_true", help="Check rock shadow coverage in Shore camera 3")
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
@@ -173,6 +220,11 @@ def main():
         out = check_scale(*(read_frame(folder / f"Input{p}" / "Lumen.png") for p in (50, 100)))
         path = folder / "scale.json"
         print("Submerged stone passed", out)
+    elif args.opening:
+        folder = args.source or ROOT/"Shore"/"Dive"/"Samples"
+        out = check_opening({n:rim_frame(folder/f"Frame{n:04d}.png") for n in OPENING_FRAMES})
+        path = folder/"opening.json"
+        print("Opening ledge passed", {k:v for k,v in out.items() if k!="frames"})
     elif args.ledge:
         image = args.source or ROOT/"Shore"/"Breakers"/"Hidden"/"Camera3"/"Frame343"/"Lumen.png"
         out = ledge(image)
