@@ -19,6 +19,10 @@ Use the selected project's Unreal MCP connection. Discover `OpenWaterAgents.Open
 - PourWater emits a finite supply from a stationary lip along local +X. The [small pour recipe](../../../Docs/Automation.md) uses a paused sink and drops 182.35 mL into the pool. Check pourStoredLitres, pourAirborneLitres and pourLandedLitres at the completed clock. Compare with addedLitres. Set receivingPlaneMetres to the fixed landing plane in local Z, e.g. 0.205 for the sink. Do not schedule another pour while water is still in flight.
 - BakeWaterTerrain replaces initial conditions and requires visibility collision under every point. Use it only for requested edits. Flow brushes affect the current simulation and reset on reconstruction. Do not save a level or publish a patch without authorization.
 
+## Checking a floating body
+
+Use `./Tools/creek.ps1 Buoyancy -SkipBuild` for CPU and GPU drops and two free drifts beside the launch. Add `-Record` to review the six-second [wake comparison](../../../Docs/Buoyancy.md) at `build/Survey/Buoy/Film/index.html`. Compare sample age, vertical travel and tilt. Forces are one-way.
+
 ## Checking a wake
 
 Use [StartWaterWake](../../../Docs/Automation.md) with a paused 64-cell lake in resident mode. Start at (0.25,0.5), end at (0.75,0.5) and use a two-second duration, 2.4 m length, 1 m beam and 0.24 m head. Check wakeProgress and wakeUV after advancing. Use a beam of at least four cells. Only one track can be pending per domain.
@@ -38,6 +42,8 @@ Use `./Tools/creek.ps1 Play -Scene Shore` for [Tidepool Cove](../../../Docs/Shor
 For profiles specify the scene, grid widths, camera and height. Save the JSON settings with each timing. Check scheduled versus completed time. Compare matching scenes and hardware using the [benchmark criteria](../../../Docs/ReferenceReview.md).
 
 ## Working on rendering
+
+Check repeating wave patterns with `./Tools/creek.ps1 Capture -Scene Shore -Underwater -Frame 343 -SkipBuild` and `python Tools/check_ripples.py`. [The test](../../../Docs/Ripples.md) requires both irregularity and visible detail. Inspect the same rock and the open water beside it at frame 250 too.
 
 Launch `./Tools/creek.ps1 Play` for Forest Creek. Use the mouse or P for a wave, C to change view, O for optics, L for reflections and N for rock, timber and pine geometry. Use SetWaterOptics to change extinction coefficients in inverse centimetres. Use SetWaterCaustics with sunX=0.4, sunY=0, sunZ=-1 and strength=0.82 for a downward beam. Check causticsActive on a resident domain. Use strength=0 to release the map. Use SetWindWaves for short visual waves. The maximum displacement is 0.12 m. Use SetWaveMaker when probes and volume tests need physical motion. Review [rendering](../../../Docs/Rendering.md) before editing shader graphs. Compare matching frames with `./Tools/creek.ps1 Compare -SkipBuild` and collect GPU timestamps with `./Tools/creek.ps1 Profile -SkipBuild`. Run `./Tools/creek.ps1 Effects -SkipBuild` at default settings after Compare and use `python Tools/check_render.py` with FFmpeg to verify the rendered differences. Keep captures and raw profiles out of source packages.
 

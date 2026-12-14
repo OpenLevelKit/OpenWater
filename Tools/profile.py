@@ -10,7 +10,7 @@ import sys
 
 from unreal_log import read_log
 
-def profile(path, width, projected=False):
+def profile(path, width, projected=False, buoy=False):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
@@ -24,6 +24,8 @@ def profile(path, width, projected=False):
                  "GameThreadTime", "RenderThreadTime", "RHIThreadTime")
     if projected:
         names += ("GPU/OpenWaterCaustics",)
+    if buoy:
+        names += ("OpenWater/GameThread/Buoyancy",)
     for name in names:
         if name not in rows[0]:
             raise RuntimeError(f"Missing timestamps for {name}")
@@ -32,15 +34,21 @@ def profile(path, width, projected=False):
             raise RuntimeError(f"Missing timestamps for {name}")
         results[name] = dict(median=round(statistics.median(values), 5),
                              p95=values[math.ceil(.95 * len(values)) - 1])
-    # The meter runs periodically. Including idle zeros would erase its cost.
-    name = "GPU/OpenWaterMeter"
-    if name in rows[0]:
+    # Count actual dispatches of intermittent passes. Including idle
+    # zeros would erase both the meter and the probe cost.
+    periodic = ["OpenWaterMeter"] if "GPU/OpenWaterMeter" in rows[0] else []
+    if buoy:
+        periodic.append("OpenWaterProbes")
+    for counter in periodic:
+        name = "GPU/"+counter
+        if name not in rows[0]:
+            raise RuntimeError(f"Missing timestamps for {name}")
         values = sorted(float(row[name] or 0) for row in rows)
         if any(not math.isfinite(v) or v < 0 for v in values):
-            raise RuntimeError("Invalid meter timings")
+            raise RuntimeError(f"Invalid {name} timings")
         active = [v for v in values if v > 0]
         if len(active) < 10:
-            raise RuntimeError("Insufficient meter timings")
+            raise RuntimeError(f"Insufficient {name} timings")
         results[name] = dict(median=round(statistics.median(active), 5),
                              p95=active[math.ceil(.95 * len(active)) - 1], active_frames=len(active))
     return dict(width=width, height=width*3//4, cell_metres=24/width,
@@ -75,6 +83,12 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    if "WaterLab: r.AntiAliasingMethod=" in text:
+        keys = ("r.AntiAliasingMethod","r.TSR.History.ScreenPercentage",
+                "r.Water.SingleLayer.Reflection.Denoising","r.Water.SingleLayer.Reflection.DownsampleFactor",
+                "r.Water.SingleLayer.ShadersSupportVSMFiltering","r.Water.SingleLayer.VSMFiltering",
+                "r.Water.SingleLayer.DepthPrepass")
+        settings["quality"] = {name: float(match(r"WaterLab: "+re.escape(name)+r"=([\d.]+)")[0]) for name in keys}
     if "WaterLab: r.Shadow.Virtual." in text:
         settings["virtual_shadows"] = bool(int(match(r"WaterLab: r\.Shadow\.Virtual\.Enable=([01])")[0]))
         settings["non_nanite_hzb"] = bool(int(match(r"WaterLab: r\.Shadow\.Virtual\.NonNanite\.UseHZB=([01])")[0]))
@@ -100,6 +114,9 @@ def metadata(path):
     if scene=="Survey":
         load,length,beam,head,speed,spray=map(float,match(
             r"WaterLab: Launch load=([01]) length=([\d.]+) beam=([\d.]+) head=([\d.]+) speed=([\d.]+) spray=([01])"))
+        if "WaterLab: Flotation" in text:
+            mass,points=match(r"WaterLab: Flotation mass=([\d.]+) litres=[\d.]+ points=(\d+)")
+            settings["buoy"] = dict(mass_kg=float(mass), points=int(points))
         settings.update(wake=bool(load),spray=bool(spray),length_m=length,beam_m=beam,head_m=head,speed_m_s=speed)
     if scene=="Falls":
         rate,duration,contact=map(float,match(r"WaterLab: Falls flow=([\d.]+) duration=([\d.]+) first=([\d.]+)"))
@@ -159,7 +176,7 @@ if __name__ == "__main__":
     else:
         capture, width, output, *log = sys.argv[1:]
         settings = metadata(Path(log[0])) if log else {}
-        summary = profile(Path(capture), int(width), "caustic_strength" in settings)
+        summary = profile(Path(capture), int(width), "caustic_strength" in settings, "buoy" in settings)
         if log:
             summary["settings"] = settings
             summary["substep_slots"] = summary["settings"].pop("substep_slots")

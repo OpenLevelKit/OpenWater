@@ -129,6 +129,7 @@ void AWaterLabHUD::BuildShowcase()
         bNoLoad=FParse::Param(FCommandLine::Get(),TEXT("WaterNoLoad"));
         Domain->bWakeSpray=!FParse::Param(FCommandLine::Get(),TEXT("WaterNoSpray"));
         BuildLaunch();
+        if (FParse::Param(FCommandLine::Get(),TEXT("WaterBuoy"))) BuildBuoy();
         UpdateLaunch();
     }
     bDive=IsCoast() && FParse::Param(FCommandLine::Get(),TEXT("WaterDive"));
@@ -181,6 +182,11 @@ void AWaterLabHUD::FrameShowcase()
         {{-1098,-360,171},{-736,0,0},{154,-216,-42},75},
         {{-580,0,1292},{-746,0,0},{-112,85,-147},71},
         {{-289,411,141},{-729,0,18},{-130,160,-51},67}};
+    static const FShot Buoy[]={
+        {{-359,-133,98},{-638,25,24},{-43,132,-51},62},
+        {{-443,318,75},{-638,42,19},{49,-182,-35},63},
+        {{-575,-49,512},{-655,23,7},{-155,109,-269},66},
+        {{-897,193,65},{-628,30,21},{59,-164,-19},61}};
     static const FShot Inlet[]={
         {{883,-130,318},{-113,80,-32},{-183,95,-73},75},
         {{510,-3,103},{-195,-125,-18},{-155,-21,-41},71},
@@ -200,7 +206,7 @@ void AWaterLabHUD::FrameShowcase()
         case EShowcase::Falls: Shots=Falls; break;
         case EShowcase::Shore: Shots=Shore; break;
         case EShowcase::Inlet: Shots=Inlet; break;
-        case EShowcase::Survey: Shots=Survey; break;
+        case EShowcase::Survey: Shots=FloatingBody ? Buoy : Survey; break;
         default: break;
     }
     const FShot& Camera=bDive ? Dive[Shot] : Shots[Shot];
@@ -211,7 +217,7 @@ void AWaterLabHUD::FrameShowcase()
     if (bDive) T=FMath::SmoothStep(0.f,1.f,T);
     const FVector Eye=Camera.Eye+T*Camera.Travel;
     FVector Target=Camera.Target;
-    if (Showcase==EShowcase::Survey && !bDive && Launch)
+    if (Showcase==EShowcase::Survey && !bDive && Launch && !FloatingBody)
     {
         if (Shot==1 || Shot==3) Target.Y=.84*Launch->GetRelativeLocation().Y;
         if (Shot==0 && IsReel()) Target.Y+=FMath::Lerp(-68.f,180.f,T);
@@ -271,7 +277,7 @@ bool AWaterLabHUD::ReadyForCapture()
     // drops and portable meshes. Pad to whole cycles of temporal jitter so
     // the two sides of a comparison start on the same sample.
     const bool bWarmScene=(Showcase==EShowcase::Survey || bPortable) && (Playback==ERun::Capture || IsReel());
-    const int32 Minimum=(Playback==ERun::Delivery || Playback==ERun::Wake || bWarmScene) ? 150 : 8;
+    const int32 Minimum=(Playback==ERun::Delivery || Playback==ERun::Wake || Playback==ERun::Buoyancy || bWarmScene) ? 150 : 8;
     return CaptureWarmup++>=Minimum && Tick%64==0;
 }
 

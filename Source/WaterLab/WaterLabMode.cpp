@@ -32,6 +32,11 @@ void AWaterLabHUD::BeginPlay()
     PlayerOwner->bAutoManageActiveCameraTarget=false;
     PlayerOwner->SetViewTarget(View);
     const TCHAR* Args=FCommandLine::Get();
+    if (FParse::Param(Args,TEXT("WaterFloatTest")))
+    {
+        StartFloatTest(FParse::Param(Args,TEXT("WaterGPU")));
+        return;
+    }
     if (FParse::Param(Args,TEXT("WaterSurvey"))) Showcase=EShowcase::Survey;
     else if (FParse::Param(Args,TEXT("WaterInlet"))) Showcase=EShowcase::Inlet;
     else if (FParse::Param(Args,TEXT("WaterShore"))) Showcase=EShowcase::Shore;
@@ -88,6 +93,7 @@ void AWaterLabHUD::DrawHUD()
 {
     Super::DrawHUD();
     if (!IsValid(Domain) || !Canvas) return;
+    if (bFloatTest) { ++Frames; RecordFloat(); return; }
     if (Showcase!=EShowcase::Lab) { TickShowcase(); return; }
     static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven};
     for (int32 I=0;I<7;++I)

@@ -13,6 +13,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
+from check_float import drop, response
 from check_falls import FRAMES, ledger
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
@@ -54,6 +55,41 @@ class ValidationTests(unittest.TestCase):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_float_drop(self):
+        def trace():
+            yield "WaterLab: Flotation mass=16.75516 litres=33.510322 points=1 gravity=9.8 resident=1"
+            yield "WaterLab: Concurrent probe depth=1.000000"
+            for i in range(1,271):
+                x = 0 if i<=240 else 2 if i<=255 else 4
+                z = .5 if i==1 else -.15 if i==20 or x else 0
+                yield (f"WaterLab: Float frame={i} x={x} y=0 z={z} tilt=0 seconds=0 age=0 "
+                       f"sampled={int(x!=4)} wet={int(not x)} litres={0 if x else 16.755} fz={0 if x else 164.2}")
+        log = "\n".join(trace())
+        self.assertEqual(drop(log,True)["minimum_z_m"],-.15)
+        for old,new in [("depth=1","depth=0"),("age=0","age=4"),("fz=164.2","fz=30"),
+                        ("litres=0 fz=0","litres=2 fz=1"),("wet=1","wet=nan")]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                drop(log.replace(old,new),True)
+
+    def test_buoy_response(self):
+        lines = ["WaterLab: Flotation mass=14.47646 litres=28.952917 points=4 gravity=9.8 resident=1",
+                 "WaterLab: Launch load=1 speed=4"]
+        for i in range(1,181):
+            lines.append(f"WaterLab: Float frame={i} x=-6 y=0 z=0.0 tilt=0 seconds={max(0,i-3)/30} "
+                         "age=2 sampled=4 wet=4 litres=14.47646 fz=141.87")
+        flat = "\n".join(lines)
+        wake = flat.replace("frame=90 x=-6 y=0 z=0.0 tilt=0","frame=90 x=-6 y=0 z=0.04 tilt=3")
+        self.assertEqual(response(wake,True)["peak_heave_m"],.04)
+        self.assertEqual(response(flat.replace("load=1","load=0"),False)["peak_heave_m"],0)
+        with self.assertRaisesRegex(ValueError,"failed to move"):
+            response(flat,True)
+        with self.assertRaisesRegex(ValueError,"Lost support"):
+            response(wake.replace("sampled=4 wet=4","sampled=0 wet=0",2),True)
+        with self.assertRaisesRegex(ValueError,"Motion without"):
+            response(wake.replace("load=1","load=0"),False)
+        with self.assertRaisesRegex(ValueError,"clock"):
+            response(wake.replace("seconds=0.","seconds=50."),True)
+
     def test_motion_and_waterline(self):
         # A large and lasting change during a dive should pass. A flash,
         # blank frame or repeated section from the encoder should fail.
@@ -128,6 +164,16 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(summary["milliseconds"]["GPUTime"], {"median":219.5,"p95":327})
             self.assertEqual(summary["milliseconds"]["GameThreadTime"], {"median":219.5,"p95":327})
             self.assertEqual(summary["milliseconds"]["GPU/OpenWaterMeter"], {"median":220,"p95":328,"active_frames":30})
+            with self.assertRaisesRegex(RuntimeError,"Buoyancy"):
+                profile(path,384,buoy=True)
+            with path.open("w",newline="") as stream:
+                writer = csv.writer(stream)
+                writer.writerow([*names,"OpenWater/Buoyancy","GPU/OpenWaterProbes"])
+                for index in range(340):
+                    writer.writerow([1]*len(names)+[.012,.008 if index%3==0 else 0])
+            times = profile(path,384,buoy=True)["milliseconds"]
+            self.assertEqual(times["GPU/OpenWaterProbes"], {"median":.008,"p95":.008,"active_frames":80})
+            self.assertEqual(times["OpenWater/Buoyancy"]["median"],.012)
 
     def test_matched_runs(self):
         normal = {"settings":{"scene":"Shore","output":[2560,1440]},

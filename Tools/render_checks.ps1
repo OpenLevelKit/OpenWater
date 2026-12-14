@@ -36,6 +36,7 @@ function Assert-WaterLabRender {
         [int]$DiveHeight,
         [switch]$NoView,
         [switch]$NoBed,
+        [switch]$Buoy,
         [switch]$NoLoad,
         [switch]$NoSpray,
         [string]$Waves='Rolling'
@@ -75,6 +76,7 @@ function Assert-WaterLabRender {
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Inlet') { $Checks+='Inlet supply=' }
     if ($Scene -eq 'Survey') {
+        if ($Buoy) { $Checks+='Flotation mass=* points=4 * resident=1' }
         $Checks+="Launch load=$([int](!$NoLoad))"
         $Spray=[int](!$NoLoad -and !$NoSpray)
         if ($Trace -notmatch "WaterLab: Launch load=[01] .* spray=$Spray") { throw "Check survey spray in $Log" }

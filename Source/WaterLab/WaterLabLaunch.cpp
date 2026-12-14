@@ -1,5 +1,6 @@
 #include "WaterLabMode.h"
 #include "OpenWaterDomain.h"
+#include "OpenWaterBuoyancyComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -26,7 +27,7 @@ const FFinish Steel{{161,176,181},.25f,.86f};
 const FFinish Glass{{32,64,81},.095f,.3f};
 const FFinish Keel{{18,49,65},.29f};
 
-struct FLaunchMesh
+struct FMarineMesh
 {
     TArray<FVector> Points,Normals;
     TArray<FVector2D> UV;
@@ -76,6 +77,74 @@ struct FLaunchMesh
         }
     }
 
+    UProceduralMeshComponent* Attach(AActor* Owner,UMaterialInterface* Material) const
+    {
+        auto* Mesh=NewObject<UProceduralMeshComponent>(Owner);
+        Mesh->SetupAttachment(Owner->GetRootComponent());
+        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        Mesh->SetCanEverAffectNavigation(false);
+        Mesh->CreateMeshSection_LinearColor(0,Points,Indices,Normals,UV,Colors,{},false);
+        Mesh->SetMaterial(0,Material);
+        Mesh->RegisterComponent();
+        return Mesh;
+    }
+};
+
+struct FBuoyMesh : FMarineMesh
+{
+    // Turn a cross section around local Z. Increasing height gives an
+    // outward-facing side, decreasing radius gives a lid.
+    void Band(double Z0,double R0,double Z1,double R1,FFinish Paint)
+    {
+        const FVector Up=FVector::UpVector;
+        FVector A(1,0,0);
+        for (int32 I=1;I<=48;++I)
+        {
+            const double Angle=UE_TWO_PI*I/48.;
+            const FVector B(FMath::Cos(Angle),FMath::Sin(Angle),0);
+            Panel(A*R0+Up*Z0,B*R0+Up*Z0,B*R1+Up*Z1,A*R1+Up*Z1,A*(Z1-Z0)+Up*(R0-R1),Paint);
+            A=B;
+        }
+    }
+
+    void Build()
+    {
+        const FFinish Signal{{249,62,14},.33f}, Stripe{{243,233,208},.23f}, Lens{{250,154,25},.16f};
+        Band(-32,.1,-32,6,Keel);
+        Band(-32,6,-15,11,Keel);
+        Band(-15,11,-9,27,Signal);
+        Band(-9,27,4,31,Signal);
+        Band(4,31,5,32,Rubber);
+        Band(5,32,7,32,Rubber);
+        Band(7,32,8,31,Rubber);
+        Band(8,31,12,29,Signal);
+        Band(12,29,14,25,Signal);
+        Band(14,25,14,9,Signal);
+        Band(14,9,18,7,Steel);
+        Band(18,7,26,6,Signal);
+        Band(26,6,36,6,Stripe);
+        Band(36,6,46,6,Signal);
+        Band(46,6,47,7,Rubber);
+        Band(47,7,49,7,Rubber);
+        Band(49,7,49,4,Lens);
+        Band(49,4,55,4,Lens);
+        Band(55,4,56,.1,Steel);
+        for (int32 I=0;I<8;++I)
+        {
+            const double Angle=UE_TWO_PI*I/8.;
+            const FVector D(FMath::Cos(Angle),FMath::Sin(Angle),0);
+            const FVector Z=FVector::UpVector;
+            Rod(16*D+14*Z,16*D+15*Z,.8,Steel);
+            if (I%2==0) Rod(21*D+14*Z,5*D+26*Z,.65,Steel);
+            if (I%2==1) Rod(5.5*D+48*Z,5.5*D+56*Z,.36,Steel);
+        }
+        Rod({0,0,55},{0,0,77},.42,Rubber);
+        Box({0,0,77},{.8,.8,1.5},Signal);
+    }
+};
+
+struct FLaunchMesh : FMarineMesh
+{
     // Horizontal profiles with quarter-circle corners let the windows
     // rake inwards while keeping the sill, seals and roof watertight.
     struct Profile
@@ -208,18 +277,34 @@ void AWaterLabHUD::BuildLaunch()
     LaunchMID=UMaterialInstanceDynamic::Create(Paint,this);
     LaunchMID->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
     LaunchMID->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
-    Launch=NewObject<UProceduralMeshComponent>(Domain);
-    Launch->SetupAttachment(Domain->GetRootComponent());
-    Launch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    Launch->SetCanEverAffectNavigation(false);
-    Launch->SetBoundsScale(1.5f);
     FLaunchMesh Hull;
     Hull.Build();
-    Launch->CreateMeshSection_LinearColor(0,Hull.Points,Hull.Indices,Hull.Normals,Hull.UV,Hull.Colors,{},false);
-    Launch->SetMaterial(0,LaunchMID);
-    Launch->RegisterComponent();
+    Launch=Hull.Attach(Domain,LaunchMID);
+    Launch->SetBoundsScale(1.5f);
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Launch load=%d length=%.3f beam=%.3f head=%.3f speed=%.3f spray=%d"),
         !bNoLoad,HullLength,HullBeam,PressureHead,2*HalfRun/TripSeconds,int32(Domain->bWakeSpray && !bNoLoad));
+}
+
+void AWaterLabHUD::BuildBuoy()
+{
+    auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/WaterLab/Materials/M_Buoy"));
+    if (!Paint)
+    {
+        UE_LOG(LogTemp,Error,TEXT("WaterLab: Missing buoy finish"));
+        return;
+    }
+    TArray<FOpenWaterSphere> Supports;
+    for (int X:{-1,1})
+        for (int Y:{-1,1})
+        {
+            auto& Sphere=Supports.AddDefaulted_GetRef();
+            Sphere.OffsetCm=FVector(13*X,13*Y,0);
+            Sphere.RadiusMetres=.12f;
+        }
+    if (!SpawnFloat(FVector(100*ChannelX+116,25,0),FVector(23,23,18),Supports)) return;
+    FBuoyMesh Marker;
+    Marker.Build();
+    Marker.Attach(FloatingBody,Paint);
 }
 
 void AWaterLabHUD::UpdateLaunch()

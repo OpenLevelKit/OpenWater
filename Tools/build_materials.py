@@ -160,12 +160,20 @@ return max(.45*Base,splash*sampleValue.g*inside);
     link(custom("Daylight","return 1.5*min(C,12);",C=sky),mp.MP_EMISSIVE_COLOR)
     finish()
 
-def launch():
-    begin("M_Launch")
+def paint():
     link(node("VertexColor"),mp.MP_BASE_COLOR)
     uv=node("TextureCoordinate")
     link(custom("Paint roughness","return Finish.x;",1,Finish=uv),mp.MP_ROUGHNESS)
     link(custom("Metal","return Finish.y;",1,Finish=uv),mp.MP_METALLIC)
+
+def buoy():
+    begin("M_Buoy")
+    paint()
+    finish()
+
+def launch():
+    begin("M_Launch")
+    paint()
     rt=lib.load_asset(plugin+"/RT_Field")
     def texture(label):
         return node("TextureObjectParameter",parameter_name=label,texture=rt,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
@@ -452,7 +460,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"launch":launch,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

@@ -50,6 +50,8 @@ These are regression measurements. The strong resolution dependence matters when
 
 ## Play Survey Launch
 
+See [floating bodies](Buoyancy.md) for an independent physics marker that responds to the wake and a paired video test against the pressure-free launch.
+
 On Windows, use **Play Survey Launch.cmd** after cooking, or start the current source build in PowerShell.
 
 ```powershell

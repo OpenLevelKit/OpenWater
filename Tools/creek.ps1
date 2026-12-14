@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake')][string]$Action='Play',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy')][string]$Action='Play',
     [ValidateSet('Creek','Shore','Falls','Inlet','Survey')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
@@ -10,6 +10,8 @@ param(
     [switch]$NoBed,
     [switch]$NoLoad,
     [switch]$NoSpray,
+    [switch]$Buoy,
+    [switch]$Record,
     [switch]$Vulkan,
     [switch]$Caustics,
     [switch]$Portable,
@@ -28,6 +30,7 @@ $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
     if ($MobilePreview) { $Portable=$true }
+    if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
     if ($Portable -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Effects' -or $Vulkan -or
         $Caustics -or $Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves'))) {
@@ -35,7 +38,7 @@ try {
     }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Exchange='Inlet'; Wake='Survey'}[$Action]
+    $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
     if ($Regression -and $Caustics) { throw 'Caustics supports Play, Capture, Reel, Compare, Effects and Profile.' }
     if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
     if ($Regression) {
@@ -47,6 +50,10 @@ try {
     if ($Underwater -and $Action -eq 'Reel' -and (($NoView -and !$SampleFrames.Count) -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'The dive film sets its own camera heights. Use SampleFrames for a NoView control.' }
     if (!$Underwater -and ($NoView -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'Use Underwater with EyeCM or NoView.' }
     if ($NoBed -and (!$Underwater -or $NoView)) { throw 'Use NoBed with the underwater view enabled.' }
+    if ($Action -eq 'Buoyancy') { $Buoy=$true }
+    if ($Buoy -and ($Scene -ne 'Survey' -or $Action -notin 'Buoyancy','Play','Capture','Profile','Reel')) {
+        throw 'Buoy supports Survey Play, Capture, Profile and Reel, or the Buoyancy test.'
+    }
     if ($NoLoad -and $NoSpray) { throw 'NoLoad already disables spray.' }
     if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
     $NeedsBeach=$Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves')
@@ -84,6 +91,7 @@ try {
     }
     if ($Scene -eq 'Survey') {
         if ($Action -eq 'Profile' -and ($Widths | Where-Object { $_ -lt 96 })) { throw 'Survey requires width 96 or higher for four cells across the beam.' }
+        if ($Buoy) { $Options+='-WaterBuoy' }
         if ($NoLoad) { $Options+='-WaterNoLoad' }
         if ($NoSpray) { $Options+='-WaterNoSpray' }
     }
@@ -103,6 +111,8 @@ try {
     elseif ($Portable) { $OutputDir+='/Portable' }
     if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($Caustics) { $OutputDir+='/Projected' }
+    if ($Buoy) { $OutputDir+='/Buoy' }
+    if ($Record) { $OutputDir+='/Film' }
     if ($NoLoad) { $OutputDir+='/NoLoad' }
     if ($NoSpray) { $OutputDir+='/NoSpray' }
     if ($Action -eq 'Dive') { $OutputDir+='/Dive' }
@@ -126,6 +136,38 @@ try {
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView; $Settings.NoBed=$NoBed }
+    if ($Buoy) { $Settings.Buoy=$true }
+    if ($Action -eq 'Buoyancy') {
+        $Check=@()
+        if ($Record) {
+            New-Item -ItemType Directory -Force Saved/BuoyFilm | Out-Null
+            $Check+='--film'
+        }
+        foreach ($Case in 'CPU','GPU','Control','Wake') {
+            $Tank=$Case -in 'CPU','GPU'
+            if ($Tank) { $Extra=@('-WaterFloatTest') } else { $Extra=@('-WaterBuoyTest') }
+            if ($Case -eq 'GPU') { $Extra+='-WaterGPU' }
+            if ($Record -and !$Tank) { $Extra+='-WaterFloatFilm' }
+            $Start=[DateTime]::UtcNow
+            if ($Case -eq 'Control') { $Extra+='-WaterNoLoad' }
+            $Log="$OutputDir/$Case.log"
+            & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra > $Log 2>&1
+            if ($LASTEXITCODE) { throw "See $Log" }
+            if ($Tank) { Assert-WaterLabBackend -Log $Log }
+            else { Assert-WaterLabRender @Settings -Log $Log -NoLoad:($Case -eq 'Control') }
+            if ($Record -and !$Tank) {
+                foreach ($Index in 1..180) {
+                    $Path="Saved/BuoyFilm/Frame{0:D4}.png" -f $Index
+                    if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
+                }
+                ffmpeg -v error -xerror -y -framerate 30 -start_number 1 -i Saved/BuoyFilm/Frame%04d.png -frames:v 180 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Case.mp4
+                if ($LASTEXITCODE) { throw "Failed to encode $Case" }
+            }
+        }
+        python Tools/check_float.py @Check
+        if ($LASTEXITCODE) { throw 'Buoyancy regression failed' }
+        return
+    }
     if ($Action -eq 'Wake') {
         foreach ($Case in 'SurveySeries','SurveyControl','SurveyNoSpray') {
             $Control=$Case -eq 'SurveyControl'

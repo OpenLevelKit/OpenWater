@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>In the wake · OpenWater</title>
+<style>
+:root { color-scheme:dark; font:16px/1.45 system-ui,sans-serif; background:#071515; color:#e3f1ef; --water:#7de1ca; --tilt:#ffba72; --line:#294241; --muted:#a6bbb9 }
+* { box-sizing:border-box }
+body { margin:auto; padding:clamp(14px,3vw,46px); max-width:1690px }
+h1 { font-size:clamp(28px,3.6vw,52px); font-weight:500; letter-spacing:-.05em; margin:3px 0 0 }
+small { color:var(--water); text-transform:uppercase; letter-spacing:.15em; font-size:.75rem; font-weight:600 }
+header,nav,.controls,.reading { display:flex; align-items:center; gap:12px }
+header { flex-wrap:wrap; justify-content:space-between; margin-bottom:20px }
+button { font:inherit; border-radius:7px; border:1px solid var(--line); padding:9px 16px; cursor:pointer; background:#122727; color:inherit }
+button:hover { border-color:var(--water) }
+button[aria-pressed="true"],#play { color:#052520; background:var(--water); border-color:transparent; font-weight:600 }
+button:disabled { opacity:.52; cursor:wait }
+nav { gap:5px; flex-wrap:wrap }
+nav span { margin-right:6px }
+main { display:grid; grid-template-columns:minmax(0,2.55fr) minmax(280px,1fr); gap:clamp(18px,2.5vw,40px) }
+video { width:100%; aspect-ratio:16/9; border-radius:10px; background:#112725; display:block }
+video[hidden] { display:none }
+.controls { margin-top:13px }
+#play { width:6em }
+#seek { accent-color:var(--water); min-width:0; flex:1 }
+output,b { font-variant-numeric:tabular-nums }
+output { color:var(--muted); font-size:.9rem }
+aside { display:flex; flex-direction:column; gap:16px }
+.reading { justify-content:space-between; align-items:baseline }
+b { font-size:clamp(21px,2vw,32px); font-weight:500; letter-spacing:-.025em }
+.chart { padding-top:6px; border-top:1px solid var(--line) }
+#heave { color:var(--water) }
+#angle { color:var(--tilt) }
+svg { width:100%; height:clamp(84px,7vw,129px); overflow:visible; display:block; cursor:crosshair }
+polyline,line { stroke:currentColor; stroke-width:1.7px; vector-effect:non-scaling-stroke; fill:none }
+.ghost { stroke:#4c6561; stroke-width:1.1px }
+.zero { stroke:#42625d; stroke-width:1px; stroke-dasharray:3 4 }
+.cursor { stroke:#d5ebe6; stroke-width:1px }
+footer { border-top:1px solid var(--line); margin-top:23px; padding-top:16px; display:flex; gap:24px; justify-content:space-between }
+p { margin:0; max-width:84ch; color:var(--muted); font-size: .94rem }
+a { color:var(--water); white-space:nowrap }
+@media(max-width:900px) {
+  main { grid-template-columns:1fr }
+  aside { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+  aside p { grid-column:span 2 }
+  .reading,footer { flex-wrap:wrap; gap:3px 10px }
+  .reading { font-size:.88rem }
+  footer { gap:12px }
+}
+</style>
+</head>
+<body>
+<header>
+<div><small>OpenWater / Survey Launch</small><h1>In the wake</h1></div>
+<nav aria-label="Choose recording"><span>Hull pressure</span>
+<button id="on" aria-pressed="true">On</button><button id="off" aria-pressed="false">Off</button></nav>
+</header>
+<main>
+<section aria-label="Recorded experiment">
+<video id="Wake" muted playsinline preload="auto" src="Wake.mp4" aria-label="With the moving pressure field"></video>
+<video id="Control" muted hidden playsinline preload="auto" src="Control.mp4" aria-label="Without pressure or spray"></video>
+<div class="controls">
+<button id="play" disabled>Play</button>
+<input type="range" min="0" max="179" value="0" id="seek" step="1" aria-label="Film frame">
+<output id="time">0.00 s</output>
+</div>
+</section>
+<aside>
+<div class="chart">
+<div class="reading">Height above rest <b id="z"></b></div>
+<svg id="heave" viewBox="0 0 360 106" preserveAspectRatio="none" role="img" aria-label="Buoy height during the six second pass"></svg>
+</div>
+<div class="chart">
+<div class="reading">Tilt <b id="roll"></b></div>
+<svg id="angle" viewBox="0 0 360 106" preserveAspectRatio="none" role="img" aria-label="Buoy tilt relative to vertical"></svg>
+</div>
+<div class="reading">Immersed volume <b id="volume"></b></div>
+<div class="reading">Sample age <b id="lag"></b></div>
+<p>Pause and switch pressure to compare the same frame. Select a point on either trace to jump there. The gray trace shows the other run.</p>
+</aside>
+</main>
+<footer>
+<p>UE 5.9 · Six seconds at 30 frames per second. The launch follows the same route twice. With pressure off, the hull produces no wake or spray. Four submerged supports drive the buoy in Chaos. The buoy has no feedback into the water.</p>
+<a href="../../../../Docs/Buoyancy.md">Experiment notes ↗</a>
+</footer>
+<script id="data" type="application/json">__SERIES__</script>
+<script>
+const by=id=>document.getElementById(id);
+const series=JSON.parse(by('data').textContent);
+const count=series.Wake.length, last=count-1, fps=30;
+const seek=by('seek'), play=by('play');
+seek.max=last;
+let film=by('Wake'), current=-1, ready=false, request=0;
+const point=i=>360*i/last;
+function plot(id,k,signed) {
+  const svg=by(id);
+  const extent=Math.max(.01,...Object.values(series).flatMap(rows=>rows.map(row=>Math.abs(row[k]))));
+  const zero=signed?53:100;
+  const line=name=>series[name].map((r,i)=>[point(i),zero-(zero-6)*r[k]/extent].join(',')).join(' ');
+  const other=film.id==='Wake'?'Control':'Wake';
+  svg.innerHTML='<line class="zero" x2="360" y1="'+zero+'" y2="'+zero+'"/>'+
+    '<polyline class="ghost" points="'+line(other)+'"/><polyline points="'+line(film.id)+'"/>'+
+    '<line class="cursor" y2="106"/>';
+  svg.onclick=e=>{touched=true; jump(Math.round(last*(e.clientX-svg.getBoundingClientRect().left)/svg.clientWidth))};
+}
+function display(i) {
+  if(current===i) return;
+  current=i;
+  seek.value=i;
+  by('time').textContent=(i/fps).toFixed(2)+' s';
+  const [z,tilt,litres,lag]=series[film.id][i];
+  by('z').textContent=z.toFixed(2)+' cm';
+  by('roll').textContent=tilt.toFixed(1)+'°';
+  by('volume').textContent=litres.toFixed(2)+' L';
+  by('lag').textContent=lag+' frames';
+  document.querySelectorAll('.cursor').forEach(el=>el.setAttribute('transform','translate('+point(i)+' 0)'));
+}
+function jump(i) {
+  film.pause();
+  i=Math.max(0,Math.min(last,i));
+  film.currentTime=(i+.25)/fps;
+  display(i);
+}
+function choose(next) {
+  const running=!film.paused, frame=Math.max(0,current);
+  film.pause(); film.hidden=true;
+  film=by(next); film.hidden=false;
+  by('on').setAttribute('aria-pressed',next==='Wake');
+  by('off').setAttribute('aria-pressed',next==='Control');
+  plot('heave',0,true); plot('angle',1,false);
+  current=-1;
+  jump(frame);
+  if(running) film.play();
+}
+function tick() {
+  if(film.paused) return;
+  display(Math.min(last,Math.floor(fps*film.currentTime)));
+  request=requestAnimationFrame(tick);
+}
+function init(){
+  if(ready || ![by('Wake'),by('Control')].every(v=>v.readyState>=1)) return;
+  ready=true;
+  play.disabled=false;
+  choose('Wake');
+  const height=series.Wake.map(r=>Math.abs(r[0]));
+  jump(height.indexOf(Math.max(...height)));
+}
+for(const v of [by('Wake'),by('Control')]) {
+  v.onloadedmetadata=init;
+  v.onplay=()=>{if(v===film){cancelAnimationFrame(request);play.textContent='Pause';tick()}};
+  v.onpause=()=>{if(v===film)play.textContent='Play'};
+  v.onended=()=>{if(v===film){display(last);play.textContent='Replay'}};
+  v.onerror=()=>{by('time').textContent='Video unavailable'};
+}
+let touched=false;
+play.onclick=()=>{
+  if(!film.paused) { film.pause(); return }
+  if(!touched || current===last) jump(0);
+  touched=true; film.play();
+};
+seek.oninput=()=>{touched=true; jump(Number(seek.value))};
+by('on').onclick=()=>choose('Wake');
+by('off').onclick=()=>choose('Control');
+init();
+</script>
+</body>
+</html>

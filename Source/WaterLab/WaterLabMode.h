@@ -28,7 +28,7 @@ private:
     int32 Frames=0;
     int32 Shot=0;
     enum class EShowcase { Lab,Creek,Falls,Shore,Inlet,Survey };
-    enum class ERun { Play,Capture,Reel,Profile,Swash,Delivery,Exchange,Wake };
+    enum class ERun { Play,Capture,Reel,Profile,Swash,Delivery,Exchange,Wake,Buoyancy };
     EShowcase Showcase=EShowcase::Lab;
     ERun Playback=ERun::Play;
     bool IsCoast() const { return Showcase==EShowcase::Shore || Showcase==EShowcase::Inlet || Showcase==EShowcase::Survey; }
@@ -45,8 +45,15 @@ private:
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> LaunchMID;
     static FBox2D SurveyClearance();
     void BuildLaunch();
+    void BuildBuoy();
     void UpdateLaunch();
     void CheckWake();
+    UPROPERTY() TObjectPtr<AActor> FloatingBody;
+    bool bFloatTest=false, bFloatFilm=false;
+    int32 FloatTicket=0;
+    bool SpawnFloat(FVector LocalCm,FVector HalfSizeCm,const TArray<struct FOpenWaterSphere>& Supports);
+    void StartFloatTest(bool GPU);
+    void RecordFloat();
     FWaterLabLighting Lighting;
     bool bSunset=false;
     int32 WaveIndex=0;

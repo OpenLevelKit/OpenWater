@@ -23,7 +23,9 @@ const TCHAR* AWaterLabHUD::ShowcaseName() const
 void AWaterLabHUD::SelectPlayback()
 {
     const TCHAR* Args=FCommandLine::Get();
+    bFloatFilm=FParse::Param(Args,TEXT("WaterFloatFilm"));
     if (Showcase==EShowcase::Survey && FParse::Param(Args,TEXT("WaterWakeTest"))) Playback=ERun::Wake;
+    else if (Showcase==EShowcase::Survey && FParse::Param(Args,TEXT("WaterBuoyTest"))) Playback=ERun::Buoyancy;
     else if (Showcase==EShowcase::Inlet && FParse::Param(Args,TEXT("WaterExchange"))) Playback=ERun::Exchange;
     else if (Showcase==EShowcase::Falls && FParse::Param(Args,TEXT("WaterDelivery"))) Playback=ERun::Delivery;
     else if (Showcase==EShowcase::Shore && FParse::Param(Args,TEXT("WaterSwash"))) Playback=ERun::Swash;
@@ -66,7 +68,10 @@ void AWaterLabHUD::RecordShowcase()
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Caustics projected=%d strength=%.3f"),Domain->CausticField ? 1 : 0,Domain->CausticStrength);
         for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
             TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite"),
-            TEXT("r.Shadow.Virtual.Enable"),TEXT("r.Shadow.Virtual.NonNanite.UseHZB")})
+            TEXT("r.AntiAliasingMethod"),TEXT("r.TSR.History.ScreenPercentage"),
+            TEXT("r.Water.SingleLayer.Reflection.Denoising"),TEXT("r.Water.SingleLayer.Reflection.DownsampleFactor"),
+            TEXT("r.Water.SingleLayer.ShadersSupportVSMFiltering"),TEXT("r.Water.SingleLayer.VSMFiltering"),
+            TEXT("r.Water.SingleLayer.DepthPrepass"),TEXT("r.Shadow.Virtual.Enable"),TEXT("r.Shadow.Virtual.NonNanite.UseHZB")})
         {
             if (auto* Setting=IConsoleManager::Get().FindConsoleVariable(CVar))
                 UE_LOG(LogTemp,Display,TEXT("WaterLab: %s=%s"),CVar,*Setting->GetString());
@@ -90,6 +95,7 @@ void AWaterLabHUD::RecordShowcase()
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite wet instances %d/%d, resident=%d, time=%.4f, volume=%.4f"),
             Props.X,Props.Y,Info.bResident,Info.Seconds,Info.Litres);
     }
+    if (Playback==ERun::Buoyancy) { RecordFloat(); return; }
     if (Playback==ERun::Wake) { CheckWake(); return; }
     if (Playback==ERun::Exchange) { CheckExchange(); return; }
     if (Playback==ERun::Delivery) { CheckDelivery(); return; }
