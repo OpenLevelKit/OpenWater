@@ -95,12 +95,14 @@ On a desktop deferred renderer, when the search misses and the scene depth lies 
 Run the moving checks separately with FFmpeg after building WaterLab.
 
 ```powershell
-./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,95,97,99,100,103,105,150,306,345,419,420
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,95,97,99,100,103,105,150,306,345,417,418,419,420,421,422
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -NoView -SampleFrames 82,95,97,99,100,103,105
 python Tools/check_dive.py --samples
 ```
 
-At 320 × 180, the test reads a 124 × 17 region starting at (26, 92) in the sunset ascent. It checks contrast and absorption and allows up to 30 samples with green above 140. Frames 419 and 420 initially had 221 and 420 bright samples. Both had zero with the shading check. The full film and the sampled sequence use the same camera path, wave history and 30 fps clock.
+At 320 × 180, the test reads a 124 × 17 region starting at (26, 92) during the sunset ascent. A change in wind can bring the eye out of the wave a frame or two earlier. In frames 417–422 the test follows the sunlit region down from row 72 to row 92. It expects one transition and checks the final two frames before the strip breaks the surface. A bright line inside the water cannot trigger the transition on its own.
+
+The strip must retain contrast and blue absorption. It can contain at most 30 samples with green above 140 per frame. In the original recording the test selects frames 419 and 420, with 221 and 420 bright samples. With the shading fix both had zero. The full film and the sampled sequence use the same camera path, wave history and 30 fps clock.
 
 For this change we profiled the rolling cove on Windows, D3D12 SM6, UE 5.9.0 build 61469031, desktop GPU. The grid was 384 × 288 at native 1920 × 1080, TSR history 200%. Each cell lists the median of three run medians and the median of their p95 values, in milliseconds. Each run measured 240 frames after 100 warm-up frames. We reversed the build order on the second pair.
 

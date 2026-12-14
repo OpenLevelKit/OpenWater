@@ -124,6 +124,27 @@ def check_exit(frame):
     return bright
 
 
+def check_ascent(frames):
+    """Check the same underwater strip until the moving surface covers it."""
+    if set(frames)!=set(ASCENT_FRAMES):
+        raise ValueError("Missing waterline ascent frames")
+
+    def exposed(frame):
+        # Sunlit sky and its reflection lack the blue cast of this water.
+        # Follow a continuous region from above. A bright streak lower in
+        # the water must not count as a transition to air.
+        for y in range(72,93):
+            row = patch(frame,26,y,124,1)
+            if sum(b-r<45 for r,b in zip(row[::3],row[2::3]))<100:
+                return False
+        return True
+
+    above = [n for n in ASCENT_FRAMES if exposed(frames[n])]
+    if not above or len(above)>len(ASCENT_FRAMES)-2 or above!=list(range(above[0],ASCENT_FRAMES.stop)):
+        raise ValueError(f"Expected one sunset waterline crossing ({above})")
+    return {n:check_exit(frames[n]) for n in range(above[0]-2,above[0])}
+
+
 def check_reflection(control, reflected):
     # Frame 82 looks up through the interface. Check the reflection under
     # the crest and the unobstructed sky, which should stay unchanged.
@@ -172,8 +193,10 @@ def check_reel(bottom, surfacing, submerged):
 CREST_ROWS = {298:577, 306:603}
 PORTABLE_EXIT = {418:(73,85),419:(108,121),420:(141,158)}
 WINDOW_FRAMES = (95,97,99,100,103,105)
-DIVE_FRAMES = (82,*WINDOW_FRAMES,150,306,345,419,420)
-PORTABLE_FRAMES = tuple(sorted(set(DIVE_FRAMES).union(CREST_ROWS,PORTABLE_EXIT)))
+ASCENT_FRAMES = range(417,423)
+COMMON_FRAMES = (82,*WINDOW_FRAMES,150,306,345)
+DIVE_FRAMES = (*COMMON_FRAMES,*ASCENT_FRAMES)
+PORTABLE_FRAMES = tuple(sorted(set(COMMON_FRAMES).union(CREST_ROWS,PORTABLE_EXIT)))
 
 
 def check_grazing(pixels):
@@ -242,7 +265,7 @@ def film_checks(frames,portable):
         result["crest_spikes"] = {f:crest_frame(file(f),row) for f,row in CREST_ROWS.items()}
         result["exit_rows"] = {f:check_portable_exit(read_frame(file(f)),f) for f in PORTABLE_EXIT}
     else:
-        result["exit_seam"] = {f:check_exit(read_frame(file(f))) for f in (419,420)}
+        result["exit_seam"] = check_ascent({f:read_frame(file(f)) for f in ASCENT_FRAMES})
     return result
 
 

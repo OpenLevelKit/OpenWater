@@ -13,7 +13,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
-from check_dive import check_precision, waterline_row, check_portable_exit, check_crest, check_grazing, PORTABLE_FRAMES
+from check_dive import ASCENT_FRAMES, check_ascent, check_precision, waterline_row, check_portable_exit, check_crest, check_grazing, PORTABLE_FRAMES
 from check_dive import check_window, WINDOW_FRAMES
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
@@ -1088,6 +1088,26 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             check_exit(field)
         with self.assertRaisesRegex(ValueError,"contrast"):
             check_exit(bytes([18,90,115])*(320*180))
+
+    def test_follow_the_sunset_ascent(self):
+        water = bytes([18,88,110,32,112,125])*(320*90)
+        sky = bytes([210,177,135])*(320*180)
+        def surface(row):
+            return sky[:row*320*3]+water[row*320*3:]
+        for first in (419,420,421,422):
+            frames = {n:surface(max(0,112+40*(n-first))) for n in ASCENT_FRAMES}
+            self.assertEqual(check_ascent(frames),{first-2:0,first-1:0})
+            for n in (first-2,first-1):
+                bad = bytearray(frames[n])
+                start = 3*(102*320+26)
+                bad[start:start+124*3] = bytes([211,180,159])*124
+                with self.assertRaisesRegex(ValueError,"seam"):
+                    check_ascent({**frames,n:bad})
+        with self.assertRaisesRegex(ValueError,"Missing"):
+            check_ascent({419:water})
+        for above in ((),(417,418,419,420,421,422),(418,419,420,421,422),(419,421,422)):
+            with self.assertRaisesRegex(ValueError,"crossing"):
+                check_ascent({n:sky if n in above else water for n in ASCENT_FRAMES})
 
     def test_localized_bed_reflection(self):
         dark = bytes(320*180*3)
