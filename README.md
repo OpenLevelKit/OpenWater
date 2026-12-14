@@ -4,7 +4,7 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 **Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
 
-[Open the seven-film gallery](Docs/gallery.html) or [compare the waterline before and after](Tools/compare.html) in a local browser. Each preview plays offline from the checkout. After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
+[Open the ten-film gallery](Docs/gallery.html) or [compare the waterline before and after](Tools/compare.html) in a local browser. The previews play offline from the checkout. Use the arrows to step through the films. After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
 
 ![Daylight on the beach at Tidepool Cove, rendered in WaterLab with Lumen and Nanite](Docs/tidepool-cove.jpg)
 
@@ -38,11 +38,11 @@ In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in t
 
 In [Fern Falls](Docs/Falls.md), watch a 3.42 m waterfall feed a pool. The same programmable source can dispense a [182 mL pour](Docs/Automation.md) into a sink. The simulation tracks how much water remains in the reservoir, how much is airborne and how much has landed.
 
-In [Survey Launch](Docs/Wakes.md), a 2.44 m survey boat crosses the cove at 4 m/s. Press **C** for the tracking and overhead shots and **S** to toggle droplets. Run `./Tools/creek.ps1 Play -Scene Survey -NoLoad -SkipBuild` to see the identical route with the hull pressure switched off. Add `-Buoy` to follow a [free-floating marker](Docs/Buoyancy.md). Run `./Tools/creek.ps1 Buoyancy -Record -SkipBuild` for matched recordings with measured immersion and tilt.
+In [Survey Launch](Docs/Wakes.md), a 2.44 m survey boat crosses the cove at 4 m/s. Press **C** for the tracking and overhead shots and **S** to toggle droplets. Run `./Tools/creek.ps1 Play -Scene Survey -NoLoad -SkipBuild` to see the identical route with the hull pressure switched off. Add `-Buoy` to follow a [free-floating marker](Docs/Buoyancy.md) or [watch the buoy in the wake](Docs/buoy-motion.webp). Run `./Tools/creek.ps1 Buoyancy -Record -SkipBuild` for matched recordings with measured immersion and tilt.
 
 In the [Sliding Basin](Docs/Motion.md), a carriage starts, brakes and reverses with 126.66 litres on board. Try `./Tools/creek.ps1 Play -Tank -Camera 1` for the measuring window. Add `-NoSlosh` to repeat the same movement with the inertial forces disabled. Press **O** twice to see coffee.
 
-In [Coupled Basins](Docs/Outlets.md), a valve drains the upper tank into a second pool directly below. Press **V** to close or reopen the valve and **R** to refill. Use `./Tools/creek.ps1 Drain` to measure the waterlines against both simulated levels.
+In [Coupled Basins](Docs/Outlets.md), [watch a valve drain](Docs/outlet-motion.webp) the upper tank into a second pool directly below. Press **V** to close or reopen the valve and **R** to refill. Use `./Tools/creek.ps1 Drain` to measure the waterlines against both simulated levels.
 
 In every showcase, [**click** the simulated surface](Docs/Queries.md) to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks, wood and pines between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **K** toggles [GPU-projected sunlight](Docs/Caustics.md) on the bed. **Space** pauses the simulation.
 

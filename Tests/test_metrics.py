@@ -39,8 +39,8 @@ from validate import SUITES, plan, run
 class GalleryTests(unittest.TestCase):
     def test_gallery_previews(self):
         entries = scenes()
-        self.assertIn("tank", entries)
-        self.assertIn("dive", entries)
+        for name in ("tank","dive","outlet","buoy","breakers"):
+            self.assertIn(name,entries)
         for scene in entries.values():
             poster, clip = previews(scene)
             self.assertTrue((DOCS/poster).is_file())

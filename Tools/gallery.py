@@ -21,9 +21,13 @@ def scenes():
         if len(set(s[key] for s in entries)) != len(entries):
             raise ValueError(f"Duplicate gallery {key}")
     for s in entries:
+        review = s.get("review",["NoReflections.png","compare.html"])
+        if (len(review)!=2 or not re.fullmatch(r"(?:[A-Za-z]+/)*[A-Za-z0-9]+\.(png|mp4)",review[0]) or
+                not re.fullmatch(r"(?:[A-Za-z]+/)*(?:compare|index)\.html",review[1])):
+            raise ValueError(f"Invalid comparison target for {s['key']}")
         if (not all(re.fullmatch("[a-z-]+", s[k]) for k in ("key","clip","still")) or
                 not re.fullmatch(r"[A-Za-z]+/(?:[A-Za-z]+/)?OpenWater[A-Za-z]*", s["movie"]) or
-                s.get("option") not in (None, "Tank", "Underwater") or
+                s.get("option") not in (None, "Tank", "Underwater", "Outlet", "Buoy", "Breakers") or
                 not 0 <= s["frame"] < LENGTH * SHOTS or not (DOCS/(s["guide"]+".md")).is_file()):
             raise ValueError(f"Invalid gallery entry {s['key']}")
     return {s["key"]:s for s in entries}

@@ -93,3 +93,23 @@ The inlet acts as a free outlet into a separate system. The copper pipe in Water
 | 16 s | Kept shut | 0 L | 0 cm | −9.20 cm |
 
 In a UE 5.9 D3D12 run, the maximum discrepancy across these ten readings was 1.21 pixels. Taking a whole frame's discharge in one step folded the image above the strainer and showed a second rim in film frame 232. With one, two, three, four, six, eight and sixteen transfers per 1/30 s, the first edge appeared at image rows 427, 446, 457, 461, 464, 465 and 467. Four retained a continuous rim within six pixels of the finest run. The film test checks both its position and the absence of a bright gap.
+
+## GPU cost
+
+```powershell
+./Tools/creek.ps1 Profile -Outlet -Camera 1 -Widths 192 -Runs 3 -SkipBuild
+./Tools/creek.ps1 Profile -ValveClosed -Camera 1 -Widths 192 -Runs 3 -SkipBuild
+```
+
+These timings include a 192 × 144 creek and two 100 × 75 tanks with 1 cm cells. The open case runs four transfer groups per frame. The closed case skips those groups and still steps the water in both tanks. The pass timings for the solver, surfaces and Single Layer Water include the background creek. Both tanks project sunlight. A pilot that recomputed caustics at every slice took 0.0931 ms for that pass.
+
+| GPU pass | Closed median / p95, ms | Open median / p95, ms |
+| --- | ---: | ---: |
+| Outlet | Skipped | 0.0180 / 0.0192 |
+| Solver | 0.1510 / 0.1549 | 0.1557 / 0.1589 |
+| Field and history | 0.0135 / 0.0141 | 0.0135 / 0.0141 |
+| Projected light | 0.0232 / 0.0282 | 0.0232 / 0.0280 |
+| Single Layer Water | 0.1501 / 0.1675 | 0.1488 / 0.1779 |
+| Whole GPU frame | 4.0374 / 5.1304 | 4.0650 / 5.4982 |
+
+Medians of the three run medians and p95 values, with 240 measured frames per run after 100 warm-up frames. UE 5.9.0 build 61469031, Windows D3D12 SM6, desktop GPU, native 1920 × 1080 input. The synchronized snapshot is outside the measurement window. The complete GPU frame includes unrelated passes. Use the outlet row for the cost of the transfer dispatches.

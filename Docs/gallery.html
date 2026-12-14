@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Explore seven in-engine films made with OpenWater, a free MIT-licensed GPU water simulation plugin for Unreal Engine 5.9.">
+<meta name="description" content="Explore ten in-engine films made with OpenWater, a free MIT-licensed GPU water simulation plugin for Unreal Engine 5.9.">
 <title>WaterLab films · OpenWater</title>
 <style>
 :root{color-scheme:light;--paper:#f6f6ef;--ink:#103a36;--muted:#49655e;--line:#cbd5cb;--sea:#066660}
@@ -37,6 +37,12 @@ figcaption{padding-top:17px}
 h2{font:normal clamp(34px,3.25vw,54px)/1.1 Georgia,serif;letter-spacing:-.035em}
 p{max-width:69ch;color:var(--muted);margin-top:8px;font-size:17px}
 nav{display:grid;align-self:start;gap:5px}
+@media(min-width:981px){
+nav{position:relative;overflow-y:auto;scrollbar-gutter:stable;scrollbar-color:#9bb4ac transparent;max-height:min(82vh,calc(40vw + 156px))}
+}
+.pager{display:flex;align-items:center;gap:10px}
+.pager button{display:grid;place-items:center;line-height:1;font-size:22px;background:transparent;border:1px solid var(--line);border-radius:50%;width:37px;height:37px;padding:0 0 4px}
+.pager button:hover{background:#dceae1}
 nav button{display:grid;grid-template-columns:36% 1fr;gap:14px;align-items:center;width:100%;padding:9px;background:none;text-align:left}
 nav button[aria-current=true]{background:#dceae1;box-shadow:inset 3px 0 0 var(--sea)}
 nav img{width:100%;aspect-ratio:16/9;object-fit:cover}
@@ -64,6 +70,9 @@ header a{font-size:13px}
 .brand{font-size:20px;gap:6px}
 .brand svg{width:29px}
 .intro{margin:14px 0 9px}
+.pager{gap:5px}
+.pager button{width:32px;height:32px}
+.intro h1{max-width:52%}
 .row{flex-wrap:wrap;gap:8px}
 h1,.counter,footer{font-size:10px}
 p{font-size:15px}
@@ -88,7 +97,11 @@ h1,.counter{font-size:9px;letter-spacing:.04em}
 </svg>OpenWater</div>
 <div class="actions"><a href="../README.md">Quick start ↗</a><a href="../LICENSE">MIT license ↗</a></div>
 </header>
-<div class="row intro"><h1>WaterLab films &nbsp; / &nbsp; Unreal Engine 5.9</h1><div class="counter" id="counter"></div></div>
+<div class="row intro"><h1>WaterLab films &nbsp; / &nbsp; Unreal Engine 5.9</h1><div class="pager">
+<button id="previous" type="button" aria-label="Previous film">←</button>
+<div class="counter" id="counter"></div>
+<button id="next" type="button" aria-label="Next film">→</button>
+</div></div>
 <div class="layout">
 <figure>
 <div class="stage" id="stage">
@@ -121,12 +134,18 @@ const scenes = [
    "text":"Follow a river through a gap in the rocks. Its flow meets waves entering through the open sea boundary."},
   {"key":"falls","title":"Fern Falls","tag":"Waterfall","still":"fern-falls","clip":"fern","guide":"Falls","movie":"Falls/OpenWaterFalls","frame":44,
    "text":"A 3.42 m drop feeds a forest pool. Look for individual strands in the falling sheet and the plume of aerated water below."},
-  {"key":"dive","title":"Under the surface","tag":"Waterline","still":"surfacing","clip":"dive","guide":"Underwater","movie":"Shore/Dive/OpenWaterDive","frame":298,"option":"Underwater",
+  {"key":"dive","title":"Under the surface","tag":"Waterline","still":"surfacing","clip":"dive","guide":"Underwater","movie":"Shore/Dive/OpenWaterDive","frame":298,"option":"Underwater","review":["NoBed/Samples/Frame0082.png","compare.html"],
    "text":"Cross the waterline in daylight and at sunset. Look back up through the waves and watch the distant rocks fade underwater."},
   {"key":"creek","title":"Forest Creek","tag":"Rapids","still":"forest-creek","clip":"creek","guide":"Rendering","movie":"Creek/OpenWater","frame":44,
    "text":"Look along the channel as the current splits around boulders. Ripples distort the reflections of the pine canopy."},
-  {"key":"tank","title":"Sliding Basin","tag":"Slosh","still":"sliding-basin","clip":"basin","guide":"Motion","movie":"Creek/Tank/OpenWaterTank","frame":31,"option":"Tank",
-   "text":"The carriage slides 68 cm and brakes. Watch the water surge past the red marks in the glass and rebound after the tank stops."}
+  {"key":"tank","title":"Sliding Basin","tag":"Slosh","still":"sliding-basin","clip":"basin","guide":"Motion","movie":"Creek/Tank/OpenWaterTank","frame":31,"option":"Tank","review":["Check/Brake.png","Check/index.html"],
+   "text":"The carriage slides 68 cm and brakes. Watch the water surge past the red marks in the glass and rebound after the tank stops."},
+  {"key":"outlet","title":"Coupled Basins","tag":"Drain","still":"coupled-basins","clip":"outlet","guide":"Outlets","movie":"Creek/Outlet/OpenWaterOutlet","frame":31,"option":"Outlet","review":["Check/Late.png","Check/index.html"],
+   "text":"The wheel turns and the upper tank drains into a second pool. Compare the two scales as the water falls in one and rises in the other."},
+  {"key":"buoy","title":"Survey Buoy","tag":"Buoyancy","still":"survey-buoy","clip":"buoy","guide":"Buoyancy","movie":"Survey/Buoy/OpenWaterSurvey","frame":266,"option":"Buoy","review":["Film/Wake.mp4","Film/index.html"],
+   "text":"A passing launch disturbs the water under a floating marker. Four samples of the live surface drive the buoy's rise and tilt."},
+  {"key":"breakers","title":"Breaking Crests","tag":"Surf","still":"breaking-crests","clip":"breakers","guide":"Breakers","movie":"Shore/Breakers/OpenWaterShore","frame":266,"option":"Breakers","review":["Check/Lumen.png","Check/index.html"],
+   "text":"Watch the crests at the water's edge. Spray leaves the steep fronts, travels through the air and rejoins the pool."}
 ]
 const film=el('film'), poster=el('poster'), watch=el('watch'), compare=el('compare')
 let current,preview=false,ready=false
@@ -139,7 +158,11 @@ const buttons=scenes.map((s,i)=>{
   tag.textContent=String(i+1).padStart(2,'0')+'  /  '+s.tag
   name.append(tag,s.title)
   button.append(thumbnail,name)
-  button.onclick=()=>{location.hash=s.key}
+  button.onclick=()=>{
+    location.hash=s.key
+    if(matchMedia('(max-width:980px)').matches && el('stage').getBoundingClientRect().top<0)
+      document.querySelector('.intro').scrollIntoView({block:'start'})
+  }
   button.onkeydown=event=>{
     const step={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[event.key]
     if(!step) return
@@ -151,6 +174,12 @@ const buttons=scenes.map((s,i)=>{
   el('scenes').append(button)
   return button
 })
+function step(by){
+  const index=(scenes.indexOf(current)+by+scenes.length)%scenes.length
+  location.hash=scenes[index].key
+}
+el('previous').onclick=()=>step(-1)
+el('next').onclick=()=>step(1)
 function showPoster(){
   preview=false
   film.hidden=true
@@ -173,6 +202,12 @@ function choose(){
   el('command').textContent='./Tools/creek.ps1 Play -Scene '+s.movie.split('/')[0]+(s.option?' -'+s.option:'')
   el('guide').href=s.guide+'.md'
   buttons.forEach((button,i)=>button.setAttribute('aria-current',String(index===i)))
+  const nav=el('scenes'), active=buttons[index]
+  if(nav.scrollHeight>nav.clientHeight){
+    const top=active.offsetTop, bottom=top+active.offsetHeight
+    if(top<nav.scrollTop) nav.scrollTop=top
+    else if(bottom>nav.scrollTop+nav.clientHeight) nav.scrollTop=bottom-nav.clientHeight
+  }
   compare.hidden=true
   ready=false
   film.pause()
@@ -190,14 +225,15 @@ function choose(){
       if(!preview) watch.textContent='Play film · '+Math.round(film.duration)+' s'
     }
     film.src=clip
-    const available=new Image()
-    const tank=s.option==='Tank'
-    const probe=tank?'Check/Brake.png':s.option==='Underwater'?'NoBed/Samples/Frame0082.png':'NoReflections.png'
-    available.onload=()=>{
+    const [probe,page]=s.review || ['NoReflections.png','compare.html']
+    const movieProbe=probe.endsWith('.mp4')
+    const available=movieProbe?document.createElement('video'):new Image()
+    if(movieProbe) available.preload='metadata'
+    available.addEventListener(movieProbe?'loadedmetadata':'load',()=>{
       if(current!==s) return
-      compare.href=path+(tank?'Check/index.html':'compare.html')
+      compare.href=path+page
       compare.hidden=false
-    }
+    })
     available.src=path+probe
   }
 }
