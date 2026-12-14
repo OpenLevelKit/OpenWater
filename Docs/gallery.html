@@ -33,6 +33,8 @@ figure{margin:0}
 .watch::before{content:"▶";font-size:.8em;margin-right:9px}
 .watch.stop::before{content:"■"}
 #compare{font-size:15px;white-space:nowrap}
+#closeups{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:baseline;margin-top:14px;font-size:15px}
+#closeups a{white-space:nowrap}
 figcaption{padding-top:17px}
 h2{font:normal clamp(34px,3.25vw,54px)/1.1 Georgia,serif;letter-spacing:-.035em}
 p{max-width:69ch;color:var(--muted);margin-top:8px;font-size:17px}
@@ -112,6 +114,7 @@ h1,.counter{font-size:9px;letter-spacing:.04em}
 <figcaption>
 <div class="row"><h2 id="title" aria-live="polite">Tidepool Cove</h2><a hidden id="compare">Compare renders ↗</a></div>
 <p id="description">Watch waves travel around rocks, reach the sand and leave a wet band as the water recedes.</p>
+<div id="closeups" hidden></div>
 <details><summary>Run this scene in Unreal</summary>
 <code id="command"></code>
 <a id="guide" href="Shore.md">Read the scene guide ↗</a>
@@ -127,14 +130,18 @@ h1,.counter{font-size:9px;letter-spacing:.04em}
 const el = id => document.getElementById(id)
 const scenes = [
   {"key":"cove","title":"Tidepool Cove","tag":"Beach","still":"tidepool-cove","clip":"tidepool","guide":"Shore","movie":"Shore/OpenWaterShore","frame":76,
+   "closeups":{"ledge":"Near rock","channel":"Island reflection"},
    "text":"Watch waves travel around rocks, reach the sand and leave a wet band as the water recedes."},
   {"key":"launch","title":"Survey Launch","tag":"Wakes","still":"survey-launch","clip":"survey","guide":"Wakes","movie":"Survey/OpenWaterSurvey","frame":270,
+   "closeups":{"glare":"Mobile highlights"},
    "text":"A 2.44 m survey boat crosses the cove at 4 m/s. Follow the pressure wave and the foamy trail that spreads behind the stern."},
   {"key":"inlet","title":"Driftwood Inlet","tag":"Estuary","still":"driftwood-inlet","clip":"driftwood","guide":"Ocean","movie":"Inlet/OpenWaterInlet","frame":14,
    "text":"Follow a river through a gap in the rocks. Its flow meets waves entering through the open sea boundary."},
   {"key":"falls","title":"Fern Falls","tag":"Waterfall","still":"fern-falls","clip":"fern","guide":"Falls","movie":"Falls/OpenWaterFalls","frame":44,
+   "closeups":{"spray":"Falling spray","foam":"Foam"},
    "text":"A 3.42 m drop feeds a forest pool. Look for individual strands in the falling sheet and the plume of aerated water below."},
   {"key":"dive","title":"Under the surface","tag":"Waterline","still":"surfacing","clip":"dive","guide":"Underwater","movie":"Shore/Dive/OpenWaterDive","frame":298,"option":"Underwater","review":["NoBed/Samples/Frame0082.png","compare.html"],
+   "closeups":{"waterline":"Ripples","dive":"Under the crest","mobile":"Mobile refraction"},
    "text":"Cross the waterline in daylight and at sunset. Look back up through the waves and watch the distant rocks fade underwater."},
   {"key":"creek","title":"Forest Creek","tag":"Rapids","still":"forest-creek","clip":"creek","guide":"Rendering","movie":"Creek/OpenWater","frame":44,
    "text":"Look along the channel as the current splits around boulders. Ripples distort the reflections of the pine canopy."},
@@ -145,6 +152,7 @@ const scenes = [
   {"key":"buoy","title":"Survey Buoy","tag":"Buoyancy","still":"survey-buoy","clip":"buoy","guide":"Buoyancy","movie":"Survey/Buoy/OpenWaterSurvey","frame":266,"option":"Buoy","review":["Film/Wake.mp4","Film/index.html"],
    "text":"A passing launch disturbs the water under a floating marker. Four samples of the live surface drive the buoy's rise and tilt."},
   {"key":"breakers","title":"Breaking Crests","tag":"Surf","still":"breaking-crests","clip":"breakers","guide":"Breakers","movie":"Shore/Breakers/OpenWaterShore","frame":266,"option":"Breakers","review":["Check/Lumen.png","Check/index.html"],
+   "closeups":{"crest":"Wind waves"},
    "text":"Watch the crests at the water's edge. Spray leaves the steep fronts, travels through the air and rejoins the pool."}
 ]
 const film=el('film'), poster=el('poster'), watch=el('watch'), compare=el('compare')
@@ -199,6 +207,20 @@ function choose(){
   el('counter').textContent=String(index+1).padStart(2,'0')+' / '+String(scenes.length).padStart(2,'0')
   el('title').textContent=s.title
   el('description').textContent=s.text
+  const closeups=el('closeups')
+  closeups.hidden=!s.closeups
+  closeups.replaceChildren()
+  if(s.closeups){
+    const label=document.createElement('small')
+    label.textContent='Close-ups'
+    closeups.append(label)
+    for(const [key,title] of Object.entries(s.closeups)){
+      const link=document.createElement('a')
+      link.href='../Tools/compare.html#'+key
+      link.textContent=title+' ↗'
+      closeups.append(link)
+    }
+  }
   el('command').textContent='./Tools/creek.ps1 Play -Scene '+s.movie.split('/')[0]+(s.option?' -'+s.option:'')
   el('guide').href=s.guide+'.md'
   buttons.forEach((button,i)=>button.setAttribute('aria-current',String(index===i)))

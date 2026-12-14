@@ -56,6 +56,8 @@ class GalleryTests(unittest.TestCase):
 
     def test_offline_comparisons(self):
         entries = {v["key"]:v for v in comparisons()}
+        linked = {k for film in scenes().values() for k in film.get("closeups", {})}
+        self.assertEqual(linked, set(entries))
         for key in ("ledge","crest","mobile","foam","waterline"):
             self.assertIn(key,entries)
         for view in entries.values():
