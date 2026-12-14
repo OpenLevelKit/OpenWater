@@ -191,6 +191,13 @@ def paint():
     link(custom("Paint roughness","return Finish.x;",1,Finish=uv),mp.MP_ROUGHNESS)
     link(custom("Metal","return Finish.y;",1,Finish=uv),mp.MP_METALLIC)
 
+def cedar():
+    begin("M_Cedar")
+    sample=custom("Deck grain",shader("Cedar"),4,Base=node("VertexColor"),P=node("WorldPosition"))
+    link(custom("Sawn wood","return S.rgb;",3,S=sample),mp.MP_BASE_COLOR)
+    link(custom("Surface finish","return S.w;",1,S=sample),mp.MP_ROUGHNESS)
+    finish()
+
 def buoy():
     begin("M_Buoy")
     paint()
@@ -623,7 +630,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"cedar":cedar,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

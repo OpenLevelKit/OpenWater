@@ -3,101 +3,19 @@
 #include "OpenWaterBuoyancyComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "ProceduralMeshComponent.h"
-#include "OpenWaterRayMesh.h"
-#include "Components/StaticMeshComponent.h"
+#include "WaterLabPaintedMesh.h"
 #include "Misc/Paths.h"
 #include "Misc/Crc.h"
 #include "UnrealClient.h"
 
 namespace
 {
+using namespace WaterLab;
+
 constexpr float ChannelX=-7.3f, HalfRun=5.5f, TripSeconds=2.75f, TripInterval=5.f;
 constexpr float HullLength=2.44f, HullBeam=1.f, PressureHead=.235f;
 
-// Small autonomous survey boat. Local X is forward and dimensions are cm.
-// Each panel has flat normals, a linear tint and roughness/metal in UV0.
-struct FFinish
-{
-    FColor Color;
-    float Roughness,Metal=0;
-};
-const FFinish Enamel{{226,72,22},.29f};
-const FFinish Cream{{204,211,199},.36f};
-const FFinish Rubber{{28,34,38},.69f};
-const FFinish Steel{{161,176,181},.25f,.86f};
-const FFinish Glass{{32,64,81},.095f,.3f};
-const FFinish Keel{{18,49,65},.29f};
-
-struct FMarineMesh
-{
-    TArray<FVector> Points,Normals;
-    TArray<FVector2D> UV;
-    TArray<int32> Indices;
-    TArray<FLinearColor> Colors;
-
-    void Panel(FVector A,FVector B,FVector C,FVector D,FVector Outside,FFinish Paint)
-    {
-        FVector N=FVector::CrossProduct(B-A,C-A).GetSafeNormal();
-        if (FVector::DotProduct(N,Outside)<0) { Swap(B,D); N=-N; }
-        const int32 I=Points.Num();
-        Points.Append({A,B,C,D});
-        Indices.Append({I,I+2,I+1,I,I+3,I+2});
-        for (int32 K=0;K<4;++K)
-        {
-            Normals.Add(N);
-            Colors.Add(FLinearColor::FromSRGBColor(Paint.Color));
-            UV.Emplace(Paint.Roughness,Paint.Metal);
-        }
-    }
-
-    void Box(FVector Center,FVector Radius,FFinish Paint)
-    {
-        for (int32 I=0;I<3;++I)
-        for (int32 Side : {-1,1})
-        {
-            FVector A(0),B(0),N(0);
-            A[(I+1)%3]=Radius[(I+1)%3];
-            B[(I+2)%3]=Radius[(I+2)%3];
-            N[I]=Side*Radius[I];
-            const FVector P=Center+N;
-            Panel(P-A-B,P+A-B,P+A+B,P-A+B,N,Paint);
-        }
-    }
-
-    void Rod(FVector A,FVector B,double Radius,FFinish Paint)
-    {
-        FVector X,Y;
-        (B-A).GetSafeNormal().FindBestAxisVectors(X,Y);
-        FVector Prior=Radius*X;
-        for (int32 I=1;I<=10;++I)
-        {
-            const double Angle=UE_TWO_PI*I/10.;
-            const FVector Edge=Radius*(FMath::Cos(Angle)*X+FMath::Sin(Angle)*Y);
-            Panel(A+Prior,B+Prior,B+Edge,A+Edge,Edge+Prior,Paint);
-            Prior=Edge;
-        }
-    }
-
-    UMeshComponent* Attach(AActor* Owner,UMaterialInterface* Material,bool bTrace,double Margin=0) const
-    {
-        auto* Mesh=NewObject<UProceduralMeshComponent>(Owner);
-        Mesh->SetupAttachment(Owner->GetRootComponent());
-        Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        Mesh->SetCanEverAffectNavigation(false);
-        Mesh->CreateMeshSection_LinearColor(0,Points,Indices,Normals,UV,Colors,{},false);
-        Mesh->SetMaterial(0,Material);
-        if (bTrace)
-        {
-            if (auto* Part=OpenWater::CreateRaySection(*Mesh,0,FVector(Margin))) return Part;
-            UE_LOG(LogTemp,Error,TEXT("Could not build a ray mesh for the launch or buoy"));
-        }
-        Mesh->RegisterComponent();
-        return Mesh;
-    }
-};
-
-struct FBuoyMesh : FMarineMesh
+struct FBuoyMesh : FPaintedMesh
 {
     // Turn a cross section around local Z. Increasing height gives an
     // outward-facing side, decreasing radius gives a lid.
@@ -150,7 +68,7 @@ struct FBuoyMesh : FMarineMesh
     }
 };
 
-struct FLaunchMesh : FMarineMesh
+struct FLaunchMesh : FPaintedMesh
 {
     // Horizontal profiles with quarter-circle corners let the windows
     // rake inwards while keeping the sill, seals and roof watertight.
