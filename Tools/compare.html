@@ -126,6 +126,12 @@ const data=raw.startsWith('__') ? {
     label:'Refined crossing', focus:'49% 62%', split:31,
     modes:{'../Docs/dive-original':'Original crossing'},
     description:'Follow the top of the rock as the camera goes underwater. At frame 105 the original has a second outline in the sky. Drag the slider to see the same wave with the refined crossing.'
+  },{
+    key:'channel', title:'Tidepool Cove · island reflection', file:'../Docs/channel-revised',
+    clip:{file:'../Docs/channel-pair.mp4',first:151,key:217,count:120},
+    label:'Revised reflection', focus:'63% 37%', split:56,
+    modes:{'../Docs/channel-original':'Original reflection'},
+    description:'Look just to the right of the far rock at frame 217. Watch for pieces of rock in the wave and speckles on the ripples below. Both Windows mobile previews use full water.'
   }]
 } : JSON.parse(raw);
 const views=data.views||[data];
