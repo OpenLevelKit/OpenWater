@@ -152,7 +152,7 @@ void AWaterLabHUD::BuildShowcase()
     Scene.RegisterProps();
     if (bTank && !BuildTank())
     {
-        UE_LOG(LogTemp,Error,TEXT("WaterLab could not build the sliding tank"));
+        UE_LOG(LogTemp,Error,TEXT("WaterLab could not build the tank fixture"));
         FPlatformMisc::RequestExit(false);
         return;
     }
@@ -295,8 +295,12 @@ void AWaterLabHUD::SelectOptics(int32 Index)
     const FLinearColor Scattering[]={{.00028f,.00082f,.00072f},{.002f,.001f,.0006f},{.0038f,.0018f,.0008f}};
     if (Tank)
     {
-        if (!Optics) Tank->SetWaterOptics(FLinearColor(.020f,.0068f,.0062f),FLinearColor(.0003f,.00118f,.00141f));
-        else Tank->SetWaterOptics(Absorption[Optics],Scattering[Optics]);
+        for (auto* Basin : {Tank.Get(),CatchTank.Get()})
+        {
+            if (!Basin) continue;
+            if (!Optics) Basin->SetWaterOptics(FLinearColor(.020f,.0068f,.0062f),FLinearColor(.0003f,.00118f,.00141f));
+            else Basin->SetWaterOptics(Absorption[Optics],Scattering[Optics]);
+        }
         return;
     }
     // The mobile forward path blends transmitted scene light with one opacity.
@@ -455,11 +459,13 @@ void AWaterLabHUD::TickShowcase()
     if (!bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::K))
     {
         Pool->SetWaterCaustics(Lighting.SunTravel(),Pool->CausticStrength>0 ? 0 : .82f);
+        if (CatchTank) CatchTank->SetWaterCaustics(Lighting.SunTravel(),Pool->CausticStrength);
         Notify(Pool->CausticField ? TEXT("Projected caustics") : TEXT("Simple caustics"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::W))
     {
         Pool->SetWindWaves(Pool->WindHeightMetres>0 ? 0 : Tank ? .006f : WindOnMetres);
+        if (CatchTank) CatchTank->SetWindWaves(Pool->WindHeightMetres);
         Notify(Pool->WindHeightMetres>0 ? TEXT("Wind waves on") : TEXT("Wind waves off"));
     }
     if (!bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::L))
@@ -478,6 +484,19 @@ void AWaterLabHUD::TickShowcase()
         for (const auto* Group : {&WetProps,&Pines})
             for (UStaticMeshComponent* Component : *Group) Component->SetForceDisableNanite(bFallback);
         Notify(bFallback ? TEXT("Landscape props  /  Fallback mesh") : TEXT("Landscape props  /  Nanite"));
+    }
+    if (CatchTank && Playback==ERun::Play)
+    {
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::V))
+        {
+            bValveClosed=!bValveClosed;
+            Notify(bValveClosed ? TEXT("Outlet closing") : TEXT("Outlet opening"));
+        }
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::R))
+        {
+            ResetOutlet();
+            Notify(TEXT("Basins refilled"));
+        }
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::SpaceBar)) bFrozen=!bFrozen;
     if (IsCoast() && PlayerOwner->WasInputKeyJustPressed(EKeys::U))

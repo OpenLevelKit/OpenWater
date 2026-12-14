@@ -59,6 +59,8 @@ function Assert-WaterLabRender {
         [int]$InputPercent,
         [switch]$Buoy,
         [switch]$Tank,
+        [switch]$Outlet,
+        [switch]$ValveClosed,
         [switch]$NoSlosh,
         [switch]$NoLoad,
         [switch]$NoSpray,
@@ -138,6 +140,10 @@ function Assert-WaterLabRender {
         if ($Far) { $Checks+='Far origin X=5000000.125 Y=-11000000.250 Z=12500000.375' }
         elseif ($Trace.Contains('WaterLab: Far origin')) { throw "Unexpected world offset in $Log" }
         if (!$NoView) { $Checks+="Bed reflection=$([int](!$NoBed))" }
+    }
+    if ($Outlet) {
+        $Checks+="Paired basins 100 x 75 closed=$([int]$ValveClosed.IsPresent) sides=1 ray=$([int]$RayTracing.IsPresent)"
+        if ($FixedView) { $Checks+='Outlet seconds=* stale=0' }
     }
     if ($Tank) {
         $Checks+="Tank 100 x 75 drive=$([int](!$NoSlosh)) sides=1 ray=$([int]$RayTracing.IsPresent)"

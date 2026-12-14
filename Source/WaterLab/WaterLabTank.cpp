@@ -90,9 +90,15 @@ struct FBasinMesh : FPaintedMesh
         Panel(P-A-B,P-A+B,P+A+B,P+A-B,Out,Rubber);
     }
 
-    void Plug()
+    void Plug(bool Raised)
     {
-        const FVector P(-27,6,-17.11),Up=FVector::UpVector;
+        const FVector P(Pipe::X,Pipe::Y,Raised ? 100.*Pipe::Sill : -17.11),Up=FVector::UpVector;
+        if (Raised)
+        {
+            Rod(P,FVector(P.X,P.Y,-17.2),5.18,Steel);
+            Rod(P-Up*.4,P-Up*.7,5.22,Brass);
+            Rod(P-Up*5,FVector(P.X,P.Y,-17.2),5.5,DarkSteel);
+        }
         Disc(P,5.2,DarkSteel);
         Disc(P+Up*.06,5.04,Steel);
         Disc(P+Up*.11,4.33,Brass);
@@ -108,7 +114,7 @@ struct FBasinMesh : FPaintedMesh
         Box(P+Up*.31,{.72,.09,.022},Rubber);
     }
 
-    void Build()
+    void Build(bool Raised)
     {
         // Exterior, rolled lip and inset enamel. The last wet cells run
         // just inside this wall, hiding the one-cell wet/dry interpolation.
@@ -142,7 +148,7 @@ struct FBasinMesh : FPaintedMesh
             for (int J=-2;J<=3;++J)
                 Bolt(S*35.85,J*5.);
         }
-        Plug();
+        Plug(Raised);
         for (int S : {-1,1})
         {
             // Inset rear datum, dark against the enamel above and below water.
@@ -235,25 +241,45 @@ bool AWaterLabHUD::BuildTank()
     const bool bTrace=Domain->GetWaterStats().bRayTracingSurface;
     BuildBench(GetWorld(),Paint,Cedar,bTrace);
 
-    Tank=GetWorld()->SpawnActor<AOpenWaterDomain>();
-    Tank->bRunning=false;
-    Tank->bShowBed=false;
-    Tank->MaxResidentSteps=32;
+    const bool bPipe=FParse::Param(FCommandLine::Get(),TEXT("WaterOutlet"));
+    bValveClosed=FParse::Param(FCommandLine::Get(),TEXT("WaterValveClosed"));
     TArray<float> Bed;
     for (int I=0;I<Width*Height;++I)
         Bed.Add(Distance(I%Width,I/Width)<Radius ? -Fill : Rim);
-    if (!Tank->LoadTerrain(Width,Pitch,0,Bed) || !Tank->SetWaterPose(CenterAt(0),90) ||
-        !Tank->SetWaterSides(true) || !Tank->SetResidentSurface(true) ||
-        (bTrace && !Tank->SetRayTracingSurface(true))) return false;
-    if (!Tank->SetWaterCaustics(Lighting.SunTravel(),Domain->CausticStrength>0 ? .82f : .42f)) return false;
-    FBasinMesh Shell;
-    Shell.Build();
-    Shell.Attach(Tank,Paint,bTrace);
     FPaintedMesh Pane;
     Pane.Panel({-34.32,-37.4,-12.64},{34.32,-37.4,-12.64},{34.32,-37.4,16.14},{-34.32,-37.4,16.14},
         FVector(0,-1,0),Glass);
     for (int I=0;I<4;++I) Pane.UV[I]=FVector2D(-Pane.Points[I].X,Pane.Points[I].Z);
-    Pane.Attach(Tank,GlassMaterial,bTrace)->SetCastShadow(false);
+    auto Basin=[&](FVector Position,float Level,bool Raised) -> AOpenWaterDomain*
+    {
+        auto* Pool=GetWorld()->SpawnActor<AOpenWaterDomain>();
+        if (!Pool) return nullptr;
+        Pool->bRunning=false;
+        Pool->bShowBed=false;
+        Pool->MaxResidentSteps=32;
+        if (!Pool->LoadTerrain(Width,Pitch,Level,Bed) || !Pool->SetWaterPose(Position,90) ||
+            !Pool->SetWaterSides(true) || !Pool->SetResidentSurface(true) ||
+            (bTrace && !Pool->SetRayTracingSurface(true)) ||
+            !Pool->SetWaterCaustics(Lighting.SunTravel(),Domain->CausticStrength>0 ? .82f : .42f)) return nullptr;
+        FBasinMesh Shell;
+        Shell.Build(Raised);
+        Shell.Attach(Pool,Paint,bTrace);
+        Pane.Attach(Pool,GlassMaterial,bTrace)->SetCastShadow(false);
+        return Pool;
+    };
+    const auto Lower=Bench.GetLocation();
+    Tank=Basin(bPipe ? Lower+FVector(0,0,Pipe::LiftCm) : CenterAt(0),0,bPipe);
+    if (!Tank) return false;
+    if (bPipe)
+    {
+        CatchTank=Basin(Lower,Pipe::StartLevel,false);
+        if (!CatchTank) return false;
+        ValveWheel=BuildOutlet(Paint,bTrace);
+        if (!ValveWheel) return false;
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Paired basins %d x %d closed=%d sides=%d ray=%d"),
+            Width,Height,bValveClosed,Tank->GetWaterStats().bWaterSidesActive && CatchTank->GetWaterStats().bWaterSidesActive,bTrace);
+        return true;
+    }
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Tank %d x %d drive=%d sides=%d ray=%d"),
         Width,Height,!bNoSlosh,Tank->GetWaterStats().bWaterSidesActive,Tank->GetWaterStats().bRayTracingSurface);
     return true;
@@ -261,6 +287,7 @@ bool AWaterLabHUD::BuildTank()
 
 void AWaterLabHUD::StepTank(float Seconds)
 {
+    if (CatchTank) { StepOutlet(Seconds); return; }
     const double Start=Tank->GetWaterStats().ScheduledSeconds;
     const double Accel=bNoSlosh ? 0 : WaterLab::Slide::FStroke(Start+.5*Seconds).Acceleration;
     if (!Tank->SetContainerMotion(FVector2D(Accel,0)))
@@ -287,8 +314,13 @@ void AWaterLabHUD::FrameTank()
         {{0,-180,0},{0,-37,0},{0,8,0},36,1},
         {{30,-77,139},{-10,6,-7},{-46,-9,-45},46,1},
         {{129,-152,77},{-4,0,0},{-58,33,-33},48,.91f}};
+    static const FShot Paired[]={
+        {{-146,-325,117},{-3,0,37},{81,36,-44},49,0},
+        {{0,-304,38},{0,-37,38},{0,7,0},48,0},
+        {{52,-100,218},{-15,4,67},{-70,21,-32},43,0},
+        {{101,-235,55},{-10,0,36},{-92,59,-33},43,0}};
     Shot=FMath::Clamp(Shot,0,3);
-    const FShot& Camera=Shots[Shot];
+    const FShot& Camera=CatchTank ? Paired[Shot] : Shots[Shot];
     const double T=IsReel() ? FMath::SmoothStep(0.,1.,(Frames%150-30)/119.) : 0;
     const FVector Center=FMath::Lerp(Bench.GetLocation(),Tank->GetActorLocation(),double(Camera.Follow));
     const FVector Eye=Center+Bench.TransformVector(Camera.Eye+T*Camera.Travel);
@@ -300,6 +332,7 @@ void AWaterLabHUD::FrameTank()
 void AWaterLabHUD::ReportTank()
 {
     // Block only for a still or after the timed profile interval.
+    if (CatchTank) { ReportOutlet(); return; }
     if (!Tank->SyncWaterSnapshot())
     {
         UE_LOG(LogTemp,Error,TEXT("WaterLab tank snapshot failed"));

@@ -54,6 +54,14 @@ private:
     void CheckWake();
     UPROPERTY() TObjectPtr<AActor> FloatingBody;
     UPROPERTY() TObjectPtr<AOpenWaterDomain> Tank;
+    UPROPERTY() TObjectPtr<AOpenWaterDomain> CatchTank;
+    UPROPERTY() TObjectPtr<UMeshComponent> ValveWheel;
+    bool bValveClosed=false;
+    float ValveTravel=0;
+    UMeshComponent* BuildOutlet(class UMaterialInterface* Paint,bool bTrace);
+    void StepOutlet(float Seconds);
+    void ResetOutlet();
+    void ReportOutlet();
     bool bNoSlosh=false;
     bool BuildTank();
     void StepTank(float Seconds);

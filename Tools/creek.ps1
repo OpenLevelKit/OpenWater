@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick','Breakers','Transmission','Slosh')][string]$Action='Play',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick','Breakers','Transmission','Slosh','Drain')][string]$Action='Play',
     [ValidateSet('Creek','Shore','Falls','Inlet','Survey')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
@@ -13,6 +13,8 @@ param(
     [switch]$Buoy,
     [switch]$Tank,
     [switch]$NoSlosh,
+    [switch]$Outlet,
+    [switch]$ValveClosed,
     [switch]$Breakers,
     [switch]$HideBreakers,
     [ValidateSet('Layer','Solid','Standard','Empty','Restored','Replaced','PosedLayer','PosedSolid','Faint')][string]$LayerMode,
@@ -60,7 +62,9 @@ try {
         }
         $LayerMode=$LayerCases -eq $LayerMode | Select-Object -First 1
     }
-    if ($NoSlosh) { $Tank=$true }
+    if ($ValveClosed) { $Outlet=$true }
+    if ($Outlet -and $NoSlosh) { throw 'NoSlosh requires the moving basin.' }
+    if ($NoSlosh -or $Outlet) { $Tank=$true }
     if ($Tank -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Profile','Reel','Effects' -or $Portable -or
         $FlatControl -or $Underwater -or $Sunset -or $PSBoundParameters.ContainsKey('Waves'))) {
         throw 'Tank uses the resident Creek for Play, Capture, Profile, Effects and Reel.'
@@ -76,13 +80,14 @@ try {
     }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    $Regression=@{Slosh='Creek'; Swash='Shore'; Breakers='Shore'; Transmission='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
+    $Regression=@{Drain='Creek'; Slosh='Creek'; Swash='Shore'; Breakers='Shore'; Transmission='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
     if ($Regression -and $Caustics) { throw 'Caustics supports Play, Capture, Reel, Compare, Effects and Profile.' }
     if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
     if ($Regression) {
         $Scene=$Regression
         if ($Camera -or $Optics -or $Frame -or $Sunset -or $PSBoundParameters.ContainsKey('Waves')) { throw "$Action uses a fixed view, wave preset and capture schedule." }
         if ($Action -eq 'Slosh') { $Tank=$true }
+        if ($Action -eq 'Drain') { $Tank=$true; $Outlet=$true }
         if ($Action -eq 'Exchange') { $Camera=2 }
         if ($Action -eq 'Breakers') { $Camera=1; $Frame=211 }
     }
@@ -148,6 +153,8 @@ try {
         $Options+='-WaterTank'
         if ($NoSlosh) { $Options+='-WaterNoSlosh' }
         $Movie="OpenWaterTank.mp4"
+        if ($Outlet) { $Options+='-WaterOutlet'; $Movie="OpenWaterOutlet.mp4" }
+        if ($ValveClosed) { $Options+='-WaterValveClosed' }
     }
     if ($Coast) {
         $Options+=@("-Water$Scene","-WaterWaves=$Waves")
@@ -187,8 +194,10 @@ try {
     if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($RayTracing) { $OutputDir+='/RayTracing' }
     if ($Caustics) { $OutputDir+='/Projected' }
-    if ($Tank) { $OutputDir+='/Tank' }
-    if ($Action -eq 'Slosh') { $OutputDir+='/Check' }
+    if ($Outlet) { $OutputDir+='/Outlet' }
+    elseif ($Tank) { $OutputDir+='/Tank' }
+    if ($ValveClosed) { $OutputDir+='/Closed' }
+    if ($Action -in 'Slosh','Drain') { $OutputDir+='/Check' }
     if ($NoSlosh) { $OutputDir+='/NoSlosh' }
     if ($Buoy) { $OutputDir+='/Buoy' }
     if ($Breakers) { $OutputDir+='/Breakers' }
@@ -234,7 +243,8 @@ try {
     if ($TsrHistory) { $Settings.TsrHistory=$TsrHistory }
     if ($InputPercent) { $Settings.InputPercent=$InputPercent }
     if ($Buoy) { $Settings.Buoy=$true }
-    if ($Tank) { $Settings.Tank=$true; $Settings.NoSlosh=$NoSlosh }
+    if ($Outlet) { $Settings.Outlet=$true; $Settings.ValveClosed=$ValveClosed }
+    elseif ($Tank) { $Settings.Tank=$true; $Settings.NoSlosh=$NoSlosh }
     if ($Action -eq 'Buoyancy') {
         $Check=@()
         if ($Record) {
@@ -403,6 +413,20 @@ try {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterWaves=*'})
         $Cases=[ordered]@{Lumen=@('-WaterWaves=Rolling');Hidden=@('-WaterWaves=Rolling','-WaterHideBreakers');Quiet=@('-WaterWaves=Off')}
     }
+    if ($Action -eq 'Drain') {
+        $Options=@($Options | Where-Object {$_ -notlike '-WaterCamera=*' -and $_ -notlike '-WaterOptics=*'})
+        $Options+='-rhivalidation'
+        $Cases=[ordered]@{
+            Before=@('-WaterCamera=1','-WaterFrame=90')
+            Opening=@('-WaterCamera=1','-WaterFrame=162')
+            Crossing=@('-WaterCamera=1','-WaterFrame=258')
+            Late=@('-WaterCamera=1','-WaterFrame=480')
+            Closed=@('-WaterCamera=1','-WaterFrame=480','-WaterValveClosed')
+            Stand=@('-WaterCamera=0','-WaterFrame=212')
+            Overhead=@('-WaterCamera=2','-WaterFrame=212')
+            Handle=@('-WaterCamera=3','-WaterFrame=328')
+        }
+    }
     if ($Action -eq 'Slosh') {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterCamera=*' -and $_ -notlike '-WaterOptics=*'})
         $Cases=[ordered]@{
@@ -463,6 +487,7 @@ try {
     foreach ($Name in $Cases.Keys) {
         $Extra=$Cases[$Name]
         $Settings.Caustics=$Caustics -or $Extra -contains '-WaterCaustics'
+        if ($Action -eq 'Drain') { $Settings.ValveClosed=$Extra -contains '-WaterValveClosed' }
         if ($Action -eq 'Slosh') { $Settings.NoSlosh=$Extra -contains '-WaterNoSlosh' }
         if ($Action -eq 'Breakers') { $Settings.Waves=$Extra[0].Split('=')[1] }
         $Log="$OutputDir/$Name.log"
