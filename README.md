@@ -106,6 +106,6 @@ The CPU tests also run with a C++20 compiler on other hosts using the [CI comman
 
 The 0.3.0 development build was tested on Windows with UE 5.9.0 and a high-end desktop GPU. WaterLab is a sample host. The runtime plugin is independent of its HUD and editor tools. See [platform coverage and next milestones](Docs/Roadmap.md) for mobile, consoles, ocean coupling and rigid body interaction. The water is a single-valued height field. The showcases use Nanite on the surrounding rocks, logs and pines and a displaced procedural mesh for the water.
 
-See the [public video review and benchmark criteria](Docs/ReferenceReview.md) for the visual targets and comparison method.
+Check [what OpenWater can simulate](Docs/Limitations.md) before choosing a solver or platform. The [public video review and benchmark criteria](Docs/ReferenceReview.md) explain the visual targets and comparison method.
 
 Contributions from humans and agents are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) or the [OpenWater skill](.agents/skills/openwater/SKILL.md).
