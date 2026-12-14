@@ -18,6 +18,7 @@ from check_dive import check_window, WINDOW_FRAMES
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
 from gallery import DOCS, check_clip, check_panel, comparison_files, comparisons, previews, scenes
+from film_review import SHOTS as REVIEW_SHOTS
 from check_mobile_water import COVERED, EXPOSED, check_motion as check_rock_motion, inspect_water, straight_edge
 from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
@@ -58,6 +59,8 @@ class GalleryTests(unittest.TestCase):
         entries = {v["key"]:v for v in comparisons()}
         linked = {k for film in scenes().values() for k in film.get("closeups", {})}
         self.assertEqual(linked, set(entries))
+        pairs = [k for k,v in entries.items() if v["clip"].get("panels",2)==2]
+        self.assertCountEqual([key for key,_,_ in REVIEW_SHOTS], pairs)
         for key in ("ledge","crest","mobile","foam","waterline"):
             self.assertIn(key,entries)
         for view in entries.values():

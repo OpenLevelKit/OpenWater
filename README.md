@@ -6,6 +6,8 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 [Open the ten-film gallery](Docs/gallery.html) or [compare the submerged ledge, wind waves, ripples, foam, spray and mobile refraction](Tools/compare.html) in a local browser. Both work offline from the checkout. Drag across the paired clips or step one frame at a time to see the change in the reflections and foam. After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
 
+On Windows, [make a single before-and-after video](Docs/Rendering.md#compare-revisions-in-motion) with `python Tools/film_review.py`.
+
 ![Daylight on the beach at Tidepool Cove, rendered in WaterLab with Lumen and Nanite](Docs/tidepool-cove.jpg)
 
 [Watch the waves in daylight and at sunset](Docs/tidepool-motion.webp) · [Follow the launch through the cove](Docs/survey-motion.webp) · [Follow a moving basin](Docs/basin-motion.webp) · 8 seconds each

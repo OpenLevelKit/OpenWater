@@ -41,9 +41,13 @@ For a sequence without cuts, set a starting frame and count. For example, `./Too
 
 The Reel command runs [the film check](../Tools/check_film.py) after encoding. Run it again with `python Tools/check_film.py build/Creek/OpenWater.mp4` or pass several MP4 paths. Both FFmpeg and FFprobe must be on PATH. It checks all 480 decoded frames and the playback rate, then measures brightness, repeated frames and single-frame flashes on 96 × 54 luma images. It excludes camera cuts. A bright shift that persists on surfacing counts as motion, while an immediate reversal can indicate a flash. The per-shot results are next to each film in `*.motion.json`. Inspect the peak frames in context for artifacts the measurements miss.
 
+### Compare revisions in motion
+
 The [offline film gallery](gallery.html) uses a 1600 × 900 poster and the middle two seconds of each of the four shots at 12 fps. When you have rendered a full film, use `python Tools/gallery.py dive` to update the dive preview from that MP4. Use `python Tools/gallery.py --render tank` to build, render and refresh the tank in one step. Omit the scene keys to refresh all ten films. The script requires FFmpeg with the animated WebP encoder. It checks all 480 frames before replacing a preview. The source archive includes each gallery poster and WebP preview. A local copy of the page detects the 1080p films and comparisons under `build`.
 
 Check the [close-up comparisons](../Tools/compare.html#ledge) separately with `python Tools/gallery.py --check-pairs`. The source archive includes their four-second MP4s and PNGs. Each player entry lists the stills in video order, followed by any still-only alternatives. The checker decodes every panel, tests motion independently and compares the frame shown on opening with the corresponding PNG. The indicated frame must be a closest match on a 96 × 54 luminance image, with at most one level of mean absolute error. This check runs in the appearance suite.
+
+For a single side-by-side film, run `python Tools/film_review.py` on Windows with FFprobe and FFmpeg including `drawtext` and `libx264`. It uses the installed Segoe UI, Consolas and Georgia fonts. The script verifies the inputs and creates `build/review/OpenWater-before-after.mp4`. It keeps all 120 frames of each pair at 30 fps and places the original on the left. The two mobile shots use the Windows preview. The three-way comparison of mobile rendering paths stays in the interactive player.
 
 ## Windows graphics backends
 
