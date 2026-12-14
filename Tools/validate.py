@@ -215,6 +215,7 @@ def plan(suites, skip_build=False):
     if "distribution" in suites:
         yield "isolated", ps + ["Tools/verify_plugin.ps1"]
         yield "cooked", ps + ["Tools/standalone.ps1", "-SkipBuild"]
+        yield "cooked-daylight", python + ["Tools/check_render.py", "--packaged"]
         for case in ("tank","outlet"):
             yield "cooked-"+case, python + [f"Tools/check_{case}.py", "--packaged"]
         yield from cove_controls("cooked","Packaged")

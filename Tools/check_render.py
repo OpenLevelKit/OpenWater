@@ -1,6 +1,7 @@
 """Camera 0 visual smoke tests. Requires FFmpeg, Compare and Effects at default settings."""
 import argparse
 import json
+import math
 from pathlib import Path
 import statistics
 import struct
@@ -8,6 +9,8 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1] / "build"
 NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple", "Tannins", "Coffee"]
+GLINT_WIDTH, GLINT_HEIGHT = 264,202
+
 
 def require_native_frame(path, *, height=1080):
     with path.open("rb") as stream:
@@ -43,6 +46,55 @@ def glints(pixels, width):
     if result["peak_fraction"] > .025 or result["contrast"] < 15:
         raise ValueError(f"Check reflection detail ({result})")
     return result
+
+
+def glint_axes(pixels,width):
+    """Measure the concentration of sun glints along perpendicular axes."""
+    if width<3 or len(pixels)<3*width or len(pixels)%width:
+        raise ValueError("Invalid sun patch")
+    # Taper the patch to exclude the boat and the edge of the wake.
+    height=len(pixels)//width
+    col=[math.sin(math.pi*x/(width-1))**4 for x in range(width)]
+    aa=bb=ab=weight=0.
+    for y in range(width,len(pixels)-width,width):
+        row=math.sin(math.pi*(y//width)/(height-1))**4
+        for i in range(y+1,y+width-1):
+            # Twice (Ixx-Iyy, 2 Ixy). This vector flips sign when the
+            # ridge turns 90 degrees. Squaring it as a complex number
+            # makes both directions count toward the same grid.
+            a=2*(pixels[i+1]+pixels[i-1]-pixels[i-width]-pixels[i+width])
+            b=pixels[i-width-1]+pixels[i+width+1]-pixels[i-width+1]-pixels[i+width-1]
+            k=row*col[i-y]
+            weight+=k
+            aa+=k*a*a
+            bb+=k*b*b
+            ab+=k*a*b
+    return dict(axes=round(math.hypot(aa-bb,2*ab)/max(aa+bb,1.e-8),4),
+                detail=round(math.sqrt((aa+bb)/weight),3),
+                contrast=round(statistics.pstdev(pixels),2))
+
+
+def highlight_sample(path):
+    require_native_frame(path)
+    w,h=GLINT_WIDTH,GLINT_HEIGHT
+    # Give the filter 12 pixels on each side of the measurement.
+    graph=f"crop={w+24}:{h+24}:578:558,gblur=sigma=1.7:steps=3,crop={w}:{h}:12:12"
+    pixels=luma(path,graph,w*h)
+    return glint_axes(pixels,w),pixels
+
+
+def check_glints(sample,frame):
+    if sample["axes"]>.24:
+        raise ValueError(f"Crosshatched sun reflection at frame {frame} ({sample})")
+    if not (6<sample["detail"]<18 and 24<sample["contrast"]<68):
+        raise ValueError(f"Missing or noisy highlights at frame {frame} ({sample})")
+    return sample
+
+
+def check_highlights(path,case):
+    """Survey Launch, camera 0 at frame 90 on both simulation paths."""
+    sample,_=highlight_sample(path)
+    return check_glints(sample,f"90 {case}")
 
 
 def read_frame(path):
@@ -100,13 +152,53 @@ def metrics(reference, frame):
     rgb = [round(statistics.mean(frame["water"][c::3]), 2) for c in range(3)]
     return dict(mean_abs_difference=differences, mean_water_rgb=rgb)
 
+
+def check_shallow_sand(frame):
+    # An air specular lobe on the sand produced a bright grid beneath the crest.
+    sand = patch(frame, 171, 101, 47, 22)
+    bright = sum(min(sand[i:i+3]) > 185 for i in range(0,len(sand),3))
+    fraction = round(3*bright/len(sand), 4)
+    if fraction >= .09:
+        raise ValueError(f"Check submerged sand glare ({fraction:.4f})")
+    return fraction
+
+
+def daylight(scene, path, frame, caustics=False):
+    """Single-image checks shared by the editor and staged Windows game."""
+    case = path.stem
+    base = case in ("Lumen", "Packaged")
+    result = {}
+    if scene == "Creek" and base and not caustics:
+        peaks = luma(path, "crop=390:218:770:652", 390*218)
+        result["reflection_detail"] = glints(peaks, 390)
+    if scene == "Survey":
+        result["deck"] = check_deck(frame["frame"], case)
+        if base or case in ("NoWind", "NoLoad", "NoSpray"):
+            result["highlights"] = check_highlights(path, case)
+        if case not in ("Coffee", "Tannins"):
+            result["cool_fraction"] = check_water(frame["water"], case)
+    if scene == "Shore" and base:
+        result["bright_shallows_fraction"] = check_shallow_sand(frame["frame"])
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=["Creek", "Shore", "Falls", "Inlet", "Survey"], default="Creek")
+    parser.add_argument("--scene", choices=["Creek", "Shore", "Falls", "Inlet", "Survey"])
+    parser.add_argument("--packaged", action="store_true", help="Check daylight water in the staged game")
     parser.add_argument("--caustics", action="store_true", help="Check projected caustics renders")
     parser.add_argument("--vulkan", action="store_true", help="Check Windows Vulkan SM6 renders")
     options = parser.parse_args()
-    scene = options.scene
+    if options.packaged:
+        if options.scene or options.vulkan or options.caustics:
+            parser.error("--packaged checks the staged D3D12 daylight scenes together")
+        report = {s: daylight(s, ROOT / s / "Packaged.png", image(s, "Packaged"))
+                  for s in ("Creek", "Shore", "Survey")}
+        out = ROOT / "cooked-appearance.json"
+        out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+        print(f"Staged daylight checks passed. Metrics saved in {out}")
+        return
+    scene = options.scene or "Creek"
     folder = ROOT / scene
     if options.vulkan:
         folder /= "Vulkan"
@@ -119,20 +211,8 @@ def main():
         cases.extend(["NoLoad","NoSpray"])
     frames = {key: image(scene, key, folder) for key in cases}
     report = {key: metrics(frames["Lumen"], value) for key,value in frames.items()}
-    if scene == "Creek" and not options.caustics:
-        peaks = luma(folder / "Lumen.png", "crop=390:218:770:652", 390*218)
-        report["Lumen"]["reflection_detail"] = glints(peaks, 390)
-    if scene == "Survey":
-        for key in cases:
-            report[key]["deck"] = check_deck(frames[key]["frame"], key)
-            if key not in ("Coffee", "Tannins"):
-                report[key]["cool_fraction"] = check_water(frames[key]["water"], key)
-    if scene == "Shore":
-        # Fixed shallow patch beneath the approaching crest. Sand with an air
-        # specular lobe here used to produce a bright repeating grid.
-        sand = patch(frames["Lumen"]["frame"], 171, 101, 47, 22)
-        bright = sum(min(sand[i:i+3]) > 185 for i in range(0,len(sand),3))
-        report["Lumen"]["bright_shallows_fraction"] = round(3*bright/len(sand), 4)
+    for key, frame in frames.items():
+        report[key].update(daylight(scene, folder / (key + ".png"), frame, options.caustics))
     out = folder / "appearance.json"
     out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     def change(case, region="water"):
@@ -154,8 +234,6 @@ def main():
     }
     if not options.caustics:
         tests["projected light response"] = change("Caustics") > max(.45, 2*change("Clear"), 2*change("Caustics","land"))
-    if scene == "Shore":
-        tests["submerged sand glare"] = report["Lumen"]["bright_shallows_fraction"] < .09
     if scene in ("Shore", "Inlet", "Survey"):
         tests["wind response"] = change("NoWind") > max(3, 3*change("Clear"), 3*change("NoWind","land"))
     if scene == "Survey":

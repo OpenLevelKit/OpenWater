@@ -120,6 +120,7 @@ The median cost of the breaking-wave water pass changed by 0.0002 ms. Underwater
 Run `python Tools/validate.py --suite distribution` to build, stage and check the Windows game. To test a game already staged by `./Tools/standalone.ps1`, run these commands at the repository root. The frames go in a separate `Packaged` folder. Each capture requires a fresh sequence and checks the game's log for the rendering and simulation settings.
 
 ```powershell
+python Tools/check_render.py --packaged
 ./Tools/creek.ps1 Reel -Underwater -Packaged -SampleFrames (0..85)
 python Tools/check_ripples.py --opening build/Shore/Packaged/Dive/Samples
 python Tools/check_ripples.py --descent build/Shore/Packaged/Dive/Samples
@@ -127,6 +128,8 @@ python Tools/check_ripples.py --descent build/Shore/Packaged/Dive/Samples
 python Tools/check_ripples.py --crest build/Shore/Packaged/Breakers/Samples
 python Tools/check_ripples.py --sunset build/Shore/Packaged/Breakers/Samples
 ```
+
+The daylight check uses the existing staged stills for the creek reflection, submerged sand in the cove and [highlights beside the launch](#resident-gpu-water). Look for `build/cooked-appearance.json`.
 
 In the Win64 Development game with the settings above, the first frame measured 54 aligned rows. The first 30 averaged 64.23 and reached 93. The next 56 averaged 69.27 and reached 113. The sunset crest averaged 0.354 and 0.294 along the two diagonals with 9.41 levels of RMS contrast. The five later views averaged a correlation of 0.272 and peaked at 0.327. The same limits apply in the editor and game.
 
@@ -162,6 +165,21 @@ In a 1920 × 1080 frame, take the median brightness of the sunlit floor at (342,
 The test requires a fraction between 0.18 and 0.49, variation in the darker area and a visible rock face at (1270, 534). Removing the main rock alone put coverage at 0.273 but failed the face check. This threshold is specific to the daylight shot. Keep shadows enabled.
 
 ## Sunlight beside the launch
+
+### Resident GPU water
+
+Check the bright water just below the hull in Survey Launch, camera 0, frame 90. The [daylight check](../Tools/check_render.py) uses the same patch and direction score as the CPU test below. It covers the normal view and three controls with wind, hull pressure or spray disabled individually. Inspect `highlights` in `build/Survey/appearance.json` or `build/Survey/Vulkan/appearance.json`.
+
+| Windows UE 5.9.0, desktop GPU, 1080p | Direction score | Luminance contrast |
+| --- | ---: | ---: |
+| Original D3D12 SM6 | 0.3268 | 50.55 |
+| Revised D3D12 SM6 | 0.2263 | 51.85 |
+| Revised Vulkan SM6 | 0.2165 | 51.94 |
+| Revised Win64 Development game, D3D12 SM6 | 0.2148 | 51.80 |
+
+The original fails the 0.24 limit. The highest score among all eight revised editor views was 0.2282, with hull pressure disabled on Vulkan. These 384 × 288 simulations used Lumen. Multiple changes to the surface and temporal antialiasing separate the original and revised images.
+
+### CPU water
 
 [Play the matched clips](../Tools/compare.html#glare). Look below the hull at frame 90. Drag the divider across the glare. At 184 the boat has turned away and the wake has cleared the brightest water. The [old](glare-original.png) and [new](glare-revised.png) crops start at (316, 390) in native 1920 × 1080 renders. Each shows 832 × 468 pixels from Survey Launch, camera 0, frames 90–209 at 30 fps.
 

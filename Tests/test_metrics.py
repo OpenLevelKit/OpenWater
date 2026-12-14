@@ -30,10 +30,10 @@ from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, la
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
-from check_portable import GLARE_FRAMES, IMPACT_FRAMES, check_impact, check_glare, check_glints, glint_axes
+from check_portable import GLARE_FRAMES, IMPACT_FRAMES, check_impact, check_glare
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
-from check_render import check_deck, check_water, glints, require_native_frame
+from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
 from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
@@ -272,6 +272,8 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("Drain",commands["drain"])
         self.assertIn("-Outlet",commands["outlet-frame"][-1])
         self.assertIn("--packaged",commands["cooked-outlet"])
+        self.assertEqual(commands["cooked-daylight"][1:],["Tools/check_render.py","--packaged"])
+        self.assertLess(list(commands).index("cooked"),list(commands).index("cooked-daylight"))
 
     def test_cove_sequences_match_the_desktop_control(self):
         commands = dict(plan([*SUITES,"rays"]))
@@ -620,6 +622,18 @@ class CaptureTests(unittest.TestCase):
         for invalid in (noisy, bytes(64*64)):
             with self.assertRaisesRegex(ValueError, "reflection detail"):
                 glints(invalid,64)
+
+    def test_shallow_sand(self):
+        frame = bytearray([105,150,185])*(320*180)
+        # A bright sky above the water is outside the submerged sand patch.
+        frame[:320*80*3] = bytes([230])*(320*80*3)
+        self.assertEqual(check_shallow_sand(frame),0)
+        for y in range(101,123,3):
+            for x in range(171,218,3):
+                start = (y*320+x)*3
+                frame[start:start+3] = bytes([220])*3
+        with self.assertRaisesRegex(ValueError,"submerged sand glare"):
+            check_shallow_sand(frame)
 
     def test_missing_water(self):
         sand = bytes([150, 118, 78]) * 100
