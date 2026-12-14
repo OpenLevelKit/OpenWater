@@ -23,7 +23,7 @@ from check_pick import picked
 from check_portable import check as check_portable
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
-from check_ripples import SUNSET_FRAMES, check as check_ripples, check_sunset, measure as ripple_stats
+from check_ripples import SUNSET_FRAMES, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from compare_runs import CAMERAS, page as review_page, snapshot
@@ -212,6 +212,21 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Repeated"):
             check_ripples([ripple_stats(grid,0)])
         self.assertLess(check_ripples([ripple_stats(varied,0)])["correlation"], .15)
+
+    def test_seabed_and_bank(self):
+        sand = bytes(86+round(4*math.sin(x*.4)+4*math.sin(y*.4)) for y in range(64) for x in range(64))
+        self.assertAlmostEqual(check_seabed(sand,64)["gradient_ratio"],1)
+        streaks = bytes(86+round(5*math.sin(x*.4)) for _ in range(64) for x in range(64))
+        for bad in (streaks, bytes([90]*4096),sand[1:]):
+            with self.assertRaises(ValueError):
+                check_seabed(bad,64)
+        rng = random.Random(321)
+        bank = bytes(80+x//2+rng.randrange(-3,4) for _ in range(64) for x in range(64))
+        self.assertLess(check_bank(bank,64)["residual"],3)
+        for bad in (bytes([87]*4096),bytes(v-53 for v in bank),
+                    bytes(v+rng.randrange(-14,15) for v in bank)):
+            with self.assertRaisesRegex(ValueError,"far-bank"):
+                check_bank(bad,64)
 
     def test_ripples_across_a_moving_crest(self):
         samples = {i:[dict(rms=7,peak=.24)]*3 for i in SUNSET_FRAMES}

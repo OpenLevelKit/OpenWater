@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 import statistics
 
-from check_render import ROOT, luma, require_native_frame
+from check_render import ROOT, luma, reflection_detail, require_native_frame
 
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
 WIDTH, HEIGHT = 256, 192
@@ -59,6 +59,28 @@ def sample(image, x, y):
     return [measure(rows,u) for u in (0, WIDTH, WIDTH*2)]
 
 
+def check_bank(pixels, width):
+    """Reject both speckles and a missing reflection at the far bank."""
+    stats = reflection_detail(pixels,width)
+    if not 1.2 <= stats["residual"] <= 4.2 or stats["contrast"] < 8.5 or statistics.mean(pixels) < 55:
+        raise ValueError(f"Missing or noisy far-bank reflection ({stats})")
+    return stats
+
+
+def check_seabed(pixels, width):
+    """Compare vertical and horizontal texture changes next to the lower edge."""
+    step = 5
+    if width <= step or len(pixels) < (step+1)*width or len(pixels)%width:
+        raise ValueError("Invalid seabed region")
+    points = [i for i in range(len(pixels)-step*width) if i%width < width-step]
+    dx,dy = (statistics.pstdev(pixels[i+d]-pixels[i] for i in points) for d in (step,step*width))
+    ratio = dy/max(.001,dx)
+    contrast = statistics.pstdev(pixels)
+    if not .80 <= ratio <= 1.65 or not 2.4 <= contrast <= 5.5:
+        raise ValueError(f"Stretched or missing seabed (gradient ratio {ratio:.3f}, contrast {contrast:.2f})")
+    return dict(gradient_ratio=round(ratio,3), contrast=round(contrast,3))
+
+
 def check_sunset(frames):
     """Score five views of the approaching crest before the end of the glide."""
     if set(frames) != set(SUNSET_FRAMES):
@@ -94,8 +116,11 @@ def main():
         print("Waterline patches", patches)
         metrics = check(patches)
         out = dict(patches=patches, **metrics)
+        out["bank"] = check_bank(luma(image,"crop=336:76:1496:526",336*76),336)
+        bed = luma(image,"crop=544:92:835:982,gblur=sigma=1.65:steps=3",544*92)
+        out["seabed"] = check_seabed(bed,544)
         path = image.with_suffix(".ripples.json")
-        print("Waterline ripples passed", metrics)
+        print("Waterline checks passed", metrics, out["bank"], out["seabed"])
     path.write_text(json.dumps(out,indent=2)+"\n", encoding="utf-8")
 
 

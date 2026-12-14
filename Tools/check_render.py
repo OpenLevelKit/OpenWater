@@ -25,18 +25,23 @@ def luma(path, graph, size):
     return result
 
 
-def glints(pixels, width):
-    """Measure isolated high-frequency peaks in a bright water reflection."""
+def reflection_detail(pixels, width):
+    """Compare each reflection pixel with its four direct neighbors."""
     if width < 3 or len(pixels) < 3*width or len(pixels) % width:
         raise ValueError("Invalid glint region")
-    inner = range(width+1, len(pixels)-width-1)
-    count = sum(abs(4*pixels[i] - pixels[i-1] - pixels[i+1] - pixels[i-width] - pixels[i+width]) > 80
-                for i in inner if 0 < i%width < width-1)
-    fraction = count/((width-2)*(len(pixels)//width-2))
-    contrast = statistics.pstdev(pixels)
-    if fraction > .025 or contrast < 15:
-        raise ValueError(f"Check reflection detail (isolated peaks={fraction:.3%}, contrast={contrast:.2f})")
-    return dict(peak_fraction=round(fraction,5), contrast=round(contrast,3))
+    errors = [pixels[i] - .25*(pixels[i-1] + pixels[i+1] + pixels[i-width] + pixels[i+width])
+              for i in range(width+1, len(pixels)-width-1) if 0 < i%width < width-1]
+    peaks = sum(abs(e) > 20 for e in errors)/len(errors)
+    return dict(peak_fraction=round(peaks,5), contrast=round(statistics.pstdev(pixels),3),
+                residual=round(statistics.pstdev(errors),3))
+
+
+def glints(pixels, width):
+    """Measure isolated high-frequency peaks in a bright water reflection."""
+    result = reflection_detail(pixels,width)
+    if result["peak_fraction"] > .025 or result["contrast"] < 15:
+        raise ValueError(f"Check reflection detail ({result})")
+    return result
 
 
 def read_frame(path):
