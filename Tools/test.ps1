@@ -8,4 +8,9 @@ try {
     if ($LASTEXITCODE) { throw 'Compilation failed' }
     & .\build\water.exe
     if ($LASTEXITCODE) { throw 'Regression failed' }
+    $Channel = & .\build\water.exe river 96x24 60 | ConvertFrom-Json
+    if ($LASTEXITCODE -or $Channel.width -ne 96 -or $Channel.height -ne 24 -or
+        $Channel.steps -lt 60 -or $Channel.max_relative_error -gt 2e-5) {
+        throw 'Explicit channel dimensions or water balance failed'
+    }
 } finally { Pop-Location }

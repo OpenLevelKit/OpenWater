@@ -58,6 +58,8 @@ The launcher looks for the registered 5.9 installation, then the standard Epic G
 
 ## Run the simulation lab
 
+Fit a [narrow river or a square pool](Docs/Automation.md#fit-a-grid-to-a-river) to a custom grid in Blueprint, C++ or MCP. Unreal supports 32–1,024 columns and 24–1,024 rows. Omitting rows keeps the original 4:3 footprint. See [measured GPU costs](Docs/Rendering.md#fitting-the-creek-grid).
+
 Double-click **Play WaterLab.cmd** or run `./Tools/lab.ps1 Play`. The lab shows the simulation clock and volume ledger alongside a simplified mesh.
 
 ![The diagnostic GPU preview after the raised sink opens onto a tiled floor](Docs/breach.png)
@@ -86,6 +88,8 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 To replay an event, [save the live water](Docs/Checkpoints.md) just before it happens. Blueprint can place the checkpoint bytes in a SaveGame. Agents can save and load local slots over MCP. Restore on either the CPU or resident GPU.
 
 ## Verify changes
+
+To try a channel without launching Unreal, run `./Tools/test.ps1` and then `./build/water.exe river 96x24 60`. It prints the dimensions, elapsed simulation time and water balance as JSON. A single number such as `96` selects the default 72 rows.
 
 On Windows, run `python Tools/validate.py` for the portable checks or `python Tools/validate.py --suite all` for the standard local regression run. On a DXR GPU, add `rays` to include [hardware Lumen and path-traced water](Docs/RayTracing.md). See [test suites and reports](Docs/Automation.md#regression-suites) to run a subset or get the commands as JSON.
 

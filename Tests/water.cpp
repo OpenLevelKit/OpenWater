@@ -6,10 +6,12 @@
 #include "OpenWaterBuoyancy.h"
 #include "OpenWaterTrace.h"
 #include "../Source/WaterLab/WaterLabStroke.h"
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+#include <string_view>
 #include <fstream>
 
 using namespace OpenWater;
@@ -26,10 +28,10 @@ static double region(const Grid& g, float from)
     return sum*g.dx*g.dx;
 }
 
-static void run(Scene scene, int n, int frames, const char* dump, bool test)
+static void run(Scene scene, int n, int frames, const char* dump, bool test, int rows=0)
 {
     Grid g;
-    g.Reset(scene,n);
+    g.Reset(scene,n,rows);
     const auto before = g.cells;
     std::ofstream out;
     if (dump)
@@ -1310,14 +1312,27 @@ int main(int argc, char** argv)
     }
     if (argc==4 || argc==5)
     {
-        int n = std::atoi(argv[2]), frames = std::atoi(argv[3]);
-        for (int i=0;i<7;++i)
-            if (argv[1]==std::string(Names[i]) && n>=16 && n<=512 && frames>=0 && frames<=1800)
+        auto number=[](std::string_view s,int& value,int low,int high)
+        {
+            const auto end=s.data()+s.size();
+            auto result=std::from_chars(s.data(),end,value);
+            return result.ec==std::errc{} && result.ptr==end && value>=low && value<=high;
+        };
+        const std::string_view size=argv[2];
+        const auto sep=size.find_first_of("xX");
+        int width=0,rows=0,frames=0;
+        if (number(size.substr(0,sep),width,Grid::MinWidth,Grid::MaxExtent) &&
+            (sep==size.npos || number(size.substr(sep+1),rows,Grid::MinHeight,Grid::MaxExtent)) &&
+            number(argv[3],frames,0,1800))
+        {
+            for (int i=0;i<7;++i)
             {
-                run(Scene(i),n,frames,argc==5?argv[4]:nullptr,false);
+                if (argv[1]!=std::string(Names[i])) continue;
+                run(Scene(i),width,frames,argc==5?argv[4]:nullptr,false,rows);
                 return 0;
             }
+        }
     }
-    std::fprintf(stderr, "usage: water [--bench-checkpoints | --bench-foam | scene width frame_count [output.f32]]\n");
+    std::fprintf(stderr, "usage: water [--bench-checkpoints | --bench-foam | scene width[xrows] frame_count [output.f32]]\n");
     return 2;
 }
