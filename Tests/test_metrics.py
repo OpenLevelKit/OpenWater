@@ -150,6 +150,7 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(len(jobs), len(dict(jobs)))
         commands = dict(jobs)
         self.assertIn("build", commands)
+        self.assertEqual(commands["server"][-3:],["Tools/lab.ps1","Server","-SkipBuild"])
         self.assertNotIn("build", dict(plan(SUITES, skip_build=True)))
         self.assertNotIn("build", dict(plan(["portable"])))
         self.assertIn("-Vulkan", commands["vulkan-survey-compare"])

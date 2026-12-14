@@ -49,6 +49,14 @@ Fixed data and checksum take 192 bytes. Each cell adds 20 bytes. When airborne s
 
 These are 11 CPU trials per size on a Windows workstation, optimized MSVC build. Each trial encodes a river after 0.05 seconds, decodes into a reusable destination and checks that re-encoding matches. The timings exclude the final check, Blueprint array copy, GPU synchronization, rendering and file I/O.
 
+## Dedicated server
+
+Run `./Tools/lab.ps1 Server` to test a spill in a Win64 UE 5.9.0 editor process running as a dedicated server with NullRHI. It binds to loopback and asks the OS for a port. The CPU grid answers gameplay queries even when a level requests the resident GPU surface. The actor skips building render sections and rejects requests to enable a portable renderer.
+
+[OpenWater.Server.Breach](../Source/WaterLab/WaterLabServerTests.cpp) saves a 64 × 48 sink after 12 steps of 1/32 s, then advances both the original and a restored actor for 52 more steps. A probe and a segment trace check that the floor starts dry and becomes wet on a rotated domain. At 2 s the floor held 3.72 cm of water, the total was 36.1712 L and the final checkpoint bytes matched. Both actors had zero mesh sections. See `build/server.log` for the readings.
+
+This tests a single process. A networked game still needs to transport its inputs or checkpoints, correct client drift and test multiple clients. A packaged server target also needs its own build and test.
+
 ## Regression checks
 
 ```powershell

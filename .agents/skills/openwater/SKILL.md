@@ -77,4 +77,4 @@ For a machine-readable plan run `python Tools/validate.py --plan --suite all`. O
 
 For a cross-scene comparison, run the appearance suite and save its six views with [compare_runs.py](../../../Docs/Ripples.md#compare-changes-across-all-five-scenes). Use a fresh folder for each revision.
 
-Run `./Tools/test.ps1` for the portable suite. Use `./Tools/lab.ps1 Test` for the Win64 editor, game and RHI checks, then `./Tools/lab.ps1 MCP -SkipBuild` for protocol changes. Consult [numerics](../../../Docs/Numerics.md) for units and thresholds. Report which configurations actually ran. Submit a minimal reproducible case with changes to wetting, mass accounting or timing.
+Run `./Tools/test.ps1` for the portable suite. Run `./Tools/lab.ps1 Server` for the [headless spill, probes and checkpoints](../../../Docs/Checkpoints.md#dedicated-server). Use `./Tools/lab.ps1 Test` for the Win64 editor, game and RHI checks, then `./Tools/lab.ps1 MCP -SkipBuild` for protocol changes. Consult [numerics](../../../Docs/Numerics.md) for units and thresholds. Report which configurations actually ran. Submit a minimal reproducible case with changes to wetting, mass accounting or timing.

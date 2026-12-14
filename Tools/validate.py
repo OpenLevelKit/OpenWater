@@ -52,6 +52,7 @@ def plan(suites, skip_build=False):
     if set(suites) - {"portable"} and not skip_build:
         yield "build", lab + ["Build"]
     if "engine" in suites:
+        yield "server", lab + ["Server","-SkipBuild"]
         yield "d3d12", lab + ["Test", "-SkipBuild"]
         yield "d3d11", lab + ["Test", "-SM5", "-SkipBuild"]
         yield "mcp", lab + ["MCP", "-SkipBuild"]

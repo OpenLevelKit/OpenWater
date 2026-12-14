@@ -162,7 +162,7 @@ python Tools/validate.py --suite all rays
 | Suite | Scope |
 | --- | --- |
 | `portable` (default) | MSVC solver, graphics log checks, Python report tests and source archives |
-| `engine` | D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
+| `engine` | [Dedicated server spill and restore](Checkpoints.md#dedicated-server), D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
 | `dynamics` | Shoreline probes, breaking crests, waterfall delivery, tidal exchange, launch controls, buoyancy, slosh, [paired basins](Outlets.md), [matched waterline crossings](Underwater.md#the-second-outline-under-the-crest) and [cursor traces](Queries.md) |
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases, plus [ripple tests](Ripples.md) at the waterline, in a moving sunset shot and [across the waterfall foam](Ripples.md#straight-cuts-through-foam) |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
