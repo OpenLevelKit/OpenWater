@@ -497,22 +497,47 @@ return float3(cos(a)*d.x-sin(a)*d.y,sin(a)*d.x+cos(a)*d.y,d.z);
         Gain=node("ScalarParameter",parameter_name="SkyGain",default_value=.14)),mp.MP_EMISSIVE_COLOR)
     finish()
 
+def water_texture(label):
+    return node("TextureObjectParameter",parameter_name=label,texture=lib.load_asset(plugin+"/RT_Field"),
+                sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+
+def water_vector(label,rgb):
+    return node("VectorParameter",parameter_name=label,default_value=u.LinearColor(*rgb,1))
+
+def submerged():
+    begin("M_OpenWaterSubmerged",plugin)
+    mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+        shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True,disable_depth_test=True,
+        translucency_pass=u.MaterialTranslucencyPass.MTP_BEFORE_DOF))
+    layer=custom("Submerged translucency",shader("Submerged"),4,
+        Before=water_texture("BeforeWater"),Field=water_texture("WaterField"),
+        Pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.0625),
+        Axis=water_vector("DomainX",(1,0,0)),Origin=water_vector("DomainOrigin",(0,0,0)),
+        OriginLow=water_vector("DomainOriginLow",(0,0,0)),
+        Absorb=water_vector("AbsorptionCoefficients",(.008,.0037,.0047)),
+        Scatter=water_vector("ScatteringCoefficients",(.00028,.00082,.00072)),
+        Amount=refraction_strength(),Z=node("PixelDepth"),Surface=node("SceneDepth"),
+        GNormal=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_WORLD_NORMAL),
+        ToEye=node("CameraVectorWS"),UV=node("TextureCoordinate"),
+        Mask=node("TextureObjectParameter",parameter_name="LayerTexture",
+            texture=lib.load_asset("/Engine/EngineResources/WhiteSquareTexture"),sampler_type=st.SAMPLERTYPE_COLOR),
+        Scale=node("ScalarParameter",parameter_name="LayerUVScale",default_value=1.),
+        Tint=water_vector("LayerTint",(1,1,1)),
+        Opacity=node("ScalarParameter",parameter_name="LayerOpacity",default_value=.5))
+    link(custom("Transmitted opacity","return L.w;",1,L=layer),mp.MP_OPACITY)
+    link(custom("Attenuated color","return L.xyz;",3,L=layer),mp.MP_EMISSIVE_COLOR)
+    finish()
+
 def underwater():
     begin("M_OpenWaterUnderwater",plugin)
     mat.set_editor_properties(dict(material_domain=u.MaterialDomain.MD_POST_PROCESS, is_blendable=False,
         blendable_location=u.BlendableLocation.BL_SCENE_COLOR_BEFORE_BLOOM))
-    placeholder=lib.load_asset(plugin+"/RT_Field")
-    def texture(label):
-        return node("TextureObjectParameter",parameter_name=label,texture=placeholder,
-                    sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-    def vector(label,rgb):
-        return node("VectorParameter",parameter_name=label,default_value=u.LinearColor(*rgb,1))
-    field=texture("WaterField")
+    field=water_texture("WaterField")
     pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.0625)
     clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.)
-    axis=vector("DomainX",(1,0,0))
+    axis=water_vector("DomainX",(1,0,0))
     near=custom("Near plane in simulation coordinates",shader("ViewRay"),
-        Axis=axis,Origin=vector("DomainOrigin",(0,0,0)),OriginLow=vector("DomainOriginLow",(0,0,0)),
+        Axis=axis,Origin=water_vector("DomainOrigin",(0,0,0)),OriginLow=water_vector("DomainOriginLow",(0,0,0)),
         ToEye=node("CameraVectorWS"),Field=field,Pitch=pitch)
     wind=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.)
     image=custom("Waterline and extinction",shader("Underwater"),
@@ -523,9 +548,9 @@ def underwater():
             texture=lib.load_asset("/Engine/EngineResources/DefaultTexture"),sampler_type=st.SAMPLERTYPE_COLOR),
         BedTile=node("ScalarParameter",parameter_name="BedTileMetres",default_value=0),
         BedGain=node("ScalarParameter",parameter_name="BedBrightness",default_value=1),
-        Field=field,History=texture("SurfaceHistory"),Pitch=pitch,WindHeight=wind,Clock=clock,
-        Absorb=vector("AbsorptionCoefficients",(.008,.0037,.0047)),
-        Scatter=vector("ScatteringCoefficients",(.00028,.00082,.00072)),**caustics())
+        Field=field,History=water_texture("SurfaceHistory"),Pitch=pitch,WindHeight=wind,Clock=clock,
+        Absorb=water_vector("AbsorptionCoefficients",(.008,.0037,.0047)),
+        Scatter=water_vector("ScatteringCoefficients",(.00028,.00082,.00072)),**caustics())
     link(image,mp.MP_EMISSIVE_COLOR)
     finish()
 
@@ -551,7 +576,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"submerged":submerged,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

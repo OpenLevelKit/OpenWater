@@ -89,6 +89,7 @@ def package(files, runtime):
         required = ["LICENSE", "OpenWater.uplugin", "Content/Materials/M_OpenWater.uasset",
                     "Content/Materials/M_OpenWaterSheet.uasset", "Content/Materials/M_OpenWaterSpray.uasset",
                     "Content/Materials/M_OpenWaterPreview.uasset", "Content/Materials/RT_Field.uasset", "Shaders/OpenWater.usf",
+                    "Content/Materials/M_OpenWaterSubmerged.uasset", "Shaders/OpenWaterDepth.usf",
                     "Content/Materials/M_OpenWaterBreakers.uasset", "Shaders/OpenWaterBreakers.usf",
                     "Source/OpenWater/Public/OpenWaterBreakers.h", "Source/OpenWater/Public/OpenWaterDomain.h"]
         if bundle.testzip() or any(prefix + item not in names for item in required):
