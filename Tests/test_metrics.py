@@ -17,7 +17,7 @@ from check_falls import FRAMES, ledger
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_portable import check as check_portable
-from check_render import check_deck, check_water
+from check_render import check_deck, check_water, glints
 from check_ripples import check as check_ripples, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
@@ -78,6 +78,15 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Repeated"):
             check_ripples([ripple_stats(grid,0)])
         self.assertLess(check_ripples([ripple_stats(varied,0)])["correlation"], .15)
+
+    def test_glints(self):
+        ramp = bytes(x*4 for x in range(64)) * 64
+        self.assertEqual(glints(ramp,64)["peak_fraction"],0)
+        noisy = bytearray(ramp)
+        noisy[::7] = bytes([0]) * len(noisy[::7])
+        for invalid in (noisy, bytes(64*64)):
+            with self.assertRaisesRegex(ValueError, "reflection detail"):
+                glints(invalid,64)
 
     def test_missing_water(self):
         sand = bytes([150, 118, 78]) * 100

@@ -9,11 +9,38 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1] / "build"
 NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple", "Tannins", "Coffee"]
 
-def read_frame(path):
+def require_native_frame(path):
     with path.open("rb") as stream:
         header = stream.read(24)
     if header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1920, 1080):
         raise ValueError(f"Expected a 1080p PNG at {path}")
+
+
+def luma(path, graph, size):
+    """Run a spatial filter on the native-resolution luminance plane."""
+    result = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path),
+        "-vf", "format=gray," + graph, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"])
+    if len(result) != size:
+        raise ValueError(f"Truncated luminance region in {path}")
+    return result
+
+
+def glints(pixels, width):
+    """Measure isolated high-frequency peaks in a bright water reflection."""
+    if width < 3 or len(pixels) < 3*width or len(pixels) % width:
+        raise ValueError("Invalid glint region")
+    inner = range(width+1, len(pixels)-width-1)
+    count = sum(abs(4*pixels[i] - pixels[i-1] - pixels[i+1] - pixels[i-width] - pixels[i+width]) > 80
+                for i in inner if 0 < i%width < width-1)
+    fraction = count/((width-2)*(len(pixels)//width-2))
+    contrast = statistics.pstdev(pixels)
+    if fraction > .025 or contrast < 15:
+        raise ValueError(f"Check reflection detail (isolated peaks={fraction:.3%}, contrast={contrast:.2f})")
+    return dict(peak_fraction=round(fraction,5), contrast=round(contrast,3))
+
+
+def read_frame(path):
+    require_native_frame(path)
     frame = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-vf",
         "scale=320:180:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"])
     if len(frame) != 320*180*3:
@@ -86,6 +113,9 @@ def main():
         cases.extend(["NoLoad","NoSpray"])
     frames = {key: image(scene, key, folder) for key in cases}
     report = {key: metrics(frames["Lumen"], value) for key,value in frames.items()}
+    if scene == "Creek" and not options.caustics:
+        peaks = luma(folder / "Lumen.png", "crop=390:218:770:652", 390*218)
+        report["Lumen"]["reflection_detail"] = glints(peaks, 390)
     if scene == "Survey":
         for key in cases:
             report[key]["deck"] = check_deck(frames[key]["frame"], key)

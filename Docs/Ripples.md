@@ -39,3 +39,5 @@ On a Windows test system with D3D12 SM6, UE 5.9.0 build 61469031 and the same 38
 | Acceptance range | ≤ 0.38 | 1.95–6.00 |
 
 These are local measurements of repetition and retained contrast. They cannot determine whether a moving scene looks realistic. The [appearance suite](Automation.md#regression-suites) also checks the response to reflections, sunlight, optical changes and pressure or wave impulses. Keep corresponding shots and GPU profiles together.
+
+The [creek check](../Tools/check_render.py) counts isolated peaks in a 390 × 218 reflection patch at (770, 652). A sample more than 20 levels above or below the mean of its four nearest neighbors counts as a peak. The fraction dropped from 4.49% to 0.60% and the luminance standard deviation went from 28.3 to 24.6. The check rejects more than 2.5% isolated peaks or a standard deviation below 15. This also catches a loss of contrast from indiscriminate smoothing.

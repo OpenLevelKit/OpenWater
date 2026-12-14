@@ -4,10 +4,8 @@ import json
 import math
 from pathlib import Path
 import statistics
-import struct
-import subprocess
 
-from check_render import ROOT
+from check_render import ROOT, luma, require_native_frame
 
 # Three adjacent patches of the reflection to the right of the near rock.
 # Coordinates are in the original 1920 x 1080 image.
@@ -16,18 +14,12 @@ X, Y, WIDTH, HEIGHT = 616, 808, 256, 192
 
 def band(image):
     """Remove broad lighting gradients and pixel shimmer before comparing shifts."""
-    with image.open("rb") as stream:
-        header = stream.read(24)
-    if header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1920, 1080):
-        raise ValueError(f"Expected a 1080p PNG at {image}")
+    require_native_frame(image)
     # Allow the kernels to see the pixels outside the target crops.
-    graph = (f"format=gray,crop={WIDTH*3+32}:{HEIGHT+32}:{X-16}:{Y-16},split[a][b];"
+    graph = (f"crop={WIDTH*3+32}:{HEIGHT+32}:{X-16}:{Y-16},split[a][b];"
              "[a]gblur=sigma=1.35:steps=3[fine];[b]gblur=sigma=5.25:steps=3[coarse];"
              "[fine][coarse]blend=all_expr='128+A-B',crop=iw-32:ih-32")
-    pixels = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(image), "-vf", graph,
-                                      "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "pipe:1"])
-    if len(pixels) != WIDTH*3*HEIGHT:
-        raise ValueError("Truncated ripple test frame")
+    pixels = luma(image, graph, WIDTH*3*HEIGHT)
     return [pixels[i:i+WIDTH*3] for i in range(0, len(pixels), WIDTH*3)]
 
 
