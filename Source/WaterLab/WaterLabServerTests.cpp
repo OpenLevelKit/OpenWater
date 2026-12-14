@@ -8,6 +8,67 @@
 #include "ProceduralMeshComponent.h"
 #include "Tests/AutomationCommon.h"
 
+namespace
+{
+// Drive a long channel for one simulated hour. Only the second actor is
+// reconstructed from a packet every five minutes. Both get the same inputs.
+bool ReplayChannel(FAutomationTestBase& Test,AOpenWaterDomain& Channel,AOpenWaterDomain& Copy)
+{
+    constexpr int32 Width=64, Rows=24, Hz=32, Seconds=3600, Interval=300;
+    TArray<float> Bed;
+    Bed.Reserve(Width*Rows);
+    for (int32 Y=0;Y<Rows;++Y)
+    for (int32 X=0;X<Width;++X) Bed.Add(Y<4 || Y>=Rows-4 ? .125f : -.4f);
+    if (!Test.TestTrue(TEXT("Rectangular bed and balanced 30 L/s brushes"),
+        Channel.LoadTerrain(Width,.25f,0,Bed,Rows) &&
+        Channel.SetWaterDischarge(.1f,.5f,.5f,30) && Channel.SetWaterDischarge(.9f,.5f,.5f,-30)))
+        return false;
+    const double Initial=Channel.GetWaterStats().Litres;
+    if (!Test.TestTrue(TEXT("Initial channel volume"),FMath::Abs(Initial-25600)<.001)) return false;
+    TArray<uint8> Continuous,Resumed;
+    double PeakError=0;
+    const double Start=FPlatformTime::Seconds();
+    for (int32 Second=0;Second<Seconds;++Second)
+    {
+        if (Second%Interval==0)
+        {
+            Copy.Configure(EOpenWaterPreset::Lake,32);
+            if (!Test.TestTrue(TEXT("Restore to a different footprint"),Channel.CaptureWaterCheckpoint(Continuous) &&
+                Copy.RestoreWaterCheckpoint(Continuous) && Copy.GetWaterResolution()==FIntPoint(Width,Rows))) return false;
+        }
+        if (Second%90==0 && !Test.TestTrue(TEXT("Identical disturbances"),
+            Channel.AddWaterImpulse(.45f,.5f,.8f,.4f) && Copy.AddWaterImpulse(.45f,.5f,.8f,.4f))) return false;
+        for (int32 Frame=0;Frame<Hz;++Frame)
+        {
+            Channel.AdvanceWater(1./Hz);
+            Copy.AdvanceWater(1./Hz);
+        }
+        const auto Stats=Channel.GetWaterStats();
+        if (!FMath::IsFinite(Stats.ErrorLitres) || FMath::Abs(Stats.Seconds-(Second+1))>.001 ||
+            FMath::Abs(Stats.ErrorLitres)>Initial*2.e-5 || Stats.bGPUActive || Stats.bSamplesStale)
+        {
+            Test.AddError(FString::Printf(TEXT("Channel at %d s, clock %.8f, error %.8f L"),
+                Second+1,Stats.Seconds,Stats.ErrorLitres));
+            return false;
+        }
+        PeakError=FMath::Max(PeakError,FMath::Abs(Stats.ErrorLitres));
+        if ((Second+1)%Interval==0 && !(Channel.CaptureWaterCheckpoint(Continuous) &&
+            Copy.CaptureWaterCheckpoint(Resumed) && Continuous==Resumed))
+        {
+            Test.AddError(FString::Printf(TEXT("Channel states differ at %d s"),Second+1));
+            return false;
+        }
+    }
+    const auto Final=Channel.GetWaterStats();
+    const double Rise=Channel.SampleWater(.1f,.5f).X-Channel.SampleWater(.9f,.5f).X;
+    Test.AddInfo(FString::Printf(TEXT("Headless channel seconds=%.3f restores=%d bytes=%d addedL=%.6f removedL=%.6f peakErrorL=%.8f riseM=%.6f wall=%.3f"),
+        Final.Seconds,Seconds/Interval,Continuous.Num(),Final.AddedLitres,Final.RemovedLitres,PeakError,Rise,
+        FPlatformTime::Seconds()-Start));
+    return Test.TestTrue(TEXT("Sustained flow and dry banks"),FMath::Abs(Final.AddedLitres-30*Seconds)<.02 &&
+        FMath::Abs(Final.RemovedLitres-30*Seconds)<.02 && Rise>.005 && Channel.SampleWater(.5f,0).X==0);
+}
+}
+
 IMPLEMENT_COMPLEX_AUTOMATION_TEST(FWaterServerTest,"OpenWater.Server",
     EAutomationTestFlags::ServerContext | EAutomationTestFlags::EngineFilter)
 
@@ -18,10 +79,12 @@ void FWaterServerTest::GetTests(TArray<FString>& Names,TArray<FString>& Commands
     {
         Names.Add(TEXT("Breach"));
         Commands.Add(TEXT("Breach"));
+        Names.Add(TEXT("Channel"));
+        Commands.Add(TEXT("Channel"));
     }
 }
 
-bool FWaterServerTest::RunTest(const FString&)
+bool FWaterServerTest::RunTest(const FString& Scenario)
 {
     UWorld* World=AutomationCommon::GetAnyGameWorld();
     if (!TestNotNull(TEXT("Game world"),World) ||
@@ -31,11 +94,17 @@ bool FWaterServerTest::RunTest(const FString&)
     FActorSpawnParameters Spawn;
     Spawn.ObjectFlags=RF_Transient;
     auto* Pool=World->SpawnActor<AOpenWaterDomain>(FVector(410,760,80),FRotator(0,37,0),Spawn);
-    if (!TestNotNull(TEXT("Sink"),Pool)) return false;
+    if (!TestNotNull(TEXT("Primary domain"),Pool)) return false;
     ON_SCOPE_EXIT { World->DestroyActor(Pool); };
     Pool->bRunning=false;
     // A level authored with resident GPU water must still simulate here.
     Pool->bUseGPU=Pool->bResidentSurface=true;
+    auto* Copy=World->SpawnActor<AOpenWaterDomain>(FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
+    if (!TestNotNull(TEXT("Second domain"),Copy)) return false;
+    ON_SCOPE_EXIT { World->DestroyActor(Copy); };
+    Copy->bRunning=false;
+    if (Scenario==TEXT("Channel")) return ReplayChannel(*this,*Pool,*Copy);
+    Copy->Configure(EOpenWaterPreset::Lake,32);
     Pool->Configure(EOpenWaterPreset::Breach,64);
     TestTrue(TEXT("No graphics backend"),!Pool->CanUseGPU() && !Pool->SetResidentSurface(true));
     TestFalse(TEXT("No portable renderer"),Pool->SetPortableSurface(true));
@@ -73,11 +142,6 @@ bool FWaterServerTest::RunTest(const FString&)
     // requests GPU water. Both must complete the same CPU steps.
     TArray<uint8> Packet;
     if (!TestTrue(TEXT("Checkpoint"),Pool->CaptureWaterCheckpoint(Packet))) return false;
-    auto* Copy=World->SpawnActor<AOpenWaterDomain>(FVector::ZeroVector,FRotator::ZeroRotator,Spawn);
-    if (!TestNotNull(TEXT("Second domain"),Copy)) return false;
-    ON_SCOPE_EXIT { World->DestroyActor(Copy); };
-    Copy->bRunning=false;
-    Copy->Configure(EOpenWaterPreset::Lake,32);
     if (!TestTrue(TEXT("Restore"),Copy->RestoreWaterCheckpoint(Packet))) return false;
     const double Start=FPlatformTime::Seconds();
     for (int32 I=12;I<64;++I)

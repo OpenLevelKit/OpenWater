@@ -57,7 +57,11 @@ Run `./Tools/lab.ps1 Server` to test a spill in a Win64 UE 5.9.0 editor process 
 
 [OpenWater.Server.Breach](../Source/WaterLab/WaterLabServerTests.cpp) saves a 64 × 48 sink after 12 steps of 1/32 s, then advances both the original and a restored actor for 52 more steps. A probe and a segment trace check that the floor starts dry and becomes wet on a rotated domain. At 2 s the floor held 3.72 cm of water, the total was 36.1712 L and the final checkpoint bytes matched. Both actors had zero mesh sections. See `build/server.log` for the readings.
 
-This tests a single process. A networked game still needs to transport its inputs or checkpoints, correct client drift and test multiple clients. A packaged server target also needs its own build and test.
+`OpenWater.Server.Channel` advances two 64 × 24 rivers for one simulated hour at 32 Hz. Both start with 25,600 L, receive and discharge 30 L/s and get a radial impulse every 90 seconds. One actor runs continuously. At the beginning of every five-minute interval the second actor switches to a different grid, then restores the first actor's checkpoint. The test compares both serialized states at the end of each interval. It checks the clock, water balance and sample freshness every second.
+
+In the Win64 Development editor server on UE 5.9.0 build 61469031, all **12 checkpoint pairs matched byte for byte** after 115,200 updates per actor. Each packet was 30,916 bytes. The source delivered 107,999.9996 L and the drain took 107,999.9994 L. Peak volume error at the one-second samples was 0.171 L (about 6.7 parts per million of the initial volume). The inlet ended 1.12 cm above the outlet. Both actors and the checkpoint checks took 8.78 seconds together, excluding engine startup.
+
+This is accelerated simulation within one process. A networked game still needs to transport its inputs or checkpoints, correct client drift and test multiple clients. A packaged server target and long wall-clock sessions need their own tests.
 
 ## Regression checks
 

@@ -187,7 +187,7 @@ python Tools/validate.py --suite all rays
 | Suite | Scope |
 | --- | --- |
 | `portable` (default) | MSVC solver, graphics log checks, Python report tests and source archives |
-| `engine` | [Dedicated server spill and restore](Checkpoints.md#dedicated-server), D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
+| `engine` | [Dedicated server spill and one-hour channel replay](Checkpoints.md#dedicated-server), D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
 | `dynamics` | [Narrow creek profile](Rendering.md#fitting-the-creek-grid), shoreline probes, breaking crests, waterfall delivery, tidal exchange, launch controls, buoyancy, slosh, [paired basins](Outlets.md), [matched waterline crossings](Underwater.md#the-second-outline-under-the-crest) and [cursor traces](Queries.md) |
 | `appearance` | [Offline comparison clips](../Tools/compare.html), [sunlight on the wake](Ripples.md#resident-gpu-water), daylight camera 0 comparisons and effect checks across the five showcases, [refraction over a submerged creek stone](Ripples.md#the-stone-in-forest-creek), [views with the surface hidden](Ripples.md#inspect-the-bed-at-the-same-instant), the [opening rock at 720p through 2160p](Ripples.md#the-rock-at-different-resolutions) and [ripple tests](Ripples.md) at the waterline, in a moving sunset shot and [across the waterfall foam](Ripples.md#straight-cuts-through-foam) |
 | `vulkan` | Windows Vulkan SM6 automation, [Survey Launch highlights](Ripples.md#resident-gpu-water), the opening descent, sunset breakers and the first creek shot |

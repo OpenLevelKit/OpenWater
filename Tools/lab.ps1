@@ -109,9 +109,11 @@ try {
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
     if ($Action -eq 'Server') {
-        if ($Results.failed -or $Results.notRun -or !($Results.tests | Where-Object {
-            $_.fullTestPath -eq 'OpenWater.Server.Breach' -and $_.state -eq 'Success'
-        })) { throw "Missing or failed server regression in $Report. See $Log" }
+        $Passed=($Results.tests | Where-Object state -eq 'Success').fullTestPath
+        if ($Results.failed -or $Results.notRun -or $Passed -notcontains 'OpenWater.Server.Breach' -or
+            $Passed -notcontains 'OpenWater.Server.Channel') {
+            throw "Missing or failed server regression in $Report. See $Log"
+        }
         return
     }
     # Readback usage and barrier errors can be logged even if Unreal exits successfully.
