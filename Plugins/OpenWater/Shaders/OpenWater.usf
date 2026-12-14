@@ -1,10 +1,7 @@
 #include "/Engine/Public/Platform.ush"
 
-struct WaterCell
-{
-    float4 State; // h, qx, qy, bed
-    float4 Aux;   // rate, added since meter, clock, removed since meter
-};
+#include "/Plugin/OpenWater/OpenWaterCell.ush"
+
 StructuredBuffer<WaterCell> InputCells;
 RWStructuredBuffer<WaterCell> OutputCells;
 RWStructuredBuffer<uint> MaxSignal;
@@ -119,11 +116,6 @@ float ImpactArea(float2 cell)
     return span.x*span.y;
 }
 #endif
-
-float2 Velocity(float4 c)
-{
-    return c.x > 1.e-6 ? c.yz / c.x : float2(0,0);
-}
 
 // The speed for the next CFL step is reduced while its input state is
 // already in registers. Positive floats compare in IEEE-754 bit order.

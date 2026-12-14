@@ -1,0 +1,75 @@
+#include "/Engine/Public/Platform.ush"
+#include "/Plugin/OpenWater/OpenWaterCell.ush"
+
+StructuredBuffer<WaterCell> InputCells;
+StructuredBuffer<float4> Endpoints;
+RWStructuredBuffer<float4> ProbeValues;
+uint ProbeCount;
+int2 GridSize;
+float Pitch;
+float MinDepth;
+
+// A and B are already clipped to the rectangle through the outermost
+// sample centres. XY are fractional sample indices, Z is in metres.
+// Use the two legs at the right angle as a basis within each face.
+void TestTriangle(float4 p, float4 x, float4 y, float3 origin, float3 delta,
+    bool touch, float signXY, inout float4 hit, inout float4 flow)
+{
+    float2 dh = float2(x.x-p.x,y.x-p.x) + float2(x.w-p.w,y.w-p.w);
+    float2 slope = signXY * dh;
+    float distanceZ = (origin.z-p.w)-p.x-dot(slope,origin.xy);
+    float rate = delta.z-dot(slope,delta.xy);
+    if (touch ? abs(distanceZ)>1.e-6 : abs(rate)<1.e-12) return;
+    float t = touch ? 0 : -distanceZ/rate;
+    if (t < -1.e-6 || t > 1.000001 || t >= hit.x) return;
+    float2 uv = signXY*(origin.xy + t*delta.xy);
+    float3 w = float3(1-uv.x-uv.y,uv);
+    if (any(w < -6.e-5)) return;
+    w = saturate(w);
+    w /= w.x+w.y+w.z;
+    float h = dot(w,float3(p.x,x.x,y.x));
+    if (h<=MinDepth) return;
+    hit = float4(saturate(t),p.w+p.x+dot(dh,w.yz),slope/Pitch);
+    flow = float4(h,w.x*Velocity(p)+w.y*Velocity(x)+w.z*Velocity(y),0);
+}
+
+// One lane per segment. Slot zero reports the actual clock at dispatch.
+// Two float4s per result, independent of how many cells were traversed.
+[numthreads(64,1,1)]
+void TraceCS(uint lane : SV_GroupIndex)
+{
+    if (lane>=ProbeCount) return;
+    if (lane==0) ProbeValues[0]=float4(InputCells[0].Aux.z,0,0,0);
+    float4 a=Endpoints[2*lane];
+    float4 b=Endpoints[2*lane+1];
+    float4 hit=float4(2,0,0,0), flow=0;
+    if (a.w>0)
+    {
+        float3 d=b.xyz-a.xyz;
+        int2 stepXY=int2(d.x>0 ? 1 : -1,d.y>0 ? 1 : -1);
+        int2 offset=max(stepXY,0);
+        int2 cell=clamp(int2(a.xy),0,GridSize-2);
+        [loop] for (int n=0;n<GridSize.x+GridSize.y;++n)
+        {
+            int i=cell.x+cell.y*GridSize.x;
+            float4 x=InputCells[i+1].State;
+            float4 y=InputCells[i+GridSize.x].State;
+            float3 rel=float3(a.xy-float2(cell),a.z);
+            TestTriangle(InputCells[i].State,x,y,rel,d,a.w>1,1,hit,flow);
+            TestTriangle(InputCells[i+GridSize.x+1].State,y,x,rel-float3(1,1,0),d,a.w>1,-1,hit,flow);
+            if (hit.x<=1) break;
+
+            // Recompute the next crossing to avoid drift over long paths.
+            float2 span=float2(cell+offset)-a.xy;
+            float tx=d.x==0 ? 2 : span.x/d.x;
+            float ty=d.y==0 ? 2 : span.y/d.y;
+            if (min(tx,ty)>=1) break;
+            if (tx<=ty) cell.x+=stepXY.x;
+            if (ty<=tx) cell.y+=stepXY.y;
+            if (any(cell<0) || any(cell>=GridSize-1)) break;
+        }
+    }
+    if (hit.x>1) hit.x=-1;
+    ProbeValues[2*lane+1]=hit;
+    ProbeValues[2*lane+2]=flow;
+}

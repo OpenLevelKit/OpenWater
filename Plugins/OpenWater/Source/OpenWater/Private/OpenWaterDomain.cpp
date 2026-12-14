@@ -279,6 +279,7 @@ FWaterOutput AOpenWaterDomain::GetWaterOutput()
 void AOpenWaterDomain::ReleaseSurface()
 {
     CancelWaterProbes();
+    CancelWaterTraces();
     Buoyancy->InvalidateSamples();
     Resident.Reset();
     ReleaseView();
@@ -302,6 +303,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     if (!(Seconds>=0 && Seconds<=1) || Grid.cells.empty() || !bUseGPU || !bResidentSurface || !CanUseGPU(true)) return false;
     if (!Resident)
     {
+        CancelWaterTraces();
         Pending.Reset();
         Backlog=0;
         WaterField=MakeWaterTarget(PF_A32B32G32R32F);

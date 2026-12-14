@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "OpenWaterGrid.h"
+#include "OpenWaterTrace.h"
 #include "RHIGPUReadback.h"
 #include "RenderGraphResources.h"
 
@@ -75,5 +75,7 @@ struct FWaterProbeJob : public TSharedFromThis<FWaterProbeJob,ESPMode::ThreadSaf
     int32 Count=0;
 
     void Dispatch(TSharedPtr<FWaterResident,ESPMode::ThreadSafe> Owner,TArray<uint32> Indices);
+    void DispatchTraces(TSharedPtr<FWaterResident,ESPMode::ThreadSafe> Owner,TConstArrayView<OpenWater::SurfacePath> Paths,
+        FIntPoint GridSize,float Pitch);
     bool Collect();
 };

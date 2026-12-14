@@ -15,6 +15,38 @@ enum class EOpenWaterPreset : uint8 { Sink, Drain, Breach, Beach, River, Lake, D
 UENUM(BlueprintType)
 enum class EOpenWaterProbeState : uint8 { Unavailable, Pending, Ready };
 
+/** A finite segment in world centimetres. Both directions can hit the free surface. */
+USTRUCT(BlueprintType)
+struct OPENWATER_API FOpenWaterSegment
+{
+    GENERATED_BODY()
+    UPROPERTY(EditAnywhere,BlueprintReadWrite, Category="OpenWater")
+    FVector StartCm=FVector::ZeroVector;
+    UPROPERTY(EditAnywhere,BlueprintReadWrite, Category="OpenWater")
+    FVector EndCm=FVector::ZeroVector;
+};
+
+/** First wet crossing along the segment. Fluid velocity uses world axes and SI units. */
+USTRUCT(BlueprintType)
+struct OPENWATER_API FOpenWaterHit
+{
+    GENERATED_BODY()
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    bool bHit=false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    double Fraction=-1;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    FVector PositionCm=FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    FVector2D SurfaceUV=FVector2D::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    FVector Normal=FVector::ZeroVector;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    double DepthMetres=0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    FVector VelocityMetresPerSecond=FVector::ZeroVector;
+};
+
 USTRUCT(BlueprintType)
 struct OPENWATER_API FOpenWaterStats
 {
@@ -174,6 +206,14 @@ public:
     /** Discard a queued result. Reset and a backend change also cancel outstanding probes. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Probes")
     void CancelWaterProbes();
+    /** Queue 1-64 world segments. Zero rejects a busy domain or invalid batch. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Traces")
+    int32 RequestWaterTraces(const TArray<FOpenWaterSegment>& Segments);
+    /** Ready consumes the ticket. Results use the submission pose and sampled solver time. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Traces")
+    EOpenWaterProbeState PollWaterTraces(int32 Ticket,TArray<FOpenWaterHit>& Hits,double& Seconds);
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Traces")
+    void CancelWaterTraces();
     /** Explicit blocking handoff for occasional CPU queries. Never call per frame. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SyncWaterSnapshot();
@@ -264,6 +304,8 @@ private:
     friend class UOpenWaterBuoyancyComponent;
     int32 ProbeCell(float U,float V) const;
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> QueueWaterProbes(const TArray<FVector2D>& Points);
+    int32 TraceSerial = 0;
+    TSharedPtr<struct FOpenWaterTraceBatch> Traces;
     int32 ProbeSerial = 0;
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> Probe;
     TSharedPtr<struct FWaterResident,ESPMode::ThreadSafe> Resident;
