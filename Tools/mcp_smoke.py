@@ -115,6 +115,22 @@ else:
 [body] = water("InspectWater",id=key)["buoyancy"]
 assert abs(body["spheres"][0]["radiusMetres"]-.2)<.0001
 assert not water("SetWaterBuoyancy",id=key,actorPath=path,spheres=[])["buoyancy"]
+texture = "/Engine/EngineResources/WhiteSquareTexture.WhiteSquareTexture"
+settings = dict(id=key,actorPath=path,enabled=True,slot=0,texturePath=texture,imageScale=1.8,opacity=.43)
+[layer] = water("SetWaterTranslucency",**settings)["submergedMeshes"]
+assert layer["actorPath"]==path and layer["texturePath"]==texture and not layer["active"]
+assert abs(layer["imageScale"]-1.8)<1.e-5 and layer["componentName"]
+for invalid in (dict(slot=100),dict(opacity=1.1),dict(imageScale=0),dict(texturePath="bad-asset")):
+    try:
+        water("SetWaterTranslucency",**{**settings,**invalid})
+    except RuntimeError as exc:
+        assert any(message in str(exc) for message in ("mesh slot","object path","Opacity","ImageScale"))
+    else:
+        raise AssertionError("Accepted an invalid layer")
+assert water("InspectWater",id=key)["submergedMeshes"]==[layer]
+released = water("SetWaterTranslucency",id=key,actorPath=path,enabled=False,componentName=layer["componentName"])
+assert not released["submergedMeshes"]
+print("MCP translucent layer passed")
 preview = water("SetWaterPreview", id=key, useGPU=False, red=0.1, green=0.3, blue=0.5)
 assert not preview["stats"]["bGPUActive"]
 water("ControlWater",id=key,action="break")

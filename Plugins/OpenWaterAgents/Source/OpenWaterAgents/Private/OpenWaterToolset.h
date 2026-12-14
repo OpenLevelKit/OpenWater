@@ -16,6 +16,19 @@ struct FWaterBodyReport
 };
 
 USTRUCT()
+struct FWaterLayerReport
+{
+    GENERATED_BODY()
+    UPROPERTY() FString ActorPath;
+    UPROPERTY() FString ComponentName;
+    UPROPERTY() int32 Slot=0;
+    UPROPERTY() FLinearColor Tint=FLinearColor::White;
+    UPROPERTY() FString TexturePath;
+    UPROPERTY() float ImageScale=1;
+    UPROPERTY() bool Active=false;
+};
+
+USTRUCT()
 struct FWaterReport
 {
     GENERATED_BODY()
@@ -29,6 +42,7 @@ struct FWaterReport
     UPROPERTY() float SpacingMetres=0;
     UPROPERTY() FOpenWaterStats Stats;
     UPROPERTY() TArray<FWaterBodyReport> Buoyancy;
+    UPROPERTY() TArray<FWaterLayerReport> SubmergedMeshes;
     UPROPERTY() bool UnderwaterEnabled = false;
     UPROPERTY() bool UnderwaterActive = false;
     UPROPERTY() FString UnderwaterBedPath;
@@ -132,6 +146,13 @@ public:
     /** Supply a tiled sRGB Texture2D asset path for hidden underwater reflections. Pass an empty path to clear it. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetUnderwaterBed(const FString& Id, const FString& TexturePath, float TileMetres=1.f, float Brightness=1.f);
+
+    /** Register an RGBA layer on an actor's mesh. In game, resident water replaces the slot until disabled.
+     *  Leave ComponentName empty for the mesh root. ImageScale > 1 pads the edges. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWaterTranslucency(const FString& Id,const FString& ActorPath,bool Enabled,int32 Slot=0,
+        const FString& ComponentName=TEXT(""),const FString& TexturePath=TEXT(""),
+        float Red=1.f,float Green=1.f,float Blue=1.f,float Opacity=.5f,float ImageScale=1.f);
 
     /** Bind a physics actor using its full object path in this world. Sphere offsets use cm, radii use metres. Pass [] to release. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

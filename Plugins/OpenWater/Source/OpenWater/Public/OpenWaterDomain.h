@@ -191,6 +191,7 @@ public:
     bool RemoveSubmergedMesh(UMeshComponent* Component,int32 Slot=0);
     UFUNCTION(BlueprintPure, Category="OpenWater|Optics")
     bool HasSubmergedMesh(UMeshComponent* Component,int32 Slot=0,bool ActiveOnly=false) const;
+    const TArray<FOpenWaterSubmergedMesh>& GetSubmergedMeshes() const { return SubmergedMeshes; }
     /** Optional repeating sRGB bottom color for reflections outside the screen. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
     TObjectPtr<class UTexture2D> UnderwaterBed;

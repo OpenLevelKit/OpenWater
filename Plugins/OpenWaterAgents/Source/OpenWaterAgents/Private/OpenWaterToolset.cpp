@@ -5,6 +5,7 @@
 #include "ToolsetRegistry/UToolsetRegistry.h"
 #include "Engine/Level.h"
 #include "Components/SceneComponent.h"
+#include "Components/MeshComponent.h"
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
 
@@ -37,6 +38,19 @@ AOpenWaterDomain* FindWater(const FString& Id)
     return nullptr;
 }
 
+AActor* FindWorldActor(UWorld* World,const FString& ActorPath)
+{
+    for (TActorIterator<AActor> It(World); It; ++It)
+        if (It->GetPathName()==ActorPath) return *It;
+    return nullptr;
+}
+
+UTexture2D* WaterTexture(const FString& TexturePath)
+{
+    if (TexturePath.IsEmpty() || !FPackageName::IsValidObjectPath(TexturePath)) return nullptr;
+    return LoadObject<UTexture2D>(nullptr,*TexturePath,nullptr,LOAD_NoWarn|LOAD_Quiet);
+}
+
 FWaterReport Failure(const TCHAR* Reason)
 {
     FWaterReport R;
@@ -65,6 +79,19 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
         Body.Spheres=Entry.Spheres;
         Body.State=Entry.State;
         Body.State.bRegistered=true;
+    }
+    for (const auto& Entry : Actor->GetSubmergedMeshes())
+    {
+        auto* Mesh=Entry.Component.Get();
+        if (!Mesh || !IsValid(Mesh->GetOwner())) continue;
+        auto& Item=R.SubmergedMeshes.AddDefaulted_GetRef();
+        Item.ActorPath=Mesh->GetOwner()->GetPathName();
+        Item.ComponentName=Mesh->GetName();
+        Item.Slot=Entry.Slot;
+        Item.Tint=Entry.Tint;
+        Item.ImageScale=Entry.UVScale;
+        if (Entry.Texture) Item.TexturePath=Entry.Texture->GetPathName();
+        Item.Active=Actor->HasSubmergedMesh(Mesh,Entry.Slot,true);
     }
     const auto& Sea=Actor->GetGrid().ocean;
     R.OceanMeanMetres=Sea.mean;
@@ -248,13 +275,9 @@ FWaterReport UOpenWaterToolset::SetUnderwaterBed(const FString& Id,const FString
 {
     auto* Actor=FindWater(Id);
     if (!Actor) return Report(nullptr);
-    UTexture2D* Texture=nullptr;
-    if (!TexturePath.IsEmpty())
-    {
-        if (FPackageName::IsValidObjectPath(TexturePath))
-            Texture=LoadObject<UTexture2D>(nullptr,*TexturePath,nullptr,LOAD_NoWarn|LOAD_Quiet);
-        if (!Texture) return Failure(TEXT("Supply the object path of a Texture2D or an empty string."));
-    }
+    UTexture2D* Texture=WaterTexture(TexturePath);
+    if (!TexturePath.IsEmpty() && !Texture)
+        return Failure(TEXT("Supply the object path of a Texture2D or an empty string."));
     FScopedTransaction Edit(NSLOCTEXT("OpenWater","Bed","Set underwater bed"),!Actor->GetWorld()->IsGameWorld());
     Actor->Modify();
     if (!Actor->SetUnderwaterBed(Texture,TileMetres,Brightness))
@@ -265,14 +288,44 @@ FWaterReport UOpenWaterToolset::SetUnderwaterBed(const FString& Id,const FString
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::SetWaterTranslucency(const FString& Id,const FString& ActorPath,bool Enabled,
+    int32 Slot,const FString& ComponentName,const FString& TexturePath,float Red,float Green,float Blue,float Opacity,float ImageScale)
+{
+    auto* Water=FindWater(Id);
+    if (!Water) return Report(nullptr);
+    auto* Target=FindWorldActor(Water->GetWorld(),ActorPath);
+    if (!Target) return Failure(TEXT("Specify the full path of an actor in the active world."));
+    UMeshComponent* Mesh=nullptr;
+    if (ComponentName.IsEmpty()) Mesh=Cast<UMeshComponent>(Target->GetRootComponent());
+    else
+    {
+        TInlineComponentArray<UMeshComponent*> Components(Target);
+        for (auto* Item : Components)
+            if (Item->GetName()==ComponentName) { Mesh=Item; break; }
+    }
+    if (!Mesh) return Failure(TEXT("Supply a mesh component name, or leave it empty for a mesh root."));
+    UTexture2D* Texture=Enabled ? WaterTexture(TexturePath) : nullptr;
+    if (Enabled && !TexturePath.IsEmpty() && !Texture)
+        return Failure(TEXT("Supply the object path of a Texture2D or an empty string."));
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Layers","Change submerged mesh"),!Water->GetWorld()->IsGameWorld());
+    Water->Modify();
+    const bool Changed=Enabled ? Water->SetSubmergedMesh(Mesh,Slot,FLinearColor(Red,Green,Blue,Opacity),Texture,ImageScale) :
+        Water->RemoveSubmergedMesh(Mesh,Slot);
+    if (!Changed)
+    {
+        Edit.Cancel();
+        return Failure(!Enabled ? TEXT("Mesh slot is not registered.") :
+            TEXT("Use a free mesh slot, nonnegative RGB, opacity in [0,1], imageScale in [1,8] and an optional sRGB Texture2D. Active layers require deferred rendering."));
+    }
+    return Report(Water);
+}
+
 FWaterReport UOpenWaterToolset::SetWaterBuoyancy(const FString& Id,const FString& ActorPath,
     const TArray<FOpenWaterSphere>& Spheres)
 {
     auto* Water=FindWater(Id);
     if (!Water) return Report(nullptr);
-    AActor* Body=nullptr;
-    for (TActorIterator<AActor> It(Water->GetWorld()); It; ++It)
-        if (It->GetPathName()==ActorPath) { Body=*It; break; }
+    auto* Body=FindWorldActor(Water->GetWorld(),ActorPath);
     if (!Body) return Failure(TEXT("Specify the full path of an actor in the active world."));
     auto* Buoyancy=Water->Buoyancy.Get();
     FScopedTransaction Edit(NSLOCTEXT("OpenWater","Float","Change OpenWater buoyancy"),!Water->GetWorld()->IsGameWorld());
