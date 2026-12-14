@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
+from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
 from check_float import drop, response
 from check_falls import FRAMES, check_strands, ledger, strands
@@ -31,6 +32,38 @@ from compare_runs import CAMERAS, page as review_page, snapshot
 from profile import combine, compare, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
+
+
+class TankTests(unittest.TestCase):
+    def test_track_gauge(self):
+        self.assertGreater(gauge(bytes([45])*195 + bytes([156])*1021),27)
+        with self.assertRaises(ValueError):
+            gauge(bytes([119])*195 + bytes([151])*1021)
+
+    def test_meter_and_window(self):
+        line = ("WaterLab: Tank 100 x 75 drive=1 sides=1 ray=0\n"
+                "WaterLab: View Creek 1920 x 1080, camera=1, optics=0\n"
+                "WaterLab: Stroke seconds=7.4000004 x=-28.80406 min=0.1126 max=0.3120 "
+                "edge22=0.2235 edge77=0.1323 litres=126.660799 error=0.00000067 stale=0\n")
+        self.assertAlmostEqual(tank_meter(line, "Brake")["edge22"],.2235)
+        for old,new in (("drive=1","drive=0"),("stale=0","stale=1"),("28.80","28.78"),
+                        ("126.66","126.56"),("0.2235","0.121"),("0.3120","nan")):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                tank_meter(line.replace(old,new),"Brake")
+        def stripe(at):
+            return b"".join(bytes([75 if j==at else 205 if j<at else 145])*4 for j in range(486))
+        self.assertEqual(contact_height(stripe(245)),0)
+        self.assertAlmostEqual(contact_height(stripe(142)),5,delta=.05)
+        self.assertAlmostEqual(contact_height(stripe(348)),-5,delta=.05)
+        with self.assertRaises(ValueError):
+            contact_height(bytes([111])*4*486)
+        frame = bytearray(bytes((197,194,189))*(320*180))
+        self.assertEqual(tank_corner(frame),0)
+        for i in range(9,20):
+            p=3*(320*90+220+i)
+            frame[p:p+3]=bytes((23,24,31))
+        with self.assertRaises(ValueError):
+            tank_corner(frame)
 
 
 class TransmissionTests(unittest.TestCase):
@@ -78,6 +111,7 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
         self.assertIn("--scale", commands["waterline-scale"])
         self.assertIn("Transmission",commands["transmission"])
+        self.assertIn("Slosh",commands["slosh"])
 
     def test_dxr_is_optional(self):
         self.assertNotIn("dxr-tests",dict(plan(SUITES)))

@@ -58,6 +58,8 @@ function Assert-WaterLabRender {
         [int]$TsrHistory,
         [int]$InputPercent,
         [switch]$Buoy,
+        [switch]$Tank,
+        [switch]$NoSlosh,
         [switch]$NoLoad,
         [switch]$NoSpray,
         [string]$Waves='Rolling'
@@ -136,6 +138,10 @@ function Assert-WaterLabRender {
         if ($Far) { $Checks+='Far origin X=5000000.125 Y=-11000000.250 Z=12500000.375' }
         elseif ($Trace.Contains('WaterLab: Far origin')) { throw "Unexpected world offset in $Log" }
         if (!$NoView) { $Checks+="Bed reflection=$([int](!$NoBed))" }
+    }
+    if ($Tank) {
+        $Checks+="Tank 100 x 75 drive=$([int](!$NoSlosh)) sides=1 ray=$([int]$RayTracing.IsPresent)"
+        if ($FixedView) { $Checks+='Stroke seconds=* stale=0' }
     }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Inlet') { $Checks+='Inlet supply=' }

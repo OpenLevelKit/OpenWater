@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick','Breakers','Transmission')][string]$Action='Play',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick','Breakers','Transmission','Slosh')][string]$Action='Play',
     [ValidateSet('Creek','Shore','Falls','Inlet','Survey')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
@@ -11,6 +11,8 @@ param(
     [switch]$NoLoad,
     [switch]$NoSpray,
     [switch]$Buoy,
+    [switch]$Tank,
+    [switch]$NoSlosh,
     [switch]$Breakers,
     [switch]$HideBreakers,
     [ValidateSet('Layer','Solid','Standard','Empty','Restored','Replaced','PosedLayer','PosedSolid','Faint')][string]$LayerMode,
@@ -58,6 +60,11 @@ try {
         }
         $LayerMode=$LayerCases -eq $LayerMode | Select-Object -First 1
     }
+    if ($NoSlosh) { $Tank=$true }
+    if ($Tank -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Profile','Reel','Effects' -or $Portable -or
+        $FlatControl -or $Underwater -or $Sunset -or $PSBoundParameters.ContainsKey('Waves'))) {
+        throw 'Tank uses the resident Creek for Play, Capture, Profile, Effects and Reel.'
+    }
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
     if ($Portable -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Effects' -or $Vulkan -or
@@ -69,12 +76,13 @@ try {
     }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    $Regression=@{Swash='Shore'; Breakers='Shore'; Transmission='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
+    $Regression=@{Slosh='Creek'; Swash='Shore'; Breakers='Shore'; Transmission='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
     if ($Regression -and $Caustics) { throw 'Caustics supports Play, Capture, Reel, Compare, Effects and Profile.' }
     if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
     if ($Regression) {
         $Scene=$Regression
         if ($Camera -or $Optics -or $Frame -or $Sunset -or $PSBoundParameters.ContainsKey('Waves')) { throw "$Action uses a fixed view, wave preset and capture schedule." }
+        if ($Action -eq 'Slosh') { $Tank=$true }
         if ($Action -eq 'Exchange') { $Camera=2 }
         if ($Action -eq 'Breakers') { $Camera=1; $Frame=211 }
     }
@@ -136,6 +144,11 @@ try {
         }
     }
     $Movie="OpenWater.mp4"
+    if ($Tank) {
+        $Options+='-WaterTank'
+        if ($NoSlosh) { $Options+='-WaterNoSlosh' }
+        $Movie="OpenWaterTank.mp4"
+    }
     if ($Coast) {
         $Options+=@("-Water$Scene","-WaterWaves=$Waves")
         if ($Sunset) { $Options+='-WaterSunset' }
@@ -174,6 +187,9 @@ try {
     if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($RayTracing) { $OutputDir+='/RayTracing' }
     if ($Caustics) { $OutputDir+='/Projected' }
+    if ($Tank) { $OutputDir+='/Tank' }
+    if ($Action -eq 'Slosh') { $OutputDir+='/Check' }
+    if ($NoSlosh) { $OutputDir+='/NoSlosh' }
     if ($Buoy) { $OutputDir+='/Buoy' }
     if ($Breakers) { $OutputDir+='/Breakers' }
     if ($Action -eq 'Breakers') { $OutputDir+='/Breakers/Check' }
@@ -218,6 +234,7 @@ try {
     if ($TsrHistory) { $Settings.TsrHistory=$TsrHistory }
     if ($InputPercent) { $Settings.InputPercent=$InputPercent }
     if ($Buoy) { $Settings.Buoy=$true }
+    if ($Tank) { $Settings.Tank=$true; $Settings.NoSlosh=$NoSlosh }
     if ($Action -eq 'Buoyancy') {
         $Check=@()
         if ($Record) {
@@ -225,18 +242,18 @@ try {
             $Check+='--film'
         }
         foreach ($Case in 'CPU','GPU','Control','Wake') {
-            $Tank=$Case -in 'CPU','GPU'
-            if ($Tank) { $Extra=@('-WaterFloatTest') } else { $Extra=@('-WaterBuoyTest') }
+            $FloatTest=$Case -in 'CPU','GPU'
+            if ($FloatTest) { $Extra=@('-WaterFloatTest') } else { $Extra=@('-WaterBuoyTest') }
             if ($Case -eq 'GPU') { $Extra+='-WaterGPU' }
-            if ($Record -and !$Tank) { $Extra+='-WaterFloatFilm' }
+            if ($Record -and !$FloatTest) { $Extra+='-WaterFloatFilm' }
             $Start=[DateTime]::UtcNow
             if ($Case -eq 'Control') { $Extra+='-WaterNoLoad' }
             $Log="$OutputDir/$Case.log"
             & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra > $Log 2>&1
             if ($LASTEXITCODE) { throw "See $Log" }
-            if ($Tank) { Assert-WaterLabBackend -Log $Log }
+            if ($FloatTest) { Assert-WaterLabBackend -Log $Log }
             else { Assert-WaterLabRender @Settings -Log $Log -NoLoad:($Case -eq 'Control') }
-            if ($Record -and !$Tank) {
+            if ($Record -and !$FloatTest) {
                 foreach ($Index in 1..180) {
                     $Path="Saved/BuoyFilm/Frame{0:D4}.png" -f $Index
                     if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
@@ -315,7 +332,7 @@ try {
         $Film=if ($Underwater) { 'DiveFilm' } else { $Scene+'Film' }
         New-Item -ItemType Directory -Force Saved/$Film | Out-Null
         $Start=[DateTime]::UtcNow
-        if ($Scene -eq 'Creek') { $Options+='-WaterRipple' }
+        if ($Scene -eq 'Creek' -and !$Tank) { $Options+='-WaterRipple' }
         $Selected=if ($SampleFrames.Count) { @($SampleFrames | Sort-Object -Unique) } else { 0..479 }
         if ($SampleFrames.Count) {
             $Options+="-WaterReelSamples=$($Selected -join ':')"
@@ -386,6 +403,18 @@ try {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterWaves=*'})
         $Cases=[ordered]@{Lumen=@('-WaterWaves=Rolling');Hidden=@('-WaterWaves=Rolling','-WaterHideBreakers');Quiet=@('-WaterWaves=Off')}
     }
+    if ($Action -eq 'Slosh') {
+        $Options=@($Options | Where-Object {$_ -notlike '-WaterCamera=*' -and $_ -notlike '-WaterOptics=*'})
+        $Cases=[ordered]@{
+            Push=@('-WaterCamera=1','-WaterFrame=204')
+            Brake=@('-WaterCamera=1','-WaterFrame=222')
+            Rebound=@('-WaterCamera=1','-WaterFrame=249')
+            Level=@('-WaterCamera=1','-WaterFrame=222','-WaterNoSlosh')
+            Coffee=@('-WaterCamera=1','-WaterFrame=222','-WaterOptics=2')
+            Oblique=@('-WaterCamera=3','-WaterFrame=222')
+            Still=@('-WaterCamera=3','-WaterFrame=222','-WaterNoSlosh')
+        }
+    }
     if ($Action -eq 'Transmission') {
         $Options+='-rhivalidation'
         $Cases=[ordered]@{}
@@ -434,6 +463,7 @@ try {
     foreach ($Name in $Cases.Keys) {
         $Extra=$Cases[$Name]
         $Settings.Caustics=$Caustics -or $Extra -contains '-WaterCaustics'
+        if ($Action -eq 'Slosh') { $Settings.NoSlosh=$Extra -contains '-WaterNoSlosh' }
         if ($Action -eq 'Breakers') { $Settings.Waves=$Extra[0].Split('=')[1] }
         $Log="$OutputDir/$Name.log"
         $Start=[DateTime]::UtcNow
@@ -454,6 +484,10 @@ try {
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
+    }
+    if ($Action -eq 'Slosh') {
+        python Tools/check_tank.py
+        if ($LASTEXITCODE) { throw 'Check the sliding basin and ledger' }
     }
     if ($Action -eq 'Transmission') {
         python Tools/check_transmission.py
