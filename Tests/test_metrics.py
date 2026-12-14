@@ -14,6 +14,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
+from check_breakers import meter as breaker_meter, compare as breaker_compare
 from check_float import drop, response
 from check_falls import FRAMES, ledger
 from check_film import LENGTH, check as check_film, shot
@@ -200,6 +201,8 @@ class CaptureTests(unittest.TestCase):
                 csv.writer(stream).writerow([339] * (len(names)-1)+[0])
             with self.assertRaisesRegex(RuntimeError, "OpenWaterCaustics"):
                 profile(path, 384, projected=True)
+            with self.assertRaisesRegex(RuntimeError, "OpenWaterBreakers"):
+                profile(path,384,breakers=True)
             summary = profile(path, 384)
             self.assertEqual(summary["sample_frames"], 240)
             self.assertEqual(summary["milliseconds"]["GPUTime"], {"median":219.5,"p95":327})
@@ -209,10 +212,13 @@ class CaptureTests(unittest.TestCase):
                 profile(path,384,buoy=True)
             with path.open("w",newline="") as stream:
                 writer = csv.writer(stream)
-                writer.writerow([*names,"OpenWater/GameThread/Buoyancy","GPU/OpenWaterProbes"])
+                writer.writerow([*names,"OpenWater/GameThread/Buoyancy","GPU/OpenWaterProbes","GPU/OpenWaterBreakers","GPU/Translucency","GPU/TranslucentLighting"])
                 for index in range(340):
-                    writer.writerow([1]*len(names)+[.012,.008 if index%3==0 else 0])
-            times = profile(path,384,buoy=True)["milliseconds"]
+                    writer.writerow([1]*len(names)+[.012,.008 if index%3==0 else 0,.019,.023,.027])
+            times = profile(path,384,buoy=True,breakers=True)["milliseconds"]
+            self.assertEqual(times["GPU/OpenWaterBreakers"]["median"],.019)
+            self.assertEqual(times["GPU/Translucency"]["median"],.023)
+            self.assertEqual(times["GPU/TranslucentLighting"]["median"],.027)
             self.assertEqual(times["GPU/OpenWaterProbes"], {"median":.008,"p95":.008,"active_frames":80})
             self.assertEqual(times["OpenWater/GameThread/Buoyancy"]["median"],.012)
 
@@ -337,6 +343,29 @@ class CaptureTests(unittest.TestCase):
             check_reflection(dark,dark)
         with self.assertRaisesRegex(ValueError,"sky"):
             check_reflection(dark,light)
+
+    def test_breaking_crest(self):
+        record = "WaterLab: Breakers draw=1 time=7.033334 parcels=535 air=10.443479 litres=296382.273 error=.001"
+        live = breaker_meter(record,True,True)
+        control = breaker_meter(record.replace("draw=1","draw=0"),False,True)
+        for bad in ("",record.replace("10.443479","5.77"),record.replace("7.033334","0.08"),
+                    record.replace(".001","1.22"),record.replace("535","0")):
+            with self.assertRaises(ValueError):
+                breaker_meter(bad,True,True)
+        with self.assertRaises(ValueError):
+            breaker_meter(record,True,False)
+        calm = record.replace("10.443479","0").replace("535","0")
+        self.assertEqual(breaker_meter(calm,True,False)["air"],0)
+        quiet = bytes(320*180*3)
+        local = bytearray(quiet)
+        local[55*320*3:98*320*3] = bytes([14])*(43*320*3)
+        self.assertEqual(breaker_compare(live,control,local)["near"],14)
+        with self.assertRaisesRegex(ValueError,"visible spray"):
+            breaker_compare(live,control,quiet)
+        with self.assertRaisesRegex(ValueError,"outside"):
+            breaker_compare(live,control,bytes([14])*len(quiet))
+        with self.assertRaisesRegex(ValueError,"litres"):
+            breaker_compare(live,{**control,"litres":live["litres"]+1},local)
 
     def test_water_pick(self):
         log = "WaterLab pick age=3 time=10.90 z=-7.6 depth=1.1 uv=0.4,0.52 error=0.013"

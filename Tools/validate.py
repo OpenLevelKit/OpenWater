@@ -31,7 +31,7 @@ def plan(suites, skip_build=False):
         yield "d3d11", lab + ["Test", "-SM5", "-SkipBuild"]
         yield "mcp", lab + ["MCP", "-SkipBuild"]
     if "dynamics" in suites:
-        for action in ("Swash", "Delivery", "Exchange", "Wake", "Buoyancy", "Dive", "Precision", "Pick"):
+        for action in ("Swash", "Breakers", "Delivery", "Exchange", "Wake", "Buoyancy", "Dive", "Precision", "Pick"):
             yield action.lower(), creek + [action, "-SkipBuild"]
         # PowerShell -File does not bind native command-line arrays.
         yield "dive-frames", ps[:-1] + ["-Command",

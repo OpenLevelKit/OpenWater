@@ -127,7 +127,18 @@ void AWaterLabHUD::RecordShowcase()
     }
     else if (Playback==ERun::Capture)
     {
-        if (Frames==CaptureFrame) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("%s.png"),ShowcaseName()),false,false);
+        if (Frames==CaptureFrame)
+        {
+            if (Domain->bBreakingWaves)
+            {
+                // Read back once for this still. Never performed during live playback.
+                if (!Domain->SyncWaterSnapshot()) UE_LOG(LogTemp,Error,TEXT("Breaker snapshot failed"));
+                const auto Stats=Domain->GetWaterStats();
+                UE_LOG(LogTemp,Display,TEXT("WaterLab: Breakers draw=%d time=%.6f parcels=%d air=%.6f litres=%.6f error=%.6f"),
+                    Domain->bShowBreakerSpray,Stats.Seconds,Stats.FlyingParcels,Stats.BreakerLitres,Stats.Litres,Stats.ErrorLitres);
+            }
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("%s.png"),ShowcaseName()),false,false);
+        }
         if (Frames>CaptureFrame+10 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
 }

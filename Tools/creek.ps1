@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick')][string]$Action='Play',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick','Breakers')][string]$Action='Play',
     [ValidateSet('Creek','Shore','Falls','Inlet','Survey')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
@@ -11,6 +11,8 @@ param(
     [switch]$NoLoad,
     [switch]$NoSpray,
     [switch]$Buoy,
+    [switch]$Breakers,
+    [switch]$HideBreakers,
     [switch]$Record,
     [switch]$Vulkan,
     [switch]$Caustics,
@@ -39,13 +41,14 @@ try {
     }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
+    $Regression=@{Swash='Shore'; Breakers='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
     if ($Regression -and $Caustics) { throw 'Caustics supports Play, Capture, Reel, Compare, Effects and Profile.' }
     if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
     if ($Regression) {
         $Scene=$Regression
         if ($Camera -or $Optics -or $Frame -or $Sunset -or $PSBoundParameters.ContainsKey('Waves')) { throw "$Action uses a fixed view, wave preset and capture schedule." }
         if ($Action -eq 'Exchange') { $Camera=2 }
+        if ($Action -eq 'Breakers') { $Camera=1; $Frame=211 }
     }
     if ($Underwater -and ($Camera -or $Action -notin 'Play','Capture','Profile','Reel')) { throw 'Underwater uses its own camera for Play, Capture, Profile and Reel.' }
     if ($Underwater -and $Action -eq 'Reel' -and (($NoView -and !$SampleFrames.Count) -or $PSBoundParameters.ContainsKey('EyeCM'))) { throw 'The dive film sets its own camera heights. Use SampleFrames for a NoView control.' }
@@ -54,6 +57,11 @@ try {
     if ($Action -eq 'Buoyancy') { $Buoy=$true }
     if ($Buoy -and ($Scene -ne 'Survey' -or $Action -notin 'Buoyancy','Play','Capture','Profile','Reel')) {
         throw 'Buoy supports Survey Play, Capture, Profile and Reel, or the Buoyancy test.'
+    }
+    if ($HideBreakers) { $Breakers=$true }
+    if ($Breakers -and !$PSBoundParameters.ContainsKey('Scene')) { $Scene='Shore' }
+    if ($Breakers -and ($Scene -notin 'Shore','Inlet' -or $Action -notin 'Play','Capture','Profile','Reel' -or $Portable)) {
+        throw 'Breakers use a resident Shore or Inlet scene with Play, Capture, Profile or Reel.'
     }
     if ($NoLoad -and $NoSpray) { throw 'NoLoad already disables spray.' }
     if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
@@ -109,6 +117,8 @@ try {
         if ($NoBed) { $Options+='-WaterNoBed' }
         $Movie="OpenWaterDive.mp4"
     }
+    if ($Breakers -or $Action -eq 'Breakers') { $Options+='-WaterBreakers' }
+    if ($HideBreakers) { $Options+='-WaterHideBreakers' }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
     if ($Action -eq 'Play') {
         & "$Bin\UnrealEditor.exe" @Options
@@ -120,6 +130,9 @@ try {
     if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($Caustics) { $OutputDir+='/Projected' }
     if ($Buoy) { $OutputDir+='/Buoy' }
+    if ($Breakers) { $OutputDir+='/Breakers' }
+    if ($Action -eq 'Breakers') { $OutputDir+='/Breakers/Check' }
+    if ($HideBreakers) { $OutputDir+='/Hidden' }
     if ($Record) { $OutputDir+='/Film' }
     if ($NoLoad) { $OutputDir+='/NoLoad' }
     if ($NoSpray) { $OutputDir+='/NoSpray' }
@@ -136,10 +149,10 @@ try {
     if ($Action -eq 'Precision') { $OutputDir+='/Precision' }
     if ($TsrHistory) { $OutputDir+="/TSR$TsrHistory" }
     if ($Height -ne 1080) { $OutputDir+="/${Height}p" }
-    if ($Action -eq 'Capture') {
+    if ($Action -in 'Capture','Profile') {
         if ($Camera) { $OutputDir+="/Camera$Camera" }
         if ($Optics) { $OutputDir+="/Optics$Optics" }
-        if ($Frame) { $OutputDir+="/Frame$Frame" }
+        if ($Frame -and $Action -eq 'Capture') { $OutputDir+="/Frame$Frame" }
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
@@ -307,6 +320,10 @@ try {
         return
     }
     $Cases=[ordered]@{Lumen=@()}
+    if ($Action -eq 'Breakers') {
+        $Options=@($Options | Where-Object {$_ -notlike '-WaterWaves=*'})
+        $Cases=[ordered]@{Lumen=@('-WaterWaves=Rolling');Hidden=@('-WaterWaves=Rolling','-WaterHideBreakers');Quiet=@('-WaterWaves=Off')}
+    }
     if ($Portable) { $Cases=[ordered]@{Base=@()} }
     if ($Action -in 'Dive','Precision') { $Options+=@('-WaterDive','-WaterNoWind') }
     if ($Action -eq 'Precision') {
@@ -348,6 +365,7 @@ try {
     foreach ($Name in $Cases.Keys) {
         $Extra=$Cases[$Name]
         $Settings.Caustics=$Caustics -or $Extra -contains '-WaterCaustics'
+        if ($Action -eq 'Breakers') { $Settings.Waves=$Extra[0].Split('=')[1] }
         $Log="$OutputDir/$Name.log"
         $Start=[DateTime]::UtcNow
         & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
@@ -364,6 +382,10 @@ try {
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
+    }
+    if ($Action -eq 'Breakers') {
+        python Tools/check_breakers.py
+        if ($LASTEXITCODE) { throw 'Check breaking crests' }
     }
     if ($Action -eq 'Pick') {
         python Tools/check_pick.py

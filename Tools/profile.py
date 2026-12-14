@@ -10,7 +10,7 @@ import sys
 
 from unreal_log import read_log
 
-def profile(path, width, projected=False, buoy=False):
+def profile(path, width, projected=False, buoy=False, breakers=False):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
@@ -22,6 +22,11 @@ def profile(path, width, projected=False, buoy=False):
                  "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/NaniteBasePass", "GPU/ShadowDepths",
                  "GPU/ShadowProjection", "GPU/Postprocessing", "GPUTime", "FrameTime",
                  "GameThreadTime", "RenderThreadTime", "RHIThreadTime")
+    # Available on desktop even when no spray is drawn. Include both
+    # lighting and shading so a matched control can separate their cost.
+    names += tuple(key for key in ("GPU/Translucency", "GPU/TranslucentLighting") if key in rows[0])
+    if breakers:
+        names += ("GPU/OpenWaterBreakers",)
     if projected:
         names += ("GPU/OpenWaterCaustics",)
     if buoy:
@@ -83,6 +88,8 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    if "WaterLab: Breaker spray=" in text:
+        settings["breaker_spray"] = bool(int(match(r"WaterLab: Breaker spray=([01])")[0]))
     if "WaterLab: r.AntiAliasingMethod=" in text:
         keys = ("r.AntiAliasingMethod","r.TSR.History.ScreenPercentage",
                 "r.Water.SingleLayer.Reflection.Denoising","r.Water.SingleLayer.Reflection.DownsampleFactor",
@@ -181,7 +188,8 @@ if __name__ == "__main__":
     else:
         capture, width, output, *log = sys.argv[1:]
         settings = metadata(Path(log[0])) if log else {}
-        summary = profile(Path(capture), int(width), "caustic_strength" in settings, "buoy" in settings)
+        summary = profile(Path(capture), int(width), projected="caustic_strength" in settings,
+                          buoy="buoy" in settings, breakers="breaker_spray" in settings)
         if log:
             summary["settings"] = settings
             summary["substep_slots"] = summary["settings"].pop("substep_slots")

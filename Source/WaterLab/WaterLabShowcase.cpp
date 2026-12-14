@@ -88,6 +88,13 @@ void AWaterLabHUD::BuildShowcase()
             for (int32 I=0;I<int32(UE_ARRAY_COUNT(WaveSettings));++I)
                 if (Setting.Equals(WaveSettings[I].Name,ESearchCase::IgnoreCase)) WaveIndex=I;
         }
+        if (FParse::Param(FCommandLine::Get(),TEXT("WaterBreakers")))
+        {
+            const bool bDraw=!FParse::Param(FCommandLine::Get(),TEXT("WaterHideBreakers"));
+            if (!Domain->SetBreakingWaves(true,bDraw))
+                UE_LOG(LogTemp,Error,TEXT("Could not enable breaking waves"));
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Breaker spray=%d"),Domain->bShowBreakerSpray);
+        }
         const TCHAR* Waves=SelectWaves(WaveIndex);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Waves %s, sunset=%d"),Waves,bSunset);
     }

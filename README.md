@@ -22,7 +22,7 @@ Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU
 ./Tools/creek.ps1 Play -Scene Creek
 ```
 
-In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switches between daylight and sunset. Try `./Tools/creek.ps1 Play -Scene Shore -Sunset -Waves Gentle` for a quieter beach.
+In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switches between daylight and sunset. Try `./Tools/creek.ps1 Play -Scene Shore -Sunset -Waves Gentle` for a quieter beach. For [breaking crests](Docs/Breakers.md), try `./Tools/creek.ps1 Play -Scene Shore -Camera 1 -Breakers`.
 
 ![Driftwood Inlet with a sloping river entering the sea](Docs/driftwood-inlet.jpg)
 

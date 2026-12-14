@@ -12,6 +12,7 @@
 - [GPU caustics, sunlight controls and measurements](Docs/Caustics.md)
 - [Underwater views, light and waterline crossings](Docs/Underwater.md)
 - [Fern Falls, GPU waterfall, finite pours and delivery regression](Docs/Falls.md)
+- [Breaking crests, GPU spray, volume tests and limits](Docs/Breakers.md)
 - [Tidepool Cove, playable waves, lighting controls and shoreline regression](Docs/Shore.md)
 - [GPU-resident water, Single Layer Water optics, Lumen and Nanite sample](Docs/Rendering.md)
 - [CPU water, Windows mobile preview and fallback limits](Docs/Portable.md)
