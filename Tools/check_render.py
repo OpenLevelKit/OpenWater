@@ -11,6 +11,9 @@ ROOT = Path(__file__).resolve().parents[1] / "build"
 NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple", "Tannins", "Coffee"]
 GLINT_WIDTH, GLINT_HEIGHT = 264,202
 CREEK_STONE = 914, 573, 128, 64
+# Two areas of visible sand on opposite sides of the launch, clear of
+# the hull, sun reflection, rocks and wake. Coordinates at 320 x 180.
+SURVEY_BEDS = {"left_bed":(55,131,35,35), "right_bed":(194,135,54,34)}
 
 
 def require_native_frame(path, *, height=1080):
@@ -194,13 +197,36 @@ def image(scene, name, folder=None):
     if scene == "Survey":
         # Bow droplets are a local effect. Keep the optical patch below the hull.
         regions["bow"] = patch(frame, 97, 81, 27, 10)
+        for key,rect in SURVEY_BEDS.items():
+            regions[key] = patch(frame,*rect)
     return regions
 
 def metrics(reference, frame):
     differences = {k: round(statistics.mean(abs(a-b) for a,b in zip(reference[k],frame[k])), 3)
                    for k in reference}
     rgb = [round(statistics.mean(frame["water"][c::3]), 2) for c in range(3)]
-    return dict(mean_abs_difference=differences, mean_water_rgb=rgb)
+    result = dict(mean_abs_difference=differences, mean_water_rgb=rgb)
+    if "left_bed" in frame:
+        result["bed_detail"] = {}
+        for key,(_,_,width,_) in SURVEY_BEDS.items():
+            # A uniform tint cannot stand in for the moving network of light.
+            levels = [sum(rgb)/3 for rgb in struct.iter_unpack("BBB",frame[key])]
+            gradient = statistics.fmean(abs(a-b) for a,b in zip(levels,levels[width:]))
+            result["bed_detail"][key] = round(gradient,3)
+    return result
+
+
+def projected_response(scene, report):
+    projected = report["Caustics"]["mean_abs_difference"]
+    repeat = report["Clear"]["mean_abs_difference"]
+    for region in SURVEY_BEDS if scene=="Survey" else ("water",):
+        if projected[region] <= max(.45,2*repeat[region],2*projected["land"]):
+            return False
+        if scene=="Survey":
+            baseline = max(report[k]["bed_detail"][region] for k in ("Lumen","Clear"))
+            if report["Caustics"]["bed_detail"][region] <= 1.5*baseline:
+                return False
+    return True
 
 
 def check_shallow_sand(frame):
@@ -286,7 +312,7 @@ def main():
         "coffee attenuation": sum(report["Coffee"]["mean_water_rgb"]) < sum(report["Clear"]["mean_water_rgb"])
     }
     if not options.caustics:
-        tests["projected light response"] = change("Caustics") > max(.45, 2*change("Clear"), 2*change("Caustics","land"))
+        tests["projected light response"] = projected_response(scene,report)
     if scene in ("Shore", "Inlet", "Survey"):
         tests["wind response"] = change("NoWind") > max(3, 3*change("Clear"), 3*change("NoWind","land"))
     if scene == "Survey":

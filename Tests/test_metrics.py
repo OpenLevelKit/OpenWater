@@ -33,7 +33,7 @@ from check_pick import picked
 from check_portable import IMPACT_FRAMES, check_impact
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
-from check_render import check_stone, creek_stone
+from check_render import check_stone, creek_stone, metrics as image_metrics, projected_response, SURVEY_BEDS
 from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
 from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
@@ -1183,6 +1183,30 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         lighting["mean_abs_difference"]["land"] = 18
         with self.assertRaisesRegex(ValueError, "optical"):
             check_portable(dict(report, Tannins=lighting))
+
+    def test_projected_light_on_both_sides_of_the_wake(self):
+        def frame(left=1,right=1,tint=0,wake=0,land=0):
+            data={"water":bytes((120+wake,144,159)), "land":bytes([90+land])*3}
+            for key,amplitude in zip(SURVEY_BEDS,(left,right)):
+                _,_,width,height=SURVEY_BEDS[key]
+                data[key]=b"".join(bytes([110+tint+(1 if y%2 else -1)*amplitude])*(3*width)
+                                    for y in range(height))
+            return data
+        base=frame()
+        def compare(projected,repeat):
+            report={key:image_metrics(base,img) for key,img in
+                    (("Lumen",base),("Clear",repeat),("Caustics",projected))}
+            return projected_response("Survey",report)
+        # The repeat can differ in the wake while the sand stays unchanged.
+        self.assertTrue(compare(frame(5,6),frame(wake=30)))
+        self.assertFalse(compare(frame(wake=40),base))
+        self.assertFalse(compare(frame(tint=30),base))
+        self.assertFalse(compare(frame(8,1),base))
+        self.assertFalse(compare(frame(5,6),frame(4,1)))
+        self.assertFalse(compare(frame(5,6,land=2),base))
+        self.assertTrue(projected_response("Creek",dict(
+            Clear={"mean_abs_difference":{"water":.1}},
+            Caustics={"mean_abs_difference":{"water":.46,"land":.1}})))
 
     def test_launch(self):
         for load in (0,1):

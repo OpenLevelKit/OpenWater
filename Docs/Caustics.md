@@ -41,11 +41,24 @@ For background see [Rendering Water Caustics in GPU Gems](https://developer.nvid
 
 ## Numerical and optical checks
 
-`OpenWater.GPU.GridSize` fills a 1024 × 1024 pool with half a metre of water at 12.5 cm spacing. It checks for 8,192 m³ and mean interior irradiance within 1% of unity, excluding a 32-texel rim of the 2048 × 2048 projection. It passed on Windows UE 5.9.0 with D3D12 SM6, D3D11 SM5 and Vulkan SM6 on the desktop GPU. The D3D11 and Vulkan runs both measured 0.999636. See [grid sizes and memory](Rendering.md#fitting-the-creek-grid).
+`OpenWater.GPU.GridSize` fills a 1024 × 1024 pool with half a metre of water at 12.5 cm spacing. It checks for 8,192 m³ and mean interior irradiance within 1% of unity, excluding a 32-texel rim of the 2048 × 2048 projection. It passed on Windows UE 5.9.0 with D3D12 SM6, D3D11 SM5 and Vulkan SM6 on the desktop GPU. With the [revised short waves](Ripples.md#resident-gpu-water), all three backends reported 8,192.0000 m³ and a mean of 0.999633. See [grid sizes and memory](Rendering.md#fitting-the-creek-grid).
 
 `OpenWater.GPU.Caustics` reads an isolated test texture. On D3D12 SM6 in a 128 × 96 level pool, the interior mean was **0.999971** with variance 0.037392. Changing from a vertical beam to a slanted one changed power by 0.281279 on average. The test also checks repeatability, invalid directions, a dry basin, release on CPU handoff and bitwise equality of the water cells after changing the lighting.
 
 At 0.2 s, a radial impulse changed power by 0.329006 within 1.5 m of its centre, averaged across texels. Outside a radius of 3 m the measured change was zero. The control used the same waves, lighting and clock. In the [waterline test](Underwater.md), switching to projection changed the lower part of the submerged view by 9.36 channel levels on a 0–255 scale and the upper part by 0.35.
+
+### Where to measure light under the launch
+
+The [daylight comparison](../Tools/check_render.py) measures projected sunlight on two clear areas of sand. At 320 × 180 the left patch starts at (55, 131) and covers 35 × 35 pixels. The right starts at (194, 135) and covers 54 × 34. The original optical patch below the hull often contains foam and sun glints. It still measures the reflection and the wake.
+
+One Vulkan repeat changed the wake patch by 0.486 channel levels. Switching on projection changed that patch by 0.927, below twice the repeat noise. On the exact same captures the bed changed by over four levels on **both** sides of the boat. Here are the mean absolute channel differences from the baseline, on a 0–255 scale. The last two columns show the mean absolute change in brightness between neighboring rows of sand, before and after projection.
+
+| Backend | Repeat left / right | Projection left / right | Left detail | Right detail |
+| --- | ---: | ---: | ---: | ---: |
+| D3D12 SM6 | 0.079 / 0.088 | 4.454 / 4.275 | 2.14 → 4.40 | 1.44 → 4.50 |
+| Vulkan SM6 | 0.067 / 0.073 | 4.474 / 4.299 | 2.14 → 4.46 | 1.42 → 4.54 |
+
+These measurements use Windows UE 5.9.0, desktop GPU, 1920 × 1080, camera 0, frame 90, 384 × 288 cells. Each bed patch must change by more than 0.45 and more than twice both the repeat and the change on land. Detail must rise above 1.5 times the higher of the two unprojected readings. A uniform tint, a change in the wake alone or missing light on one side fails the test.
 
 ## Cost in Survey Launch
 
