@@ -115,6 +115,21 @@ The median cost of the breaking-wave water pass changed by 0.0002 ms. Underwater
 ./Tools/creek.ps1 Profile -Scene Shore -Caustics -Widths 384 -SkipBuild
 ```
 
+## Compare the same motion across renderers
+
+The `appearance`, `vulkan`, `rays` and `distribution` [validation suites](Automation.md#regression-suites) sample the same 120 frames on each path. Each run checks the opening and descent at frames 0–85, the sunset wave at 248–276 and five reflections at 459–479. Use `python Tools/validate.py --suite all rays` on a Windows DXR machine for all four. Hardware Lumen uses the real-time renderer for these frames. Path-traced stills provide a [separate reference](RayTracing.md).
+
+| UE 5.9.0, Windows, 1080p | Frame 0 rows | Most in 0–29 | Most in 30–85 | Crest, stronger / weaker | Later reflection |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| D3D12, software Lumen | 55 | 94 | 112 | 0.354 / 0.294 | 0.271 |
+| Vulkan, software Lumen | 57 | 93 | 110 | 0.354 / 0.294 | 0.271 |
+| D3D12, hardware Lumen | 53 | 97 | 110 | 0.354 / 0.294 | 0.276 |
+| D3D12, staged game | 55 | 94 | 114 | 0.354 / 0.294 | 0.272 |
+
+The two crest scores and the later correlation are means. All paths use the same limits, including the 115-row maximum. The staged game came within one row of that maximum. Inspect the [moving shadow](../Tools/compare.html#ledge) if a new GPU fails. These runs used the same 384 × 288 simulation, SM6, desktop GPU. The Vulkan run still produced the [shutdown warnings](Rendering.md#diagnostics-on-ue-590-desktop-gpu).
+
+To repeat just the Vulkan or hardware Lumen captures in an existing build, use `-Vulkan` or `-RayTracing` in place of `-Packaged` in the commands below, add `-SkipBuild` and substitute the matching `Vulkan` or `RayTracing` directory in the checker commands.
+
 ## Check the Windows build
 
 Run `python Tools/validate.py --suite distribution` to build, stage and check the Windows game. To test a game already staged by `./Tools/standalone.ps1`, run these commands at the repository root. The frames go in a separate `Packaged` folder. Each capture requires a fresh sequence and checks the game's log for the rendering and simulation settings.

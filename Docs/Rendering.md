@@ -51,7 +51,7 @@ For a single side-by-side film, run `python Tools/film_review.py` on Windows wit
 
 ## Windows graphics backends
 
-The default showcase uses D3D12 SM6. For a separate Windows Vulkan SM6 run add `-Vulkan` to Play, Capture, Compare, Effects, Reel or Profile. The command targets Vulkan SM6 for that process and places evidence under `build/<scene>/Vulkan`. Run the appearance checks against that directory with `--vulkan`. Leave time for a first shader compile.
+The default showcase uses D3D12 SM6. For a separate Windows Vulkan SM6 run add `-Vulkan` to Play, Capture, Compare, Effects, Reel or Profile. The command targets Vulkan SM6 for that process and places evidence under `build/<scene>/Vulkan`. Run the appearance checks against that directory with `--vulkan`. Leave time for a first shader compile. Use `python Tools/validate.py --suite vulkan` to include the [moving rock and sunset controls](Ripples.md#compare-the-same-motion-across-renderers).
 
 ```powershell
 ./Tools/lab.ps1 Test -Vulkan
