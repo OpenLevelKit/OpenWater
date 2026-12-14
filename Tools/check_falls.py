@@ -5,7 +5,7 @@ import re
 import statistics
 from pathlib import Path
 
-from check_render import patch, read_frame
+from check_render import luma, patch, read_frame, require_native_frame
 from unreal_log import read_log, telemetry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +44,38 @@ def ledger(log):
     return dict(supply_litres=total, flight_seconds=flight, peak_relative_error=peak, samples=rows)
 
 
+def strands(pixels, width=188):
+    """Measure how often the same streak survives 24 pixels of descent."""
+    if width < 2 or len(pixels) % width or len(pixels) <= 24*width:
+        raise ValueError("Invalid waterfall crop")
+    # Subtract the mean of each row to exclude the change in light as
+    # water falls from the lip into the shadow of the ferns.
+    samples = []
+    for start in range(0, len(pixels), width):
+        row = pixels[start:start+width]
+        mean = sum(row)/width
+        samples.extend(x-mean for x in row)
+    a, b = samples[:-24*width], samples[24*width:]
+    energy = math.sqrt(sum(x*x for x in a)*sum(y*y for y in b))
+    corr = sum(x*y for x, y in zip(a, b))/energy if energy else 0
+    return dict(mean=round(statistics.mean(pixels), 2),
+                contrast=round(math.sqrt(sum(x*x for x in samples)/len(samples)), 2),
+                correlation=round(corr, 3))
+
+
+def sheet_sample(path):
+    require_native_frame(path)
+    return strands(luma(path, "crop=188:373:862:305", 188*373))
+
+
+def check_strands(samples):
+    for sample in samples:
+        if not (118 < sample["mean"] < 192 and 20 < sample["contrast"] < 60):
+            raise ValueError(f"Missing waterfall texture or blown highlights {sample}")
+        if not (.12 < sample["correlation"] < .68):
+            raise ValueError(f"Check for rigid or noisy waterfall streaks {sample}")
+
+
 def shelf_occlusion(frame):
     # A dark isolated rock used to cover a quarter of this otherwise bright patch.
     curtain = patch(frame, 125, 105, 12, 15)
@@ -66,8 +98,12 @@ if __name__ == "__main__":
         raise SystemExit("Expected high waterfall camera")
     report["shelf_dark_fraction"] = shelf_occlusion(read_frame(OUT/"Shelf.png"))
     diff = report["image_difference"] = image_changes()
+    active = report["strands"] = {f: sheet_sample(ROOT/"Saved"/"FallsSeries"/f"Frame{f:04d}.png")
+                                  for f in (45, 60)}
     (OUT/"delivery.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(diff))
+    print("Waterfall texture", active)
+    check_strands(active.values())
     if report["shelf_dark_fraction"] > .12:
         raise SystemExit("Check for an obstruction in front of the waterfall in build/Falls/Shelf.png")
     if not (diff[12]["upper"] > 20 and diff[12]["lower"] < 15 and

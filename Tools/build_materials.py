@@ -354,7 +354,7 @@ def pour_inputs():
 float4 c=Texture2DSampleLevel(Field,FieldSampler,saturate(UV),0);
 return c.r>.001 ? float3(c.yz,max(0,c.r+c.a-Plane)) : float3(0,0,0);
 """,Field=water,Plane=plane,UV=node("TextureCoordinate",coordinate_index=1))
-    return dict(Age=age,Dims=dims,Duration=duration,Pool=contact)
+    return dict(Age=age,Dims=(dims,"RGBA"),Duration=duration,Pool=contact)
 
 def sheet():
     begin("M_OpenWaterSheet",plugin)
@@ -414,6 +414,7 @@ def spray(wake=False):
     mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
         shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True))
     seed=node("VertexColor")
+    coord=node("TextureCoordinate")
     if wake:
         field=node("TextureObjectParameter",parameter_name="WaterField",
             texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
@@ -424,12 +425,12 @@ def spray(wake=False):
             Age=completed_age("WakeAge"),Pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.1),
             Duration=node("ScalarParameter",parameter_name="WakeDuration",default_value=2.))
     else:
-        flight=custom("Ballistic spray",shader("Spray"),4,Seed=seed,**pour_inputs())
+        flight=custom("Ballistic spray",shader("Spray"),4,Seed=seed,Impact=(seed,"A"),
+                      UV=coord,**pour_inputs())
     local=custom("Ballistic offset","return F.xyz;",F=flight)
     drift=link(local,node("Transform"))
     eye=link(node("CameraPositionWS"),node("Subtract"),"A")
     link(node("WorldPosition"),eye,"B")
-    coord=node("TextureCoordinate")
     offset=custom("Face the view","""
 float3 ray=normalize(Eye-Travel);
 float3 right=normalize(cross(ray,abs(ray.z)>.99 ? float3(0,1,0) : float3(0,0,1)));

@@ -2,6 +2,27 @@
 // transforms the launch trajectory from the domain basis to world space.
 float mist=step(.5,Seed.b);
 float phase=frac(Seed.r*31.33+Seed.g*17.6);
+// Droplets which detach at the lip share the emission clock with the
+// sheet. Offset from the landing line back to the moving parcel.
+if (Impact<.5)
+{
+    float fraction=frac(Age/Dims.y+phase);
+    float t=fraction*Dims.y;
+    float launch=Age-t;
+    float live=step(0,launch)*step(launch,Duration);
+    float range=min(1,Dims.x);
+    float2 velocity=range*min(1,Dims.w*.65)*float2(.18+.32*Seed.g,.7*(Seed.r-.5));
+    float3 p=float3(velocity*t,4.905*(Dims.y*Dims.y-t*t));
+    p.x+=Dims.w*(t-Dims.y);
+    float fade=smoothstep(.14,.63,fraction)*smoothstep(0,.16,p.z-Pool.z);
+    float size=lerp(.0014+.0042*phase,.042+.106*phase,mist);
+    float radius=size*range*fade*live;
+    // Give small drops a short streak along their ballistic velocity.
+    // UV.y increases toward the top of the camera-facing quad.
+    p-=(UV.y*2-1)*.34*radius*(1-mist)*float3(velocity+float2(Dims.w,0),-9.81*t);
+    return float4(100*p,100*radius);
+}
+
 float speed=9.81*Dims.y;
 float kick=lerp(.095,.48,Seed.g*Seed.g);
 float up=min(speed*kick,4.25)*lerp(1,.68,mist);

@@ -1,12 +1,20 @@
-// Displace the ballistic mesh along its local normal. A parcel keeps the
-// same launch variation all the way down, independent of playback rate.
-float released=Age-Coord.y*Dims.y;
-float x=Coord.x*max(Dims.x,.27);
-float drift=sin(8.6*x+1.1*released+.4*sin(13*x+released*3.2));
-float fold=sin(18*x-3.8*released+.45*drift);
-float ridge=sin(39*x+4.8*released+.86*fold);
-float scale=min(Dims.x*.18,.23);
-float offset=scale*(.65*drift+.39*fold+.2*ridge)*Coord.y;
-float sides=sin(11.3*x+1.43*released+.87*fold);
-float scatter=scale*(.4*sides+.19*ridge+.82*(Coord.x-.5))*Coord.y*Coord.y;
-return 100*float3(scatter,0,offset);
+// Follow a slice of the lip in material time. Give each slice a small
+// launch velocity variation in the horizontal plane. Gravity and the
+// actual release and impact times stay identical on all slices.
+float t=Coord.y*Dims.y;
+float born=Age-t;
+float x=Coord.x*max(.25,Dims.x);
+float speed=max(.05,Dims.w);
+float slow=sin(6.8*x+.56*born+.72*sin(5.3*x+born*2.34));
+float billow=sin(13.3*x+6.55*born+1.32*slow);
+float chop=sin(26.4*x-16.5*born+.82*billow);
+float vary=.084*slow+.042*billow+.016*chop;
+float advance=min(speed*t,.94*Dims.x)*.95*vary;
+float spread=(Coord.x-.5)*.095+.025*sin(7.8*x+2.53*born)+.014*sin(14.4*x-8.25*born+.62*slow);
+float sideways=min(.85*Dims.x,speed*t)*.95*spread;
+float2 basis=normalize(float2(speed,9.81*t));
+// Small variations in lip height taper away before contact.
+float lip=min(.045,min(Dims.z*.22,Dims.y*Dims.y*.2))*(1-Coord.y);
+float crest=lip*(.63*slow+.8*billow+.55*chop+.29*sin(47.3*x+17*born+chop));
+float2 delta=basis*advance+float2(-basis.y,basis.x)*crest;
+return 100*float3(sideways,delta);

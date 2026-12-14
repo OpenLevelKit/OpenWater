@@ -89,12 +89,20 @@ void CreateSpray(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Materi
     FWaterGeometry Spray(Grid);
     // Seed each quad once. Its local tangent basis is the domain's XYZ axes.
     // The material supplies the entire trajectory and billboard orientation.
-    for (int32 Index=0;Index<Count;++Index)
+    // Reuse the impact draw call for airborne spray at taller falls.
+    // Alpha tells the material which trajectory to use. Keep the wake
+    // and the impact seeds identical regardless of the extra count.
+    const float Drop=Grid.pour.source.drop;
+    const int32 Extra=Section==SpraySection ?
+        FMath::Min(6400,FMath::RoundToInt(Count*FMath::Clamp(Drop-.5f,0.f,2.f))) : 0;
+    for (int32 Index=0;Index<Count+Extra;++Index)
     {
+        const bool bAir=Index>=Count;
         FVector P=Center;
-        P.X+=Noise.FRandRange(-.5f,.5f)*Size.X;
+        if (!bAir) P.X+=Noise.FRandRange(-.5f,.5f)*Size.X;
         P.Y+=Noise.FRandRange(-.5f,.5f)*Size.Y;
-        const FColor Seed(Noise.RandRange(0,255),Noise.RandRange(0,255),Index%7==0 ? 255 : 0);
+        const bool bMist=bAir ? (Index-Count)%9==0 : Index%7==0;
+        const FColor Seed(Noise.RandRange(0,255),Noise.RandRange(0,255),bMist ? 255 : 0,bAir ? 0 : 255);
         Spray.Billboard(P,Seed,Spray.FieldUV(P));
     }
     Spray.Commit(Mesh,Section,Material);
@@ -134,7 +142,7 @@ void AOpenWaterDomain::RebuildPourMesh()
     UpdatePourTint();
     for (auto* MID : {SheetMID.Get(),SprayMID.Get()})
     {
-        MID->SetVectorParameterValue(TEXT("SheetDimensions"),FLinearColor(S.width,float(Pour.flight),S.flow/(S.width*S.speed),1));
+        MID->SetVectorParameterValue(TEXT("SheetDimensions"),FLinearColor(S.width,float(Pour.flight),S.flow/(S.width*S.speed),S.speed));
         MID->SetScalarParameterValue(TEXT("PourDuration"),S.seconds);
         MID->SetScalarParameterValue(TEXT("ReceiverZ"),PourPlaneMetres);
         if (Resident)
@@ -254,21 +262,27 @@ bool FWaterSprayTest::RunTest(const FString&)
     OpenWater::Grid Grid;
     Grid.Reset(OpenWater::Scene::Custom,64);
     Grid.dx=.25f;
+    Grid.pour.source.drop=3.f;
     auto* Mesh=NewObject<UProceduralMeshComponent>();
     CreateSpray(*Mesh,nullptr,Grid,SpraySection,32,FVector(3,-2,.1),FVector2D(1,2));
     const auto* Section=Mesh->GetProcMeshSection(SpraySection);
     if (!TestNotNull(TEXT("Spray geometry"),Section)) return false;
     const auto& Vertices=Section->ProcVertexBuffer;
-    if (!TestEqual(TEXT("Four corners per drop"),Vertices.Num(),32*4)) return false;
+    if (!TestEqual(TEXT("Impact and airborne quads"),Vertices.Num(),3*32*4)) return false;
     for (int32 I=0;I<Vertices.Num();I+=4)
     {
         const auto& Corner=Vertices[I];
         const FVector Center=(Corner.Position+Vertices[I+3].Position)*.5;
         const FVector2D UV(.5+Center.X/1600,.5+Center.Y/1200);
+        if (!TestTrue(TEXT("Only the first 32 launch from the pool"),(Corner.Color.A>0)==(I<32*4)))
+            return false;
         for (int32 J=0;J<4;++J)
             if (!TestTrue(TEXT("All corners sample the pool at the launch site"),
                 Vertices[I+J].UV1.Equals(UV,1.e-6))) return false;
     }
-    return true;
+    Grid.pour.source.drop=.2f;
+    CreateSpray(*Mesh,nullptr,Grid,SpraySection,32,FVector(3,-2,.1),FVector2D(1,2));
+    return TestEqual(TEXT("No airborne mist on a short pour"),
+        Mesh->GetProcMeshSection(SpraySection)->ProcVertexBuffer.Num(),32*4);
 }
 #endif

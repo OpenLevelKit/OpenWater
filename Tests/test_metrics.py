@@ -16,7 +16,7 @@ from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
 from check_float import drop, response
-from check_falls import FRAMES, ledger
+from check_falls import FRAMES, check_strands, ledger, strands
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
@@ -476,6 +476,22 @@ class CaptureTests(unittest.TestCase):
                 check_views({**views,z:views[wrong]})
         with self.assertRaises(ValueError):
             view_change(dry, wet[1:])
+
+    def test_waterfall_texture(self):
+        # A stationary vertical curtain stays identical across rows.
+        rng = random.Random(17)
+        pattern = [rng.choice((-1, 1)) for x in range(128)]
+        rigid = strands([155+33*x for x in pattern]*80, 128)
+        self.assertEqual(rigid["correlation"], 1)
+        with self.assertRaisesRegex(ValueError, "rigid"):
+            check_strands([rigid])
+        with self.assertRaisesRegex(ValueError, "texture"):
+            check_strands([strands([210]*(128*80), 128)])
+        with self.assertRaisesRegex(ValueError, "noisy"):
+            check_strands([strands([rng.randrange(105, 215) for _ in range(128*80)], 128)])
+        check_strands([strands([155+20*x+rng.choice((-25, 25)) for x in pattern*80], 128)])
+        with self.assertRaisesRegex(ValueError, "crop"):
+            strands([127, 110], 128)
 
     def test_finite_delivery(self):
         flight = .8350136

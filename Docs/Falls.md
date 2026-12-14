@@ -12,6 +12,14 @@ The default reservoir lasts 1,800 simulated seconds. The [finite release model](
 
 The runtime [builds the sheet and spray geometry](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterPourMesh.cpp) when the source changes. Materials animate the falling sheet and droplets. Impact also seeds the pool's advected foam. The spray is visual and contributes no extra volume. The pool uses the same [Single Layer Water material](Rendering.md) as Forest Creek.
 
+### What you see in flight
+
+A vertex on the sheet represents water of a particular age. [The motion shader](../Tools/PourMotion.hlsl) works backwards to the release time. Small variations in the horizontal launch velocity stay with each parcel. Lip height varies across the crest and tapers to zero by impact. The sheet follows the nominal ballistic trajectory while the solver delivers the original outlet flux.
+
+[The sheet shader](../Tools/Pour.hlsl) starts with the flow rate divided by the lip width and horizontal speed. It scales that thickness by the ratio of launch speed to current speed. Faster water makes a thinner sheet. An irregular set of eddies breaks up the edges and stretches patches of entrained air as the sheet accelerates. The finest detail fades when a pixel covers several filaments. This is an opaque, masked approximation. Light does not trace through a volume of spray.
+
+[Small drops](../Tools/Spray.hlsl) leave the lip and stretch along their velocity. The effect reuses the impact spray's draw call and adds no water to the ledger. At drops of 0.5 m or less there are no extra quads. Taller falls add up to twice the splash count, capped at 6,400 additional quads. The four corners of each splash now read the same local pool height and current from their launch point. An earlier version read the lower corner of the grid for every drop. The engine test `OpenWater.Simulation.SprayAnchors` catches that mistake.
+
 ## Reproduce the short release
 
 After a build, run the following from the repository root with Python and FFmpeg on PATH.
@@ -40,5 +48,27 @@ Win64 UE 5.9.0 Development, D3D12 SM6, desktop GPU, 1920 × 1080, camera 0, Lume
 | 5.0 | 0 | 4,388.889 | 4,388.888 | 8,634.369 |
 
 The creek already held about 40,762 L before release, so drainage can exceed the supply. Peak relative balance error was 6.50 × 10⁻⁷ or less. The log and computed metrics are in build/Falls/Delivery.log and build/Falls/delivery.json. See [the timing results](Rendering.md#interval-totals-in-fern-falls) for a separate native 1440p run.
+
+## Detail and rendering cost
+
+At 1080p, Delivery examines a 188 × 373 pixel area at (862, 305) in frames 45 and 60. The [image check](../Tools/check_falls.py) subtracts the mean of each row and measures correlation with the image 24 pixels lower. A long, rigid column gives a high value. We require 0.12–0.68, mean luminance 118–192 and contrast 20–60 on an 8-bit scale. The other bounds reject white sheets and uncorrelated noise. The same check on the previous material failed before the revision.
+
+| Time | Previous correlation | Current correlation | Current mean | Current contrast |
+| --- | ---: | ---: | ---: | ---: |
+| 1.5 s | 0.724 | 0.280 | 171.79 | 27.03 |
+| 2.0 s | 0.733 | 0.363 | 156.58 | 34.60 |
+
+For the GPU comparison, we corrected the impact lookup on both sides, then changed the material and added the falling drops. Win64 UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1080p, 100% input with 200% TSR history, camera 0, software Lumen, Nanite, 288 × 216. Run `./Tools/creek.ps1 Profile -Scene Falls -Widths 288 -Runs 3 -SkipBuild`. The table gives the median of each statistic over three launches in milliseconds. Each launch measured 240 frames after 100 warm-up frames.
+
+| GPU timing | Before median / p95 | After median / p95 |
+| --- | ---: | ---: |
+| OpenWater solver | 0.0341 / 0.0353 | 0.0341 / 0.0353 |
+| Depth prepass | 0.0424 / 0.0507 | 0.0427 / 0.0510 |
+| Base pass | 0.0621 / 0.0665 | 0.0624 / 0.0669 |
+| Translucency | 0.0249 / 0.0262 | 0.0282 / 0.0296 |
+| Single Layer Water | 0.1989 / 0.2171 | 0.2001 / 0.2228 |
+| GPU frame | 3.7476 / 4.4283 | 3.7481 / 4.5175 |
+
+The rendering rows include the rest of the scene. The frame median changed little, with a higher p95 in this run. Repeat on the target device to budget a particular effect.
 
 Run `./Tools/creek.ps1 Reel -Scene Falls -SkipBuild` to create a 16-second 1080p movie in build/Falls/OpenWaterFalls.mp4. Allow space for 480 intermediate PNGs in Saved/FallsFilm. The flythrough plays at 30 frames per second regardless of capture speed.
