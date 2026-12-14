@@ -8,6 +8,8 @@ At each face reconstruct both depths against the higher of the two beds. Keep th
 
 Use explicit Euler with a step of at most 0.42 × cell size divided by the maximum axis signal speed. The signal has a 0.001 m/s lower bound. Bound source withdrawals by available water. Painted inflow enters at zero momentum. Drains remove the same fraction of local momentum as depth. Divide the remaining momentum by 1 + drag × dt. Dry cells retain residual depth and carry zero momentum. The perimeter reflects normal velocity by default. The River preset uses painted interior strips for inflow and outflow. An optional [prescribed ocean level](Ocean.md) replaces the wall at −X with a quiescent exterior state. The signed boundary flux enters the same volume ledger as internal sources and drains.
 
+A [moving frame](Motion.md) adds an inertial potential difference at each face without changing the stored bed. Angular acceleration and Coriolis act on relative discharge. The pressure update uses local height differences and preserves equilibrium on a sloping or stepped bed.
+
 The mass residual is current volume + drained − initial − added. We compute it independently of the surface renderer. Breaking a wall lowers the bed without deleting a water column. The raised sink and low floor are adjacent columns, so the spill does not resolve the vertical trajectory through air.
 
 The formulation draws on [Audusse et al., hydrostatic reconstruction](https://www.math.ntnu.no/conservation/2003/044.html) and the dry-bed analytical solution described by [Delestre et al., SWASHES](https://arxiv.org/abs/1110.0288). The numerical and shader code was written for this project.

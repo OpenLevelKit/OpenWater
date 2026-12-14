@@ -12,7 +12,7 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 ## Run the showcases on Windows
 
-Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Tidepool Cove.cmd**, **Play Driftwood Inlet.cmd**, **Play Survey Launch.cmd**, **Play Fern Falls.cmd** or **Play Forest Creek.cmd**. You can also launch the scenes from the repository root.
+Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU. The project includes the material and [CC0 scene assets](Docs/ThirdParty.md). Close WaterLab before rebuilding. Double-click **Play Tidepool Cove.cmd**, **Play Driftwood Inlet.cmd**, **Play Survey Launch.cmd**, **Play Fern Falls.cmd**, **Play Sliding Basin.cmd** or **Play Forest Creek.cmd**. You can also launch the scenes from the repository root.
 
 ```powershell
 ./Tools/creek.ps1 Play -Scene Shore
@@ -20,6 +20,7 @@ Use Unreal Engine 5.9, MSVC with the Windows SDK, PowerShell and a D3D12 SM6 GPU
 ./Tools/creek.ps1 Play -Scene Survey
 ./Tools/creek.ps1 Play -Scene Falls
 ./Tools/creek.ps1 Play -Scene Creek
+./Tools/creek.ps1 Play -Tank
 ```
 
 In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switches between daylight and sunset. Try `./Tools/creek.ps1 Play -Scene Shore -Sunset -Waves Gentle` for a quieter beach. For [breaking crests](Docs/Breakers.md), try `./Tools/creek.ps1 Play -Scene Shore -Camera 1 -Breakers`.
@@ -37,6 +38,8 @@ In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in t
 In [Fern Falls](Docs/Falls.md), watch a 3.42 m waterfall feed a pool. The same programmable source can dispense a [182 mL pour](Docs/Automation.md) into a sink. The simulation tracks how much water remains in the reservoir, how much is airborne and how much has landed.
 
 In [Survey Launch](Docs/Wakes.md), a 2.44 m survey boat crosses the cove at 4 m/s. Press **C** for the tracking and overhead shots and **S** to toggle droplets. Run `./Tools/creek.ps1 Play -Scene Survey -NoLoad -SkipBuild` to see the identical route with the hull pressure switched off. Add `-Buoy` to follow a [free-floating marker](Docs/Buoyancy.md). Run `./Tools/creek.ps1 Buoyancy -Record -SkipBuild` for matched recordings with measured immersion and tilt.
+
+In the [Sliding Basin](Docs/Motion.md), a carriage starts, brakes and reverses with 126.66 litres on board. Try `./Tools/creek.ps1 Play -Tank -Camera 1` for the measuring window. Add `-NoSlosh` to repeat the same movement with the inertial forces disabled. Press **O** twice to see coffee.
 
 In every showcase, [**click** the simulated surface](Docs/Queries.md) to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks, wood and pines between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **K** toggles [GPU-projected sunlight](Docs/Caustics.md) on the bed. **Space** pauses the simulation.
 

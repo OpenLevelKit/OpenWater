@@ -4,6 +4,7 @@
 
 - [Quick start and tested features](README.md)
 - [CPU and GPU water surface traces in Blueprint, C++ and MCP](Docs/Queries.md)
+- [Moving water containers, slosh, rotating frames and tank windows](Docs/Motion.md)
 - [Simulated buoyancy and floating bodies](Docs/Buoyancy.md)
 - [Renderer and solver limits](Docs/Limitations.md)
 - [Ripples, refraction and surface regression tests](Docs/Ripples.md)
