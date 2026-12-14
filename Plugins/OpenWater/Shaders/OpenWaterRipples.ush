@@ -15,14 +15,15 @@ float k=7.4;
     float2 angle=region*frequency+float2(1.1,-.81)*Clock+i*2.8;
     float2 bend=sin(angle);
     float2 curvature=1.95*frequency*cos(angle);
-    float amplitude=.010+.00175*i;
+    float amplitude=.0108+.00189*i;
     [unroll] for(int j=0;j<8;++j)
     {
         float index=i*8+j;
         float q=k*exp2((j+.5+.29*sin(11.3*index))/8);
         // Step by 5*pi/8 to visit all eight axes before the next octave.
-        // Jitter each axis within its sector, then rotate the whole set.
-        float theta=.39+i*2.11350+j*1.963495+.085*sin(index*4.37);
+        // Rotate successive octaves by the golden angle and jitter each
+        // direction by up to 0.109 radians (less than half a sector).
+        float theta=.73+i*2.39996+j*1.963495+.109*sin(index*4.37);
         float2 dir=float2(cos(theta),sin(theta));
         float omega=sqrt(9.81*q+.000073*q*q*q);
         float phase=dot(p,dir)*q-Clock*omega+index*11.97;
