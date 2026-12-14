@@ -78,6 +78,8 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 2. Add **Open Water Domain**. Choose a preset, import an elevation array or sample simple collision. For the displaced water material, enable **Use GPU** and **Resident Surface**. Keep the actor upright and at unit scale. Press Play.
 3. For agent control, optionally add [OpenWaterAgents](Plugins/OpenWaterAgents) to editor targets. It registers native tools through Epic's experimental ToolsetRegistry. Follow the [Blueprint, terrain and MCP guide](Docs/Automation.md).
 
+To replay an event, [save the live water](Docs/Checkpoints.md) just before it happens. Blueprint can place the checkpoint bytes in a SaveGame. Agents can save and load local slots over MCP. Restore on either the CPU or resident GPU.
+
 ## Verify changes
 
 On Windows, run `python Tools/validate.py` for the portable checks or `python Tools/validate.py --suite all` for the standard local regression run. On a DXR GPU, add `rays` to include [hardware Lumen and path-traced water](Docs/RayTracing.md). See [test suites and reports](Docs/Automation.md#regression-suites) to run a subset or get the commands as JSON.

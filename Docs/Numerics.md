@@ -54,6 +54,8 @@ In a Win64 UE 5.9.0 run on the desktop GPU, the former lifetime float counters r
 
 ## Tests
 
+**State recovery.** Use [checkpoint tests](Checkpoints.md#regression-checks) for exact same-build CPU replay, cross-backend continuity, source and flight timing, and a restart where the completed clock lags behind scheduled work.
+
 `Tools/test.ps1` builds the same C++ grid without Unreal. It runs 32×24, 64×48 and 96×72 at 30 output samples/s. Each run asserts finite nonnegative state, elapsed time and relative volume error below 2 × 10⁻⁵. The thresholds below are for these fixed scenarios.
 
 | Case | Acceptance check |
