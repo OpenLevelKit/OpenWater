@@ -53,10 +53,18 @@ let flipped=false;
 const frame=el('frame'), mode=el('mode'), range=el('position');
 const raw=el('config').textContent.trim();
 const data=raw.startsWith('__') ? {
-  title:'Tidepool Cove · waterline', file:'../Docs/waterline-revised',
-  label:'Revised water and reef', focus:'42% 73%',
-  modes:{'../Docs/waterline-original':'Original water and reef','../Docs/waterline-early':'First surface fix, original reef'},
-  description:'These are unscaled crops of frame 343. Look under the near rock and at the ripples to its right. The first surface fix keeps the original rock in place.'
+  title:'Water at close range',
+  views:[{
+    title:'Tidepool Cove · waterline', file:'../Docs/waterline-revised',
+    label:'Revised water and reef', focus:'42% 73%',
+    modes:{'../Docs/waterline-original':'Original water and reef','../Docs/waterline-early':'First surface fix, original reef'},
+    description:'These are unscaled crops of frame 343. Look under the near rock and at the ripples to its right. The first surface fix keeps the original rock in place.'
+  },{
+    title:'Fern Falls · foam', file:'../Docs/foam-revised',
+    label:'Revised foam', focus:'64% 48%',
+    modes:{'../Docs/foam-original':'Original foam','../Docs/foam-early':'First fix, coarse foam'},
+    description:'These are unscaled crops of frame 421. Look for straight cuts across the foam. The first fix keeps the large shapes and removes the seams. The revised foam also resolves small bubbles up close.'
+  }]
 } : JSON.parse(raw);
 const views=data.views||[data];
 const scene=el('scene'), zoom=el('zoom');

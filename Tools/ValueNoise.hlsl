@@ -4,8 +4,10 @@ float Noise(float2 p)
 {
     float2 b=floor(p),t=frac(p);
     t=t*t*(3-2*t);
-    float4 x=frac((b.x+float4(0,1,0,1))*.1031);
-    float4 y=frac((b.y+float4(0,0,1,1))*.11369);
+    // Keep the corner addition before the scale. Reassociating (b+1)*k
+    // into b*k+k changes rounding and can give one corner two hashes.
+    precise float4 x=frac((b.x+float4(0,1,0,1))*.1031);
+    precise float4 y=frac((b.y+float4(0,0,1,1))*.11369);
     float4 z=frac((x+y)*7.13);
     float4 h=x*(y+33.33)+y*(z+33.33)+z*(x+33.33);
     float4 n=frac((x+y+2*h)*(z+h));

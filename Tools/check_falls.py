@@ -16,6 +16,55 @@ FIELDS = "frame seconds pool stored airborne landed added drained error".split()
 LANDING_FRAMES = (366,421,475)
 
 
+FOAM_FRAMES = (366,400,421)
+FOAM_BOX = (696,416,1208,643)
+
+
+def foam_edges(pixels, width):
+    """Find sharp, straight seams in a patch of moving foam at 1080p."""
+    if width<64 or len(pixels)%width or len(pixels)<64*width:
+        raise ValueError("Invalid foam crop")
+    height = len(pixels)//width
+    peaks = []
+    near = bytearray(len(pixels))
+    for y in range(1,height-1):
+        for x in range(1,width-1):
+            i = y*width+x
+            residual = abs(4*pixels[i]-pixels[i+1]-pixels[i-1]-pixels[i+width]-pixels[i-width])
+            if residual>4*9:
+                # One pixel of tolerance on either side of the line.
+                for j in (i-width,i,i+width):
+                    near[j-1]=near[j]=near[j+1]=1
+                if residual>4*16 and 29<=x<width-29 and 29<=y<height-29:
+                    peaks.append(i)
+    # Require a peak to line up with four other sharp points spanning at least 56 px.
+    directions = [14+dy*width for dy in range(-14,15,2)]
+    directions.extend(14*width+dx for dx in range(-12,13,2))
+    aligned = sum(any(near[i-d] and near[i+d] and near[i-2*d] and near[i+2*d] for d in directions)
+                  for i in peaks)
+    return dict(aligned=aligned,peaks=len(peaks),contrast=round(statistics.pstdev(pixels),2))
+
+
+def check_foam(samples):
+    samples = list(samples)
+    if not samples or not all(30<sample["contrast"]<64 for sample in samples):
+        raise ValueError(f"Check foam visibility and contrast {samples}")
+    if max(sample["aligned"] for sample in samples)>80 or statistics.mean(
+            sample["aligned"] for sample in samples)>40:
+        raise ValueError(f"Check for straight seams in the foam {samples}")
+
+
+def foam_reel(folder):
+    w,h,x,y = FOAM_BOX
+    samples = {}
+    for frame in FOAM_FRAMES:
+        path = folder/f"Frame{frame:04d}.png"
+        require_native_frame(path)
+        samples[frame] = foam_edges(luma(path,f"crop={w}:{h}:{x}:{y}",w*h),w)
+    print("Close foam",samples)
+    (folder/"foam.json").write_text(json.dumps(samples,indent=2)+"\n",encoding="utf-8")
+    check_foam(samples.values())
+
 def landing_sample(pixels, width=768):
     """Count sharp changes across submerged streaks without rewarding a blank pool."""
     if width<=4 or not pixels or len(pixels)%width:
@@ -131,7 +180,11 @@ if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",nargs="?",type=Path,default=OUT)
     parser.add_argument("--reel",type=Path,help="Check three ES3.1 close views in the given Samples folder")
+    parser.add_argument("--foam",type=Path,help="Check three SM6 close views in the given Samples folder")
     args=parser.parse_args()
+    if args.foam:
+        foam_reel(args.foam)
+        raise SystemExit(0)
     if args.reel:
         landing_reel(args.reel)
         raise SystemExit(0)

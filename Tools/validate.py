@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from check_falls import LANDING_FRAMES
+from check_falls import FOAM_FRAMES, LANDING_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
 from check_ripples import SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
@@ -60,6 +60,10 @@ def plan(suites, skip_build=False):
             check = python + ["Tools/check_render.py", "--scene", scene]
             yield name, check + (["--vulkan"] if vk else [])
     if "appearance" in suites:
+        foam = ",".join(map(str,FOAM_FRAMES))
+        yield "falls-frames", ps[:-1]+["-Command",
+                f"./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames {foam}"]
+        yield "falls-foam", python+["Tools/check_falls.py","--foam","build/Falls/Samples"]
         yield "transmission", creek + ["Transmission","-SkipBuild"]
         for pct in (50, 100):
             for mode in ("Layer","Solid"):

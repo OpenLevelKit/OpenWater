@@ -4,7 +4,7 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 **Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
 
-[Open the ten-film gallery](Docs/gallery.html) or [compare the waterline before and after](Tools/compare.html) in a local browser. The previews play offline from the checkout. Use the arrows to step through the films. After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
+[Open the ten-film gallery](Docs/gallery.html) or [compare the waterline and foam before and after](Tools/compare.html) in a local browser. The previews play offline from the checkout. Use the arrows to step through the films. After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
 
 ![Daylight on the beach at Tidepool Cove, rendered in WaterLab with Lumen and Nanite](Docs/tidepool-cove.jpg)
 

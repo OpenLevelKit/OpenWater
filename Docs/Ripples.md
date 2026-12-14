@@ -20,6 +20,42 @@ python Tools/check_ripples.py --sunset
 
 The sunset test uses three adjacent patches starting at (552, 872). For each frame it requires a mean contrast of 3.5–32 levels and a mean peak correlation no higher than 0.44. The average across the five frames must be at most 0.31. The last wave catches the sun and has substantially higher contrast. A test with an alternative set of wave directions passed at the waterline (0.235) but failed across the sunset (0.327). Removing the fine slopes dropped the contrast below one level in the first three sunset frames. These limits apply to the specified cameras and exposure.
 
+## Straight cuts through foam
+
+Choose **Fern Falls · foam** in the [offline comparison](../Tools/compare.html). Look at the right edge and the middle of the foam raft. The [original](foam-original.png), [first correction](foam-early.png) and [detailed surface](foam-revised.png) show the same 640 × 360 pixels at (1272, 654) of frame 421. We changed only the pool surface material between shots. These are native crops of our own UE 5.9 renders.
+
+The cuts persisted when we turned off the local drift of the foam texture. [Value noise](../Tools/ValueNoise.hlsl) interpolates four random values at the corners of a square. Adjacent squares must agree at their two shared corners. Reordering a calculation like `(b+1)*scale` into `b*scale+scale` can introduce a rounding difference. The hash amplifies a tiny difference into a jump in brightness. Marking just the two scaled corner coordinates `precise` restored continuity in this view. A separate integer hash also removed the discontinuities but moved the larger patches.
+
+The [foam shader](../Tools/Foam.hlsl) now distorts fine bubbles separately from the larger folds. It filters the fine pattern using the pixel footprint and skips the closest detail beyond 8.5 mm per pixel. The history texture, drift velocity, grid spacing and simulation time are unchanged. The same corner calculation feeds the portable surface, falling sheet, breaker spray, wet sand and tank windows.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames 366,400,421
+python Tools/check_falls.py --foam build/Falls/Samples
+```
+
+[The test](../Tools/check_falls.py) examines a 696 × 416 patch at (1208, 643) of each 1080p frame. It looks for points that differ by over 16 luminance levels from the mean of their four neighbors. A point counts if four more sharp points with residuals over 9 line up with it across at least 56 pixels, allowing one pixel of displacement. The mean count must be at most 40, every count at most 80 and luminance standard deviation between 30 and 64. The contrast check rejects a uniform surface.
+
+| Frame | Original count | First correction | Revised count | Original / revised contrast |
+| ---: | ---: | ---: | ---: | ---: |
+| 366 | 66 | 0 | 4 | 49.64 / 46.80 |
+| 400 | 150 | 0 | 0 | 46.81 / 42.20 |
+| 421 | 62 | 0 | 3 | 52.02 / 45.93 |
+
+Small bubbles can line up by chance. Use this as a warning in this camera, then inspect motion and the original pixels. The test cannot establish photorealism.
+
+### Cost of close foam
+
+We interleaved three launches of each of four surface variants with the same spray and the 288 × 216 solver. Each launch measured 240 frames after 100 warm-up frames. Windows UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, software Lumen, Nanite scenery, 1920 × 1080 at 100% input and 200% TSR history. Use `./Tools/creek.ps1 Profile -Scene Falls -Camera 3 -Widths 288 -Runs 3 -SkipBuild` to profile this view. The other five materials still used the earlier noise during this comparison.
+
+| Surface | Single Layer Water median / p95 ms | Solver median / p95 ms | GPU frame median / p95 ms |
+| --- | ---: | ---: | ---: |
+| Original | 0.3148 / 0.5842 | 0.0342 / 0.0368 | 4.4684 / 5.7785 |
+| Revised, one extra detail band | 0.3340 / 0.5504 | 0.0341 / 0.0362 | 4.6342 / 5.9105 |
+| Two extra detail bands | 0.3387 / 0.6853 | 0.0341 / 0.0352 | 4.5089 / 5.7880 |
+| One extra band plus earlier distance cutoffs | 0.3409 / 0.6090 | 0.0340 / 0.0357 | 4.4298 / 5.7030 |
+
+Each number is the median of the corresponding per-launch statistic. One original run reached 9.90 ms per frame at the median, while the other two were close to 4.46 ms. The revised water pass added 0.0192 ms at the median in this comparison. Whole-frame differences include other GPU activity.
+
 ## Compare changes across all five scenes
 
 After the [appearance suite](Automation.md#regression-suites) passes, save its five daylight frames and the frame 343 waterline in a new directory. Rerun the suite with the next build, then save a second snapshot with the first as a reference.

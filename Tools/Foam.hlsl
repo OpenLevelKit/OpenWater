@@ -12,15 +12,27 @@ struct FSwashPattern
         q=mul(float2x2(.8,.6,-.6,.8),q);
         float mid=Noise(q*12.3);
         float fine=Noise(q*34.7);
-        float holes=Noise(q*95.6);
+        // Distort the fine structure independently of the larger folds.
+        float2 r=mul(float2x2(.28,-.96,.96,.28),q)+.024*float2(mid,broad);
         float f=lerp(fine,.5,smoothstep(.014,.047,footprint));
-        float bubbles=lerp(holes,.5,smoothstep(.003,.018,footprint));
+        float bubbles=.5;
+        [branch] if (footprint<.018)
+            bubbles=lerp(Noise(r*95.6),.5,smoothstep(.003,.018,footprint));
         float field=.5*broad+.28*mid+.16*f+.06*bubbles;
         float ridge=1-smoothstep(.02,.125,abs(mid+.41*(f-.5)-.5));
         float lace=smoothstep(.495,.73,field+.245*(amount-.5)+.135*ridge);
         // Small gaps stay visible inside dense patches. Filter them with the pixel footprint.
         float gaps=smoothstep(.565,.87,bubbles+.33*(f-.5));
-        float mixValue=saturate(.17*amount+lace*(.68+.22*f))*(1-.79*gaps);
+        float close=1-smoothstep(.0018,.0085,footprint);
+        [branch] if (close>0)
+        {
+            float2 u=r+.008*float2(f,bubbles);
+            float small=Noise(u*238.7);
+            float froth=.625*(small-.5)+.336*(bubbles-.5);
+            lace=saturate(lace+close*(.69*froth+.095*(ridge-.42)));
+            gaps=max(gaps,close*smoothstep(.105,.47,froth+.19*(f-.5)));
+        }
+        float mixValue=saturate(.15*amount+lace*(.68+.23*f))*(1-.8*gaps);
         float averaged=.8*smoothstep(.07,1,amount);
         return lerp(mixValue,averaged,smoothstep(.04,.145,footprint));
     }

@@ -20,6 +20,7 @@ from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
 from check_float import drop, response
+from check_falls import FOAM_FRAMES, check_foam, foam_edges
 from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, landing_sample, ledger, strands
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
@@ -163,6 +164,8 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
         self.assertIn(",".join(map(str,LANDING_FRAMES)),commands["mobile-falls-frames"][-1])
         self.assertIn("--reel",commands["mobile-falls-contact"])
+        self.assertIn(",".join(map(str,FOAM_FRAMES)),commands["falls-frames"][-1])
+        self.assertIn("--foam",commands["falls-foam"])
         self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])
         self.assertIn("Transmission",commands["transmission"])
         self.assertIn("Slosh",commands["slosh"])
@@ -762,6 +765,24 @@ class CaptureTests(unittest.TestCase):
         check_strands([strands([155+20*x+rng.choice((-25, 25)) for x in pattern*80], 128)])
         with self.assertRaisesRegex(ValueError, "crop"):
             strands([127, 110], 128)
+
+    def test_foam_seams(self):
+        width = 192
+        def measure(signal):
+            return foam_edges(bytes(signal)*width, width)
+        smooth = measure([abs(x%64-32)*4 for x in range(width)])
+        check_foam([smooth])
+        self.assertEqual(smooth["aligned"],0)
+        with self.assertRaisesRegex(ValueError, "contrast"):
+            check_foam([measure([110]*width)])
+        # A vertical step, a diagonal step and a single bad image must all fail.
+        vertical = measure([60 if x<96 else 140 for x in range(width)])
+        diagonal = foam_edges(bytes(60 if x<y else 140 for y in range(width) for x in range(width)),width)
+        for sample in (vertical,diagonal):
+            with self.assertRaisesRegex(ValueError, "seams"):
+                check_foam([sample,smooth,smooth])
+        with self.assertRaisesRegex(ValueError, "crop"):
+            foam_edges(bytes(128),64)
 
     def test_fall_contact(self):
         textured=bytes(range(181,204))+bytes(range(204,181,-1))

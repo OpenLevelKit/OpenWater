@@ -39,9 +39,9 @@ In the Windows D3D11 ES3.1 preview at 1920 × 1080, the 96 × 72 CPU scene uses 
 
 | Frame | Earlier edge fraction | Revised edge fraction |
 | ---: | ---: | ---: |
-| 366 | 2.168% | 0.796% |
-| 421 | 0.063% | 0.060% |
-| 475 | 0.491% | 0.916% |
+| 366 | 2.168% | 0.810% |
+| 421 | 0.063% | 0.063% |
+| 475 | 0.491% | 0.922% |
 
 This is a local check on one approach to the pool. The last view has more sharp points than before. With a tighter limit of 0.123 on the mist radius it exceeded 2.2%. Inspect the full sequence for changes in visibility.
 
@@ -84,12 +84,14 @@ The delivery test rejects a rate more than 0.01 L/s from the reference, checks t
 
 ## Detail and rendering cost
 
+For the foam in front of the pool, see the [moving close-up comparison and performance measurements](Ripples.md#straight-cuts-through-foam).
+
 At 1080p, Delivery examines a 188 × 373 pixel area at (862, 305) in frames 45 and 60. The [image check](../Tools/check_falls.py) subtracts the mean of each row and measures correlation with the image 24 pixels lower. A long, rigid column gives a high value. We require 0.12–0.68, mean luminance 118–192 and contrast 20–60 on an 8-bit scale. The other bounds reject white sheets and uncorrelated noise. The same check on the previous material failed before the revision.
 
 | Time | Previous correlation | Current correlation | Current mean | Current contrast |
 | --- | ---: | ---: | ---: | ---: |
-| 1.5 s | 0.724 | 0.280 | 171.79 | 27.03 |
-| 2.0 s | 0.733 | 0.363 | 156.58 | 34.60 |
+| 1.5 s | 0.724 | 0.325 | 171.94 | 27.79 |
+| 2.0 s | 0.733 | 0.366 | 158.03 | 35.25 |
 
 For the GPU comparison, we corrected the impact lookup on both sides, then changed the material and added the falling drops. Win64 UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1080p, 100% input with 200% TSR history, camera 0, software Lumen, Nanite, 288 × 216. Run `./Tools/creek.ps1 Profile -Scene Falls -Widths 288 -Runs 3 -SkipBuild`. The table gives the median of each statistic over three launches in milliseconds. Each launch measured 240 frames after 100 warm-up frames.
 
