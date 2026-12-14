@@ -5,10 +5,23 @@ float3 wave=0;
 {
     float theta=.88*sin(float(i)*4.15+.73);
     float2 dir=float2(cos(theta),sin(theta));
-    float phase=k*dot(p,dir)-sqrt(9.81*k)*Clock+float(i)*8.315;
+    // A few straight fronts can line up like tiles in a reflection.
+    // Let the four shorter crests turn across their direction of travel.
+    float2 crossDir=float2(-dir.y,dir.x);
+    float bend,turn;
+    float omega=sqrt(9.81*k);
+    float ratio=.3;
+    float amount=i<2 ? 0 : 1.47;
+    sincos(k*ratio*dot(p,crossDir)-.162*omega*Clock+i*4.237,bend,turn);
+    float phase=k*dot(p,dir)-omega*Clock+float(i)*8.315+amount*bend;
+    // Differentiate the same phase for the surface and projected light.
+    float maxTurn=ratio*amount;
+    dir+=crossDir*(maxTurn*turn);
     float sn,cs;
     sincos(phase,sn,cs);
-    float resolved=1-smoothstep(1.25,2.8,k*Pitch);
+    // Use the shortest local wavelength to taper the whole component.
+    // A spatially varying weight would introduce an extra slope.
+    float resolved=1-smoothstep(1.25,2.8,k*Pitch*sqrt(1+maxTurn*maxTurn));
     wave+=a*resolved*float3(k*dir*cs,sn);
     k*=1.55;
     a*=.67;

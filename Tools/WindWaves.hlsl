@@ -1,4 +1,4 @@
-// Six short directional gravity waves. A conservative amplitude bound and
+// Six gravity waves with curved short crests. A conservative amplitude bound and
 // depth taper protect thin films. These waves decorate the solver field only.
 if (WindHeight<=0) return 0;
 uint width,height;
