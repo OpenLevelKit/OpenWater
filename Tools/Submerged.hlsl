@@ -26,15 +26,35 @@ bool crossed=!IsOrthoProjection() && stamp==-1-float(View.FrameNumber&0xffffffu)
     && Surface+0.1<Z && Surface+0.1<z0 && all(abs(coord-.5)<=.5)
     && cell.x>.0005 && abs(samplePos.z-cell.w-cell.x)<.16;
 
-// Use the normal already computed for the main water pass. Differential
-// interpolation in (u/w, v/w, 1/w) extends the triangle through the bend
-// and keeps the depth of oblique cards aligned with submerged occluders.
-float3 normal=normalize(float3(GNormal.xy,max(.1,GNormal.z)));
+// Reconstruct the transmitted slope with the same GPU field, wave clock
+// and wavelength cutoff as the surface. The reflection normal stored in
+// the GBuffer contains short ripples that would break up a submerged edge.
+struct FLayerSurface
+{
+    float3 WindAt(Texture2D Field,SamplerState FieldSampler,float2 Coord,float Pitch,float Clock,float WindHeight)
+    {
+        #include "WindWaves.hlsl"
+    }
+    float4 Sample(Texture2D Field,SamplerState FieldSampler,float2 Coord,float Pitch,float Clock,
+                  float3 Wind,float Grazing,out float3 WaterBend)
+    {
+        #include "WaterNormal.hlsl"
+    }
+};
+FLayerSurface surface;
+float3 wind=surface.WindAt(Field,FieldSampler,coord,Pitch,Clock,WindHeight);
+float3 bend;
+surface.Sample(Field,FieldSampler,coord,Pitch,Clock,wind,0,bend);
+float2 slope=bend.x*Axis.xy+bend.y*float2(-Axis.y,Axis.x);
+float3 normal=normalize(float3(-slope,1));
 float3 up=TransformWorldVectorToView(float3(0,0,1));
 float3 N=TransformWorldVectorToView(normal);
 float2 lens=float2(abs(ResolvedView.ViewToClip[0][0]),-abs(ResolvedView.ViewToClip[1][1]));
 float2 shift=.5*lens*projection.BendRay(I,up,N,Surface,cell.x,Amount,lens,uv);
 shift*=crossed ? saturate((z0-Surface)/30) : 0;
+
+// Differential interpolation in (u/w, v/w, 1/w) extends the triangle
+// through the bend, including oblique cards and the occlusion test.
 float2 span=shift*View.ViewSizeAndInvSize.xy;
 float3 uvz=float3((UV-.5)*Scale,1)*rcp(max(Z,.01));
 uvz+=ddx(uvz)*span.x+ddy(uvz)*span.y;

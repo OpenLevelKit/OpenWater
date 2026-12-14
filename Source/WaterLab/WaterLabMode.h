@@ -85,6 +85,8 @@ private:
     TArray<TObjectPtr<class UInstancedStaticMeshComponent>> WetProps;
     UPROPERTY()
     TArray<TObjectPtr<class UInstancedStaticMeshComponent>> Pines;
+    bool BuildTransmission(const FString& Mode);
+    bool bTransmission=false;
     void BuildShowcase();
     void FrameShowcase();
     bool ReadyForCapture();

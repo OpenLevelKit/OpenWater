@@ -138,6 +138,8 @@ bool AOpenWaterDomain::SetWindWaves(float MaxHeightMetres)
 {
     if (!(MaxHeightMetres>=0 && MaxHeightMetres<=.12f)) return false;
     WindHeightMetres=MaxHeightMetres;
+    for (auto& Binding : SubmergedMeshes)
+        if (Binding.Layer) Binding.Layer->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
     for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
         if (Instance) Instance->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
     return true;
@@ -382,6 +384,8 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     Latest.SubstepSlots=Steps;
     WaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     if (UnderwaterMID) UnderwaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
+    for (auto& Binding : SubmergedMeshes)
+        if (Binding.Layer) Binding.Layer->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     UpdatePourMesh(Resident->Scheduled);
     UpdateWakeSpray();
     return true;

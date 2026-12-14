@@ -56,6 +56,7 @@ def plan(suites, skip_build=False):
             check = python + ["Tools/check_render.py", "--scene", scene]
             yield name, check + (["--vulkan"] if vk else [])
     if "appearance" in suites:
+        yield "transmission", creek + ["Transmission","-SkipBuild"]
         waterline = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-Frame", "343", "-SkipBuild"]
         yield "waterline-frame", waterline
         yield "waterline-ripples", python + ["Tools/check_ripples.py"]

@@ -148,6 +148,12 @@ void AWaterLabHUD::BuildShowcase()
         }
     }
     Scene.RegisterProps();
+    FString Transmission;
+    if (FParse::Value(FCommandLine::Get(),TEXT("WaterTransmission="),Transmission))
+    {
+        bTransmission=BuildTransmission(Transmission);
+        if (!bTransmission) UE_LOG(LogTemp,Error,TEXT("WaterLab: Failed to set up transmission fixture"));
+    }
     if (Showcase==EShowcase::Survey)
     {
         bNoLoad=FParse::Param(FCommandLine::Get(),TEXT("WaterNoLoad"));
@@ -192,6 +198,14 @@ void AWaterLabHUD::BuildShowcase()
 
 void AWaterLabHUD::FrameShowcase()
 {
+    if (bTransmission)
+    {
+        const FTransform Transform=Domain->GetActorTransform();
+        const FVector Eye=Transform.TransformPosition(FVector(-580,-315,176));
+        View->GetCameraComponent()->FieldOfView=65;
+        View->SetActorLocationAndRotation(Eye,(Transform.TransformPosition(FVector(-580,15,-55))-Eye).Rotation());
+        return;
+    }
     if (bDive && !IsReel())
     {
         View->GetCameraComponent()->FieldOfView=92;

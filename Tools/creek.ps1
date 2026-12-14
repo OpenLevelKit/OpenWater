@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick','Breakers')][string]$Action='Play',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick','Breakers','Transmission')][string]$Action='Play',
     [ValidateSet('Creek','Shore','Falls','Inlet','Survey')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
@@ -13,6 +13,7 @@ param(
     [switch]$Buoy,
     [switch]$Breakers,
     [switch]$HideBreakers,
+    [ValidateSet('Layer','Solid','Standard','Empty','Restored','Replaced','PosedLayer','PosedSolid','Faint')][string]$LayerMode,
     [switch]$Record,
     [switch]$Vulkan,
     [switch]$RayTracing,
@@ -48,6 +49,15 @@ try {
     if ($RayTracing -and ($Portable -or $Vulkan -or $Action -notin 'Play','Capture','Profile','Reel')) {
         throw 'Use RayTracing with D3D12 SM6 for Play, Capture, Profile or Reel.'
     }
+    $LayerCases=($MyInvocation.MyCommand.Parameters['LayerMode'].Attributes |
+        Where-Object {$_ -is [System.Management.Automation.ValidateSetAttribute]}).ValidValues
+    if ($LayerMode) {
+        if (!$PSBoundParameters.ContainsKey('Scene')) { $Scene='Shore' }
+        if ($Scene -ne 'Shore' -or $Action -notin 'Capture','Profile','Play' -or $Camera -or $Underwater -or $PathSamples) {
+            throw 'LayerMode has a fixed camera on Shore for Capture, Profile and Play.'
+        }
+        $LayerMode=$LayerCases -eq $LayerMode | Select-Object -First 1
+    }
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
     if ($Portable -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Effects' -or $Vulkan -or
@@ -59,7 +69,7 @@ try {
     }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    $Regression=@{Swash='Shore'; Breakers='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
+    $Regression=@{Swash='Shore'; Breakers='Shore'; Transmission='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
     if ($Regression -and $Caustics) { throw 'Caustics supports Play, Capture, Reel, Compare, Effects and Profile.' }
     if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
     if ($Regression) {
@@ -91,6 +101,7 @@ try {
     if (!$PSBoundParameters.ContainsKey('Waves')) { $Waves=$DefaultWaves }
     if ($Action -in 'Dive','Precision') { $Waves='Off'; $Frame=180 }
     if ($Action -eq 'Pick') { $Frame=343 }
+    if ($Action -eq 'Transmission') { $Frame=343; $Waves='Off' }
     if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture') { throw 'Only Profile, Capture and Play take custom heights.' }
     # Normalize case for log checks and keep custom runs away from reference images.
     $Scene=@('Shore','Creek','Falls','Inlet','Survey') -eq $Scene | Select-Object -First 1
@@ -150,6 +161,7 @@ try {
     }
     if ($Breakers -or $Action -eq 'Breakers') { $Options+='-WaterBreakers' }
     if ($HideBreakers) { $Options+='-WaterHideBreakers' }
+    if ($LayerMode) { $Options+="-WaterTransmission=$LayerMode" }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
     if ($InputPercent) { $Options+="-ExecCmds=r.ScreenPercentage $InputPercent,r.DynamicRes.OperationMode 0" }
     if ($Action -eq 'Play') {
@@ -180,6 +192,8 @@ try {
     if ($Sunset) { $OutputDir+='/Sunset' }
     if ($Waves -ne $DefaultWaves) { $OutputDir+="/$Waves" }
     if ($Action -eq 'Precision') { $OutputDir+='/Precision' }
+    if ($Action -eq 'Transmission') { $OutputDir+='/Transmission' }
+    if ($LayerMode) { $OutputDir+="/Layers/$LayerMode" }
     if ($TsrHistory) { $OutputDir+="/TSR$TsrHistory" }
     if ($Height -ne 1080) { $OutputDir+="/${Height}p" }
     if ($Action -in 'Capture','Profile') {
@@ -372,6 +386,13 @@ try {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterWaves=*'})
         $Cases=[ordered]@{Lumen=@('-WaterWaves=Rolling');Hidden=@('-WaterWaves=Rolling','-WaterHideBreakers');Quiet=@('-WaterWaves=Off')}
     }
+    if ($Action -eq 'Transmission') {
+        $Options+='-rhivalidation'
+        $Cases=[ordered]@{}
+        foreach ($Test in $LayerCases) {
+            $Cases[$Test]=@("-WaterTransmission=$Test")
+        }
+    }
     if ($Portable) { $Cases=[ordered]@{Base=@()} }
     if ($Action -in 'Dive','Precision') { $Options+=@('-WaterDive','-WaterNoWind') }
     if ($Action -eq 'Precision') {
@@ -427,9 +448,16 @@ try {
             $Settings.NoLoad=$Extra -contains '-WaterNoLoad' -or $NoLoad
             $Settings.NoSpray=$Extra -contains '-WaterNoSpray' -or $NoSpray
         }
+        if ($Action -eq 'Transmission' -and !(Select-String -Path $Log -Quiet -SimpleMatch "WaterLab: Transmission $Name active=")) {
+            throw "Missing transmission fixture in $Log"
+        }
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
+    }
+    if ($Action -eq 'Transmission') {
+        python Tools/check_transmission.py
+        if ($LASTEXITCODE) { throw 'Check submerged layers' }
     }
     if ($Action -eq 'Breakers') {
         python Tools/check_breakers.py

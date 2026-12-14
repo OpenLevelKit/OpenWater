@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
+from check_transmission import assess as transmission
 from check_float import drop, response
 from check_falls import FRAMES, check_strands, ledger, strands
 from check_film import LENGTH, check as check_film, shot
@@ -30,6 +31,34 @@ from compare_runs import CAMERAS, page as review_page, snapshot
 from profile import combine, compare, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
+
+
+class TransmissionTests(unittest.TestCase):
+    def test_surface_occlusion_and_opacity(self):
+        # Match the test's regions while keeping the silhouette simple.
+        def marker(tone=0, leak=False, shift=0, missing=False):
+            frame = bytearray(bytes((20,103,108))*(320*180))
+            def fill(x,y,w,h,rgb):
+                for row in range(y,y+h):
+                    start = (row*320+x)*3
+                    frame[start:start+3*w] = bytes(rgb)*w
+            if not missing:
+                fill(47,70,24,15,(195,40,34))
+            if tone:
+                fill(101+shift,55,116,63,(tone,56,64))
+            if not leak:
+                fill(153,46,13,80,(102,92,85))
+            return bytes(frame)
+        layer = marker(202)
+        empty = marker()
+        frames = dict(Empty=empty, Layer=layer, Solid=layer, Standard=empty, Restored=empty, Replaced=layer,
+                      PosedLayer=layer, PosedSolid=layer, Faint=marker(72))
+        self.assertEqual(transmission(frames)["overlap"]["layer"],1.)
+        for case,bad in (("Restored",layer),("Layer",empty),("Faint",layer),("Faint",empty),
+                         ("Layer",marker(175,leak=True)),("Layer",marker(175,missing=True)),
+                         ("PosedLayer",marker(202,shift=7)),("Replaced",empty)):
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                transmission({**frames,case:bad})
 
 
 class ValidationTests(unittest.TestCase):
@@ -48,6 +77,7 @@ class ValidationTests(unittest.TestCase):
         for pct in (50, 100):
             self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
         self.assertIn("--scale", commands["waterline-scale"])
+        self.assertIn("Transmission",commands["transmission"])
 
     def test_dxr_is_optional(self):
         self.assertNotIn("dxr-tests",dict(plan(SUITES)))
@@ -300,6 +330,8 @@ class CaptureTests(unittest.TestCase):
                 profile(path, 384, projected=True)
             with self.assertRaisesRegex(RuntimeError, "OpenWaterBreakers"):
                 profile(path,384,breakers=True)
+            with self.assertRaisesRegex(RuntimeError, "OpenWaterDepth"):
+                profile(path,384,layer=True)
             summary = profile(path, 384)
             self.assertEqual(summary["sample_frames"], 240)
             self.assertEqual(summary["milliseconds"]["GPUTime"], {"median":219.5,"p95":327})

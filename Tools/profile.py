@@ -10,7 +10,7 @@ import sys
 
 from unreal_log import read_log
 
-def profile(path, width, projected=False, buoy=False, breakers=False):
+def profile(path, width, projected=False, buoy=False, breakers=False, layer=False):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
@@ -26,6 +26,8 @@ def profile(path, width, projected=False, buoy=False, breakers=False):
     # Include the available whole-scene timings for matched comparisons.
     optional = ("GPU/Prepass", "GPU/Basepass", "GPU/Translucency", "GPU/TranslucentLighting")
     names += tuple(key for key in optional if key in rows[0])
+    if layer:
+        names += ("GPU/OpenWaterDepth",)
     if breakers:
         names += ("GPU/OpenWaterBreakers",)
     if projected:
@@ -89,6 +91,11 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    if "WaterLab: Transmission " in text:
+        mode,active = match(r"WaterLab: Transmission (\w+) active=([01])")
+        if (mode.endswith("Layer") or mode=="Faint") != bool(int(active)):
+            raise ValueError("Wrong transmission mode")
+        settings["transmission"] = mode
     if "WaterLab: Breaker spray=" in text:
         settings["breaker_spray"] = bool(int(match(r"WaterLab: Breaker spray=([01])")[0]))
     if "WaterLab: Displaced ray mesh created" in text:
@@ -193,7 +200,8 @@ if __name__ == "__main__":
         capture, width, output, *log = sys.argv[1:]
         settings = metadata(Path(log[0])) if log else {}
         summary = profile(Path(capture), int(width), projected="caustic_strength" in settings,
-                          buoy="buoy" in settings, breakers="breaker_spray" in settings)
+                          buoy="buoy" in settings, breakers="breaker_spray" in settings,
+                          layer=settings.get("transmission") in ("Layer", "PosedLayer", "Faint"))
         if log:
             summary["settings"] = settings
             summary["substep_slots"] = summary["settings"].pop("substep_slots")

@@ -517,7 +517,8 @@ def submerged():
         Absorb=water_vector("AbsorptionCoefficients",(.008,.0037,.0047)),
         Scatter=water_vector("ScatteringCoefficients",(.00028,.00082,.00072)),
         Amount=refraction_strength(),Z=node("PixelDepth"),Surface=node("SceneDepth"),
-        GNormal=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_WORLD_NORMAL),
+        WindHeight=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.),
+        Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.),
         ToEye=node("CameraVectorWS"),UV=node("TextureCoordinate"),
         Mask=node("TextureObjectParameter",parameter_name="LayerTexture",
             texture=lib.load_asset("/Engine/EngineResources/WhiteSquareTexture"),sampler_type=st.SAMPLERTYPE_COLOR),
@@ -527,6 +528,28 @@ def submerged():
     link(custom("Transmitted opacity","return L.w;",1,L=layer),mp.MP_OPACITY)
     link(custom("Attenuated color","return L.xyz;",3,L=layer),mp.MP_EMISSIVE_COLOR)
     finish()
+
+def transmission():
+    # The same RGBA image as the opt-in layer with two stock depth paths.
+    for solid in (False,True):
+        begin("M_TransmissionSolid" if solid else "M_TransmissionStandard")
+        mat.set_editor_properties(dict(shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True,
+            blend_mode=u.BlendMode.BLEND_MASKED if solid else u.BlendMode.BLEND_TRANSLUCENT))
+        if not solid:
+            mat.set_editor_property("translucency_pass",u.MaterialTranslucencyPass.MTP_BEFORE_DOF)
+        layer=custom("Marker", """
+float2 q=.5+(UV-.5)*Scale;
+float4 c=Texture2DSample(Map,MapSampler,saturate(q));
+return float4(c.rgb*Tint.rgb,all(abs(q-.5)<=.5) ? c.a*Alpha : 0);
+""",4,UV=node("TextureCoordinate"),
+            Map=node("TextureObjectParameter",parameter_name="LayerTexture",
+                texture=lib.load_asset("/Engine/EngineResources/WhiteSquareTexture"),sampler_type=st.SAMPLERTYPE_COLOR),
+            Tint=water_vector("LayerTint",(1,.018,.05)),
+            Scale=node("ScalarParameter",parameter_name="LayerUVScale",default_value=1.),
+            Alpha=constant(1. if solid else .68))
+        link(custom("Marker RGB","return L.rgb;",3,L=layer),mp.MP_EMISSIVE_COLOR)
+        link(custom("Marker alpha","return L.w;",1,L=layer),mp.MP_OPACITY_MASK if solid else mp.MP_OPACITY)
+        finish()
 
 def underwater():
     begin("M_OpenWaterUnderwater",plugin)
@@ -576,7 +599,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"submerged":submerged,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

@@ -1,6 +1,7 @@
 #include "OpenWaterTranslucency.h"
 #include "OpenWaterDomain.h"
 #include "OpenWaterDepth.h"
+#include "OpenWaterGPU.h"
 #include "Components/MeshComponent.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -77,6 +78,8 @@ bool AOpenWaterDomain::ApplySubmergedMesh(FOpenWaterSubmergedMesh& Binding)
         Binding.Layer->SetTextureParameterValue(TEXT("WaterField"),WaterField);
         Binding.Layer->SetTextureParameterValue(TEXT("BeforeWater"),SubmergedDepth);
         Binding.Layer->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
+        Binding.Layer->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
+        Binding.Layer->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
         BindViewTransform(Binding.Layer);
         BindOptics(Binding.Layer);
         Target->SetMaterial(Binding.Slot,Binding.Layer);
