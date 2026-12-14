@@ -375,6 +375,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     float Signal=Grid.scene<=OpenWater::Scene::Breach ? 2.8f : 5.5f;
     Resident->Confirmed=Latest.Seconds;
     if (Grid.wake.Pending(Latest.Seconds)) Signal=FMath::Max(Signal,Grid.wake.signal);
+    if (Grid.motion.Active()) Signal=FMath::Max(Signal,Grid.motion.Signal(Grid.width,Grid.height,Grid.dx));
     if (Grid.ocean.open) Signal=FMath::Max(Signal,Grid.OceanSignal());
     if (Grid.pour.Pending(Latest.Seconds)) Signal=FMath::Max(Signal,Grid.pour.signal);
     const int32 Steps=Seconds>0 ? FMath::Clamp(FMath::CeilToInt(Seconds*Signal/(0.42f*Grid.dx))+1,1,
@@ -432,6 +433,12 @@ bool AOpenWaterDomain::LoadTerrain(int32 Width,float Spacing,float Level,const T
     WaterLevelMetres=Level;
     Configure(EOpenWaterPreset::Custom,Width);
     return true;
+}
+
+bool AOpenWaterDomain::SetContainerMotion(FVector2D LocalAcceleration,float YawRateRadians,float YawAccelerationRadians)
+{
+    if (LocalAcceleration.ContainsNaN()) return false;
+    return Grid.SetContainerMotion({float(LocalAcceleration.X),float(LocalAcceleration.Y),YawRateRadians,YawAccelerationRadians});
 }
 
 bool AOpenWaterDomain::SetWaterPose(FVector WorldCm,double YawDegrees)

@@ -278,6 +278,11 @@ public:
     UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
     bool SetWaterPose(FVector WorldCm,double YawDegrees);
 
+    /** Hold inertial inputs for future steps. Acceleration in actor-local m/s^2,
+     *  positive yaw turns X to Y. Zero inputs resume free motion. Does not move the actor. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Motion")
+    bool SetContainerMotion(FVector2D LocalAcceleration,float YawRateRadians=0.f,float YawAccelerationRadians=0.f);
+
     /** Bake one floor per cell within a local Z interval. Skip explicit overhead actors. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain", meta=(AutoCreateRefTerm="IgnoredActors"))
     bool SampleTerrainLayer(float BottomMetres,float TopMetres,const TArray<AActor*>& IgnoredActors);

@@ -26,6 +26,7 @@ struct FPacket
 static_assert(sizeof(FPacket)==32);
 
 // Compile away source terms when the domain does not use them.
+class FWaterHasMotion : SHADER_PERMUTATION_BOOL("OPENWATER_MOTION");
 class FWaterHasPour : SHADER_PERMUTATION_BOOL("OPENWATER_POUR");
 class FWaterHasWake : SHADER_PERMUTATION_BOOL("OPENWATER_WAKE");
 class FWaterHasOcean : SHADER_PERMUTATION_BOOL("OPENWATER_OCEAN");
@@ -34,7 +35,7 @@ class FWaterStepCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterStepCS);
     SHADER_USE_PARAMETER_STRUCT(FWaterStepCS, FGlobalShader);
-    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour,FWaterHasOcean,FWaterHasWake>;
+    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour,FWaterHasOcean,FWaterHasWake,FWaterHasMotion>;
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
         SHADER_PARAMETER(FVector4f,PourBounds)
         SHADER_PARAMETER(FVector4f,PourWindow)
@@ -47,6 +48,8 @@ class FWaterStepCS : public FGlobalShader
         SHADER_PARAMETER(float,Drag)
         SHADER_PARAMETER(FVector4f,WaveDrive)
         SHADER_PARAMETER(float,WaveLag)
+        SHADER_PARAMETER(FVector4f,Motion)
+        SHADER_PARAMETER(float,MotionSignal)
         SHADER_PARAMETER(FVector4f,OceanStage)
         SHADER_PARAMETER(float,OceanSignal)
         SHADER_PARAMETER(FVector4f,WakeTrack)
@@ -243,6 +246,8 @@ struct FWaterBatch
     int32 Steps;
     FVector4f WaveDrive;
     float WaveLag;
+    FVector4f Motion{0,0,0,0};
+    float MotionSignal=0;
     FVector4f OceanStage{0,0,0,0};
     float OceanSignal=0;
     FVector4f WakeTrack{0,0,0,0},WakeShape{0,0,0,0},WakeWindow{0,0,0,0};
@@ -261,6 +266,13 @@ struct FWaterBatch
     FWaterBatch(const OpenWater::Grid& Grid,double ReferenceTime,float InDuration,int32 InSteps,double Confirmed=0)
         : Duration(InDuration),Steps(InSteps),WaveDrive(WaveParams(Grid,ReferenceTime)),WaveLag(Grid.waves.delay)
     {
+        const auto& Accel=Grid.motion;
+        StepPermutation.Set<FWaterHasMotion>(Accel.Active());
+        if (Accel.Active())
+        {
+            Motion=FVector4f(Accel.ax,Accel.ay,Accel.yawRate,Accel.yawAcceleration);
+            MotionSignal=Accel.Signal(Grid.width,Grid.height,Grid.dx);
+        }
         const auto& Wake=Grid.wake;
         const double Completed=FMath::Max(Confirmed,Grid.time);
         const bool bWake=Wake.Pending(Completed);
@@ -357,6 +369,8 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
         Batch.BindSources(*S);
         S->WaveDrive=Batch.WaveDrive;
         S->WaveLag=Batch.WaveLag;
+        S->Motion=Batch.Motion;
+        S->MotionSignal=Batch.MotionSignal;
         S->OceanStage=Batch.OceanStage;
         S->OceanSignal=Batch.OceanSignal;
         S->Duration=Batch.Duration;

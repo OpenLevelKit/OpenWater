@@ -16,6 +16,22 @@ float4 WaveDrive; // peak acceleration, angular frequency, band metres, phase at
 float WaveLag;
 float TimedBreach; // relative deadline. Positive disables the event.
 
+#ifndef OPENWATER_MOTION
+#define OPENWATER_MOTION 0
+#endif
+#if OPENWATER_MOTION
+float4 Motion; // local acceleration (m/s^2), yaw rate (rad/s), angular acceleration (rad/s^2)
+float MotionSignal;
+
+// Adjacent cells evaluate this with the same integer edge coordinate.
+// The sign is reversed only after computing the common potential jump.
+float2 FaceRise(float2 face,float2 centre)
+{
+    float2 location=(face-centre)*Pitch;
+    return (Motion.xy-Motion.z*Motion.z*location)*(Pitch/9.81);
+}
+#endif
+
 #ifndef OPENWATER_OCEAN
 #define OPENWATER_OCEAN 0
 #endif
@@ -137,10 +153,17 @@ void AccumulateSpeed(float4 c, uint lane, uint slot)
 #endif
 }
 
-float3 Flux(float4 a,float4 b,float2 normal)
+float3 Flux(float4 a,float4 b,float2 normal,float rise)
 {
-    float ha = max(0.0,a.x-max(0.0,b.w-a.w));
-    float hb = max(0.0,b.x-max(0.0,a.w-b.w));
+#if OPENWATER_MOTION
+    // Subtract the two potentially large bed heights before adding the
+    // millimetre-scale change. Reassociation breaks opposite-face symmetry.
+    precise float jump=(b.w-a.w)+rise;
+#else
+    float jump=b.w-a.w;
+#endif
+    float ha = max(0.0,a.x-max(0.0,jump));
+    float hb = max(0.0,b.x-max(0.0,-jump));
     float2 va = Velocity(a), vb = Velocity(b);
     float ua = dot(va,normal), ub = dot(vb,normal);
     float speed = max(abs(ua)+sqrt(9.81*ha),abs(ub)+sqrt(9.81*hb));
@@ -171,6 +194,9 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
 #if OPENWATER_WAKE
     if (cell.Aux.z-WakeWindow.x<WakeWindow.y) speed=max(speed,WakeWindow.w);
 #endif
+#if OPENWATER_MOTION
+    speed=max(speed,MotionSignal);
+#endif
     float dt=min(endTime-cell.Aux.z,0.42*Pitch/speed);
     if (dt>0)
     {
@@ -189,7 +215,16 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
         if (i%Width+1<Width) r=InputCells[i+1].State;
         if (i>=Width) b=InputCells[i-Width].State;
         if (i+Width<Count) t=InputCells[i+Width].State;
-        float3 left=Flux(a,l,float2(-1,0));
+        float2 lower=0,upper=0;
+#if OPENWATER_MOTION
+        float2 xy=float2(i%Width,i/Width);
+        float2 dims=float2(Width,Count/Width);
+        float2 centre=.5*dims;
+        // Zero extra rise at walls or a prescribed exterior stage.
+        lower=-FaceRise(xy,centre)*step(1,xy);
+        upper=FaceRise(xy+1,centre)*step(xy+2,dims);
+#endif
+        float3 left=Flux(a,l,float2(-1,0),lower.x);
 #if OPENWATER_OCEAN
         if (i%Width==0)
         {
@@ -199,8 +234,8 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
             cell.Aux.w+=max(0,outward);
         }
 #endif
-        float3 fx=left+Flux(a,r,float2(1,0));
-        float3 fy=Flux(a,b,float2(0,-1))+Flux(a,t,float2(0,1));
+        float3 fx=left+Flux(a,r,float2(1,0),upper.x);
+        float3 fy=Flux(a,b,float2(0,-1),lower.y)+Flux(a,t,float2(0,1),upper.y);
         float3 next=a.xyz-(dt/Pitch)*(fx+fy);
         float h=max(0.0,next.x);
         float change=max(-h,cell.Aux.x*dt);
@@ -208,6 +243,15 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
         float damp=depth>1.e-6 ? rcp(1.0+Drag*dt) : 0;
         if (change<0) damp*=depth/h;
         cell.State=float4(depth,next.yz*damp,a.w);
+#if OPENWATER_MOTION
+        // Solve the two-component midpoint rotation analytically. The
+        // unforced Coriolis term cannot add kinetic energy.
+        float z=Motion.z*dt;
+        float2 p=(xy+.5-centre)*Pitch;
+        float2 q=cell.State.yz;
+        float2 r0=q+z*float2(q.y,-q.x)+depth*Motion.w*dt*float2(p.y,-p.x);
+        if (depth>1.e-6) cell.State.yz=(r0+z*float2(r0.y,-r0.x))/(1+z*z);
+#endif
         if (WaveDrive.x>0 && depth>1.e-6)
         {
             float x=(i%Width+.5)*Pitch;

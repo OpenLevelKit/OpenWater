@@ -99,7 +99,7 @@ try {
     Assert-WaterLabBackend -Log build/automation.log -Vulkan:$Vulkan -SM5:$SM5
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
-    foreach ($Required in 'OpenWater.GPU.Caustics','OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Breakers','OpenWater.GPU.BreakerDraw','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.GPU.Traces','OpenWater.GPU.SurfaceImpulse','OpenWater.Editor.Traces','OpenWater.Editor.Tools','OpenWater.Editor.Portable','OpenWater.Editor.Buoyancy','OpenWater.Editor.Layers','OpenWater.Editor.SubmergedMeshes','OpenWater.Editor.RaySurface','OpenWater.Simulation.Conservation','OpenWater.Simulation.SprayAnchors') {
+    foreach ($Required in 'OpenWater.GPU.Caustics','OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Motion','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Breakers','OpenWater.GPU.BreakerDraw','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.GPU.Traces','OpenWater.GPU.SurfaceImpulse','OpenWater.Editor.Traces','OpenWater.Editor.Tools','OpenWater.Editor.Portable','OpenWater.Editor.Buoyancy','OpenWater.Editor.Layers','OpenWater.Editor.SubmergedMeshes','OpenWater.Editor.RaySurface','OpenWater.Simulation.Conservation','OpenWater.Simulation.SprayAnchors') {
         if (!($Results.tests | Where-Object { $_.fullTestPath -eq $Required -and $_.state -eq 'Success' })) {
             throw "Missing or failed $Required in $Report"
         }
@@ -108,6 +108,7 @@ try {
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Crest foam') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Wake oblique frame 45') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Ocean river relative depth L1') -or
+        !(Select-String -Quiet -Path build/automation.log -Pattern 'Tank balance=1') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Ledger 150 s') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Pour falls relative depth L1') -or
         !(Select-String -Quiet -Path build/automation.log -Pattern 'Resident dam relative depth L1') -or $Results.failed -or $Results.notRun -or !(Select-String -Quiet -Path build/automation.log -Pattern 'dam max cell L1 difference')) {
