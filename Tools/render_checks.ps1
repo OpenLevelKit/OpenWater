@@ -40,8 +40,13 @@ function Assert-WaterLabBackend {
         throw "Graphics backend reported a failure in $Log"
     }
     if ($Vulkan) {
-        $Unfreed=@(Select-String -LiteralPath $Log -Pattern 'LogVulkanRHI:.*has unfreed').Count
-        if ($Unfreed) { Write-Warning "$Unfreed Vulkan allocator warnings at shutdown. Check $Log." }
+        $Pending='LogVulkanRHI:.*has unfreed'
+        $Events=@(Select-String -LiteralPath $Log -Pattern "LogCore: Engine exit requested|LogExit: Exiting|$Pending")
+        if ($Events.Count -and $Events[0].Line -match $Pending) {
+            throw "Vulkan reported unfreed resources before a recorded exit request. Check $Log."
+        }
+        $Count=@($Events | Where-Object { $_.Line -match $Pending }).Count
+        if ($Count) { Write-Warning "Vulkan allocator warnings at shutdown ($Count). Check $Log." }
     }
 }
 

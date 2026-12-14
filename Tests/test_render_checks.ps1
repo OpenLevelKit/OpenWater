@@ -39,6 +39,12 @@ try {
     Test-BackendLog $Vk $false
     Test-BackendLog "$Vk`nLogVulkanRHI: Warning: ** LEAK 001" $false @{Vulkan=$true}
     Test-BackendLog "$Vk`nLogVulkanRHI: Fatal: Device lost" $false @{Vulkan=$true}
+    $ExitLine='LogCore: Engine exit requested (reason: Win RequestExit)'
+    $Unfreed='LogVulkanRHI: Warning: FVulkanSubresourceAllocator 0001 has unfreed Buffer resources'
+    Test-BackendLog "$Vk`n$Unfreed" $false @{Vulkan=$true}
+    Test-BackendLog "$Vk`n$Unfreed`n$ExitLine`n$Unfreed" $false @{Vulkan=$true}
+    Test-BackendLog "$Vk`n$ExitLine`n$Unfreed" $true @{Vulkan=$true} 3>$null
+    Test-BackendLog "$Vk`n$ExitLine`n$Unfreed`nLogVulkanRHI: Warning: ** LEAK 001" $false @{Vulkan=$true}
     function Test-PortableLog([string]$Body,[bool]$Expected,[string]$Scene='Creek',[hashtable]$Options=@{}) {
         Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
         $Passed=$true
