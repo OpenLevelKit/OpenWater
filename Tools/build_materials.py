@@ -343,6 +343,41 @@ def sheet():
     link(constant(.28),mp.MP_SPECULAR)
     finish()
 
+def breakers():
+    begin("M_OpenWaterBreakers",plugin)
+    mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+        shading_model=u.MaterialShadingModel.MSM_DEFAULT_LIT,two_sided=True,
+        translucency_lighting_mode=u.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL))
+    field=node("TextureObjectParameter",parameter_name="BreakField",
+        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    draw=node("TextureCoordinate",coordinate_index=1)
+    coord=node("TextureCoordinate")
+    state=custom("Parcel position and age",
+        "return Texture2DSampleLevel(Field,FieldSampler,Draw,0);",4,Field=field,Draw=draw)
+    motion=custom("Velocity and site seed","""
+uint w,h;
+Field.GetDimensions(w,h);
+return Texture2DSampleLevel(Field,FieldSampler,Draw+float2(rcp(float(w)),0),0);
+""",4,Field=field,Draw=draw)
+    position=link(custom("Position in cm","return 100*P.xyz;",P=state),node("Transform"))
+    velocity=link(custom("Tangent","return V.xyz;",V=motion),node("Transform"))
+    eye=link(node("CameraPositionWS"),node("Subtract"),"A")
+    link(node("WorldPosition"),eye,"B")
+    offset=custom("Follow the falling crest",shader("BreakerMotion"),Eye=eye,State=state,Motion=motion,
+        Position=position,Velocity=velocity,UV=coord,Pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.1))
+    link(offset,mp.MP_WORLD_POSITION_OFFSET)
+    info=link(custom("Stable breakup","return float3(V.w,P.w,V.z);",3,V=motion,P=state),node("VertexInterpolator"))
+    link(custom("Aerated lip and beads",shader("BreakerSpray"),1,UV=coord,Info=info),mp.MP_OPACITY)
+    tint=custom("Entrained air","""
+float up=saturate(.5+.22*Info.z);
+float3 crest=lerp(float3(.22,.46,.59),float3(.51,.69,.83),smoothstep(.015,.16,Info.y));
+return crest*lerp(.76,1.35,up)*lerp(.62,1.14,Info.x);
+""",Info=info)
+    link(tint,mp.MP_BASE_COLOR)
+    link(custom("Scatter","return float3(.36,.47,.55)*Tint;",Tint=tint),mp.MP_EMISSIVE_COLOR)
+    link(constant(.44),mp.MP_ROUGHNESS)
+    finish()
+
 def spray(wake=False):
     begin("M_OpenWaterWakeSpray" if wake else "M_OpenWaterSpray",plugin)
     mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
@@ -485,7 +520,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

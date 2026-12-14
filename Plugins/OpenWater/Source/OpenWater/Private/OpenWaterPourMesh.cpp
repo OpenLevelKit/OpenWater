@@ -6,7 +6,7 @@
 
 namespace
 {
-constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4;
+constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5;
 
 struct FWaterGeometry
 {
@@ -26,6 +26,19 @@ struct FWaterGeometry
         FieldUVs.Add(FVector2D(Position)*InverseExtent+FVector2D(.5,.5));
         Tangents.Add(Tangent);
         Colors.Add(Color);
+    }
+
+    void Billboard(FVector Anchor,FColor Seed,FVector2D Record=FVector2D::ZeroVector)
+    {
+        const int32 I=Positions.Num();
+        for (int32 Corner=0;Corner<4;++Corner)
+        {
+            const int32 U=Corner&1,V=Corner>>1;
+            Add(Anchor+FVector(U-.5,V-.5,0)*.0001,FVector::UpVector,FVector2D(U,V),
+                FProcMeshTangent(FVector::ForwardVector,false),Seed);
+            FieldUVs.Last()=Record;
+        }
+        Triangles.Append({I,I+2,I+1,I+1,I+2,I+3});
     }
 
     void Commit(UProceduralMeshComponent& Mesh,int32 Section,UMaterialInstanceDynamic* Material)
@@ -77,14 +90,7 @@ void CreateSpray(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Materi
         P.X+=Noise.FRandRange(-.5f,.5f)*Size.X;
         P.Y+=Noise.FRandRange(-.5f,.5f)*Size.Y;
         const FColor Seed(Noise.RandRange(0,255),Noise.RandRange(0,255),Index%7==0 ? 255 : 0);
-        const int32 I=Spray.Positions.Num();
-        for (int32 Corner=0;Corner<4;++Corner)
-        {
-            const int32 U=Corner&1,V=Corner>>1;
-            Spray.Add(P+FVector(U-.5,V-.5,0)*.0001,FVector::UpVector,FVector2D(U,V),
-                FProcMeshTangent(FVector::ForwardVector,false),Seed);
-        }
-        Spray.Triangles.Append({I,I+2,I+1,I+1,I+2,I+3});
+        Spray.Billboard(P,Seed);
     }
     Spray.Commit(Mesh,Section,Material);
 }
@@ -189,4 +195,36 @@ void AOpenWaterDomain::UpdateWakeSpray(bool bNewTrack)
         WakeSprayMID->SetVectorParameterValue(TEXT("WakeShape"),FLinearColor(S.length,S.beam,S.head,Wake.speed));
     }
     WakeSprayMID->SetScalarParameterValue(TEXT("WakeAge"),float(Resident->Scheduled-Wake.start));
+}
+
+void AOpenWaterDomain::RebuildBreakerMesh()
+{
+    if (!Resident || !BreakerMaterial || !bShowBreakerSpray || Grid.breakers.slots.empty())
+    {
+        if (Mesh->GetProcMeshSection(BreakerSection))
+        {
+            Mesh->ClearMeshSection(BreakerSection);
+            Mesh->SetMaterial(BreakerSection,nullptr);
+        }
+        BreakField=nullptr;
+        BreakerMID=nullptr;
+        return;
+    }
+    if (BreakerMID && Mesh->GetProcMeshSection(BreakerSection)) return;
+
+    // Pack two texels per visible parcel. The GPU appends only live
+    // particles, so this draw call has a bounded cost on large grids.
+    constexpr int32 Columns=128;
+    const int32 Rows=FMath::Min(64,FMath::DivideAndRoundUp(int32(Grid.breakers.slots.size()),Columns));
+    BreakField=MakeWaterTarget(PF_A32B32G32R32F,FIntPoint(2*Columns,Rows));
+    BreakerMID=UMaterialInstanceDynamic::Create(BreakerMaterial,this);
+    BreakerMID->SetTextureParameterValue(TEXT("BreakField"),BreakField);
+    BreakerMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
+    FWaterGeometry Particles(Grid);
+    for (int32 J=0;J<Rows*Columns;++J)
+    {
+        const FVector2D Record((J%Columns+.25)/Columns,(J/Columns+.5)/Rows);
+        Particles.Billboard(FVector::ZeroVector,FColor::White,Record);
+    }
+    Particles.Commit(*Mesh,BreakerSection,BreakerMID);
 }

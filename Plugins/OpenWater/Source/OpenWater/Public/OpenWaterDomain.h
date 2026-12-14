@@ -79,6 +79,8 @@ struct OPENWATER_API FOpenWaterStats
     int32 FlyingParcels = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Breakers")
     bool bBreakingWaves = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Breakers")
+    bool bBreakerSprayActive = false;
     /** The active or most recently completed pressure track. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Wake")
     bool bWakeActive = false;
@@ -204,6 +206,10 @@ public:
     /** RGBA16F = advected foam, wetness, recent local high water in metres, internal time offset. */
     UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater")
     TObjectPtr<class UTextureRenderTarget2D> SurfaceHistory;
+    /** Two RGBA32F texels per visible jet. Local position (m) and age (s), then velocity (m/s) and seed.
+     *  Positive age marks a live record. Draw order can change every frame. */
+    UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater|Breakers")
+    TObjectPtr<UTextureRenderTarget2D> BreakField;
     /** Queue 1-64 resident samples at normalized UVs. Zero means unavailable or busy. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Probes")
     int32 RequestWaterProbes(const TArray<FVector2D>& Points);
@@ -285,9 +291,12 @@ public:
     /** Separate water from steep, advancing wave fronts and return it on impact. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Breakers")
     bool bBreakingWaves=false;
-    /** Turning off launches lets any remaining airborne water land. */
+    /** Show the airborne crest on resident surfaces. The exchange still runs when hidden. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Breakers")
+    bool bShowBreakerSpray=true;
+    /** DrawSpray controls visibility when enabling. Turning off launches lets airborne water land. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Breakers")
-    bool SetBreakingWaves(bool Enabled);
+    bool SetBreakingWaves(bool Enabled,bool DrawSpray=true);
     /** Add view-facing droplets on fast resident wakes. This leaves foam transport and physics unchanged. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater|Wake")
     bool bWakeSpray=true;
@@ -344,7 +353,15 @@ private:
     FWaterOutput GetWaterOutput();
     void BindCaustics();
     class UTextureRenderTarget2D* MakeWaterTarget(EPixelFormat Format,int32 Scale=1);
+    UTextureRenderTarget2D* MakeWaterTarget(EPixelFormat Format,FIntPoint Size);
     void ReleaseSurface();
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> BreakerMaterial;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> BreakerMID;
+    double StopBreakingAt=0;
+    void RebuildBreakerMesh();
+    void RetireBreakers();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> SheetMaterial;
     UPROPERTY()

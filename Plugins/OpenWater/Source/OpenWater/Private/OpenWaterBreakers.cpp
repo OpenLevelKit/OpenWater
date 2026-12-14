@@ -78,8 +78,8 @@ void FWaterOutput::AdvanceBreakers(FRDGBuilder& Graph,FRDGBufferRef Water,FRDGBu
     if (BreakField)
     {
         auto* Target=Graph.RegisterExternalTexture(CreateRenderTarget(BreakField->GetRenderTargetTexture(),TEXT("OpenWater.BreakField")));
-        check(Target->Desc.Extent==Tiles);
         Flight->BreakField=Graph.CreateUAV(Target);
+        AddClearUAVPass(Graph,Flight->BreakField,FLinearColor::Transparent);
         Graph.SetTextureAccessFinal(Target,ERHIAccess::SRVMask);
     }
     FWaterFlightCS::FPermutationDomain Permutation;

@@ -169,9 +169,9 @@ public:
     static FWaterReport SetOceanEdge(const FString& Id, bool Enabled, float MeanMetres=0,
         float AmplitudeMetres=0, float PeriodSeconds=12);
 
-    /** Allow steep advancing crests to launch water. Disable to stop new launches while existing parcels land. */
+    /** Enable free flight on steep fronts. DrawSpray controls the resident display. Disable to stop new launches while existing parcels land. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
-    static FWaterReport SetBreakingWaves(const FString& Id, bool Enabled);
+    static FWaterReport SetBreakingWaves(const FString& Id, bool Enabled, bool DrawSpray=true);
 
     /** Periodic wave tank at negative X. Acceleration in m/s² (0 stops), band in metres, phase lag in radians across Y. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

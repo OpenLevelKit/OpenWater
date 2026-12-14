@@ -371,13 +371,13 @@ FWaterReport UOpenWaterToolset::SetOceanEdge(const FString& Id,bool Enabled,floa
     return Report(Actor);
 }
 
-FWaterReport UOpenWaterToolset::SetBreakingWaves(const FString& Id,bool Enabled)
+FWaterReport UOpenWaterToolset::SetBreakingWaves(const FString& Id,bool Enabled,bool DrawSpray)
 {
     auto* Actor=FindWater(Id);
     if (!Actor) return Failure(TEXT("Unknown domain. Call ListWater."));
     FScopedTransaction Edit(NSLOCTEXT("OpenWater","Breakers","Change breaking waves"),!Actor->GetWorld()->IsGameWorld());
     Actor->Modify();
-    if (!Actor->SetBreakingWaves(Enabled))
+    if (!Actor->SetBreakingWaves(Enabled,DrawSpray))
     {
         Edit.Cancel();
         return Failure(TEXT("Configure the grid before enabling breakers."));

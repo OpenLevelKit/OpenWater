@@ -37,6 +37,9 @@ AOpenWaterDomain::AOpenWaterDomain()
             TEXT("/OpenWater/Materials/M_OpenWaterSpray.M_OpenWaterSpray"));
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> WakeSpray(
             TEXT("/OpenWater/Materials/M_OpenWaterWakeSpray.M_OpenWaterWakeSpray"));
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Breakers(
+            TEXT("/OpenWater/Materials/M_OpenWaterBreakers.M_OpenWaterBreakers"));
+        BreakerMaterial=Breakers.Object;
         WakeSprayMaterial=WakeSpray.Object;
         SheetMaterial=Sheet.Object;
         SprayMaterial=Spray.Object;
@@ -88,6 +91,7 @@ void AOpenWaterDomain::Tick(float DeltaSeconds)
         if (!Pending->Collect(Grid)) return;
         Backlog = FMath::Max(0.0,Backlog-(Grid.time-Before));
         Pending.Reset();
+        RetireBreakers();
         Refresh(false);
     }
     double Duration = Backlog;
@@ -251,13 +255,18 @@ bool AOpenWaterDomain::SyncWaterSnapshot()
 
 UTextureRenderTarget2D* AOpenWaterDomain::MakeWaterTarget(EPixelFormat Format,int32 Scale)
 {
+    return MakeWaterTarget(Format,FIntPoint(Grid.width*Scale,Grid.height*Scale));
+}
+
+UTextureRenderTarget2D* AOpenWaterDomain::MakeWaterTarget(EPixelFormat Format,FIntPoint Size)
+{
     auto* Texture=NewObject<UTextureRenderTarget2D>(this);
     Texture->bCanCreateUAV=true;
     Texture->Filter=TF_Bilinear;
     Texture->AddressX=TA_Clamp;
     Texture->AddressY=TA_Clamp;
     Texture->ClearColor=FLinearColor::Transparent;
-    Texture->InitCustomFormat(Grid.width*Scale,Grid.height*Scale,Format,true);
+    Texture->InitCustomFormat(Size.X,Size.Y,Format,true);
     Texture->UpdateResourceImmediate(true);
     return Texture;
 }
@@ -267,6 +276,7 @@ FWaterOutput AOpenWaterDomain::GetWaterOutput()
     FWaterOutput Out;
     Out.Field=WaterField->GameThread_GetRenderTargetResource();
     Out.History=SurfaceHistory->GameThread_GetRenderTargetResource();
+    if (BreakField) Out.BreakField=BreakField->GameThread_GetRenderTargetResource();
     if (CausticField)
     {
         Out.Caustics=CausticField->GameThread_GetRenderTargetResource();
@@ -288,6 +298,8 @@ void AOpenWaterDomain::ReleaseSurface()
     WaterMID=nullptr;
     WaterField=nullptr;
     SurfaceHistory=nullptr;
+    BreakerMID=nullptr;
+    BreakField=nullptr;
     CausticField=nullptr;
 }
 
@@ -317,6 +329,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         SetWaterOptics(Absorption,Scattering);
         SetWindWaves(WindHeightMetres);
         SetWaterCaustics(SunTravel,CausticStrength);
+        StopBreakingAt=Grid.time;
         Latest=GetWaterStats();
         Latest.bResident=true;
         Resident=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
@@ -336,6 +349,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         Latest.AddedLitres=1000*(Resident->AddedBase+Area*Report.AddedDepth);
         Latest.RemovedLitres=1000*(Resident->RemovedBase+Area*Report.RemovedDepth);
     }
+    RetireBreakers();
     if (Grid.scene==OpenWater::Scene::Breach && !Grid.broken && Latest.Seconds>=.5-1.e-7)
     {
         Grid.BreakWall();
@@ -477,6 +491,7 @@ double AOpenWaterDomain::AdvanceWater(double Seconds)
     const double Start = Grid.time;
     const bool WasBroken = Grid.broken;
     Grid.Advance(FMath::Min(Seconds,1.0), FMath::Clamp(262144 / int32(Grid.cells.size()), 4, 128));
+    RetireBreakers();
     Refresh(WasBroken != Grid.broken);
     return Grid.time - Start;
 }
@@ -504,13 +519,30 @@ bool AOpenWaterDomain::SetOceanEdge(bool Open,float MeanMetres,float AmplitudeMe
     return Grid.SetOcean({Open,MeanMetres,AmplitudeMetres,PeriodSeconds});
 }
 
-bool AOpenWaterDomain::SetBreakingWaves(bool Enabled)
+bool AOpenWaterDomain::SetBreakingWaves(bool Enabled,bool DrawSpray)
 {
     if (Grid.cells.empty()) return false;
     bBreakingWaves=Enabled;
+    if (Enabled) bShowBreakerSpray=DrawSpray;
     Grid.breakers.Enable(Grid.width,Grid.height,Grid.dx,Enabled);
-    if (Resident) Resident->Advance(Grid,0,0,GetWaterOutput());
+    if (Resident)
+    {
+        if (!Enabled) StopBreakingAt=Resident->Scheduled;
+        if (!Enabled && !Latest.bSamplesStale && Latest.FlyingParcels==0) Grid.breakers={};
+        RebuildBreakerMesh();
+        Resident->Advance(Grid,0,0,GetWaterOutput());
+    }
+    else RetireBreakers();
     return true;
+}
+
+void AOpenWaterDomain::RetireBreakers()
+{
+    if (Grid.breakers.emitting || Grid.breakers.slots.empty()) return;
+    // A delayed zero from before the last launch cannot retire the buffer.
+    if (Resident ? (Latest.Seconds<=StopBreakingAt || Latest.FlyingParcels>0) : Grid.breakers.Count()>0) return;
+    Grid.breakers={};
+    if (Resident) RebuildBreakerMesh();
 }
 
 bool AOpenWaterDomain::SetWaveMaker(float PeakAcceleration,float PeriodSeconds,float BandMetres,float PhaseLag)
@@ -603,6 +635,7 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
         Info.bGPUActive=bUseGPU && CanUseGPU();
     }
     Info.bBreakingWaves=Grid.breakers.emitting;
+    Info.bBreakerSprayActive=BreakField!=nullptr;
     Info.bBroken=Grid.broken;
     const auto& Wake=Grid.wake;
     Info.bWakeActive=Wake.Pending(Info.Seconds) && Info.Seconds>=Wake.start;
@@ -746,6 +779,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
     {
         RebuildPourMesh();
         UpdateWakeSpray(true);
+        RebuildBreakerMesh();
     }
     else UpdatePourMesh(Grid.time);
 }

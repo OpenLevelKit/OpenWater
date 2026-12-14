@@ -299,6 +299,10 @@ for _ in range(4):
     water("ControlWater",id=key,action="gpu_step",seconds=.05)
 spray = water("ControlWater",id=key,action="sync")["stats"]
 assert spray["flyingParcels"]>0 and spray["breakerLitres"]>0 and abs(spray["errorLitres"])<.1
+hidden = water("SetBreakingWaves",id=key,enabled=True,drawSpray=False)["stats"]
+assert spray["bBreakerSprayActive"] and not hidden["bBreakerSprayActive"]
+assert hidden["breakerLitres"]==spray["breakerLitres"]
+assert water("SetBreakingWaves",id=key,enabled=True)["stats"]["bBreakerSprayActive"]
 water("SetBreakingWaves",id=key,enabled=False)
 carry = water("ControlWater",id=key,action="portable")["stats"]
 assert not carry["bBreakingWaves"] and carry["breakerLitres"]==spray["breakerLitres"]

@@ -44,6 +44,8 @@ float4 Launch(int i)
     return float4(floor(velocity*scale+.5),c.w+c.x,1.e-6);
 }
 
+float VerticalSpeed(float speed) { return clamp(.46*speed,.5,2.5); }
+
 int Landing(inout float4 p,int2 site,float dt)
 {
     float2 velocity=p.xy/Units;
@@ -56,7 +58,7 @@ int Landing(inout float4 p,int2 site,float dt)
         int2 xy=int2(floor(site+.5+velocity*age/Pitch));
         int2 at=clamp(xy,0,GridSize-1);
         int i=at.y*GridSize.x+at.x;
-        float z=p.z+age*(clamp(.46*speed,.5,2.5)-4.905*age);
+        float z=p.z+age*(VerticalSpeed(speed)-4.905*age);
         // Only the endpoint is synchronous with the new free surface.
         float4 c=InputCells[i].State;
         if (any(xy!=at) || age>=.9 || z<=c.w || (n==samples && z<=c.w+c.x)) return i;
@@ -100,9 +102,22 @@ void FlightCS(uint slot : SV_DispatchThreadID)
         }
         Parcels[slot]=p;
     }
-    if (p.w>0) InterlockedAdd(Exchange[CellCount()].x,1);
+    if (p.w<=0) return;
+    int index;
+    InterlockedAdd(Exchange[CellCount()].x,1,index);
 #if OPENWATER_BREAK_FIELD
-    BreakField[site/2]=float4(p.xy/Units,p.zw);
+    // Compact only the draw records. The simulation keeps every parcel
+    // even if the number of active jets exceeds the visual capacity.
+    uint width,height;
+    BreakField.GetDimensions(width,height);
+    uint2 pixel=uint2((index*2)%width,(index*2)/width);
+    if (pixel.y>=height) return;
+    float2 velocity=p.xy/Units;
+    float rise=VerticalSpeed(length(velocity));
+    float2 xy=(site+.5-.5*GridSize)*Pitch+velocity*p.w;
+    float z=p.z+p.w*(rise-4.905*p.w);
+    BreakField[pixel]=float4(xy,z,p.w);
+    BreakField[pixel+uint2(1,0)]=float4(velocity,rise-9.81*p.w,frac(slot*.61803399));
 #endif
 }
 

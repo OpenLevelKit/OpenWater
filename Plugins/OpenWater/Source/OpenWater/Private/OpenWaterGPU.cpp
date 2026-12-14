@@ -486,6 +486,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
     }
     const uint32 SlotCount=uint32(Grid.breakers.slots.size());
     TArray<OpenWater::WaveParcel> Air;
+    if (!SlotCount) bBreakersInitialized=false;
     if (SlotCount && !bBreakersInitialized)
     {
         Air.Append(Grid.breakers.slots.data(),SlotCount);
@@ -512,7 +513,8 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
             auto* Input=Initial.Num() ? CreateCopySource(Graph,TEXT("OpenWater.Initial"),N,Initial.GetData())
                 : Graph.RegisterExternalBuffer(Owner->State);
             FRDGBufferRef Parcels=nullptr;
-            if (SlotCount)
+            if (!SlotCount) Owner->BreakState.SafeRelease();
+            else
             {
                 Parcels=Air.Num() ? CreateCopySource(Graph,TEXT("OpenWater.Parcels"),SlotCount+1,Air.GetData())
                     : Graph.RegisterExternalBuffer(Owner->BreakState);
