@@ -69,6 +69,26 @@ def check_bank(pixels, width):
     return stats
 
 
+def check_ledge(sand, shelf, face):
+    """Keep lit channels, a visible shadow and the stone casting it."""
+    base = statistics.median(sand)
+    # Estimate coverage smoothly across four luma levels to reduce
+    # sensitivity to 8-bit rounding and view history near the cutoff.
+    dark = statistics.fmean(min(1, max(0, (base-17-v)*.25)) for v in shelf)
+    drop = base-statistics.fmean(face)
+    contrast = statistics.pstdev(shelf)
+    if not 82 < base < 128 or not .18 < dark < .49 or contrast < 7 or drop < 24:
+        raise ValueError(f"Expected a broken ledge shadow and visible rock ({dark:.3f}, {drop:.1f}, {contrast:.1f})")
+    return dict(dark_fraction=round(dark,3), face_drop=round(drop,1), shelf_contrast=round(contrast,2))
+
+
+def ledge(image):
+    require_native_frame(image)
+    return check_ledge(luma(image,"crop=452:226:342:840",452*226),
+                       luma(image,"crop=920:226:850:840",920*226),
+                       luma(image,"crop=80:40:1270:534",80*40))
+
+
 def check_seabed(pixels, width):
     """Compare vertical and horizontal texture changes next to the lower edge."""
     step = 5
@@ -143,6 +163,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or sample directory")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--ledge", action="store_true", help="Check rock shadow coverage in Shore camera 3")
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
     mode.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
@@ -152,6 +173,11 @@ def main():
         out = check_scale(*(read_frame(folder / f"Input{p}" / "Lumen.png") for p in (50, 100)))
         path = folder / "scale.json"
         print("Submerged stone passed", out)
+    elif args.ledge:
+        image = args.source or ROOT/"Shore"/"Breakers"/"Hidden"/"Camera3"/"Frame343"/"Lumen.png"
+        out = ledge(image)
+        path = image.with_suffix(".ledge.json")
+        print("Cove ledge passed",out)
     elif args.crossing:
         folder = args.source or ROOT/"Shore"/"Dive"/"Eye0"/f"Frame{CROSSING_FRAMES[0]}"/f"Clip{len(CROSSING_FRAMES)}"
         frames = {i:sample(folder/f"Frame{i:04d}.png",616,808) for i in CROSSING_FRAMES}

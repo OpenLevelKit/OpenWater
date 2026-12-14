@@ -36,11 +36,24 @@ The [motion check](../Tools/check_ripples.py) inspects the same three patches as
 | Same 69 frames, 1920 × 1080 | Mean peak correlation | Worst frame | Mean RMS contrast | Frames above 0.38 |
 | --- | ---: | --- | ---: | ---: |
 | Original water and reef | 0.267 | 0.449 at 343 | 3.055 | 3 |
-| Revised water and reef | 0.178 | 0.319 at 356 | 2.756 | 0 |
+| Revised water and reef | 0.177 | 0.316 at 356 | 2.758 | 0 |
 
 We rendered two 120-frame clips starting at 283, then measured the same interval in both. The original used revision `8887374` with capture instrumentation and the sample's Enhanced Input class settings. Both runs used the 384 × 288 resident grid, D3D12 SM6, Lumen, a Windows test system and UE 5.9.0 build 61469031. We changed rendering, scenery and antialiasing between builds. The later table isolates some of those effects. Small differences between runs are expected.
 
 Repetition fell in 64 of the 69 frames. Reject a series if any peak exceeds 0.38, the mean exceeds 0.23, or mean contrast falls below 2.3 levels. Per-frame contrast can vary from 1.2 to 7 as water crosses the camera. Median frame-to-frame change in contrast must be at least 0.025 levels. Repeating the same still cannot pass.
+
+## Look through the water at the east ledge
+
+```powershell
+./Tools/creek.ps1 Capture -Scene Shore -Camera 3 -Frame 343 -HideBreakers -SkipBuild
+python Tools/check_ripples.py --ledge
+```
+
+A straight dark patch can come from the bed even when the surface itself is continuous. With the camera held still, hiding the water showed a broad slab on the right. Shortening its sides, turning its face and leaving room between the smaller stones lets light reach the sand. The simulation still uses the original radius and height of the reef. The visible rocks approximate the bed.
+
+In a 1920 × 1080 frame, take the median brightness of the sunlit floor at (342, 840), 452 × 226 pixels. In the 920 × 226 patch at (850, 840) count a pixel as dark if it is 21 levels below the reference and clear at a difference of 17 or less. Interpolate in between. On Windows with UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, Lumen and Nanite, the dark fraction fell from 0.639 to 0.332. Both 384 × 288 runs reported 180 parcels with 3.514 litres in flight.
+
+The test requires a fraction between 0.18 and 0.49, variation in the darker area and a visible rock face at (1270, 534). Removing the main rock alone put coverage at 0.273 but failed the face check. This threshold is specific to the daylight shot. Keep shadows enabled.
 
 ## Straight cuts through foam
 

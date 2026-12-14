@@ -29,7 +29,7 @@ from check_pick import picked
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
-from check_ripples import CROSSING_FRAMES, check_crossing
+from check_ripples import CROSSING_FRAMES, check_crossing, check_ledge
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
@@ -159,6 +159,8 @@ class ValidationTests(unittest.TestCase):
         for pct in (50, 100):
             self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
         self.assertIn("--scale", commands["waterline-scale"])
+        self.assertEqual(commands["ledge-frame"][-5:],["-Camera","3","-Frame","343","-HideBreakers"])
+        self.assertIn("--ledge",commands["ledge-shadow"])
         for backend in ("mobile","portable"):
             survey=commands[backend+"-survey"]
             self.assertIn("Survey",survey)
@@ -389,6 +391,15 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Repeated"):
             check_ripples([ripple_stats(grid,0)])
         self.assertLess(check_ripples([ripple_stats(varied,0)])["correlation"], .15)
+
+    def test_rock_and_broken_shadow(self):
+        sand, rock = bytes([106]*9), bytes([38]*9)
+        shelf = bytes([77]*3+[101]*6)
+        self.assertAlmostEqual(check_ledge(sand,shelf,rock)["dark_fraction"], .333)
+        for bad, face in ((shelf,sand), (bytes([110,80,80]*3),rock),
+                          (bytes([112,93,117]*3),rock), (bytes([88,90,86]*3),rock)):
+            with self.assertRaisesRegex(ValueError,"ledge shadow"):
+                check_ledge(sand,bad,face)
 
     def test_seabed_and_bank(self):
         sand = bytes(86+round(4*math.sin(x*.4)+4*math.sin(y*.4)) for y in range(64) for x in range(64))

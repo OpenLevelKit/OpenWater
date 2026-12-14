@@ -79,6 +79,8 @@ def plan(suites, skip_build=False):
         for pct in (50, 100):
             yield f"waterline-{pct}", waterline + ["-InputPercent", str(pct)]
         yield "waterline-scale", python + ["Tools/check_ripples.py", "--scale"]
+        yield "ledge-frame", creek + ["Capture","-Scene","Shore","-SkipBuild","-Camera","3","-Frame","343","-HideBreakers"]
+        yield "ledge-shadow", python + ["Tools/check_ripples.py","--ledge"]
         frames = ",".join(map(str,SUNSET_FRAMES))
         yield "sunset-frames", ps[:-1] + ["-Command",
                 f"./Tools/creek.ps1 Reel -Scene Shore -Breakers -SkipBuild -SampleFrames {frames}"]

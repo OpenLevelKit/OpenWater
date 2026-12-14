@@ -12,10 +12,10 @@ namespace
 struct FReef
 {
     double X,Y,Radius,Height;
-    float FaceScale=1,Turn=0;
+    float FaceScale=1,Turn=0,FootScale=1;
 };
 constexpr FReef WestLedge={-286,-145,108,195,.70f,-55};
-constexpr FReef EastLedge={-148,-116,68,158,.72f,-27};
+constexpr FReef EastLedge={-148,-116,68,158,.62f,147,.76f};
 constexpr FReef Reef[]={
     {128,228,90,162},{186,146,46,77},{249,261,42,74},{65,305,61,94},
     WestLedge,EastLedge,{-235,-252,42,112},
@@ -43,11 +43,11 @@ void FWaterLabScene::BuildShore(const FBox2D& Channel)
     RockB=Material(TEXT("ReefRock02"));
     for (const auto& R : Reef)
     {
-        // Seat a shorter stone higher on the ledge. Keep the reef
-        // crest and the submerged solver bed at their original heights.
+        // Thin the exposed slabs and seat them over the raised bed. The
+        // visible footprint can vary without changing the solver radius.
         const double Height=R.Height*1.04;
         const double Z=Beach(R.X,R.Y)+(1-R.FaceScale)*Height;
-        Stone(FVector(R.X,R.Y,Z),R.Radius*1.17,Height*R.FaceScale,FBox2D(ForceInit),R.Turn);
+        Stone(FVector(R.X,R.Y,Z),R.Radius*1.17*R.FootScale,Height*R.FaceScale,FBox2D(ForceInit),R.Turn);
     }
 
     // Frame the bay with a headland, then scatter smaller beach cobbles.
@@ -116,9 +116,10 @@ void FWaterLabScene::BuildShore(const FBox2D& Channel)
     Talus(WestLedge,6507,{
         FVector4(-22,49,63,85),FVector4(32,60,41,65),FVector4(51,63,36,42),
         FVector4(46,94,23,35),FVector4(-71,65,44,65),FVector4(-46,82,29,33)});
+    // Leave channels of open sand between the ledge and the lower rubble.
     Talus(EastLedge,2257,{
-        FVector4(38,68,41,50),FVector4(72,28,58,83),FVector4(83,81,23,28),
-        FVector4(12,71,21,27),FVector4(91,46,31,29)});
+        FVector4(31,93,32,29),FVector4(63,-48,20,28),FVector4(75,66,14,18),
+        FVector4(12,105,21,17),FVector4(138,18,17,12)});
 
     const int32 W=GridWidth(384),H=W*3/4;
     const float Dx=24.f/W;
