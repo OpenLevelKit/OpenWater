@@ -42,6 +42,7 @@ param(
     [ValidateRange(0,2)][int]$Optics=0,
     [ValidateRange(1,100)][int]$Runs=1,
     [ValidateRange(32,512)][int[]]$Widths=@(64,128,192,256,512),
+    [switch]$Packaged,
     [switch]$SkipBuild
 )
 $ErrorActionPreference='Stop'
@@ -97,8 +98,15 @@ try {
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
     }
-    $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
-    if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
+    if ($Packaged) {
+        if ($Action -ne 'Reel' -or !$SampleFrames.Count -or $Vulkan -or $MobilePreview -or $RayTracing) {
+            throw 'Packaged uses the staged Windows D3D12 game with Reel and SampleFrames.'
+        }
+        $Stage="$PWD\Saved\StagedBuilds\Windows"
+    } else {
+        $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
+        if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
+    }
     $Regression=@{Drain='Creek'; Slosh='Creek'; Swash='Shore'; Breakers='Shore'; Transmission='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Pick='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
     if ($Regression -and $Caustics) { throw 'Caustics supports Play, Capture, Reel, Compare, Effects and Profile.' }
     if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
@@ -143,7 +151,9 @@ try {
     if ($Runs -ne 1 -and $Action -ne 'Profile') { throw 'Runs applies to Profile.' }
     $SizeX=[int]($Height*16/9)
     $Bin="$EngineRoot\Engine\Binaries\Win64"
-    $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
+    $Options=@()
+    if (!$Packaged) { $Options+=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding") }
+    $Options+=@("-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     . "$PSScriptRoot/render_checks.ps1"
     if ($TsrHistory) {
         if ($Portable -or $Action -notin 'Play','Profile','Capture') {
@@ -218,6 +228,7 @@ try {
         return
     }
     $OutputDir="build/$Scene"
+    if ($Packaged) { $OutputDir+="/Packaged" }
     if ($MobilePreview) {
         $OutputDir+='/MobilePreview'
         if ($MobilePath -ne 'DeferredFallback') { $OutputDir+="/$MobilePath" }
@@ -394,7 +405,8 @@ try {
     }
     if ($Action -eq 'Reel') {
         $Film=if ($Underwater) { 'DiveFilm' } else { $Scene+'Film' }
-        New-Item -ItemType Directory -Force Saved/$Film | Out-Null
+        $Frames=if ($Packaged) { "$Stage/WaterLab/Saved/$Film" } else { "Saved/$Film" }
+        New-Item -ItemType Directory -Force -Path $Frames | Out-Null
         $Start=[DateTime]::UtcNow
         if ($Scene -eq 'Creek' -and !$Tank) { $Options+='-WaterRipple' }
         $Selected=if ($SampleFrames.Count) { @($SampleFrames | Sort-Object -Unique) } else { 0..479 }
@@ -403,9 +415,13 @@ try {
             $OutputDir+='/Samples'
             New-Item -ItemType Directory -Force $OutputDir | Out-Null
         }
-        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterReel > $OutputDir/reel.log 2>&1
-        if ($LASTEXITCODE) { throw "See $OutputDir/reel.log" }
-        $Actual=Get-WaterLabSequence "Saved/$Film" $Selected $Start "$OutputDir/reel.log"
+        if ($Packaged) {
+            Invoke-WaterLabStaged -Root $Stage -Options ($Options+'-WaterReel') -Log "$PWD/$OutputDir/reel.log" -TimeoutMs (180000+1500*$Selected.Count)
+        } else {
+            & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterReel > $OutputDir/reel.log 2>&1
+            if ($LASTEXITCODE) { throw "See $OutputDir/reel.log" }
+        }
+        $Actual=Get-WaterLabSequence $Frames $Selected $Start "$OutputDir/reel.log"
         Assert-WaterLabRender @Settings -Log "$OutputDir/reel.log" -Reel
         if ($SampleFrames.Count) {
             $Actual | Copy-Item -Destination $OutputDir

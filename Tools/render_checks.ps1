@@ -45,6 +45,18 @@ function Assert-WaterLabBackend {
     }
 }
 
+function Invoke-WaterLabStaged {
+    param([string]$Root,[string[]]$Options,[string]$Log,[int]$TimeoutMs=180000)
+    $Exe=Join-Path $Root 'WaterLab.exe'
+    if (!(Test-Path -LiteralPath $Exe -PathType Leaf)) {
+        throw 'Run ./Tools/standalone.ps1 to stage the Windows game first.'
+    }
+    $Options+="-AbsLog=""$Log"""
+    $Run=Start-Process -FilePath $Exe -ArgumentList $Options -WindowStyle Hidden -WorkingDirectory $Root -PassThru
+    if (!$Run.WaitForExit($TimeoutMs)) { throw "Capture timeout for $($Run.Id). Check $Log" }
+    if ($Run.ExitCode) { throw "Check $Log" }
+}
+
 function Get-WaterLabSequence {
     param([string]$Folder,[int[]]$Indices,[datetime]$Since,[string]$Log)
     $Actual=@(Get-ChildItem -LiteralPath $Folder -File -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Since)

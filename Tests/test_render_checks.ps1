@@ -15,6 +15,17 @@ try {
 
     Test-BackendLog $D3D $true
     Test-BackendLog $D3D $false @{SM5=$true}
+    foreach ($Invalid in @(
+        @{}, @{SampleFrames=0; Vulkan=$true}, @{SampleFrames=0; MobilePreview=$true},
+        @{SampleFrames=0; RayTracing=$true}
+    )) {
+        try {
+            & "$PSScriptRoot/../Tools/creek.ps1" Reel -Packaged @Invalid
+            throw 'Accepted an unsupported packaged capture.'
+        } catch {
+            if ($_.Exception.Message -notlike 'Packaged uses the staged Windows D3D12 game*') { throw }
+        }
+    }
     $Mobile=$D3D.Replace('D3D12','D3D11').Replace('SM6','ES3_1')
     Test-BackendLog $Mobile $true @{MobilePreview=$true}
     Test-BackendLog $Mobile $false @{SM5=$true}

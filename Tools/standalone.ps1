@@ -15,7 +15,7 @@ try {
     foreach ($Test in 'Creek','Portable','Tank','Outlet','Shore','Sunset','Falls','Inlet','Survey','Dive') {
         $Scene=if ($Test -in 'Sunset','Dive') {'Shore'} elseif ($Test -in 'Portable','Tank','Outlet') {'Creek'} else {$Test}
         $Log="$PWD\build\cooked-$Test.log"
-        $Options=$Common+@("-AbsLog=""$Log""")
+        $Options=$Common
         $Name='Packaged'
         $Options+=if ($Scene -eq 'Creek') { '-WaterShowcase' } else { "-Water$Scene" }
         if ($Test -eq 'Sunset') {
@@ -43,10 +43,9 @@ try {
             $Name+='Dive'
         }
         $Start=[DateTime]::UtcNow
-        $Run=Start-Process -FilePath "$Root\WaterLab.exe" -ArgumentList $Options -WindowStyle Hidden -WorkingDirectory $Root -PassThru
-        if (!$Run.WaitForExit(180000)) { throw "Capture timeout for $($Run.Id)" }
+        Invoke-WaterLabStaged -Root $Root -Options $Options -Log $Log
         $Capture=Get-Item -LiteralPath "$Root\WaterLab\Saved\$Scene.png"
-        if ($Run.ExitCode -or $Capture.LastWriteTimeUtc -lt $Start) { throw "Check $Log" }
+        if ($Capture.LastWriteTimeUtc -lt $Start) { throw "Check $Log" }
         Assert-WaterLabRender @Checks
         Copy-Item -LiteralPath $Capture.FullName "build/$Scene/$Name.png"
         Write-Output "Verified cooked $Test"

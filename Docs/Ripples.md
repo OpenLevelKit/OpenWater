@@ -95,6 +95,21 @@ The test measures 29 consecutive native 1920 × 1080 frames. It subtracts two Ga
 
 These are matched Windows UE 5.9.0 renders with D3D12 SM6, software Lumen, Nanite scenery, 200% TSR history, a 384 × 288 resident grid and a high-end desktop GPU. The mean limits are 0.50 and 0.38 and the single-frame limits are 0.64 and 0.53. Contrast must stay within 5–18 levels in each frame and average at least 8. The median absolute change in contrast must reach 0.04. Measurements use the uncompressed frames from the two loops. The original sequence first fails at frame 253. Inspect the motion too. A trial with a shared phase distortion broke up the diamonds but produced curved stripes.
 
+## Check the Windows build
+
+Run `python Tools/validate.py --suite distribution` to build, stage and check the Windows game. To test a game already staged by `./Tools/standalone.ps1`, run these commands at the repository root. The frames go in a separate `Packaged` folder. Each capture requires a fresh sequence and checks the game's log for the rendering and simulation settings.
+
+```powershell
+./Tools/creek.ps1 Reel -Underwater -Packaged -SampleFrames (0..85)
+python Tools/check_ripples.py --opening build/Shore/Packaged/Dive/Samples
+python Tools/check_ripples.py --descent build/Shore/Packaged/Dive/Samples
+./Tools/creek.ps1 Reel -Scene Shore -Breakers -Packaged -SampleFrames ((248..276)+@(459,464,469,474,479))
+python Tools/check_ripples.py --crest build/Shore/Packaged/Breakers/Samples
+python Tools/check_ripples.py --sunset build/Shore/Packaged/Breakers/Samples
+```
+
+In the Win64 Development game with the settings above, the first frame measured 54 aligned rows. The first 30 averaged 64.23 and reached 93. The next 56 averaged 69.27 and reached 113. The sunset crest averaged 0.354 and 0.294 along the two diagonals with 9.41 levels of RMS contrast. The five later views peaked at a correlation of 0.272. The same limits apply in the editor and game.
+
 ## Watch a wave pass the lens
 
 ```powershell

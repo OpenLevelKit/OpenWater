@@ -235,6 +235,12 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("Drain",commands["drain"])
         self.assertIn("-Outlet",commands["outlet-frame"][-1])
         self.assertIn("--packaged",commands["cooked-outlet"])
+        for scene,folder,checks in (("opening","Dive",("ledge","descent")),("sunset","Breakers",("crest","ripples"))):
+            self.assertIn("-Packaged",commands[f"cooked-{scene}-frames"][-1])
+            self.assertLess(list(commands).index("cooked"),list(commands).index(f"cooked-{scene}-frames"))
+            for step in checks:
+                self.assertEqual(commands[f"cooked-{scene}-{step}"],
+                                 commands[f"{scene}-{step}"]+[f"build/Shore/Packaged/{folder}/Samples"])
 
     def test_dxr_is_optional(self):
         self.assertNotIn("dxr-tests",dict(plan(SUITES)))
