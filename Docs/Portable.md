@@ -153,6 +153,27 @@ The [ripple expression](../Tools/PortableRipples.hlsl) uses four directions in e
 
 [Foam](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterFoam.h) forms at converging currents, eddies, falling water, moving hulls and waves running up the shore. A current moving into shallower water can aerate even at constant speed. We use the velocity along the depth gradient to estimate this effect in water shallower than 28 cm. A uniform sheet of constant thickness stays clear. A retreating sheet with no swirl or compression carries existing bubbles without adding more. The CPU carries the concentration downstream and fades it over a 0.8 s half-life. The two float buffers and a velocity cache total 16 bytes per cell, or 108 KiB at 96 × 72. Very thin films fade the foam and dry cells clear it. This visual history resets when the surface is rebuilt. It does not change the ledger. The [material](../Tools/PortableWater.hlsl) adds moving bubbles where the concentration is high enough. It estimates the coverage of a second overlapping layer in shallow water without taking another sample.
 
+### Foam at the river mouth
+
+At Driftwood Inlet, look between the two boulders as the current reaches the next wave. The bright patch should grow there while individual strands of foam still show in the stream below the camera.
+
+```powershell
+./Tools/creek.ps1 Capture -Scene Inlet -MobilePreview -SkipBuild -Frame 469 -ClipFrames 36
+python Tools/check_portable.py --mobile --impact
+```
+
+As the gaps between bubbles become smaller than a pixel, the mobile material increases the estimated overlap of the patches. It uses the existing surface derivatives to blend from 6 to 21 mm per pixel. The correction vanishes where there is no foam and at full coverage. It adds no texture lookups or simulation state.
+
+At 320 × 180 after area filtering, the [test](../Tools/check_portable.py) counts pixels with all three channels above 193. The 27 × 13 patch at (156, 89) covers the impact and the 46 × 45 patch at (141, 111) covers the upstream flow. The impact must average at least 3.5 percentage points more whitewater than the current, which must stay below 4%. The test also checks the increase from the first nine frames to the last nine and the change between adjacent frames.
+
+| Mobile shading, frames 469–504 | Upstream | Impact | First nine, impact | Last nine, impact |
+| --- | ---: | ---: | ---: | ---: |
+| Revised ripples alone | 2.22% | 3.62% | 0.00% | 9.37% |
+| Extra overlap everywhere | 5.12% | 9.43% | 1.01% | 18.68% |
+| Overlap from pixel footprint | 2.24% | 7.87% | 1.33% | 14.78% |
+
+These runs used the same daylight camera, tide and 96 × 72 CPU grid in UE 5.9.0, Windows D3D11 ES3.1 deferred fallback, desktop GPU, native 1920 × 1080. The percentages measure visible whitewater at this exposure. Read `build/Inlet/MobilePreview/Frame469/Clip36/impact.json` for each frame. Use the [boundary ledger](Ocean.md) for the volume of water.
+
 ## Reproduce the checks
 
 ```powershell
@@ -179,12 +200,12 @@ On Windows UE 5.9.0 build 61469031, desktop GPU, at 1920 × 1080, the D3D11 ES3.
 
 | View | Earlier or disabled | Revised |
 | --- | --- | --- |
-| Inlet, peak correlation in three patches starting at (770,154) | 0.524 | 0.213 |
-| Inlet, RMS ripple contrast in 8-bit levels | 2.81 | 2.88 |
-| Sunset frame 340, sharp samples in a 240 × 256 patch at (16,794) | 2,204 | 571 |
-| Survey, sand correlation starting at (966,788) | 0.472 with straight wave fronts | 0.134 |
-| Survey, RMS contrast on the bed | 0.88 with light disabled | 3.42 |
-| Survey, share of bright pixels behind the launch | 0% without pressure | 24.45% |
+| Inlet, peak correlation in three patches starting at (770,154) | 0.524 | 0.172 |
+| Inlet, RMS ripple contrast in 8-bit levels | 2.81 | 3.99 |
+| Sunset frame 340, sharp samples in a 240 × 256 patch at (16,794) | 2,204 | 570 |
+| Survey, sand correlation starting at (966,788) | 0.472 with straight wave fronts | 0.140 |
+| Survey, RMS contrast on the bed | 0.85 with light disabled | 3.23 |
+| Survey, share of bright pixels behind the launch | 0% without pressure | 29.52% |
 
 The sunset row above used first-order waves. To compare today's default beach with that control, run both captures, keeping the cut and lighting fixed.
 
@@ -193,7 +214,7 @@ The sunset row above used first-order waves. To compare today's default beach wi
 ./Tools/creek.ps1 Reel -Scene Shore -MobilePreview -SampleFrames 340 -Solver FirstOrder -SkipBuild
 ```
 
-With limited reconstruction a sheet of water enters more of this crop and reflects the sky. The [coast check](../Tools/check_portable.py) keeps the old limits for the first-order view and counts sharp edges in both. On the setup above the first-order patch had 570 sharp samples and contrast 18.80. The new default had 130 and 34.16. Its upper right quarter brightened by 41.54 luminance levels relative to first order. The nearer lower left quarter darkened by 13.21. The paired check rejects a change in both quadrants that looks like brighter exposure alone.
+With limited reconstruction a sheet of water enters more of this crop and reflects the sky. The [coast check](../Tools/check_portable.py) keeps the old limits for the first-order view and counts sharp edges in both. On the setup above the first-order patch had 570 sharp samples and contrast 18.76. The default had 128 and 34.11. Its upper right quarter brightened by 41.38 luminance levels relative to first order. The nearer lower left quarter darkened by 13.23. The paired check rejects a change in both quadrants that looks like brighter exposure alone.
 
 Lighting changes alone can trigger a pattern. The beach test counts luminance jumps of at least 22 levels over three pixels after a light Gaussian blur. The wake test uses area-filtered 320 × 180 views. Pressure changed the RGB channels by a mean 27.91 levels behind the stern and 0.025 levels offshore. The hull pitched 3.29° at 3 s. Removing pressure left it level. The D3D12 CPU scene gave a 25.61% wake, also zero with pressure disabled.
 

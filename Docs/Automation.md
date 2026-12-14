@@ -163,10 +163,10 @@ python Tools/validate.py --suite all rays
 | --- | --- |
 | `portable` (default) | MSVC solver, graphics log checks, Python report tests and source archives |
 | `engine` | D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
-| `dynamics` | Shoreline probes, breaking crests, waterfall delivery, tidal exchange, launch controls, buoyancy, slosh, [paired basins](Outlets.md), waterline crossings and [cursor traces](Queries.md) |
+| `dynamics` | Shoreline probes, breaking crests, waterfall delivery, tidal exchange, launch controls, buoyancy, slosh, [paired basins](Outlets.md), [matched waterline crossings](Underwater.md#the-second-outline-under-the-crest) and [cursor traces](Queries.md) |
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases, plus [ripple tests](Ripples.md) at the waterline, in a moving sunset shot and [across the waterfall foam](Ripples.md#straight-cuts-through-foam) |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
-| `mobile` | Seven Windows ES3.1 diagnostics, the [CPU creek, waterfall and coasts](Portable.md) with desktop and mobile lighting, three liquids, pulse and wake controls, a buoy, wet sand, ripple repetition, [sun glints](Ripples.md#sunlight-beside-the-launch), shallow light, [six CPU waterline crossings](Underwater.md#check-a-moving-cpu-waterline), [22 seconds of swash](Shore.md#wave-detail-and-cost) and [three tides](Ocean.md) |
+| `mobile` | Seven Windows ES3.1 diagnostics, the [CPU creek, waterfall and coasts](Portable.md) with desktop and mobile lighting, three liquids, pulse and wake controls, a buoy, wet sand, ripple repetition, [sun glints](Ripples.md#sunlight-beside-the-launch), shallow light, [river mouth foam](Portable.md#foam-at-the-river-mouth), [six CPU waterline crossings](Underwater.md#check-a-moving-cpu-waterline), [22 seconds of swash](Shore.md#wave-detail-and-cost) and [three tides](Ocean.md) |
 | `rays` | Optional [D3D12 hardware ray tracing](RayTracing.md) tests, native MCP, seven cameras, material checks and wave controls. Invoke explicitly, even with `all` |
 | `distribution` | Isolated Win64 plugin build and ten cooked game captures including a forced CPU creek, a measured tank reversal and two connected water levels |
 

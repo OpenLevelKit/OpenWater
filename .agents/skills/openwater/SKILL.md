@@ -67,6 +67,8 @@ For [CPU water](../../../Docs/Portable.md), run `./Tools/creek.ps1 Play -Portabl
 
 For a [grid in the sun](../../../Tools/compare.html#glare), check the moving highlights under the launch after the boat clears the reflection. Run `./Tools/creek.ps1 Capture -Scene Survey -MobilePreview -SkipBuild -Frame 166 -ClipFrames 30` then `python Tools/check_portable.py --mobile --glare`. Repeat with `-Portable` and omit `--mobile`. Check direction, detail and motion together in [the results](../../../Docs/Ripples.md#sunlight-beside-the-launch).
 
+For [foam at the river mouth](../../../Docs/Portable.md#foam-at-the-river-mouth), use `./Tools/creek.ps1 Capture -Scene Inlet -MobilePreview -SkipBuild -Frame 469 -ClipFrames 36` and `python Tools/check_portable.py --mobile --impact`. Check that whitewater grows where the surge meets the sea and the upstream current stays distinct.
+
 For mobile refraction, [compare the three paths](../../../Docs/Portable.md#mobile-water-paths). Use `-MobilePath Deferred` for full Single Layer Water, `DeferredFallback` for the control and `Forward` for mobile forward. Repeat the two simplified paths with `-MobileDistortion`. Run `python Tools/check_mobile_water.py` after the five captures and add `--motion` for the three matched clips. `--export` checks the clips and refreshes the tracked comparison media. Use `SetMobileDistortion` with `enabled` for the optional pass. Read `mobileDistortionActive` to check availability. Inspect `build/Shore/MobilePreview/water.json` for the edge strength, reflection and ledger. Confirm the effective shader path in `WaterLab: Mobile` before comparing captures.
 
 ## Changing the solver

@@ -10,7 +10,7 @@ import time
 from check_dive import DIVE_FRAMES, PORTABLE_FRAMES, WINDOW_FRAMES
 from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
-from check_portable import GLARE_FRAMES
+from check_portable import GLARE_FRAMES, IMPACT_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
@@ -143,6 +143,9 @@ def plan(suites, skip_build=False):
                 yield from crossing("mobile-dive-forward-bend","-MobilePath Forward -MobileDistortion",
                                     "MobilePreview/Forward/Distortion")
                 yield "mobile-survey-shade", survey+["-NoShallows"]
+                yield "mobile-impact-frames", creek+["Capture",mode,"-Scene","Inlet","-SkipBuild",
+                        "-Frame",str(IMPACT_FRAMES.start),"-ClipFrames",str(len(IMPACT_FRAMES))]
+                yield "mobile-impact-check", check+["--impact"]
                 yield "mobile-falls-frames", ps[:-1]+["-Command",
                         f"./Tools/creek.ps1 Reel -Scene Falls -MobilePreview -SkipBuild -SampleFrames {falls}"]
                 yield "mobile-falls-contact", python+["Tools/check_falls.py","--landing-motion","build/Falls/MobilePreview/Samples"]

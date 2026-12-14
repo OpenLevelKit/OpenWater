@@ -9,6 +9,8 @@ from check_render import ROOT, check_deck, image, luma, metrics, patch, read_fra
 from check_ripples import check as check_ripples, sample
 
 GLARE_FRAMES = range(166,196)
+IMPACT_FRAMES = range(469,505)
+IMPACT_PATCH = (156,89,27,13)
 GLINT_WIDTH, GLINT_HEIGHT = 264,202
 
 
@@ -145,14 +147,18 @@ def check_glare(frames):
     return dict(axes=round(axes,4),frames=frames)
 
 
-def glare_frames(folder):
+def highlight_sample(path):
+    pixels=glint_patch(path)
+    return glint_axes(pixels,GLINT_WIDTH),pixels
+
+
+def motion_frames(folder,numbers,measure):
     frames={}
     previous=None
-    for n in GLARE_FRAMES:
-        pixels=glint_patch(folder/f"Frame{n:04d}.png")
-        sample=glint_axes(pixels,GLINT_WIDTH)
+    for n in numbers:
+        sample,pixels=measure(folder/f"Frame{n:04d}.png")
         if previous is not None:
-            sample["change"]=round(statistics.fmean(abs(a-b) for a,b in zip(previous,pixels)),2)
+            sample["change"]=round(statistics.fmean(abs(a-b) for a,b in zip(previous,pixels,strict=True)),2)
         frames[n]=sample
         previous=pixels
     return frames
@@ -164,6 +170,36 @@ def check_shallows(lit,control):
                 control=check_ripples(control,low=.45,high=1.4,limit=.26))
 
 
+def whitewater(frame):
+    current=white_fraction(frame,(141,111,46,45),193)
+    impact=white_fraction(frame,IMPACT_PATCH,193)
+    return current,impact
+
+
+def check_impact(frames):
+    """Follow the advancing patch of foam at the mouth of the inlet."""
+    if set(frames)!=set(IMPACT_FRAMES):
+        raise ValueError("Missing inlet frames")
+    beginning,ending=IMPACT_FRAMES[:9],IMPACT_FRAMES[-9:]
+    current=statistics.fmean(v["current"] for v in frames.values())
+    impact=statistics.fmean(v["impact"] for v in frames.values())
+    early=statistics.fmean(frames[n]["impact"] for n in beginning)
+    late=statistics.fmean(frames[n]["impact"] for n in ending)
+    changes=[frames[n]["change"] for n in IMPACT_FRAMES[1:]]
+    if not .006<current<.04 or not current+.035<impact<.18:
+        raise ValueError(f"Whitewater lost in the current ({current:.3f} upstream, {impact:.3f} impact)")
+    if early>.045 or not early+.085<late<.32 or min(changes)<.6 or max(changes)>12:
+        raise ValueError(f"Missing or flickering inlet surge ({early:.3f} to {late:.3f}, change {min(changes)}..{max(changes)})")
+    return dict(current=round(current,4),impact=round(impact,4),
+                early=round(early,4),late=round(late,4),frames=frames)
+
+
+def impact_sample(path):
+    frame=read_frame(path)
+    current,impact=whitewater(frame)
+    return dict(current=round(current,5),impact=round(impact,5)),patch(frame,*IMPACT_PATCH)
+
+
 def coast_metrics(shore,inlet):
     """Check the same locations on two 320 x 180 area-filtered daytime frames."""
     def green(frame, *rect):
@@ -173,8 +209,7 @@ def coast_metrics(shore,inlet):
     damp=green(shore,104,121,40,24)
     sea=patch(inlet,165,35,69,17)
     blue=statistics.mean(sea[2::3])-statistics.mean(sea[0::3])
-    current=white_fraction(inlet,(141,111,46,45),193)
-    impact=white_fraction(inlet,(156,89,27,13),193)
+    current,impact=whitewater(inlet)
     if not 140 <= dry <= 230 or not 26 <= dry-damp <= 96:
         raise ValueError(f"No wet sand band ({dry:.1f} dry, {damp:.1f} damp)")
     if blue < 32 or statistics.pstdev(sea[1::3]) < 2:
@@ -210,14 +245,21 @@ def main():
     parser.add_argument("--mobile", action="store_true", help="Use the Windows ES3.1 preview captures")
     checks = parser.add_mutually_exclusive_group()
     checks.add_argument("--glare", action="store_true", help="Check the moving sun reflection as the launch turns")
+    checks.add_argument("--impact", action="store_true", help="Check moving inlet foam in the mobile preview")
     checks.add_argument("--coast", action="store_true", help="Check Shore, Inlet and Survey, including the wet edge and mobile shallows")
     args = parser.parse_args()
     mode = "MobilePreview" if args.mobile else "Portable"
-    if args.glare:
-        folder=ROOT/"Survey"/mode/f"Frame{GLARE_FRAMES.start}"/f"Clip{len(GLARE_FRAMES)}"
-        report=check_glare(glare_frames(folder))
-        (folder/"glare.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
-        print("Sun reflection verified",folder,report["axes"])
+    if args.impact or args.glare:
+        if args.impact:
+            if not args.mobile:
+                parser.error("--impact requires --mobile")
+            scene,name,numbers,measure,verify="Inlet","impact",IMPACT_FRAMES,impact_sample,check_impact
+        else:
+            scene,name,numbers,measure,verify="Survey","glare",GLARE_FRAMES,highlight_sample,check_glare
+        folder=ROOT/scene/mode/f"Frame{numbers.start}"/f"Clip{len(numbers)}"
+        report=verify(motion_frames(folder,numbers,measure))
+        (folder/f"{name}.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+        print(scene,name,"verified",folder)
         return
     if args.coast:
         check_coast(mode)

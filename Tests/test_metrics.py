@@ -28,7 +28,7 @@ from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, la
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
-from check_portable import GLARE_FRAMES, check_glare, check_glints, glint_axes
+from check_portable import GLARE_FRAMES, IMPACT_FRAMES, check_impact, check_glare, check_glints, glint_axes
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
@@ -180,6 +180,8 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual("--mobile" in commands[backend+"-glare-check"],backend=="mobile")
         self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["mobile-falls-frames"][-1])
         self.assertIn("--landing-motion",commands["mobile-falls-contact"])
+        self.assertEqual(commands["mobile-impact-frames"],commands["mobile-inlet"]+["-Frame","469","-ClipFrames","36"])
+        self.assertEqual(commands["mobile-impact-check"][-2:],["--mobile","--impact"])
         for path in ("Forward","DeferredFallback","Deferred"):
             job = "mobile-water-"+path.lower()
             self.assertEqual(commands[job][-2:],["-MobilePath",path])
@@ -795,6 +797,20 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 fill(wrong,156,89,27,13,lambda i: (80,99,124))
             with self.assertRaisesRegex(ValueError,"whitewater"):
                 coast_metrics(shore,wrong)
+
+    def test_inlet_surge(self):
+        frames={n:dict(impact=i*.004,current=.022,change=3) for i,n in enumerate(IMPACT_FRAMES)}
+        result=check_impact(frames)
+        self.assertEqual(result["impact"],.07)
+        for bad in (dict(impact=.08),dict(current=.05),dict(current=0)):
+            with self.assertRaises(ValueError):
+                check_impact({n:{**s,**bad} for n,s in frames.items()})
+        for change in (0,18):
+            with self.assertRaisesRegex(ValueError,"surge"):
+                check_impact({**frames,485:dict(frames[485],change=change)})
+        frames.pop(486)
+        with self.assertRaisesRegex(ValueError,"Missing"):
+            check_impact(frames)
 
     def test_portable_launch(self):
         def paint(frame,rect,fill):
