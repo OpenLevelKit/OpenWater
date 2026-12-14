@@ -53,6 +53,15 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.Scenario=UTF8_TO_TCHAR(OpenWater::Names[int(Actor->Preset)]);
     R.Running=Actor->bRunning;
     R.Stats=Actor->GetWaterStats();
+    for (const auto& Entry:Actor->Buoyancy->GetBodies())
+    {
+        if (!IsValid(Entry.Actor)) continue;
+        auto& Body=R.Buoyancy.AddDefaulted_GetRef();
+        Body.ActorPath=Entry.Actor->GetPathName();
+        Body.Spheres=Entry.Spheres;
+        Body.State=Entry.State;
+        Body.State.bRegistered=true;
+    }
     const auto& Sea=Actor->GetGrid().ocean;
     R.OceanMeanMetres=Sea.mean;
     R.OceanAmplitudeMetres=Sea.amplitude;
@@ -217,6 +226,28 @@ FWaterReport UOpenWaterToolset::SetUnderwaterBed(const FString& Id,const FString
         return Failure(TEXT("Use a wrapping non-virtual sRGB texture, tileMetres in [0.01,1000] and brightness in [0,4]."));
     }
     return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::SetWaterBuoyancy(const FString& Id,const FString& ActorPath,
+    const TArray<FOpenWaterSphere>& Spheres)
+{
+    auto* Water=FindWater(Id);
+    if (!Water) return Report(nullptr);
+    AActor* Body=nullptr;
+    for (TActorIterator<AActor> It(Water->GetWorld()); It; ++It)
+        if (It->GetPathName()==ActorPath) { Body=*It; break; }
+    if (!Body) return Failure(TEXT("Specify the full path of an actor in the active world."));
+    auto* Buoyancy=Water->Buoyancy.Get();
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Float","Change OpenWater buoyancy"),!Water->GetWorld()->IsGameWorld());
+    Buoyancy->Modify();
+    const bool Changed=Spheres.IsEmpty() ? Buoyancy->RemoveBuoyantBody(Body) : Buoyancy->SetBuoyantBody(Body,Spheres);
+    if (!Changed)
+    {
+        Edit.Cancel();
+        return Failure(Spheres.IsEmpty() ? TEXT("Body is not registered.") :
+            TEXT("Use a separate actor with a primitive root and radii of 0.01 to 10 m. Limit the domain to 64 spheres."));
+    }
+    return Report(Water);
 }
 
 FWaterReport UOpenWaterToolset::ControlWater(const FString& Id,const FString& Action,float Seconds)

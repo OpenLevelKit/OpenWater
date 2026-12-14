@@ -3,7 +3,17 @@
 #include "EditorSubsystem.h"
 #include "ToolsetCore/ToolsetProvider.h"
 #include "OpenWaterDomain.h"
+#include "OpenWaterBuoyancyComponent.h"
 #include "OpenWaterToolset.generated.h"
+
+USTRUCT()
+struct FWaterBodyReport
+{
+    GENERATED_BODY()
+    UPROPERTY() FString ActorPath;
+    UPROPERTY() TArray<FOpenWaterSphere> Spheres;
+    UPROPERTY() FOpenWaterFloatState State;
+};
 
 USTRUCT()
 struct FWaterReport
@@ -15,6 +25,7 @@ struct FWaterReport
     UPROPERTY() int32 Width = 0;
     UPROPERTY() bool Running = false;
     UPROPERTY() FOpenWaterStats Stats;
+    UPROPERTY() TArray<FWaterBodyReport> Buoyancy;
     UPROPERTY() bool UnderwaterEnabled = false;
     UPROPERTY() bool UnderwaterActive = false;
     UPROPERTY() FString UnderwaterBedPath;
@@ -99,6 +110,10 @@ public:
     /** Supply a tiled sRGB Texture2D asset path for hidden underwater reflections. Pass an empty path to clear it. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetUnderwaterBed(const FString& Id, const FString& TexturePath, float TileMetres=1.f, float Brightness=1.f);
+
+    /** Bind a physics actor using its full object path in this world. Sphere offsets use cm, radii use metres. Pass [] to release. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWaterBuoyancy(const FString& Id,const FString& ActorPath,const TArray<FOpenWaterSphere>& Spheres);
 
     /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), portable (CPU with water material), diagnostic (preview colors), cancel_probe, break, reset, pause or play. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

@@ -89,6 +89,27 @@ else:
     raise RuntimeError("Editor busy")
 actor = water("CreateWater",scenario="sink",width=64)
 key = actor["id"]
+# Exercise a scene actor supplied by the engine's editor toolset.
+created = call("call_tool",toolset_name="EditorToolset.LevelToolset",tool_name="AddToSceneFromAsset",
+               arguments=dict(assetPath="/Engine/BasicShapes/Sphere.Sphere",name="WaterLabFloat",
+                              xform=dict(rotation=dict(pitch=0,yaw=0,roll=0),translation=dict(x=0,y=0,z=135),
+                                         scale3D=dict(x=.4,y=.4,z=.4))))
+if created.get("isError"):
+    raise RuntimeError(created)
+path = created["structuredContent"]["returnValue"]["refPath"]
+sphere = dict(offsetCm=dict(x=0,y=0,z=0),radiusMetres=.2)
+bound = water("SetWaterBuoyancy",id=key,actorPath=path,spheres=[sphere])
+[body] = bound["buoyancy"]
+assert body["actorPath"]==path and body["state"]["bRegistered"]
+try:
+    water("SetWaterBuoyancy",id=key,actorPath=path,spheres=[{**sphere,"radiusMetres":0}])
+except RuntimeError as error:
+    assert "RadiusMetres" in str(error) or "radii" in str(error)
+else:
+    raise AssertionError("Accepted an invalid flotation support")
+[body] = water("InspectWater",id=key)["buoyancy"]
+assert abs(body["spheres"][0]["radiusMetres"]-.2)<.0001
+assert not water("SetWaterBuoyancy",id=key,actorPath=path,spheres=[])["buoyancy"]
 preview = water("SetWaterPreview", id=key, useGPU=False, red=0.1, green=0.3, blue=0.5)
 assert not preview["stats"]["bGPUActive"]
 water("ControlWater",id=key,action="break")

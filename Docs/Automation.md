@@ -52,6 +52,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | ImpulseWater | Apply a single pulse at u,v with radiusMetres and speedMetresPerSecond. A valid pulse over dry ground has no effect |
 | StartWaterWake | Move a pressure field from (startU,startV) to (endU,endV). Supply durationSeconds, lengthMetres, beamMetres and headMetres. One track at a time. See [wake controls](Wakes.md) |
 | SetWaterCaustics | Give sunlight a downward world direction of travel with sunX, sunY and sunZ. Strength from 0 to 1 controls projected sunlight. Zero releases the projection |
+| SetWaterBuoyancy | Bind a scene actor to supports with offsetCm and radiusMetres. Pass an empty array to remove the binding. See the example below |
 | SetWindWaves | Set maxHeightMetres in [0,0.12] to bound visual displacement. Zero disables wind waves. Inspect windHeightMetres to read the setting |
 | SetUnderwaterView | Set enabled to request the [underwater pass](Underwater.md). Inspect underwaterEnabled for the preference and underwaterActive for the registered pass |
 | SetUnderwaterBed | Give texturePath as the object path of a wrapping, non-virtual sRGB Texture2D or an empty string for ambient light. Set tileMetres (0.01 to 1000) and brightness (0 to 4) |
@@ -68,6 +69,8 @@ For a [tidal test](Ocean.md), create a paused lake at width 64 and select reside
 For example, call SetUnderwaterBed with the target id, `texturePath="/Game/WaterLab/Scans/coast_sand_01_D.coast_sand_01_D"`, `tileMetres=1.54` and `brightness=0.86` in WaterLab. Inspect underwaterBedPath, bedTileMetres and bedBrightness. Projects using only the runtime plugin can supply their own texture.
 
 SetUnderwaterView can be enabled before selecting resident mode. The preference survives a reset or CPU handoff. The pass runs only with a resident surface. Set enabled=false to release the pass and disable the preference.
+
+To make an existing physics actor float, pass its full scene path as actorPath. The editor's AddToSceneFromAsset returns this as `structuredContent.returnValue.refPath`. For a sphere of radius 20 cm centered on the primitive root, pass `spheres=[{"offsetCm":{"x":0,"y":0,"z":0},"radiusMetres":0.2}]`. The radius is in world metres, independent of actor scale. Each offset follows the actor transform. Inspect `buoyancy` in the report for registration, force, immersion, sample age and physics state. Use at most 64 supports across one domain. Avoid overlapping duplicate volumes. The component applies one-way forces during gameplay. Binding does not change the root's physics settings. A successful editor registration alone cannot make a static mesh simulate physics.
 
 For a small pour, create a paused sink at width 64 and enable resident mode. Call PourWater with u=0.22, v=0.5, dropMetres=0.19, speedMetresPerSecond=0.54, widthMetres=0.023, litresPerSecond=0.35, durationSeconds=0.521 and receivingPlaneMetres=0.205. The equivalent Blueprint call is Start Water Pour. The flight takes about 0.197 s. Advance three 0.05 s steps and sync for a deterministic test. About 52.5 mL should be airborne with no new inflow. Advance another thirteen steps and sync. The added amount should now be 182.35 mL. See [the mass balance](Numerics.md#finite-pours).
 
