@@ -15,6 +15,7 @@ namespace
 DECLARE_GPU_STAT_NAMED(OpenWaterSolver,TEXT("OpenWaterSolver"));
 DECLARE_GPU_STAT_NAMED(OpenWaterSurface,TEXT("OpenWaterSurface"));
 DECLARE_GPU_STAT_NAMED(OpenWaterMeter,TEXT("OpenWaterMeter"));
+DECLARE_GPU_STAT_NAMED(OpenWaterProbes,TEXT("OpenWaterProbes"));
 
 struct FPacket
 {
@@ -537,14 +538,17 @@ void FWaterProbeJob::Dispatch(TSharedPtr<FWaterResident,ESPMode::ThreadSafe> Own
         [Job=AsShared(),Owner,Indices=MoveTemp(Indices)](FRHICommandListImmediate& Cmd)
         {
             FRDGBuilder Graph(Cmd);
-            auto* Values=CreateCopySource<FVector4f>(Graph,TEXT("OpenWater.ProbeOutput"),Job->Count+1);
-            auto* P=Graph.AllocParameters<FWaterProbeCS::FParameters>();
-            P->ProbeCount=Job->Count;
-            P->InputCells=Graph.CreateSRV(Graph.RegisterExternalBuffer(Owner->State));
-            P->ProbeIndices=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("OpenWater.ProbeIndices"),Indices));
-            P->ProbeValues=Graph.CreateUAV(Values);
-            FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Probes"),TShaderMapRef<FWaterProbeCS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)),P,FIntVector(1,1,1));
-            AddEnqueueCopyPass(Graph,&Job->Readback,Values,(Job->Count+1)*sizeof(FVector4f));
+            {
+                RDG_EVENT_SCOPE_STAT(Graph,OpenWaterProbes,"OpenWater.Probes %d points",Job->Count);
+                auto* Values=CreateCopySource<FVector4f>(Graph,TEXT("OpenWater.ProbeOutput"),Job->Count+1);
+                auto* P=Graph.AllocParameters<FWaterProbeCS::FParameters>();
+                P->ProbeCount=Job->Count;
+                P->InputCells=Graph.CreateSRV(Graph.RegisterExternalBuffer(Owner->State));
+                P->ProbeIndices=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("OpenWater.ProbeIndices"),Indices));
+                P->ProbeValues=Graph.CreateUAV(Values);
+                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Probes"),TShaderMapRef<FWaterProbeCS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)),P,FIntVector(1,1,1));
+                AddEnqueueCopyPass(Graph,&Job->Readback,Values,(Job->Count+1)*sizeof(FVector4f));
+            }
             Graph.Execute();
         });
 }

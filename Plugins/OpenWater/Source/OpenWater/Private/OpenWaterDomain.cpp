@@ -1,4 +1,5 @@
 #include "OpenWaterDomain.h"
+#include "OpenWaterBuoyancyComponent.h"
 #include "OpenWaterGPU.h"
 #include "PixelFormat.h"
 #include "Engine/World.h"
@@ -11,6 +12,7 @@
 AOpenWaterDomain::AOpenWaterDomain()
 {
     PrimaryActorTick.bCanEverTick = true;
+    Buoyancy = CreateDefaultSubobject<UOpenWaterBuoyancyComponent>(TEXT("Buoyancy"));
     Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Surface"));
     SetRootComponent(Mesh);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -181,21 +183,29 @@ bool AOpenWaterDomain::SetResidentSurface(bool Enabled)
     return AdvanceResident(0);
 }
 
-int32 AOpenWaterDomain::RequestWaterProbes(const TArray<FVector2D>& Points)
+TSharedPtr<FWaterProbeJob,ESPMode::ThreadSafe> AOpenWaterDomain::QueueWaterProbes(const TArray<FVector2D>& Points)
 {
-    if (!Resident || Probe || Points.IsEmpty() || Points.Num()>64) return 0;
+    if (!Resident || Points.IsEmpty() || Points.Num()>MaxProbeCount) return {};
     TArray<uint32> ProbeIndices;
     ProbeIndices.Reserve(Points.Num());
     for (const FVector2D& Point : Points)
     {
-        if (!(Point.X>=0 && Point.X<=1 && Point.Y>=0 && Point.Y<=1)) return 0;
+        if (!(Point.X>=0 && Point.X<=1 && Point.Y>=0 && Point.Y<=1)) return {};
         const int32 X=FMath::Min(Grid.width-1,int32(float(Point.X)*Grid.width));
         const int32 Y=FMath::Min(Grid.height-1,int32(float(Point.Y)*Grid.height));
         ProbeIndices.Add(Y*Grid.width+X);
     }
     if (Resident->bDirty) Resident->Advance(Grid,0,0,GetWaterOutput());
-    Probe=MakeShared<FWaterProbeJob,ESPMode::ThreadSafe>();
-    Probe->Dispatch(Resident,MoveTemp(ProbeIndices));
+    auto Job=MakeShared<FWaterProbeJob,ESPMode::ThreadSafe>();
+    Job->Dispatch(Resident,MoveTemp(ProbeIndices));
+    return Job;
+}
+
+int32 AOpenWaterDomain::RequestWaterProbes(const TArray<FVector2D>& Points)
+{
+    if (Probe) return 0;
+    Probe=QueueWaterProbes(Points);
+    if (!Probe) return 0;
     ProbeSerial=ProbeSerial==MAX_int32 ? 1 : ProbeSerial+1;
     return ProbeSerial;
 }
@@ -264,6 +274,7 @@ FWaterOutput AOpenWaterDomain::GetWaterOutput()
 void AOpenWaterDomain::ReleaseSurface()
 {
     CancelWaterProbes();
+    Buoyancy->InvalidateSamples();
     Resident.Reset();
     ReleaseView();
     WaterMID=nullptr;

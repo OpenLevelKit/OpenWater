@@ -79,6 +79,10 @@ public:
     static bool IsValidResolution(int32 Width) { return Width>=MinResolution && Width<=MaxResolution; }
 
     AOpenWaterDomain();
+    static constexpr int32 MaxProbeCount=64;
+    /** Batched physics interaction. Idle until a rigid body is registered. */
+    UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenWater")
+    TObjectPtr<class UOpenWaterBuoyancyComponent> Buoyancy;
     virtual void OnConstruction(const FTransform& Transform) override;
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -250,6 +254,8 @@ private:
     TObjectPtr<UMaterialInterface> PreviewMaterial;
     OpenWater::Grid Grid;
     TSharedPtr<struct FWaterGPUJob,ESPMode::ThreadSafe> Pending;
+    friend class UOpenWaterBuoyancyComponent;
+    TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> QueueWaterProbes(const TArray<FVector2D>& Points);
     int32 ProbeSerial = 0;
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> Probe;
     TSharedPtr<struct FWaterResident,ESPMode::ThreadSafe> Resident;
