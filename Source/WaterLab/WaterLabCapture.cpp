@@ -81,6 +81,8 @@ void AWaterLabHUD::RecordShowcase()
             UE_LOG(LogTemp,Display,TEXT("WaterLab: Mobile deferred=%d fetch=%d fallback=%d hdr=%d"),
                 int32(IsMobileDeferredShadingEnabled(Platform)),int32(MobileAllowFramebufferFetch(Platform)),
                 int32(IsUsingSingleLayerWaterFallback(Platform)),int32(IsMobileHDR()));
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Mobile distortion enabled=%d active=%d"),
+                int32(Domain->bMobileDistortion),int32(Domain->IsMobileDistortionActive()));
         }
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Caustics projected=%d strength=%.3f"),Domain->CausticField ? 1 : 0,Domain->CausticStrength);
         for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),

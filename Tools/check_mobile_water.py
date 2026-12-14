@@ -23,7 +23,7 @@ def straight_edge(pixels, width):
     return peak
 
 
-def inspect_water(control, full):
+def inspect_water(control, full, *, distortion=False):
     def difference(key):
         return round(mean(abs(a-b) for a,b in zip(control[key],full[key],strict=True)),3)
 
@@ -36,21 +36,28 @@ def inspect_water(control, full):
     land = max(difference("sand"),difference("island"))
     if land > 1 or not max(1.8,3*land) < water < 16:
         raise ValueError(f"Expected a localized change under water ({water}, land {land})")
+    result = dict(control_edge=straight_edge(control["rock"],350), full_edge=strength,
+                  rock_contrast=round(contrast,2), rock_change=water, dry_change=land)
+    if distortion:
+        # The optional layer only spans the simulation grid. A change at
+        # the horizon would indicate a different lighting or camera setup.
+        if difference("mirror") > 1:
+            raise ValueError("Mobile distortion affected the distant sea")
+        return result
     reflection = reflection_detail(full["mirror"],360)
     gain = mean(full["mirror"])-mean(control["mirror"])
     if not 12 < gain < 65 or not 14 < reflection["contrast"] < 44 or reflection["residual"] > 8:
         raise ValueError(f"Expected a visible island reflection ({gain:.2f}, {reflection})")
-    return dict(control_edge=straight_edge(control["rock"],350), full_edge=strength,
-                rock_contrast=round(contrast,2), rock_change=water, dry_change=land,
-                reflection_gain=round(gain,2), reflection=reflection)
+    return dict(**result,reflection_gain=round(gain,2),reflection=reflection)
 
 
-def sample(folder, deferred, fallback):
+def sample(folder, deferred, fallback, distortion=0):
     path = folder/"Breakers"/"Hidden"/"Camera1"/"Frame211"/"Base.png"
     require_native_frame(path)
     log = read_log(path.with_suffix(".log"))
     for field in ("View Shore 1920 x 1080, camera=1, optics=0","Waves Rolling, sunset=0",
-                  f"Mobile deferred={deferred} fetch=0 fallback={fallback} hdr=1"):
+                  f"Mobile deferred={deferred} fetch=0 fallback={fallback} hdr=1",
+                  f"Mobile distortion enabled={distortion} active={distortion}"):
         if "WaterLab: "+field not in log:
             raise ValueError(f"Expected {field} at {path}")
     ledger = meter(log,False,True,portable=True)
@@ -71,6 +78,11 @@ def main():
         raise ValueError("Missing mobile forward water detail")
     report = dict(ledger=ledger,forward_edge=straight_edge(simple["rock"],350),
                   **inspect_water(control,full))
+    for folder,path,plain in ((root/"Forward",0,simple),(root,1,control)):
+        stats, bent = sample(folder/"Distortion",path,1,1)
+        if stats != ledger:
+            raise ValueError("Distortion changed the water ledger")
+        report["deferred_distortion" if path else "forward_distortion"] = inspect_water(plain,bent,distortion=True)
     (root/"water.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     print("ES3.1 water paths verified",report)
 

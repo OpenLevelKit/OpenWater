@@ -171,7 +171,11 @@ class ValidationTests(unittest.TestCase):
         self.assertIn(",".join(map(str,LANDING_FRAMES)),commands["mobile-falls-frames"][-1])
         self.assertIn("--reel",commands["mobile-falls-contact"])
         for path in ("Forward","DeferredFallback","Deferred"):
-            self.assertEqual(commands["mobile-water-"+path.lower()][-2:],["-MobilePath",path])
+            job = "mobile-water-"+path.lower()
+            self.assertEqual(commands[job][-2:],["-MobilePath",path])
+            if path!="Deferred":
+                self.assertEqual(commands[job+"-distortion"],commands[job]+["-MobileDistortion"])
+        self.assertNotIn("mobile-water-deferred-distortion",commands)
         self.assertIn("Tools/check_mobile_water.py",commands["mobile-water-check"])
         self.assertEqual(commands["mobile-film-control"],commands["mobile-film"]+["-Solver","FirstOrder"])
         self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["falls-frames"][-1])
@@ -514,6 +518,10 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 return {"settings":metadata(path),"milliseconds":{}}
             base = read(trace)
             full = read(trace.replace("fallback=1","fallback=0"))
+            enabled = trace+"WaterLab: Mobile distortion enabled=1 active=1"
+            self.assertTrue(read(enabled)["settings"]["mobile"]["distortion"])
+            with self.assertRaisesRegex(ValueError,"Unexpected mobile distortion"):
+                read(enabled.replace("fallback=1","fallback=0"))
             mobile = full["settings"]["mobile"]
             self.assertTrue(mobile["deferred"])
             self.assertFalse(mobile["water_fallback"])
@@ -554,6 +562,12 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             self.assertNotIn("GPU/OpenWaterBreakers",data["milliseconds"])
             self.assertEqual(data["milliseconds"]["OpenWater/GameThread/CPUBreakerUpload"]["median"],.08)
             self.assertEqual(data["milliseconds"]["OpenWater/GameThread/CPUUpload"]["median"],.08)
+            distortion="OpenWater/GameThread/CPUDistortion"
+            with self.assertRaisesRegex(RuntimeError,"CPUDistortion"):
+                profile(path,96,portable=True,mobile=True,distortion=True)
+            capture((*names,distortion))
+            data=profile(path,96,portable=True,mobile=True,distortion=True)
+            self.assertEqual(data["milliseconds"][distortion]["median"],.08)
             capture(names[1:])
             with self.assertRaisesRegex(RuntimeError,"CPUIntegration"):
                 profile(path,64,portable=True,mobile=True)
@@ -635,6 +649,10 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             inspect_water(simple,dict(full,sand=bytes(40)))
         with self.assertRaisesRegex(ValueError,"reflection"):
             inspect_water(simple,dict(full,mirror=simple["mirror"]))
+        layer = inspect_water(simple,dict(full,mirror=simple["mirror"]),distortion=True)
+        self.assertEqual(layer["control_edge"],52)
+        with self.assertRaisesRegex(ValueError,"distant sea"):
+            inspect_water(simple,full,distortion=True)
 
     def test_portable_coast(self):
         def frame():

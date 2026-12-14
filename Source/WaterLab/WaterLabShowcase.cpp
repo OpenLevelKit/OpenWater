@@ -57,6 +57,7 @@ void AWaterLabHUD::BuildShowcase()
     FWaterLabScene Scene(GetWorld(),Domain,bFallback);
     if (bPortable && !Domain->SetPortableSurface(true))
         UE_LOG(LogTemp,Error,TEXT("The portable water surface needs its lightweight material and no custom water override"));
+    if (FParse::Param(FCommandLine::Get(),TEXT("WaterDistortion"))) Domain->SetMobileDistortion(true);
     if (IsCoast())
     {
         if (Showcase==EShowcase::Inlet)

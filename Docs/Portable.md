@@ -22,7 +22,9 @@ For a close look at a partially submerged rock, run the same camera with three E
 
 ```powershell
 foreach ($path in 'Forward','DeferredFallback','Deferred') {
-    ./Tools/creek.ps1 Capture -SkipBuild -MobilePath $path -Scene Shore -HideBreakers -Camera 1 -Frame 211
+    $view=@{Action='Capture'; SkipBuild=$true; MobilePath=$path; Scene='Shore'; HideBreakers=$true; Camera=1; Frame=211}
+    ./Tools/creek.ps1 @view
+    if ($path -ne 'Deferred') { ./Tools/creek.ps1 @view -MobileDistortion }
 }
 ```
 
@@ -36,7 +38,9 @@ foreach ($path in 'Forward','DeferredFallback','Deferred') {
 
 On UE 5.9, the full pass needs [mobile deferred shading](https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine) with multiple passes on a non-OpenGL platform. With `r.Mobile.ShadingPath=1` and `r.Mobile.AllowFramebufferFetch=0`, the last two runs differ by `r.Water.SingleLayer.MobileFallback` (1 or 0). The full pass can refract scene color behind the water and show screen-space reflections. Extra color and depth copies cost bandwidth. Measure on the target device before switching a shipping project. These commands exercise D3D11 on Windows.
 
-Run `python Tools/check_mobile_water.py` after all three captures or include them in `python Tools/validate.py --suite mobile`. The check writes [the measurements](../Tools/check_mobile_water.py) to `build/Shore/MobilePreview/water.json`. Near the center rock it looks for a two-pixel luminance step that persists in one direction over at least 52 of 64 rows. It tries 33 slopes in a 350 × 96 crop. Separate checks require water contrast, a visible reflection below the distant island, unchanged dry sand and rock, and identical water accounting. Blurring the shot or moving the camera should fail.
+On either simplified path, add `-MobileDistortion` to bend the image behind the ripples. In a game, call `SetMobileDistortion(true)` on the domain or turn on **Mobile Distortion**. The option starts off. Check `IsMobileDistortionActive()` for the actual draw. It needs mobile HDR, refraction quality above zero, distortion enabled and the normal post-translucency pass order. It skips desktop and full mobile water. The option adds a translucent mesh section for the simulation grid and a distortion pass. It uses the same clock and slopes as portable water. It can also bend visible reflections and overlapping translucency. It cannot generate new reflections.
+
+Run `python Tools/check_mobile_water.py` after all five captures or include them in `python Tools/validate.py --suite mobile`. The check writes [the measurements](../Tools/check_mobile_water.py) to `build/Shore/MobilePreview/water.json`. Near the center rock it looks for a two-pixel luminance step that persists in one direction over at least 52 of 64 rows. It tries 33 slopes in a 350 × 96 crop. Separate checks require water contrast, a visible reflection below the distant island, unchanged dry sand and rock, and identical water accounting. Blurring the shot or moving the camera should fail.
 
 [Watch four seconds at the rock](../Tools/compare.html) by choosing **Tidepool Cove · mobile**. At frame 211 the strongest straight step was 10 levels on forward and deferred fallback and 2 with the full pass. The two deferred runs differed by 4.17 levels on average at the submerged rock and 0.001 or less in the dry controls. Each reported 18 hidden parcels carrying 6.59 litres. Turning off `r.SSR.Quality` in a separate test removed the island reflection and left the submerged edge at 2. The distant screen-space reflection still has visible grain.
 

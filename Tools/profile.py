@@ -11,7 +11,7 @@ import sys
 from unreal_log import read_log
 
 def profile(path, width, projected=False, buoy=False, breakers=False, layer=False, outlet=False,
-            portable=False, coast=False, mobile=False):
+            portable=False, coast=False, mobile=False, distortion=False):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
@@ -33,6 +33,8 @@ def profile(path, width, projected=False, buoy=False, breakers=False, layer=Fals
             names+=("WaterLab/GameThread/Coast",)
         if mobile:
             names+=("GPU/MobileSceneRender",)
+            if distortion:
+                names+=("OpenWater/GameThread/CPUDistortion",)
         else:
             names+=("GPU/SingleLayerWater","GPU/SingleLayerWaterDepthPrepass")
     # A masked waterfall and its translucent spray touch different passes.
@@ -117,6 +119,11 @@ def metadata(path):
             deferred,fetch,fallback,hdr = match(r"WaterLab: Mobile deferred=([01]) fetch=([01]) fallback=([01]) hdr=([01])\b")
             settings["mobile"] = dict(deferred=bool(int(deferred)), framebuffer_fetch=bool(int(fetch)),
                                       water_fallback=bool(int(fallback)), hdr=bool(int(hdr)))
+            if "WaterLab: Mobile distortion " in text:
+                enabled,active = match(r"WaterLab: Mobile distortion enabled=([01]) active=([01])\b")
+                if enabled!=active or (active=="1" and fallback=="0"):
+                    raise ValueError("Unexpected mobile distortion")
+                settings["mobile"]["distortion"] = active=="1"
             for key in ("r.Mobile.AntiAliasing","r.SSR.Quality","r.Mobile.ScreenSpaceReflections.Intensity"):
                 if "WaterLab: "+key+"=" in text:
                     settings["mobile"][key] = float(match(r"WaterLab: "+re.escape(key)+r"=([-\d.]+)")[0])
@@ -252,6 +259,7 @@ if __name__ == "__main__":
         summary = profile(Path(capture), int(width),
                           portable=settings.get("portable",False), coast="shallow_receivers" in settings,
                           mobile=settings.get("rhi",("", ""))[1]=="ES3_1",
+                          distortion=settings.get("mobile",{}).get("distortion",False),
                           projected=any(k in settings for k in ("caustic_strength","tank","paired")),
                           outlet="paired" in settings and not settings["paired"]["closed"],
                           buoy="buoy" in settings, breakers=(settings.get("breaker_spray",False)

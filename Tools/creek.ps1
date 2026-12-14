@@ -29,6 +29,7 @@ param(
     [switch]$Portable,
     [switch]$NoShallows,
     [switch]$MobilePreview,
+    [switch]$MobileDistortion,
     [ValidateSet('DeferredFallback','Deferred','Forward')][string]$MobilePath='DeferredFallback',
     [ValidateSet(100,200)][int]$TsrHistory,
     [ValidateRange(25,100)][int]$InputPercent,
@@ -46,7 +47,8 @@ param(
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
-    if ($PSBoundParameters.ContainsKey('MobilePath')) { $MobilePreview=$true }
+    if ($MobileDistortion -and $MobilePath -eq 'Deferred') { throw 'Full mobile water already refracts. Use MobileDistortion with Forward or DeferredFallback.' }
+    if ($MobileDistortion -or $PSBoundParameters.ContainsKey('MobilePath')) { $MobilePreview=$true }
     if ($MobilePreview) {
         $Portable=$true
         # PowerShell's ValidateSet accepts lowercase names. Keep output paths canonical.
@@ -154,6 +156,7 @@ try {
     if ($Portable) { $Options+='-WaterPortable' }
     if ($NoShallows) { $Options+='-WaterNoShallows' }
     if ($MobilePreview) { $Options+=Get-WaterLabMobileArguments $MobilePath }
+    if ($MobileDistortion) { $Options+='-WaterDistortion' }
     if ($Caustics) { $Options+='-WaterCaustics' }
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     if ($RayTracing) {
@@ -216,6 +219,7 @@ try {
     if ($MobilePreview) {
         $OutputDir+='/MobilePreview'
         if ($MobilePath -ne 'DeferredFallback') { $OutputDir+="/$MobilePath" }
+        if ($MobileDistortion) { $OutputDir+='/Distortion' }
     }
     elseif ($Portable) { $OutputDir+='/Portable' }
     if ($Solver) { $OutputDir+="/$Solver" }
@@ -263,7 +267,10 @@ try {
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
-    if ($MobilePreview) { $Settings.MobilePath=$MobilePath }
+    if ($MobilePreview) {
+        $Settings.MobilePath=$MobilePath
+        $Settings.MobileDistortion=$MobileDistortion
+    }
     if ($Solver) { $Settings.Solver=$Solver }
     if ($RayTracing) {
         $Settings.RayTracing=$true

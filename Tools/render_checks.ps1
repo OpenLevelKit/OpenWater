@@ -65,6 +65,7 @@ function Assert-WaterLabRender {
         [switch]$Caustics,
         [switch]$Portable,
         [switch]$MobilePreview,
+        [switch]$MobileDistortion,
         [ValidateSet('DeferredFallback','Deferred','Forward')][string]$MobilePath='DeferredFallback',
         [switch]$NoShallows,
         [int]$PortableWidth,
@@ -129,6 +130,8 @@ function Assert-WaterLabRender {
         $Deferred=[int]($MobilePath -ne 'Forward')
         $Fallback=[int]($MobilePath -ne 'Deferred')
         $Checks+="Mobile deferred=$Deferred fetch=0 fallback=$Fallback hdr=1"
+        $Bend=[int]$MobileDistortion.IsPresent
+        $Checks+="Mobile distortion enabled=$Bend active=$Bend"
     }
     if ($Portable) {
         if (!$PortableWidth) { $PortableWidth=if ($Scene -eq 'Creek') {64} else {96} }

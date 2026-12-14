@@ -87,8 +87,11 @@ def plan(suites, skip_build=False):
         for i in range(7):
             yield f"preview-{i}", lab + ["Capture", "-MobilePreview", "-GPU", "-SkipBuild", "-Scene", str(i)]
         for path in ("Forward","DeferredFallback","Deferred"):
-            yield "mobile-water-"+path.lower(), creek + ["Capture","-SkipBuild","-Scene","Shore",
-                "-HideBreakers","-Camera","1","-Frame","211","-MobilePath",path]
+            view = creek + ["Capture","-SkipBuild","-Scene","Shore","-HideBreakers",
+                            "-Camera","1","-Frame","211","-MobilePath",path]
+            yield "mobile-water-"+path.lower(), view
+            if path!="Deferred":
+                yield "mobile-water-"+path.lower()+"-distortion", view+["-MobileDistortion"]
         yield "mobile-water-check", python + ["Tools/check_mobile_water.py"]
         for name,mode in (("portable", "-Portable"), ("mobile", "-MobilePreview")):
             check = python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])

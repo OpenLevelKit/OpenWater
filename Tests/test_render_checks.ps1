@@ -39,6 +39,7 @@ try {
     $PortableTrace=@"
 $Mobile
 WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
+WaterLab: Mobile distortion enabled=0 active=0
 WaterLab reset view at tick 64
 WaterLab first view ready at tick 192 after 160 steady frames
 WaterLab: Solver FirstOrder
@@ -50,6 +51,11 @@ WaterLab: Grid 64 x 48, cell 0.375000 m
 WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 error=-0.025
 "@
     Test-PortableLog $PortableTrace $true
+    $Bending=$PortableTrace.Replace('enabled=0 active=0','enabled=1 active=1')
+    Test-PortableLog $Bending $false
+    Test-PortableLog $Bending $true Creek @{MobileDistortion=$true}
+    Test-PortableLog ($Bending.Replace('enabled=1 active=1','enabled=1 active=0')) $false Creek @{MobileDistortion=$true}
+    Test-PortableLog $PortableTrace $false Creek @{MobileDistortion=$true}
     $Full=$PortableTrace.Replace('fallback=1','fallback=0')
     $Forward=$PortableTrace.Replace('deferred=1','deferred=0')
     Test-PortableLog $Full $false
