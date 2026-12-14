@@ -59,14 +59,15 @@ void FWaterLabScene::RegisterProps()
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Scenery %d instances in %d components"),Instances,Batches.Num());
 }
 
-void FWaterLabScene::Stone(FVector P,float Radius,float Height,const FBox2D& Channel)
+void FWaterLabScene::Stone(FVector P,float Radius,float Height,const FBox2D& Channel,float Turn)
 {
     const int32 I=Random.RandRange(0,Boulder.Num()-1);
     auto* Shape=Boulder[I];
     if (!Shape) return;
     const FVector E=Shape->GetBounds().BoxExtent;
     FVector Scale(Radius/E.X,Radius*Rand(.78f,1.35f)/E.Y,Height/E.Z);
-    const FRotator Rotation(Rand(-16,16),Rand(0,360),Rand(-14,14));
+    FRotator Rotation(Rand(-16,16),Rand(0,360),Rand(-14,14));
+    Rotation.Yaw+=Turn;
     // Only decorative bank stones get a clearance box. Never move the
     // reefs that also define the simulation bed.
     if (Channel.bIsValid)

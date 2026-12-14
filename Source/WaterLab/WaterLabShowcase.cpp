@@ -119,6 +119,8 @@ void AWaterLabHUD::BuildShowcase()
             {
                 Instance=UMaterialInstanceDynamic::Create(Parent,this);
                 Instance->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
+                if (Showcase==EShowcase::Shore || Showcase==EShowcase::Survey)
+                    Instance->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
             }
             Prop->SetMaterial(0,Instance);
         }

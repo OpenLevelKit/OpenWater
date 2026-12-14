@@ -35,8 +35,11 @@ On a Windows test system with D3D12 SM6, UE 5.9.0 build 61469031 and the same 38
 | --- | ---: | ---: |
 | Original surface and TAA | 0.459 | 3.041 |
 | Reflections on, fine ripples removed | 0.096 | 1.515 |
-| Revised surface and TSR | 0.276 | 2.123 |
+| Revised surface and TSR, original reef | 0.276 | 2.123 |
+| Revised surface and TSR, revised reef | 0.280 | 2.095 |
 | Acceptance range | ≤ 0.38 | 1.95–6.00 |
+
+The left edge of the image also showed a nearly straight wall below the water. Moving the nearest rock alone moved that edge. The [sample reef](../Source/WaterLab/WaterLabShore.cpp) now uses a less stretched profile with smaller sloping stones at its base. The crest height parameter, flow obstacles and rise of the solver bed stay fixed. [Reef materials](../Tools/build_materials.py) add world-scale rock grain and reduce specular reflection under the water. The stones are visual details, so small ones do not block flow.
 
 These are local measurements of repetition and retained contrast. They cannot determine whether a moving scene looks realistic. The [appearance suite](Automation.md#regression-suites) also checks the response to reflections, sunlight, optical changes and pressure or wave impulses. Keep corresponding shots and GPU profiles together.
 

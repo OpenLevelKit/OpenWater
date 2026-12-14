@@ -44,6 +44,6 @@ private:
         FRotator Rot,FVector Scale,EGroup Group=EGroup::Other,UMaterialInterface* Leaves=nullptr);
     void AddFalls();
     void SetSand(int32 Width,float Spacing,const TArray<float>& Bed);
-    void Stone(FVector P,float Radius,float Height,const FBox2D& Channel=FBox2D(ForceInit));
+    void Stone(FVector P,float Radius,float Height,const FBox2D& Channel=FBox2D(ForceInit),float Turn=0);
     int32 GridWidth(int32 Default) const;
 };

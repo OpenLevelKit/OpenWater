@@ -84,7 +84,7 @@ def preview():
     link(node("VertexColor"),mp.MP_EMISSIVE_COLOR)
     finish()
 
-def gorge_detail(p,d,n,r,wet):
+def rock_detail(p,d,n,r,wet,coast):
     # Transform's default basis is tangent to world, including Nanite meshes.
     basis=[link(constant(axis),node("Transform")) for axis in [(1.,0.,0.),(0.,1.,0.),(0.,0.,1.)]]
     def layer(suffix,sampler,normal=False):
@@ -98,6 +98,15 @@ float2 fine=float2(dot(U,G),dot(V,G));
 return normalize(float3(N.xy+.73*fine,N.z));
 """,U=basis[0],V=basis[1],G=slopes,N=n)
     link(detail,mp.MP_NORMAL)
+    if coast:
+        base=custom("Stone and salt","""
+float3 grain=Moss*float3(1.17,1.08,.98);
+float light=dot(grain,float3(.23,.67,.1));
+float3 face=D*float3(.84,.91,1.04)*(.56+2.7*light);
+float stain=(1-smoothstep(2,60,P.z+30*light))*.23;
+return lerp(face,grain,.33+.11*Axis.z)*lerp(1,float3(.62,.79,.68),stain);
+""",P=p,D=d,Moss=moss,Axis=basis[2])
+        return base,rough,wet
     base=custom("Lichen","""
 float cover=saturate(.47+.25*Axis.z+.095*sin(.021*P.x+.013*P.y));
 float3 tint=lerp(float3(.68,.75,.72),float3(.51,.77,.46),saturate(cover+.075));
@@ -110,12 +119,14 @@ return max(W,saturate(1.5*rain*(1.23-R.x*.64)));
 """,1,W=wet,P=p,R=rough)
     return base,rough,damp
 
-def scene(falls=False):
+def scene(rock_set=""):
+    # The forest uses the original atlas at its native scale.
+    coast=rock_set=="Reef"
     names=["rock_moss_set_01","rock_moss_set_02"]
-    if not falls:
+    if not rock_set:
         names+=["rock_face_02","fern_02","river_small_rocks","dead_tree_trunk_02","pine_sapling_small_bark","pine_sapling_small_twig"]
     for name in names:
-        begin("M_FallsRock"+name[-2:] if falls else "M_"+name)
+        begin("M_"+rock_set+"Rock"+name[-2:] if rock_set else "M_"+name)
         if name not in ("rock_face_02","river_small_rocks"):
             m.set_base_material_usage(mat,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
         if name.startswith(("rock","dead","pine_sapling_small")):
@@ -126,7 +137,7 @@ def scene(falls=False):
         d=sample("D",st.SAMPLERTYPE_COLOR)
         n=sample("N",st.SAMPLERTYPE_NORMAL)
         r=sample("R",st.SAMPLERTYPE_LINEAR_COLOR)
-        if not falls: link(n,mp.MP_NORMAL)
+        if not rock_set: link(n,mp.MP_NORMAL)
         if name in ("fern_02","pine_sapling_small_twig"):
             mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_MASKED,two_sided=True,
                 shading_model=u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE))
@@ -148,11 +159,25 @@ float waterMark=sampleValue.b*100+2.0*sin(P.x*.15+sin(P.y*.2));
 float splash=1-smoothstep(1,19,P.z-waterMark);
 return max(.45*Base,splash*sampleValue.g*inside);
 """,1,P=p,Base=wet,History=history)
-            if falls: d,r,wet=gorge_detail(p,d,n,r,wet)
-            link(custom("Wet albedo","return D*lerp(0.62,0.26,W);",D=d,W=wet),mp.MP_BASE_COLOR)
-            link(custom("Wet roughness","return lerp(clamp(R.x,0.42,0.9),0.29,W);",1,R=r,W=wet),mp.MP_ROUGHNESS)
+            if rock_set: d,r,wet=rock_detail(p,d,n,r,wet,coast)
+            if coast:
+                field=node("TextureObjectParameter",parameter_name="WaterField",
+                    texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+                sub=custom("Water over rock","""
+float2 uv=P.xy/float2(2400,1800)+.5;
+float4 cell=Texture2DSampleLevel(Field,FieldSampler,saturate(uv),0);
+float depth=cell.r+cell.a-P.z*.01;
+return all(abs(uv-.5)<.5) ? smoothstep(-.04,.065,depth)*smoothstep(0,.015,cell.r) : 0;
+""",1,P=p,Field=field)
+                link(custom("Wet stone","return D*lerp(.71,.34,W);",D=d,W=wet),mp.MP_BASE_COLOR)
+                link(custom("Wet grain","return lerp(clamp(R.x,.52,.92),.26+.2*R.x,W*(1-S));",
+                    1,R=r,W=wet,S=sub),mp.MP_ROUGHNESS)
+                link(custom("Submerged response","return lerp(.41,.043,S);",1,S=sub),mp.MP_SPECULAR)
+            else:
+                link(custom("Wet albedo","return D*lerp(0.62,0.26,W);",D=d,W=wet),mp.MP_BASE_COLOR)
+                link(custom("Wet roughness","return lerp(clamp(R.x,0.42,0.9),0.29,W);",1,R=r,W=wet),mp.MP_ROUGHNESS)
         finish()
-    if falls: return
+    if rock_set: return
     begin("M_Forest")
     mat.set_editor_properties(dict(shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True,is_sky=True))
     sky=node("TextureSample",texture=lib.load_asset(scans+"monbachtal_riverbank"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
@@ -460,7 +485,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene(True),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

@@ -8,10 +8,15 @@
 namespace
 {
 // Centimetres in the host. Each main rock also raises the solver bed.
-struct FReef { double X,Y,Radius,Height; };
+struct FReef
+{
+    double X,Y,Radius,Height;
+    float FaceScale=1,Turn=0;
+};
+constexpr FReef WestLedge={-286,-145,108,195,.70f,-55};
 constexpr FReef Reef[]={
     {128,228,90,162},{186,146,46,77},{249,261,42,74},{65,305,61,94},
-    {-286,-145,108,195},{-148,-116,68,158},{-235,-252,42,112},
+    WestLedge,{-148,-116,68,158},{-235,-252,42,112},
     {415,-455,55,66},{508,-515,26,35},{405,483,85,133},
     {371,584,75,131},{-395,573,83,177}
 };
@@ -32,8 +37,16 @@ double Beach(double X,double Y)
 void FWaterLabScene::BuildShore(const FBox2D& Channel)
 {
     Random.Initialize(3621);
+    RockA=Material(TEXT("ReefRock01"));
+    RockB=Material(TEXT("ReefRock02"));
     for (const auto& R : Reef)
-        Stone(FVector(R.X,R.Y,Beach(R.X,R.Y)),R.Radius*1.17,R.Height*1.04);
+    {
+        // Seat a shorter stone higher on the ledge. Keep the reef
+        // crest and the submerged solver bed at their original heights.
+        const double Height=R.Height*1.04;
+        const double Z=Beach(R.X,R.Y)+(1-R.FaceScale)*Height;
+        Stone(FVector(R.X,R.Y,Z),R.Radius*1.17,Height*R.FaceScale,FBox2D(ForceInit),R.Turn);
+    }
 
     // Frame the bay with a headland, then scatter smaller beach cobbles.
     for (int32 Side : {-1,1})
@@ -87,6 +100,16 @@ void FWaterLabScene::BuildShore(const FBox2D& Channel)
         Place(FernMesh,Fern,FVector(X,Y,Rand(62,124)),FRotator(Rand(-22,25),Rand(0,360),Rand(-30,30)),
             FVector(Rand(1.35f,3.4f)));
     }
+    // A sloping apron of broken rock below the western outcrop.
+    Random.Initialize(6507);
+    for (const FVector4 Block:{
+        FVector4(-22,49,63,85),FVector4(32,60,41,65),FVector4(51,63,36,42),
+        FVector4(46,94,23,35),FVector4(-71,65,44,65),FVector4(-46,82,29,33)})
+    {
+        const double X=WestLedge.X+Block.X,Y=WestLedge.Y+Block.Y;
+        Stone(FVector(X,Y,Beach(X,Y)),Block.Z,Block.W);
+    }
+
     const int32 W=GridWidth(384),H=W*3/4;
     const float Dx=24.f/W;
     TArray<float> Bed;
