@@ -2,6 +2,10 @@
 
 In **Sliding Basin**, a 1 m enamel tank moves 68 cm along two rails. Its drive accelerates smoothly, brakes and waits. The free surface keeps moving. Watch the red zero marks while the carriage reverses. Change the liquid to coffee to see the same motion through different optics.
 
+![The tank sits on steel rails in a forest clearing. The scale and wet edge are visible behind the inspection glass.](sliding-basin.jpg)
+
+[Watch the eight-second preview](basin-motion.webp) · [Open the film gallery](gallery.html#tank)
+
 ## Run the experiment
 
 On Windows with UE 5.9, double-click **Play Sliding Basin.cmd** or run these from the project root. Use the first command to build after a source change.

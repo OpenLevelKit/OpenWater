@@ -9,6 +9,7 @@ import re
 from urllib.parse import unquote
 import zipfile
 
+from gallery import previews, scenes
 from openwater_version import ROOT, RUNTIME, VERSION, descriptor
 
 OUT = ROOT / "build"
@@ -22,15 +23,15 @@ ALLOWED = [
     ".github/workflows/solver.yml", ".agents/skills/openwater/SKILL.md",
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
-    "Docs/*.md", "Docs/gallery.html", "Docs/creek-motion.webp", "Docs/breach.png", "Docs/forest-creek.jpg", "Docs/fern-falls.jpg", "Docs/tidepool-cove.jpg", "Docs/tidepool-sunset.jpg", "Docs/tidepool-breakers.jpg",
-    "Docs/driftwood-inlet.jpg", "Docs/surfacing.jpg", "Docs/survey-launch.jpg", "Docs/survey-motion.webp",
-    "Docs/driftwood-motion.webp", "Docs/dive-motion.webp", "Docs/tidepool-motion.webp", "Docs/fern-motion.webp",
-    "Docs/portable-creek.jpg",
+    "Docs/*.md", "Docs/gallery.html", "Docs/breach.png",
+    "Docs/tidepool-sunset.jpg", "Docs/tidepool-breakers.jpg", "Docs/portable-creek.jpg",
     "Tests/*.cpp", "Tests/*.py", "Tests/*.ps1",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",
     "Tools/*.py", "Tools/*.hlsl", "Tools/*.ps1", "Tools/compare.html", "Tools/buoyancy.html", "Tools/launch.cmd",
     "Plugins/OpenWater/Shaders/*.usf", "Plugins/OpenWater/Shaders/*.ush", "Plugins/OpenWater/Content/Materials/*.uasset"
 ]
+for film in scenes().values():
+    ALLOWED.extend("Docs/"+name for name in previews(film))
 for plugin in PLUGIN, AGENTS:
     ALLOWED.append(f"{plugin.as_posix()}/{plugin.name}.uplugin")
     ALLOWED.append(f"{plugin.as_posix()}/LICENSE")

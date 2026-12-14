@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
+from gallery import DOCS, check_clip, previews, scenes
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
 from check_float import drop, response
@@ -32,6 +33,19 @@ from compare_runs import CAMERAS, page as review_page, snapshot
 from profile import combine, compare, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
+
+
+class GalleryTests(unittest.TestCase):
+    def test_gallery_previews(self):
+        entries = scenes()
+        self.assertIn("tank", entries)
+        self.assertIn("dive", entries)
+        for scene in entries.values():
+            poster, clip = previews(scene)
+            self.assertTrue((DOCS/poster).is_file())
+            check_clip(DOCS/clip)
+        with self.assertRaises(ValueError):
+            check_clip(DOCS/poster)
 
 
 class TankTests(unittest.TestCase):

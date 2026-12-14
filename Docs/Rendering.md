@@ -39,6 +39,8 @@ Use `./Tools/creek.ps1 Reel -SkipBuild` with FFmpeg on PATH to capture 480 frame
 
 The Reel command runs [the film check](../Tools/check_film.py) after encoding. Run it again with `python Tools/check_film.py build/Creek/OpenWater.mp4` or pass several MP4 paths. Both FFmpeg and FFprobe must be on PATH. It checks all 480 decoded frames and the playback rate, then measures brightness, repeated frames and single-frame flashes on 96 × 54 luma images. It excludes camera cuts. A bright shift that persists on surfacing counts as motion, while an immediate reversal can indicate a flash. The per-shot results are next to each film in `*.motion.json`. Inspect the peak frames in context for artifacts the measurements miss.
 
+The [offline film gallery](gallery.html) uses a 1600 × 900 poster and the middle two seconds of each of the four shots at 12 fps. When you have rendered a full film, use `python Tools/gallery.py dive` to update the dive preview from that MP4. Use `python Tools/gallery.py --render tank` to build, render and refresh the tank in one step. Omit the scene keys to refresh all seven. The script requires FFmpeg with the animated WebP encoder. It checks all 480 frames before replacing a preview. Only the JPEG and WebP files ship in the source archive. A local copy of the page detects the 1080p films and comparisons under `build`.
+
 ## Windows graphics backends
 
 The default showcase uses D3D12 SM6. For a separate Windows Vulkan SM6 run add `-Vulkan` to Play, Capture, Compare, Effects, Reel or Profile. The command targets Vulkan SM6 for that process and places evidence under `build/<scene>/Vulkan`. Run the appearance checks against that directory with `--vulkan`. Leave time for a first shader compile.

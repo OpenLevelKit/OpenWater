@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Explore six in-engine films made with OpenWater, a free MIT-licensed GPU water simulation plugin for Unreal Engine 5.9.">
+<meta name="description" content="Explore seven in-engine films made with OpenWater, a free MIT-licensed GPU water simulation plugin for Unreal Engine 5.9.">
 <title>WaterLab films · OpenWater</title>
 <style>
 :root{color-scheme:light;--paper:#f6f6ef;--ink:#103a36;--muted:#49655e;--line:#cbd5cb;--sea:#066660}
@@ -113,18 +113,20 @@ h1,.counter{font-size:9px;letter-spacing:.04em}
 <script>
 const el = id => document.getElementById(id)
 const scenes = [
-  {key:'cove',scene:'Shore',title:'Tidepool Cove',tag:'Beach',still:'tidepool-cove',clip:'tidepool',guide:'Shore',
-    text:el('description').textContent},
-  {key:'launch',scene:'Survey',title:'Survey Launch',tag:'Wakes',still:'survey-launch',clip:'survey',guide:'Wakes',
-    text:'A 2.44 m survey boat crosses the cove at 4 m/s. Follow the pressure wave and the foamy trail that spreads behind the stern.'},
-  {key:'inlet',scene:'Inlet',title:'Driftwood Inlet',tag:'Estuary',still:'driftwood-inlet',clip:'driftwood',guide:'Ocean',
-    text:'Follow a river through a gap in the rocks. Its flow meets waves entering through the open sea boundary.'},
-  {key:'falls',scene:'Falls',title:'Fern Falls',tag:'Waterfall',still:'fern-falls',clip:'fern',guide:'Falls',
-    text:'A 3.42 m drop feeds a forest pool. Look for individual strands in the falling sheet and the plume of aerated water below.'},
-  {key:'dive',scene:'Shore',title:'Under the surface',tag:'Waterline',still:'surfacing',clip:'dive',guide:'Underwater',
-    text:'Cross the waterline in daylight and at sunset. Look back up through the waves and watch the distant rocks fade underwater.'},
-  {key:'creek',scene:'Creek',title:'Forest Creek',tag:'Rapids',still:'forest-creek',clip:'creek',guide:'Rendering',
-    text:'Look along the channel as the current splits around boulders. Ripples distort the reflections of the pine canopy.'}
+  {"key":"cove","title":"Tidepool Cove","tag":"Beach","still":"tidepool-cove","clip":"tidepool","guide":"Shore","movie":"Shore/OpenWaterShore","frame":76,
+   "text":"Watch waves travel around rocks, reach the sand and leave a wet band as the water recedes."},
+  {"key":"launch","title":"Survey Launch","tag":"Wakes","still":"survey-launch","clip":"survey","guide":"Wakes","movie":"Survey/OpenWaterSurvey","frame":64,
+   "text":"A 2.44 m survey boat crosses the cove at 4 m/s. Follow the pressure wave and the foamy trail that spreads behind the stern."},
+  {"key":"inlet","title":"Driftwood Inlet","tag":"Estuary","still":"driftwood-inlet","clip":"driftwood","guide":"Ocean","movie":"Inlet/OpenWaterInlet","frame":96,
+   "text":"Follow a river through a gap in the rocks. Its flow meets waves entering through the open sea boundary."},
+  {"key":"falls","title":"Fern Falls","tag":"Waterfall","still":"fern-falls","clip":"fern","guide":"Falls","movie":"Falls/OpenWaterFalls","frame":44,
+   "text":"A 3.42 m drop feeds a forest pool. Look for individual strands in the falling sheet and the plume of aerated water below."},
+  {"key":"dive","title":"Under the surface","tag":"Waterline","still":"surfacing","clip":"dive","guide":"Underwater","movie":"Shore/Dive/OpenWaterDive","frame":298,"option":"Underwater",
+   "text":"Cross the waterline in daylight and at sunset. Look back up through the waves and watch the distant rocks fade underwater."},
+  {"key":"creek","title":"Forest Creek","tag":"Rapids","still":"forest-creek","clip":"creek","guide":"Rendering","movie":"Creek/OpenWater","frame":44,
+   "text":"Look along the channel as the current splits around boulders. Ripples distort the reflections of the pine canopy."},
+  {"key":"tank","title":"Sliding Basin","tag":"Slosh","still":"sliding-basin","clip":"basin","guide":"Motion","movie":"Creek/Tank/OpenWaterTank","frame":31,"option":"Tank",
+   "text":"The carriage slides 68 cm and brakes. Watch the water surge past the red marks in the glass and rebound after the tank stops."}
 ]
 const film=el('film'), poster=el('poster'), watch=el('watch'), compare=el('compare')
 let current,preview=false,ready=false
@@ -138,6 +140,14 @@ const buttons=scenes.map((s,i)=>{
   name.append(tag,s.title)
   button.append(thumbnail,name)
   button.onclick=()=>{location.hash=s.key}
+  button.onkeydown=event=>{
+    const step={ArrowLeft:-1,ArrowUp:-1,ArrowRight:1,ArrowDown:1}[event.key]
+    if(!step) return
+    event.preventDefault()
+    const next=buttons[(i+step+buttons.length)%buttons.length]
+    next.focus()
+    next.click()
+  }
   el('scenes').append(button)
   return button
 })
@@ -152,15 +162,15 @@ function showPoster(){
 }
 function choose(){
   current=scenes.find(s=>'#'+s.key===location.hash) || scenes[0]
-  const s=current, dive=s.key==='dive'
+  const s=current
   const index=scenes.indexOf(s)
-  const path='../build/'+s.scene+'/'
-  const clip=path+(dive?'Dive/OpenWaterDive':'OpenWater'+(s.scene==='Creek'?'':s.scene))+'.mp4'
+  const clip='../build/'+s.movie+'.mp4'
+  const path=clip.slice(0,clip.lastIndexOf('/')+1)
   document.title=s.title+' · OpenWater'
   el('counter').textContent=String(index+1).padStart(2,'0')+' / '+String(scenes.length).padStart(2,'0')
   el('title').textContent=s.title
   el('description').textContent=s.text
-  el('command').textContent='./Tools/creek.ps1 Play -Scene '+s.scene+(dive?' -Underwater':'')
+  el('command').textContent='./Tools/creek.ps1 Play -Scene '+s.movie.split('/')[0]+(s.option?' -'+s.option:'')
   el('guide').href=s.guide+'.md'
   buttons.forEach((button,i)=>button.setAttribute('aria-current',String(index===i)))
   compare.hidden=true
@@ -169,6 +179,11 @@ function choose(){
   showPoster()
   if(location.protocol==='file:'){
     film.poster=s.still+'.jpg'
+    film.onerror=()=>{
+      if(current!==s) return
+      ready=false
+      if(!preview) showPoster()
+    }
     film.onloadedmetadata=()=>{
       if(current!==s || !film.videoWidth) return
       ready=true
@@ -176,23 +191,25 @@ function choose(){
     }
     film.src=clip
     const available=new Image()
-    const comparison=path+(dive?'Dive/':'')
+    const tank=s.option==='Tank'
+    const probe=tank?'Check/Brake.png':s.option==='Underwater'?'NoBed/Samples/Frame0082.png':'NoReflections.png'
     available.onload=()=>{
       if(current!==s) return
-      compare.href=comparison+'compare.html'
+      compare.href=path+(tank?'Check/index.html':'compare.html')
       compare.hidden=false
     }
-    available.src=comparison+(dive?'NoBed/Samples/Frame0082.png':'NoReflections.png')
+    available.src=path+probe
   }
 }
 film.onended=showPoster
 watch.onclick=async ()=>{
   if(preview){showPoster();return}
   if(ready){
+    const playing=current
     watch.hidden=true
     film.hidden=false
     try{film.currentTime=0;await film.play();return}
-    catch(error){if(error.name==='AbortError')return;ready=false;showPoster()}
+    catch(error){if(current!==playing || error.name==='AbortError')return;ready=false;showPoster()}
   }
   preview=true
   poster.src=current.clip+'-motion.webp'
