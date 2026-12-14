@@ -124,7 +124,7 @@ For a breaking crest, configure a paused lake at width 128, call `ControlWater` 
 
 For a wave experiment, create a paused lake at width 64. Pass its ID to SetWaveMaker with peakAcceleration 2, periodSeconds 4, bandMetres 3 and phaseLag 0.5. Step 0.12 s and inspect u=0.09, v=0.5. Expect a positive X velocity and no volume source. A report includes waveAcceleration, wavePeriodSeconds, waveBandMetres and wavePhaseLag. When disabled, waveAcceleration is zero. To run on the GPU use the same controls below.
 
-For hardware ray tracing, start the editor with `./Tools/lab.ps1 Editor -RayTracing` on a compatible D3D12 machine. Send `ControlWater` with `resident`, then `ray_mesh`. The actor builds a static mesh once and evaluates world position offset from the live field. Check `stats.bRayTracingSurface`. Switching back with `procedural` keeps the field resident and avoids a readback. Resetting or leaving resident mode releases the ray mesh. Blueprint users can call **Set Ray Tracing Surface** after **Set Resident Surface**. This control selects geometry. The host still decides how to light the scene.
+For hardware ray tracing, start the editor with `./Tools/lab.ps1 Editor -RayTracing` on a compatible D3D12 machine. Send `ControlWater` with `resident`, then `ray_mesh`. The actor builds a static mesh once and evaluates world position offset from the live field. Check `stats.bRayTracingSurface`. Switching back with `procedural` keeps the field resident and avoids a readback. Resetting or leaving resident mode releases the ray mesh. Blueprint users can call **Set Ray Tracing Surface** after **Set Resident Surface**. This control selects geometry. The host still decides how to light the scene. See [hardware Lumen and path-traced stills](RayTracing.md) for launch flags and comparisons.
 
 To switch to [shaded CPU water](Portable.md), send `ControlWater` with action `portable`. A successful reply has `portableActive=true`, `stats.bResident=false` and `stats.bGPUActive=false`. It reads back any active resident field once. Clear a custom surface override before requesting this mode. The `diagnostic` action restores the diagnostic material. Blueprint uses Set Portable Surface and Is Portable Surface Active.
 
@@ -144,6 +144,7 @@ python Tools/validate.py
 python Tools/validate.py --suite engine dynamics
 python Tools/validate.py --suite appearance vulkan --skip-build
 python Tools/validate.py --suite all
+python Tools/validate.py --suite all rays
 ```
 
 | Suite | Scope |
@@ -154,6 +155,7 @@ python Tools/validate.py --suite all
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases, plus [ripple tests](Ripples.md) at the waterline and in a moving sunset shot |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
 | `mobile` | Seven Windows ES3.1 diagnostics and the [CPU creek](Portable.md) with desktop and mobile lighting, a pulse and three liquids |
+| `rays` | Optional [D3D12 hardware ray tracing](RayTracing.md) tests, native MCP, two cameras, material checks and wave controls. Invoke explicitly, even with `all` |
 | `distribution` | Isolated Win64 plugin build and eight cooked game captures including a forced CPU creek |
 
 The [runner](../Tools/validate.py) builds the editor and game once if needed. Use `--skip-build` only for matching binaries. Commands run serially because captures share file names and a GPU. The runner stops at the first failure and returns a nonzero exit code. It prints the path of `build/validation/<UTC time>/report.json` before the first job. Each step records its arguments, result and log name relative to that report. Durations include startup and compilation. Use the dedicated [GPU profiles](Rendering.md#compare-gpu-profiles) to measure frame cost. Logs, reports, screenshots and staged games stay local.

@@ -77,7 +77,7 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 
 ## Verify changes
 
-On Windows, run `python Tools/validate.py` for the portable checks or `python Tools/validate.py --suite all` for the full local regression run. See [test suites and reports](Docs/Automation.md#regression-suites) to run a subset or get the commands as JSON.
+On Windows, run `python Tools/validate.py` for the portable checks or `python Tools/validate.py --suite all` for the standard local regression run. On a DXR GPU, add `rays` to include [hardware Lumen and path-traced water](Docs/RayTracing.md). See [test suites and reports](Docs/Automation.md#regression-suites) to run a subset or get the commands as JSON.
 
 | Command | What it does |
 | --- | --- |

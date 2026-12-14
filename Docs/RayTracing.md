@@ -1,0 +1,55 @@
+# Hardware Lumen and path-traced water
+
+Use **Hardware Lumen** for moving scenes on a compatible D3D12 SM6 GPU. Use the **path tracer** for stills when you want to study the shape of a refracted rock, light through a crest or a reflection beyond the edge of the screen. Both read the evolving field on the GPU. Standard WaterLab runs keep their original renderer and mesh.
+
+Epic lists [Single Layer Water in the path tracer](https://dev.epicgames.com/documentation/en-us/unreal-engine/path-tracer-in-unreal-engine) as experimental. This workflow targets the installed Windows UE 5.9 editor and a DXR GPU. It leaves the project's engine settings unchanged.
+
+## Try it
+
+Run from the repository root. The first command builds WaterLab. Click **Detail** in the comparison to examine the crest on the beach or the submerged rock at the waterline.
+
+```powershell
+./Tools/creek.ps1 Play -Scene Shore -RayTracing
+./Tools/creek.ps1 Capture -Scene Shore -Frame 343 -RayTracing -SkipBuild
+./Tools/creek.ps1 Capture -Scene Shore -Frame 343 -PathSamples 96 -SkipBuild
+./Tools/creek.ps1 Capture -Scene Shore -Frame 343 -Underwater -PathSamples 96 -SkipBuild
+python Tools/validate.py --suite rays --skip-build
+Start-Process ./build/Shore/RayTracing/index.html
+```
+
+`-RayTracing` applies to Play, Capture, Profile and Reel. The launch enables skin-cache shaders and ray tracing. Hardware Lumen remains a real-time lighting system. Its Single Layer Water refraction is still screen-space. Changing Lumen's tracing backend alone leaves that refraction model intact.
+
+`-PathSamples` accepts 1–4096 samples per pixel for Capture. It enables ray tracing, freezes the WaterLab camera, launch, floating body and water after the requested simulation step, and switches the view to path tracing. Five bounces, reference atmosphere and the denoiser are enabled. Hardware Lumen is off during this warm-up. The waterline shot omits the real-time underwater overlay to avoid applying transmission twice. The output folder includes `NoView` in this case. Use enough samples for your shot.
+
+## What the rays hit
+
+The GPU writes height and currents into the same textures the water material already reads. A procedural mesh can appear displaced in rasterization and still present a flat sheet to a ray. OpenWater builds a transient conventional static mesh with full-precision UVs, marks its movable component for world position offset in ray tracing before registration and binds the existing dynamic material. The offshore mesh uses the same technique. The ray geometry follows the field and the short wind waves without copying the grid to the CPU. Nanite remains available on the surrounding terrain props and trees.
+
+Use [ControlWater](Automation.md) with `resident`, followed by `ray_mesh`. Check `stats.bRayTracingSurface`. Use `procedural` to switch back. Blueprint exposes **Set Ray Tracing Surface**. A missing resident field, unavailable hardware or disabled static mesh WPO returns false. The mesh is created once per activation. Activate during setup, away from time-critical gameplay.
+
+The path-traced shader increases scattering with the square of the local foam amount. `PathFoamScatter` defaults to 0.045 per centimetre. A 5 mm transition reduces the mirror-like step at the outer edge of a film of water. These are appearance approximations. They do not move mass, resolve bubbles in 3D or replace a simulation of an overturning wave.
+
+## How to verify it
+
+The optional `rays` suite runs native engine and MCP tests, renders eight 1920 × 1080 views and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`.
+
+- The beach view compares standard Lumen, hardware Lumen, path tracing and two controls. `-FlatControl` keeps the material and field but leaves the ray geometry undisplaced. Frame 247 changes wave phase. The bank and sky should stay fixed in both controls.
+- The waterline view shows how the three renderers treat the submerged rock. The sky lights and reflection paths differ. Compare geometry and motion separately from tone.
+- Check the actual path sample count in the renderer, the frozen solver schedule and both ray meshes. Shader compilation and ray pipeline creation block only for the offline capture. A cold shader test rendered the default checkerboard despite reaching 96 samples. The suite checks the water color in every frame, including the controls.
+- A failure to trace the offshore waves, a dry crest or a bright discontinuity across the wet sand fails the image test. The tests are specific to this clear-water shot.
+
+On UE 5.9.0-61469031, Windows, desktop GPU, D3D12 SM6, the frame 343 beach crest changed by about 24 levels out of 255 against the flat control and 38 against the earlier wave. Offshore changes were about 25 and 15. The fixed bank changed by less than one level. The wet-sand edge test fell from 21 to about 5.5 levels. These are differences in area-averaged RGB or, for the sand edge, native-resolution luminance. They test sensitivity to the correct changes.
+
+A separate development control compared the ray mesh with a mesh constructed from the GPU snapshot and matching wind displacement. At 960 × 540 and 48 samples, after a 2.5 px Gaussian filter the mean absolute crest error was 1.53 levels at frame 343 and 0.49 at frame 247. The flat control differed by 21.0 at frame 343. This diagnostic used an earlier material. The automated suite requires no frozen CPU mesh.
+
+## Cost and limits
+
+A sample 384 × 288 Tidepool Cove launch spent 254 ms constructing the field mesh and 185 ms constructing the offshore mesh on the machine above. Those are game-thread creation times during setup. Ray geometry also costs memory and GPU time as the surface changes. Profile on the target machine.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -RayTracing -Widths 384 -Runs 3 -SkipBuild
+```
+
+The log checks the active mode. Each JSON records the ray surface and hardware Lumen flags. Keep the renderer, resolution, camera and quality settings fixed for regression comparisons. The path tracer waits for the renderer and reads sample counts on the render thread. This synchronization occurs only during still capture.
+
+Test your project's ray culling distances, geometry budgets, fallback meshes, sky, transparent objects, moving particles and underwater camera separately. The controls here do not qualify every combination of translucency or off-screen geometry, nor other platforms, packaged DXR games or movie rendering.

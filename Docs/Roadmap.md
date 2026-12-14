@@ -12,6 +12,7 @@ See the [capability checklist](Limitations.md) for geometry, queries, platform c
 | Android and iOS | Portable CPU solver and a [shaded creek in Windows ES3.1 preview](Portable.md). No device builds tested | Start with 32×24 at a capped update rate. Measure thermal throttling, memory and battery on physical devices. Compare baked flow maps |
 | Xbox and PlayStation | No platform builds or certification results | Establish supported Unreal versions, platform SDK access and device-specific budgets with licensed developers. Treat PS4 as a separate feasibility question |
 | Lumen and Nanite | Fixed-camera tests for the creek, waterfall, inlet, launch and beach. Lumen reflection and indirect lighting controls. Nanite and fallback proxies checked for rocks, timber and pines | Test older drivers, temporal stability, distance-field precision and mapped terrain collision |
+| [Hardware tracing](RayTracing.md) | Opt-in D3D12 hardware Lumen and path-traced stills with resident displacement, matched flat, moving and fixed-scene controls | Check other DXR drivers, packaged projects and ray culling at distance |
 | Other RHIs | Shader permutations gated at SM5 or above | Investigate [Windows graphics diagnostics](Rendering.md#windows-graphics-backends), run Metal parity and validate shader support and fallback selection on device |
 
 ## Windows mobile preview
