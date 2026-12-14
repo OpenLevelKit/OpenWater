@@ -15,5 +15,4 @@ float2 p=Coord/texel*Pitch;
 float2 flow=s.yz;
 float waterDepth=s.x;
 float2 pixelDx=ddx(p),pixelDy=ddy(p);
-#include "OpenWaterRipples.ush"
-return float4(normalize(float3(-slope-ripple,1)),lostVariance);
+#include "WaterInterface.hlsl"

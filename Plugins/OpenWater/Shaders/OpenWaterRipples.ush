@@ -4,7 +4,7 @@
 float speed=length(flow);
 float span=max(length(pixelDx),length(pixelDy));
 float lostVariance=0;
-float2 ripple=0;
+float2 ripple=0,transmitted=0;
 float k=7.4;
 [unroll] for(int i=0;i<6;++i)
 {
@@ -40,6 +40,9 @@ float k=7.4;
         ripple+=dir*(weight*cos(phase)*amplitude);
         lostVariance+=.5*amplitude*amplitude*(1-weight*weight);
     }
+    // Screen-space refraction samples only once per pixel. Reserve the
+    // shortest, fastest facets for specular reflection.
+    if (i==2) transmitted=ripple;
     k*=2;
 }
 
@@ -59,8 +62,11 @@ float k=7.4;
         float phase=dot(q*kFlow+2.5*bend,dir)+h*4.57-Clock*1.74;
         eddy+=dir*(cos(phase)*(1-smoothstep(.8,3.2,span*kFlow)));
     }
-    ripple+=.033*eddy*saturate(speed)*(1-abs(t*2-1));
+    float2 advected=.033*eddy*saturate(speed)*(1-abs(t*2-1));
+    ripple+=advected;
+    transmitted+=advected;
 }
 float strength=(.55+.54*min(speed,1.6))*smoothstep(.002,.14,waterDepth);
 ripple*=strength;
+transmitted*=strength;
 lostVariance*=strength*strength;

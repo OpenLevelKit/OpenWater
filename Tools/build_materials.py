@@ -219,21 +219,37 @@ def caustics():
                     texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR),
                 Strength=node("ScalarParameter",parameter_name="CausticStrength",default_value=0.))
 
-def interface(detail,depth,foam=None):
+def refraction_strength():
+    return node("ScalarParameter",parameter_name="RippleRefraction",default_value=.069)
+
+def interface(title,source,foam=None,**inputs):
+    angle=custom("Grazing view",
+        "return 1-smoothstep(.01,.13,abs(dot(Parameters.TangentToWorld[2],Eye)));",
+        1,Eye=node("CameraVectorWS"))
+    detail=custom(title,shader(source),4,Grazing=path_variant(angle,constant(0)),**inputs)
+    # One evaluation of the wave spectrum supplies different bandwidths
+    # for reflected and transmitted light, including the offshore join.
+    bend=u.CustomOutput()
+    bend.set_editor_properties(dict(output_name="WaterBend",output_type=u.CustomMaterialOutputType.CMOT_FLOAT3))
+    detail.set_editor_property("additional_outputs",[bend])
     normal=custom("Ripple normal","return D.xyz;",D=detail)
     link(normal,mp.MP_NORMAL)
-    refraction(normal,depth)
+    mat.set_editor_property("refraction_method",u.RefractionMode.RM_2D_OFFSET)
+    offset=custom("Bed projection",shader("Refraction"),2,Bend=(detail,"WaterBend"),
+                  ToEye=node("CameraVectorWS"),Z=node("PixelDepth"),
+                  Amount=refraction_strength(),Size=node("ViewSize"))
+    link(offset,mp.MP_REFRACTION)
     # The material roughness is the square root of the GGX width. Transfer
     # a fraction of lost slope variance into the squared width.
     rough=custom("Filtered microsurface",
         "return sqrt(sqrt(.000019+.28*D.w))+.42*F;",1,D=detail,F=foam or constant(0))
     link(rough,mp.MP_ROUGHNESS)
 
-def refraction(normal,depth):
+def portable_refraction(normal,depth):
     # Match the same screen fraction at different resolutions. Single Layer
     # Water also tests depth against the opaque geometry behind the surface.
     mat.set_editor_property("refraction_method",u.RefractionMode.RM_PIXEL_NORMAL_OFFSET)
-    amount=node("ScalarParameter",parameter_name="RippleRefraction",default_value=.069)
+    amount=refraction_strength()
     offset=custom("Depth weighted refraction",
         "float slopeFade=rsqrt(1+100*dot(N.xy,N.xy)); "
         "return 1+saturate(Amount)*smoothstep(.016,.28,Depth)*slopeFade*(1920/max(Size.x,1));",
@@ -278,7 +294,7 @@ def portable():
     link(state,mp.MP_OPACITY_MASK,output="A")
     normal=custom("Ripple normal","return D.xyz;",D=detail)
     link(normal,mp.MP_NORMAL)
-    refraction(normal,custom("Water depth","return .5*S.r;",1,S=state))
+    portable_refraction(normal,custom("Water depth","return .5*S.r;",1,S=state))
     link(custom("Foam tint","return D.w*float3(.34,.408,.423);",D=detail),mp.MP_BASE_COLOR)
     link(custom("Surface opacity","return .022+.71*D.w;",1,D=detail),mp.MP_OPACITY)
     link(custom("Surface roughness","return .085+.39*D.w;",1,D=detail),mp.MP_ROUGHNESS)
@@ -302,14 +318,12 @@ def water():
     lift=custom("Free surface in cm","return float3(0,0,100*(S.x+S.w+Wind.z));",S=state,Wind=wind)
     link(lift,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
-    code=shader("WaterNormal")
-    detail=custom("Flow-driven wave slopes",code,4,Wind=wind,**params)
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     code=shader("Foam")
     foam=custom("Advected whitewater",code,1,S=state,History=history,Coord=uv,Pitch=pitch,Clock=clock)
     link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)
     link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
-    interface(detail,custom("Water depth","return S.x;",1,S=state),foam)
+    interface("Flow-driven wave slopes","WaterNormal",foam,Wind=wind,**params)
     # Fade the path tracer's abrupt air-water boundary into wet sand over
     # the last 5 mm. Keep the real-time water's interface unchanged.
     specular=constant(.255)
@@ -529,8 +543,7 @@ def offshore():
     link(custom("Wave height in cm","return float3(0,0,100*(S.z+Wind.z));",S=swell,Wind=wind),mp.MP_WORLD_POSITION_OFFSET)
     footprint=custom("Pixel span","float2 p=UV*float2(24,18); return max(length(ddx(p)),length(ddy(p)));",1,UV=params["Coord"])
     detail=custom("Filtered swell",code,Footprint=footprint,**params)
-    surface=custom("Offshore normals",shader("OffshoreNormal"),4,S=detail,Wind=wind,**params)
-    interface(surface,constant(2))
+    interface("Offshore normals","OffshoreNormal",S=detail,Wind=wind,**params)
     link(constant(.018),mp.MP_OPACITY)
     link(constant(.255),mp.MP_SPECULAR)
     link(constant((0.,0.,0.)),mp.MP_BASE_COLOR)

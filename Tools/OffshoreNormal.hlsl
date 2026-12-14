@@ -18,5 +18,4 @@ float2 slope=S.xy+Wind.xy;
 }
 float2 flow=edge.yz*join;
 float waterDepth=lerp(2,edge.x,join);
-#include "OpenWaterRipples.ush"
-return float4(normalize(float3(-slope-ripple,1)),lostVariance);
+#include "WaterInterface.hlsl"
