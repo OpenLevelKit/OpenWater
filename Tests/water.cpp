@@ -477,6 +477,68 @@ static void wakePass(int n)
     check(g.Volume()==0 && g.time>2.49,"no dry wake");
 }
 
+static void containerMotion(int n)
+{
+    Grid g;
+    g.Reset(Scene::Custom,n);
+    g.dx=1.6f/n;
+    g.drag=2.0f;
+    for (Cell& c : g.cells) c.h=.22f;
+    g.initial=g.Volume();
+    const int left=(g.height/2)*n, right=left+n-1;
+    const float head=1.5f*(n-1)*g.dx/Gravity;
+    check(g.SetContainerMotion({1.5f,0,0,0}),"accelerate the tank");
+    g.Advance(7,10000);
+    const float drop=g.cells[left].h-g.cells[right].h;
+    check(std::abs(drop-head)<.001f,"water tilts against horizontal acceleration");
+    check(g.SetContainerMotion({}),"release acceleration");
+    g.drag=.05f;
+    const double travel=n*g.dx/std::sqrt(Gravity*.22f);
+    g.Advance(travel,10000);
+    const float reverse=g.cells[right].h-g.cells[left].h;
+    check(reverse>.45f*head && reverse<1.1f*head,"release reverses the slosh after one crossing");
+    check(std::abs(g.Volume()-g.initial)<g.initial*1.e-5,"slosh mass");
+    check(g.added==0 && g.removed==0,"no sources in a moving tank");
+
+    // Initialize a spinning equilibrium from the continuous solution. The
+    // dry ridge and elevated bed are deliberate. Never tilt the stored bed.
+    const float ax=.83f, ay=-.36f, spin=1.65f;
+    check(g.SetContainerMotion({ax,ay,spin,0}),"set rotating equilibrium");
+    for (int i=0;i<int(g.cells.size());++i)
+    {
+        const double x=(i%n+.5-n*.5)*g.dx, y=(i/n+.5-g.height*.5)*g.dx;
+        const float height=500.25f+float(.01*std::cos(6*y)+.38*std::exp(-70*x*x));
+        const double surface=500.43+(.5*spin*spin*(x*x+y*y)-ax*x-ay*y)/Gravity;
+        g.cells[i]={float(std::max(0.,surface-height)),0,0,height};
+    }
+    g.initial=g.Volume();
+    const auto steady=g.cells;
+    g.Advance(1.5,10000);
+    float drift=0;
+    for (int i=0;i<int(g.cells.size());++i)
+    {
+        const auto& c=g.cells[i];
+        check(c.bed==steady[i].bed && c.h>=0,"moving frame preserves bed and positive depth");
+        drift=std::max(drift,std::abs(c.h-steady[i].h)+std::abs(c.qx)+std::abs(c.qy));
+    }
+    check(drift<.00001f,"wet and dry rotating equilibrium");
+    check(std::abs(g.Volume()-g.initial)<g.initial*1.e-5,"spin mass");
+
+    // Positive yaw acceleration pushes a point on the right toward -Y.
+    for (Cell& c:g.cells) c={.1f,0,0,0};
+    check(g.SetContainerMotion({0,0,0,2}),"apply angular acceleration");
+    g.Advance(.001);
+    check(g.cells[right].qy<-.0001f && g.cells[left].qy>.0001f,"angular acceleration direction");
+    for (Cell& c:g.cells) c={.1f,.04f,0,0};
+    check(g.SetContainerMotion({0,0,1,0}),"apply yaw");
+    g.Advance(.001);
+    check(g.cells[left+n/2].qy<-.00005f,"Coriolis direction for relative flow");
+    check(!g.SetContainerMotion({0,0,NAN,0}) && g.motion.yawRate==1,"atomic invalid motion");
+    g.Reset(Scene::Sink,n);
+    check(!g.motion.Active(),"clear motion on reset");
+    std::printf("sloshing %d  tilt %.6f expected %.6f  return %.6f  rotating drift %.2g\n",n,drop,head,reverse,drift);
+}
+
 static void buoyancy()
 {
     constexpr double pi=std::numbers::pi, r=.2, sphere=4*pi*r*r*r/3;
@@ -625,6 +687,7 @@ int main(int argc, char** argv)
 {
     if (argc==1)
     {
+        for (int n : {32,65,96}) containerMotion(n);
         surfaceTraces();
         buoyancy();
         convergence();

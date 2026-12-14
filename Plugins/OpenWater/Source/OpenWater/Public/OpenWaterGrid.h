@@ -1,5 +1,6 @@
 #pragma once
 #include "OpenWaterBreakers.h"
+#include "OpenWaterMotion.h"
 #include "OpenWaterPour.h"
 #include "OpenWaterTypes.h"
 #include "OpenWaterWake.h"
@@ -45,10 +46,11 @@ class Grid
     struct Flux { float mass, x, y; };
 
     // Hydrostatic reconstruction truncates both columns at the higher bed.
-    static Flux Face(Cell a, Cell b, float nx, float ny)
+    static Flux Face(Cell a, Cell b, float nx, float ny, float rise)
     {
-        const float ha = std::max(0.f, a.h - std::max(0.f, b.bed - a.bed));
-        const float hb = std::max(0.f, b.h - std::max(0.f, a.bed - b.bed));
+        const float jump = (b.bed-a.bed)+rise;
+        const float ha = std::max(0.f, a.h - std::max(0.f, jump));
+        const float hb = std::max(0.f, b.h - std::max(0.f, -jump));
         if (ha == 0 && hb == 0) return {};
         const float ia = a.h > Dry ? 1.f / a.h : 0.f;
         const float ib = b.h > Dry ? 1.f / b.h : 0.f;
@@ -80,6 +82,7 @@ public:
     bool broken = false;
     Scene scene = Scene::Sink;
     WaveMaker waves;
+    ContainerMotion motion;
     OceanEdge ocean;
     Pour pour;
     Wake wake;
@@ -98,6 +101,7 @@ public:
     {
         scene = preset;
         waves = {};
+        motion = {};
         ocean = {};
         pour = {};
         wake = {};
@@ -176,6 +180,13 @@ public:
         return pour.Begin(source,time,width,height,dx);
     }
 
+    bool SetContainerMotion(ContainerMotion next)
+    {
+        if (cells.empty() || !std::isfinite(next.Signal(width,height,dx))) return false;
+        motion=next;
+        return true;
+    }
+
     bool SetOcean(OceanEdge next)
     {
         if (!next.open) { ocean={}; return true; }
@@ -235,6 +246,7 @@ public:
     float StableStep() const
     {
         float speed = std::max(OceanSignal(),pour.Pending(time) ? pour.signal : 0.001f);
+        if (motion.Active()) speed=std::max(speed,motion.Signal(width,height,dx));
         if (wake.Pending(time)) speed=std::max(speed,wake.signal);
         for (const Cell& c : cells)
         {
@@ -249,6 +261,7 @@ public:
     void Step(float dt)
     {
         const float lambda = dt / dx;
+        const bool moving=motion.Active();
         const float stage=ocean.open ? ocean.Level(time+.5*dt) : 0;
         for (int y = 0; y < height; ++y)
         for (int x = 0; x < width; ++x)
@@ -257,16 +270,18 @@ public:
             const Cell a = cells[i];
             const bool coast=ocean.open && !x;
             const Cell left=coast ? Cell{std::max(0.f,stage-a.bed),0,0,a.bed} : Neighbor(x-1,y,a);
-            const Flux l = Face(a,left,-1,0);
+            // Equal and opposite potential jumps on the two sides of an
+            // interior face. Mirrors and exterior sea have no extra rise.
+            const Flux l = Face(a,left,-1,0,moving && x ? -motion.Rise(motion.ax,x,width,dx) : 0);
             if (coast)
             {
                 const double out=double(l.mass)*dt*dx;
                 if (out>0) removed+=out;
                 else added-=out;
             }
-            const Flux r = Face(a, Neighbor(x+1,y,a), 1,0);
-            const Flux b = Face(a, Neighbor(x,y-1,a), 0,-1);
-            const Flux t = Face(a, Neighbor(x,y+1,a), 0,1);
+            const Flux r = Face(a,Neighbor(x+1,y,a),1,0,moving && x+1<width ? motion.Rise(motion.ax,x+1,width,dx) : 0);
+            const Flux b = Face(a,Neighbor(x,y-1,a),0,-1,moving && y ? -motion.Rise(motion.ay,y,height,dx) : 0);
+            const Flux t = Face(a,Neighbor(x,y+1,a),0,1,moving && y+1<height ? motion.Rise(motion.ay,y+1,height,dx) : 0);
             const float h = std::max(0.f, a.h - lambda * ((l.mass+r.mass)+(b.mass+t.mass)));
             const float change = std::max(-h, rates[i] * dt);
             const double volume = double(change) * dx * dx;
@@ -277,6 +292,8 @@ public:
             if (change < 0) scale *= depth / h;
             scratch[i] = {depth, (a.qx - lambda * ((l.x+r.x)+(b.x+t.x))) * scale,
                           (a.qy - lambda * ((l.y+r.y)+(b.y+t.y))) * scale, a.bed};
+            if (moving && depth>Dry)
+                motion.Turn(scratch[i],(x+.5f-.5f*width)*dx,(y+.5f-.5f*height)*dx,dt);
         }
         if (waves.acceleration>0)
         {
