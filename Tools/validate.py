@@ -80,6 +80,7 @@ def plan(suites, skip_build=False):
             yield f"dxr-{title}-lumen", view
             yield f"dxr-{title}-hardware", view + ["-RayTracing"]
             yield f"dxr-{title}-path", view + path
+        yield "dxr-raw", still + ["-Frame", "343", "-RawPath"] + path
         yield "dxr-flat", still + ["-Frame", "343", "-FlatControl"] + path
         yield "dxr-earlier", still + ["-Frame", "247"] + path
         yield "dxr-images", python + ["Tools/check_rays.py"]

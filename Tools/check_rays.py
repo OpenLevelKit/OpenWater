@@ -84,6 +84,15 @@ def compare(current,flat,earlier):
     return dict(mean_absolute_change=result,bright_foam_fraction=round(bright,4))
 
 
+def compare_raw(current,unfiltered):
+    # Average over small patches to separate a lighting or geometry change
+    # from the high-frequency noise of a 96-sample unfiltered frame.
+    error = metrics(current,unfiltered)["mean_abs_difference"]
+    if max(error.values()) > 4:
+        raise ValueError(f"Unstable denoised reference against raw samples ({error})")
+    return error
+
+
 def film_edge(pixels):
     """Track the bright step along the wetted sand left of the swash."""
     # Average eight rows at a time and look across a 4 px boundary in
@@ -104,6 +113,7 @@ def comparison_views():
         path,hardware,standard = shot.files()
         modes = {hardware:"Hardware Lumen",standard:"Standard Lumen"}
         if key=="beach":
+            modes[path+"-Raw"] = "Path tracer · unfiltered"
             modes[path+"-Flat"] = "Path tracer · flat mesh"
             modes["Frame247/Path96"] = "Path tracer · earlier wave"
         views.append(dict(title=shot.title,focus=shot.focus,file=path,label="Path tracer",modes=modes,
@@ -125,6 +135,7 @@ def main():
             else:
                 check_material(patch(frame,*CAMERAS[key].patch),name,key)
     report = compare(beach["Frame343/Path96"],beach["Frame343/Path96-Flat"],beach["Frame247/Path96"])
+    report["denoised_vs_raw"] = compare_raw(beach["Frame343/Path96"],beach["Frame343/Path96-Raw"])
     corner = luma(folder / "Frame343" / "Path96.png","crop=64:64:327:693",64*64)
     report["wet_sand_step"] = film_edge(corner)
     html = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")

@@ -48,6 +48,7 @@ function Assert-WaterLabRender {
         [switch]$RayTracing,
         [int]$PathSamples,
         [switch]$FlatControl,
+        [switch]$RawPath,
         [switch]$Sunset,
         [switch]$Reel,
         [double]$DiveHeight,
@@ -100,13 +101,17 @@ function Assert-WaterLabRender {
     if ($RayTracing) {
         if (!$Trace.Contains('LogRendererCore: Ray tracing is enabled.')) { throw "No hardware ray tracing in $Log" }
         $Checks+="r.Lumen.HardwareRayTracing=$([int](!$PathSamples))"
-        if (!$FlatControl) {
-            $Checks+='Displaced ray mesh created in'
-            if ($Scene -in 'Shore','Inlet','Survey') { $Checks+='Displaced offshore mesh created in' }
+        $Coast=$Scene -in 'Shore','Inlet','Survey'
+        $Checks+='Displaced ray mesh created in'
+        if ($Coast) { $Checks+='Displaced offshore mesh created in' }
+        if ($FlatControl) { $Checks+="Disabled wave displacement on $(1+[int]$Coast) grids" }
+        if (($RawPath -or ($FixedView -and !$PathSamples)) -and !$Trace.Contains('FValidationRHI on, intercepting D3D12 RHI')) {
+            throw "Missing RHI validation for traced capture in $Log"
         }
         if ($PathSamples) {
+            $Checks+="r.PathTracing.Denoiser=$([int](!$RawPath))"
             $Checks+=@('r.RayTracing.NonBlockingPipelineCreation=0','Path async shaders=0')
-            $Atmosphere=$Scene -in 'Shore','Survey','Inlet' -and !$Sunset
+            $Atmosphere=$Coast -and !$Sunset
             $Checks+="r.PathTracing.EnableReferenceAtmosphere=$([int]$Atmosphere)"
             if (!$Atmosphere) {
                 $Angle=if ($Sunset) {207} elseif ($Scene -eq 'Falls') {225} else {0}

@@ -1,6 +1,8 @@
 #include "WaterLabMode.h"
 #include "OpenWaterDomain.h"
-#include "Components/PrimitiveComponent.h"
+#include "OpenWaterRayMesh.h"
+#include "Components/StaticMeshComponent.h"
+#include "Misc/CommandLine.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -18,6 +20,7 @@
 void AWaterLabHUD::TraceStill()
 {
 #if RHI_RAYTRACING
+    const bool bFlat=FParse::Param(FCommandLine::Get(),TEXT("WaterFlatControl"));
     if (Frames++==CaptureFrame)
     {
 #if WITH_EDITOR
@@ -26,6 +29,23 @@ void AWaterLabHUD::TraceStill()
 #endif
         if (IsValid(FloatingBody))
             CastChecked<UPrimitiveComponent>(FloatingBody->GetRootComponent())->SetSimulatePhysics(false);
+        if (bFlat)
+        {
+            int32 Count=0;
+            for (auto* Part : TInlineComponentArray<UStaticMeshComponent*>(Domain))
+            {
+                if (!Part->ComponentHasTag(OpenWater::RaySurfaceTag)) continue;
+                Part->SetEvaluateWorldPositionOffsetInRayTracing(false);
+                if (!Part->EvaluateWorldPositionOffsetInRayTracing()) ++Count;
+            }
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Disabled wave displacement on %d grids"),Count);
+            if (Count!=(IsCoast() ? 2 : 1))
+            {
+                UE_LOG(LogTemp,Error,TEXT("Could not disable displacement for the flat control"));
+                FPlatformMisc::RequestExit(false);
+                return;
+            }
+        }
         PathTime=Domain->GetWaterStats().ScheduledSeconds;
         PlayerOwner->ConsoleCommand(TEXT("viewmode pathtracing"),true);
         GetWorld()->Scene->InvalidatePathTracedOutput();
@@ -61,7 +81,7 @@ void AWaterLabHUD::TraceStill()
         return;
     }
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Path traced frame=%d samples=%u seconds=%.6f displaced=%d"),
-        CaptureFrame,Samples,PathTime,Stats.bRayTracingSurface);
+        CaptureFrame,Samples,PathTime,Stats.bRayTracingSurface && !bFlat);
     bPathSaved=true;
     FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("%s.png"),ShowcaseName()),false,false);
 #else

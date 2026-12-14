@@ -18,6 +18,7 @@ param(
     [switch]$RayTracing,
     [ValidateRange(1,4096)][int]$PathSamples,
     [switch]$FlatControl,
+    [switch]$RawPath,
     [switch]$Caustics,
     [switch]$Portable,
     [switch]$MobilePreview,
@@ -41,6 +42,7 @@ try {
         $RayTracing=$true
         if ($Underwater) { $NoView=$true } # The path tracer handles transmission itself.
     }
+    if ($RawPath -and !$PathSamples) { throw 'RawPath requires PathSamples.' }
     if ($FlatControl -and !$PathSamples) { throw 'FlatControl requires PathSamples.' }
     if ($RayTracing -and ($Portable -or $Vulkan -or $Action -notin 'Play','Capture','Profile','Reel')) {
         throw 'Use RayTracing with D3D12 SM6 for Play, Capture, Profile or Reel.'
@@ -107,13 +109,15 @@ try {
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     if ($RayTracing) {
         $Options+=Get-WaterLabRayArguments -HardwareLumen:(!$PathSamples) -PathTracing:([bool]$PathSamples)
-        if (!$FlatControl) { $Options+='-WaterRays' }
+        $Options+='-WaterRays'
+        if ($FlatControl) { $Options+='-WaterFlatControl' }
+        if ($Action -eq 'Capture' -and (!$PathSamples -or $RawPath)) { $Options+='-rhivalidation' }
         if ($PathSamples) {
             # A reference atmosphere replaces the environment light. Keep
             # the forest and sunset skies in their respective shots.
             $Atmosphere=[int]($Coast -and !$Sunset)
             $Options+="-WaterPathSamples=$PathSamples"
-            $Options+="-ExecCmds=r.RayTracing.NonBlockingPipelineCreation 0,r.PathTracing.ProgressDisplay 0,r.PathTracing.SamplesPerPixel $PathSamples,r.PathTracing.MaxBounces 5,r.PathTracing.Denoiser 1,r.PathTracing.VisibleLights 2,r.PathTracing.EnableReferenceAtmosphere $Atmosphere"
+            $Options+="-ExecCmds=r.RayTracing.NonBlockingPipelineCreation 0,r.PathTracing.ProgressDisplay 0,r.PathTracing.SamplesPerPixel $PathSamples,r.PathTracing.MaxBounces 5,r.PathTracing.Denoiser $([int](!$RawPath)),r.PathTracing.VisibleLights 2,r.PathTracing.EnableReferenceAtmosphere $Atmosphere"
         }
     }
     $Movie="OpenWater.mp4"
@@ -183,6 +187,7 @@ try {
     if ($RayTracing) {
         $Settings.RayTracing=$true
         $Settings.FlatControl=$FlatControl
+        $Settings.RawPath=$RawPath
         $Settings.PathSamples=$PathSamples
         $Settings.CaptureFrame=$Frame
     }
@@ -353,6 +358,7 @@ try {
     if ($PathSamples) {
         $Mode="Path$PathSamples"
         if ($FlatControl) { $Mode+='-Flat' }
+        if ($RawPath) { $Mode+='-Raw' }
         $Cases=[ordered]@{ $Mode=@() }
     }
     if ($Action -eq 'Breakers') {

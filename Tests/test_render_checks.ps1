@@ -81,26 +81,35 @@ WaterLab: Displaced offshore mesh created in 190 ms
 "@
     $Still=@"
 WaterLab: Path async shaders=0
+WaterLab: r.PathTracing.Denoiser=1
 Set new viewmode: PathTracing
 WaterLab: Path traced frame=343 samples=96 seconds=11.433334 displaced=1
 "@
-    function Test-RayLog([string]$Body,[bool]$Expected,[int]$Samples=96,[switch]$Flat) {
+    function Test-RayLog([string]$Body,[bool]$Expected,[int]$Samples=96,[switch]$Flat,[switch]$Raw) {
         Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
         $Passed=$true
-        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -PathSamples $Samples -RayTracing -CaptureFrame 343 -FlatControl:$Flat }
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -PathSamples $Samples -RayTracing -CaptureFrame 343 -FlatControl:$Flat -RawPath:$Raw }
         catch { $Passed=$false }
         if ($Passed -ne $Expected) { throw "Incorrect ray tracing result for $Body" }
     }
     $Trace="$RayTrace`n$Mesh`n$Still"
     Test-RayLog $Trace $true
     foreach ($Value in 'Ray tracing is enabled','Displaced ray mesh','Displaced offshore mesh','viewmode: PathTracing',
-             'Path async shaders=0','EnableReferenceAtmosphere=1','samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {
+             'Path async shaders=0','PathTracing.Denoiser=1','EnableReferenceAtmosphere=1','samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {
         Test-RayLog ($Trace.Replace($Value,'missing')) $false
     }
     Test-RayLog ($Trace.Replace('seconds=11.433334','seconds=11.399999')) $false
     Test-RayLog "$Trace`nLogRenderer: Ray Tracing PSO is not ready yet, using fallback." $false
     Test-RayLog $Trace $false -Flat
-    Test-RayLog "$RayTrace`n$($Still.Replace('displaced=1','displaced=0'))" $true -Flat
+    $FlatTrace="$($Trace.Replace('displaced=1','displaced=0'))`nWaterLab: Disabled wave displacement on 2 grids"
+    Test-RayLog $FlatTrace $true -Flat
+    Test-RayLog ($FlatTrace.Replace('2 grids','1 grids')) $false -Flat
+    $Unfiltered=$Trace.Replace('Denoiser=1','Denoiser=0')
+    Test-RayLog $Unfiltered $false -Raw
+    Test-RayLog $Unfiltered $false
+    $Checked="$Unfiltered`nLogRHI: FValidationRHI on, intercepting D3D12 RHI!"
+    Test-RayLog $Checked $true -Raw
+    Test-RayLog "$Checked`nLogRHI: Error: RHI validation failed for resource" $false -Raw
     Test-RayLog "$RayTrace`n$Mesh" $false 0
     Test-RayLog "$($RayTrace.Replace('HardwareRayTracing=0','HardwareRayTracing=1'))`n$Mesh" $true 0
     Write-Output 'Graphics log checks passed'

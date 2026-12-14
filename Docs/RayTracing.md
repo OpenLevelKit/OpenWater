@@ -12,6 +12,7 @@ Run from the repository root. The first command builds WaterLab. Click **Detail*
 ./Tools/creek.ps1 Play -Scene Shore -RayTracing
 ./Tools/creek.ps1 Capture -Scene Shore -Frame 343 -RayTracing -SkipBuild
 ./Tools/creek.ps1 Capture -Scene Shore -Frame 343 -PathSamples 96 -SkipBuild
+./Tools/creek.ps1 Capture -Scene Shore -Frame 343 -PathSamples 96 -RawPath -SkipBuild
 ./Tools/creek.ps1 Capture -Scene Shore -Frame 343 -Underwater -PathSamples 96 -SkipBuild
 python Tools/validate.py --suite rays --skip-build
 Start-Process ./build/Shore/RayTracing/index.html
@@ -25,21 +26,23 @@ Start-Process ./build/Shore/RayTracing/index.html
 
 The GPU writes height and currents into the same textures the water material already reads. A procedural mesh can appear displaced in rasterization and still present a flat sheet to a ray. OpenWater builds a transient conventional static mesh with full-precision UVs, marks its movable component for world position offset in ray tracing before registration and binds the existing dynamic material. The offshore mesh uses the same technique. The ray geometry follows the field and the short wind waves without copying the grid to the CPU. Nanite remains available on the surrounding terrain props and trees.
 
+The bed, falling sheets, spray and sample launch use the same buffer builder. Static parts skip ray displacement. Moving parts preserve the two UV sets, seed colors and tangent basis used by their materials. The procedural root keeps the sections for switching back and suppresses its draw proxy. This prevents duplicate draws and avoids the procedural index buffer state errors seen in UE 5.9 with D3D12 validation. The component tag `OpenWater.Surface` identifies the water grids separately from the bed and effects.
+
 Use [ControlWater](Automation.md) with `resident`, followed by `ray_mesh`. Check `stats.bRayTracingSurface`. Use `procedural` to switch back. Blueprint exposes **Set Ray Tracing Surface**. A missing resident field, unavailable hardware or disabled static mesh WPO returns false. The mesh is created once per activation. Activate during setup, away from time-critical gameplay.
 
 The path-traced shader increases scattering with the square of the local foam amount. `PathFoamScatter` defaults to 0.045 per centimetre. A 5 mm transition reduces the mirror-like step at the outer edge of a film of water. These are appearance approximations. They do not move mass, resolve bubbles in 3D or replace a simulation of an overturning wave.
 
 ## How to verify it
 
-The optional `rays` suite runs native engine and MCP tests, renders 23 images at 1920 × 1080 from seven cameras and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`.
+The optional `rays` suite runs native engine and MCP tests, renders 24 images at 1920 × 1080 from seven cameras and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`.
 
-- The beach view compares standard Lumen, hardware Lumen, path tracing and two controls. `-FlatControl` keeps the material and field but leaves the ray geometry undisplaced. Frame 247 changes wave phase. The bank and sky should stay fixed in both controls.
+- The beach view compares standard Lumen, hardware Lumen, path tracing and three controls. `-RawPath` skips denoising. `-FlatControl` disables ray displacement on both tagged grids after the wave has advanced. It preserves the materials, field and auxiliary geometry. Frame 247 changes wave phase. The bank and sky should stay fixed in both controls.
 - The waterline view shows how the three renderers treat the submerged rock. The sky lights and reflection paths differ. Compare geometry and motion separately from tone.
 - Sunset, Driftwood Inlet, Forest Creek, Fern Falls and the Survey Launch buoy each compare all three modes. Look through the water at lit gravel, into the shade beneath the shelf, and along the foam trailing the wake. The suite checks the water color and, for the forest and sunset, contrast and exposure.
 - Check the actual path sample count in the renderer, the frozen solver schedule and both ray meshes. The offline capture forces synchronous shader and ray pipeline compilation. A cold shader test rendered the default checkerboard despite reaching 96 samples. The suite checks the water color in every frame, including the controls.
 - A failure to trace the offshore waves, a dry crest or a bright discontinuity across the wet sand fails the image test. The tests are specific to this clear-water shot.
 
-On UE 5.9.0-61469031, Windows, desktop GPU, D3D12 SM6, the frame 343 beach crest changed by about 24 levels out of 255 against the flat control and 38 against the earlier wave. Offshore changes were about 25 and 15. The fixed bank changed by less than one level. The wet-sand edge test fell from 21 to about 5.5 levels. The wave measurements use differences in area-averaged RGB. The sand edge uses native-resolution luminance. They test sensitivity to the correct changes.
+On UE 5.9.0-61469031, Windows, desktop GPU, D3D12 SM6, the frame 343 beach crest changed by about 24 levels out of 255 against the flat control and 38 against the earlier wave. Offshore changes were about 25 and 15. The fixed bank changed by less than one level. Comparing the denoised image with the raw samples, all five test regions stayed within one level on average. The wet-sand edge test fell from 21 to about 5.5 levels. The wave measurements use differences in area-averaged RGB. The sand edge uses native-resolution luminance. They test sensitivity to the correct changes.
 
 At frame 135 of Forest Creek, replacing the forest skylight with the reference atmosphere darkened the gravel below the water to 65 of 255 on average. The forest preset gave 125. The green channel standard deviation was about 26 in both views.
 
@@ -47,12 +50,14 @@ A separate development control compared the ray mesh with a mesh constructed fro
 
 ## Cost and limits
 
-On the machine above, a 384 × 288 Tidepool Cove launch spent 6.4 ms constructing the field mesh and 4.2 ms constructing the offshore mesh. Building the same grids through a mesh description took 254 and 184 ms in a comparison launch. The direct builder writes one indexed LOD with the existing tangents and UVs. At frame 343, 96 samples, the two path-traced images matched pixel for pixel. Hardware Lumen differed by 0.23 levels per channel on average across the frame. Those timings are game-thread setup costs only. Ray geometry also costs memory and GPU time as the surface changes. Profile on the target machine.
+On the machine above, a 384 × 288 Tidepool Cove launch spent 8.9 ms constructing the field and bed and 3.8 ms constructing the offshore surface. Offshore bed setup is outside that timer. In a comparison with the bed unchanged, the two surface meshes took 6.4 and 4.2 ms using the direct builder and 254 and 184 ms using mesh descriptions. The direct builder writes one indexed LOD with the existing tangents and UVs. At frame 343, 96 samples, the two path-traced images matched pixel for pixel. Hardware Lumen differed by 0.23 levels per channel on average across the frame. Those timings are game-thread setup costs only. Ray geometry also costs memory and GPU time as the surface changes. Profile on the target machine.
 
 ```powershell
 ./Tools/creek.ps1 Profile -Scene Shore -RayTracing -Widths 384 -Runs 3 -SkipBuild
 ```
 
 The log checks the active mode. Each JSON records the ray surface and hardware Lumen flags. Keep the renderer, resolution, camera and quality settings fixed for regression comparisons. The path tracer waits for the renderer and reads sample counts on the render thread. This synchronization occurs only during still capture.
+
+Hardware Lumen stills and `-RawPath` stills run with D3D12 RHI validation. In this engine build, enabling validation on denoised stills also reported texture state errors inside the path tracer's spatial denoising pass. The errors occurred with both the default NNE and the optional OIDN backend. The suite checks denoised output against a validated 96-sample raw still. It does not validate the denoiser's internal resource transitions.
 
 Test your project's ray culling distances, geometry budgets, fallback meshes, sky, transparent objects, moving particles and underwater camera separately. The controls here do not qualify every combination of translucency or off-screen geometry, nor other platforms, packaged DXR games or movie rendering.

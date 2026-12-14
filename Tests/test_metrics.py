@@ -21,7 +21,7 @@ from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
 from check_portable import check as check_portable
-from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, film_edge, check_material, comparison_views
+from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
 from check_ripples import SUNSET_FRAMES, check as check_ripples, check_sunset, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -52,6 +52,7 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("-RayTracing",optional["dxr-tests"])
         self.assertIn("-RayTracing",optional["dxr-mcp"])
         self.assertIn("-FlatControl",optional["dxr-flat"])
+        self.assertIn("-RawPath",optional["dxr-raw"])
         self.assertIn("-Underwater",optional["dxr-waterline-path"])
         self.assertIn("-PathSamples",optional["dxr-beach-path"])
         self.assertNotIn("-RayTracing",optional["dxr-beach-lumen"])
@@ -61,7 +62,7 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("../../Survey/RayTracing/Buoy/Frame90/Path96",RAY_CAMERAS["buoy"].files())
         views = comparison_views()["views"]
         self.assertEqual(len(views),7)
-        self.assertEqual(sum(1+len(view["modes"]) for view in views),23)
+        self.assertEqual(sum(1+len(view["modes"]) for view in views),24)
 
     def test_failed_job_stops_suite(self):
         steps = [("ok", [sys.executable, "-c", "print(5)"]),
@@ -92,6 +93,9 @@ class CaptureTests(unittest.TestCase):
                        foam=bytes([218]*6+[130]*54))
         flat = dict(example, water=rgb(30,110,140), offshore=rgb(30,100,115))
         old = dict(example, water=rgb(25,110,120), offshore=rgb(10,80,75))
+        self.assertEqual(compare_raw(example,dict(example,water=rgb(11,89,121)))["water"],1)
+        with self.assertRaisesRegex(ValueError,"against raw"):
+            compare_raw(example,flat)
         self.assertEqual(ray_compare(example,flat,old)["bright_foam_fraction"],.1)
         for bad in (example, dict(old,offshore=example["offshore"]),
                     dict(flat,sky=rgb(0,0,0)), dict(flat,bank=rgb(0,0,0))):
