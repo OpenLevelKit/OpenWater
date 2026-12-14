@@ -79,6 +79,7 @@ public:
     int width = 0, height = 0;
     float dx = 0, drag = 0.9f;
     double time = 0, initial = 0, added = 0, removed = 0;
+    float outletReserve = 0; // Incoming volume below one float increment, in cell depths.
     bool broken = false;
     Scene scene = Scene::Sink;
     WaveMaker waves;
@@ -92,7 +93,7 @@ public:
 
     double Volume() const
     {
-        double sum = breakers.AirDepth();
+        double sum = breakers.AirDepth()+double(outletReserve);
         for (const Cell& c : cells) sum += c.h;
         return sum * dx * dx;
     }
@@ -112,6 +113,7 @@ public:
         dx = (sink ? 1.6f : 16.f) / width;
         drag = sink ? 1.4f : 0.25f;
         time = added = removed = 0;
+        outletReserve = 0;
         broken = false;
         cells.assign(width * height, {});
         scratch.resize(cells.size());

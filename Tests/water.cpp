@@ -1,4 +1,5 @@
 #include "OpenWaterGrid.h"
+#include "OpenWaterOutlet.h"
 #include "OpenWaterCheckpoint.h"
 #include "OpenWaterBuoyancy.h"
 #include "OpenWaterTrace.h"
@@ -82,6 +83,90 @@ static void run(Scene scene, int n, int frames, const char* dump, bool test)
 }
 
 // Ritter's frictionless dry-bed dam break, before either signal reaches a wall.
+static void outlets()
+{
+    auto tank=[](int width,float pitch,Cell fill)
+    {
+        Grid g;
+        g.Reset(Scene::Custom,width);
+        g.dx=pitch;
+        std::fill(g.cells.begin(),g.cells.end(),fill);
+        g.initial=g.Volume();
+        return g;
+    };
+
+    // Four equal columns centred on the aperture. With lateral transport
+    // held off, sqrt(head) must fall linearly down to a nonzero sill.
+    auto a=tank(32,.125f,{.5f,.25f,-.10f,5000});
+    auto b=tank(47,.04f,{.09f,.02f,-.01f,-1700});
+    Outlet p{.5f,.5f,.4f,.65f,5000.125f,.1f,.61f};
+    const int centre=16+12*32;
+    const double area=4*.125*.125, hole=.01*3.141592653589793/4;
+    const double empty=2*area*std::sqrt(.375)/(.61*hole*std::sqrt(2*9.81));
+    for (int i=1;i<=300;++i)
+    {
+        check(DrainInto(a,b,p,1.f/60),"open outlet");
+        const double ratio=std::max(0.,1-i/(60*empty));
+        const double height=.125+.375*ratio*ratio;
+        const auto c=a.cells[centre];
+        check(std::abs(c.h-height)<1.e-6 && c.h>=.125f,"analytic drain and sill");
+        check(std::abs(c.qx/c.h-.5)<1.e-5 && std::abs(c.qy/c.h+.2)<1.e-5,"source speed");
+        check(std::abs((a.initial-a.Volume())-area*(.5-height))<1.e-7,"analytic delivery");
+        check(a.removed==b.added && std::abs(b.Volume()-b.initial-a.removed)<1.e-8,"dual ledger");
+    }
+    check(a.cells[centre].h==.125f && a.removed==.0234375,"stop at raised lip");
+    for (auto c:b.cells) check(c.qx==.02f && c.qy==-.01f,"vertical arrival conserves horizontal discharge");
+    for (auto bad : {Outlet{-1},Outlet{.5f,1.1f},Outlet{.2f,.3f,NAN},Outlet{.2f,.3f,1,2},
+                     Outlet{.5f,.5f,.5f,.5f,INFINITY},Outlet{.5f,.5f,.5f,.5f,0,0},
+                     Outlet{.5f,.5f,.5f,.5f,0,1},Outlet{.5f,.5f,.5f,.5f,0,.02f,1.1f}})
+        check(!DrainInto(a,b,bad,.5f),"invalid opening");
+    check(!DrainInto(a,b,p,NAN) && !DrainInto(a,b,p,0) && !DrainInto(a,a,p,.01f) &&
+          a.removed==.0234375 && b.added==a.removed,"invalid step or same domain");
+    std::printf("outlet: four columns at 5000 m  %.6f L  empty at %.5f s\n",a.removed*1000,empty);
+
+    // This 0.8 mm trickle used to lose all 4.07 mL at a coarser receiver.
+    a=tank(32,.01f,{.1f,0,0,0});
+    b=tank(32,.25f,{1,0,0,0});
+    p={.51f,.46f,.47f,.45f,0,.0008f};
+    for (int i=0;i<600;++i)
+    {
+        check(DrainInto(a,b,p,1.f/60),"fine to coarse");
+        check(b.outletReserve>=0 && b.outletReserve<=1.2e-7f,"sub-cell reserve bound");
+        if (i==0)
+        {
+            auto bytes=Checkpoint::Encode(b);
+            Grid copy;
+            Checkpoint::Levels levels;
+            check(b.outletReserve>0 && Checkpoint::Decode(bytes,copy,levels) &&
+                  copy.outletReserve==b.outletReserve,"save pending drops");
+            b=std::move(copy);
+        }
+    }
+    const double drawn=a.initial-a.Volume(), received=b.Volume()-b.initial;
+    check(drawn>4.e-6 && drawn<4.1e-6 && std::abs(drawn-received)<1.e-11 &&
+          received-b.outletReserve*b.dx*b.dx>4.e-6,"receiver really gets trickle");
+    std::printf("outlet: fine to coarse  %.7f mL  received %.7f mL  pending %.6f mL\n",
+                drawn*1.e6,received*1.e6,b.outletReserve*b.dx*b.dx*1.e6);
+
+    // Unequal grids and clipped footprints. Run both shallow-water solvers
+    // with a dry receiving floor until a wet front passes the marked cell.
+    a.Reset(Scene::Sink,64);
+    b=tank(65,.0375f,{});
+    p={.5f,.5f,0,1,-1,.06f};
+    for (int i=0;i<90;++i)
+    {
+        check(DrainInto(a,b,p,1.f/60),"sink to floor");
+        a.Advance(1./60);
+        b.Advance(1./60);
+        check(std::abs(a.initial-a.Volume()-b.Volume())<a.initial*1.e-5 &&
+              a.removed==b.added && a.added==0 && b.removed==0,"coupled volume");
+    }
+    check(a.removed>.001 && b.cells[(b.height-4)*b.width+4].h>SurfaceDepth,"drain wets floor");
+    for (auto c:b.cells) check(std::isfinite(c.h) && c.h>=0,"no negative or invalid depth");
+    std::printf("outlet: sink over floor  transferred %.5f L  balance %.8g L\n",
+                a.removed*1000,(a.Volume()+b.Volume()-a.initial)*1000);
+}
+
 static void checkpoints()
 {
     using namespace OpenWater::Checkpoint;
@@ -840,12 +925,12 @@ static void checkpointBench(int width)
         const auto restored=Clock::now();
         save[i]=Ms(encoded-start).count();
         load[i]=Ms(restored-encoded).count();
-        check(bytes.size()==MaximumBytes(width) && Encode(dst,levels)==bytes,"benchmark round trip");
+        check(bytes.size()==Detail::PacketSize(width,true) && Encode(dst,levels)==bytes,"benchmark round trip");
     }
     std::sort(save.begin(),save.end());
     std::sort(load.begin(),load.end());
     std::printf("%d x %d  %zu bytes  median encode %.3f ms  decode %.3f ms\n",
-                width,src.height,MaximumBytes(width),save[5],load[5]);
+                width,src.height,Detail::PacketSize(width,true),save[5],load[5]);
 }
 
 int main(int argc, char** argv)
@@ -863,6 +948,7 @@ int main(int argc, char** argv)
         surfaceTraces();
         buoyancy();
         checkpoints();
+        outlets();
         convergence();
         impulse();
         breakers();

@@ -21,13 +21,13 @@ namespace Detail
 {
 constexpr uint32_t Magic=0x5043574f; // OWCP
 constexpr uint32_t Version=1;
-constexpr uint32_t Broken=1, Open=2, Flying=4, Emitting=8;
+constexpr uint32_t Broken=1, Open=2, Flying=4, Emitting=8, Reserve=16;
 constexpr size_t FixedBytes=192;
 
-constexpr size_t PacketSize(size_t width,bool slots)
+constexpr size_t PacketSize(size_t width,bool slots,bool reserve=false)
 {
     const size_t height=width*3/4;
-    return FixedBytes+20*width*height+(slots ? 16*(width/2)*(height/2) : 0);
+    return FixedBytes+20*width*height+(slots ? 16*(width/2)*(height/2) : 0)+(reserve ? 4 : 0);
 }
 
 // Slice eight adjacent bytes at once. No alignment or host byte-order assumption.
@@ -125,6 +125,7 @@ void Field(IO& io,G& g)
 
 inline bool ValidField(const Grid& g)
 {
+    if (!(g.outletReserve>=0 && g.outletReserve<=.125f)) return false;
     for (size_t i=0;i<g.cells.size();++i)
     {
         const Cell& c=g.cells[i];
@@ -145,7 +146,7 @@ inline bool ValidField(const Grid& g)
 
 constexpr size_t MaximumBytes(size_t maxWidth=1024)
 {
-    return Detail::PacketSize(maxWidth,true);
+    return Detail::PacketSize(maxWidth,true,true);
 }
 
 inline std::vector<uint8_t> Encode(const Grid& g,Levels levels={})
@@ -156,13 +157,15 @@ inline std::vector<uint8_t> Encode(const Grid& g,Levels levels={})
         g.cells.size()!=size_t(g.width*g.height) || g.rates.size()!=g.cells.size() ||
         (flight && g.breakers.slots.size()!=size_t((g.width/2)*(g.height/2))) ||
         (!flight && g.breakers.emitting) || !ValidField(g)) return {};
-    std::vector<uint8_t> data(PacketSize(g.width,flight));
+    const bool held=g.outletReserve>0;
+    std::vector<uint8_t> data(PacketSize(g.width,flight,held));
     Writer out{data};
     uint32_t flags=(g.broken ? Broken:0u)|(g.ocean.open ? Open:0u)|
-                   (flight ? Flying:0u)|(g.breakers.emitting ? Emitting:0u);
+                   (flight ? Flying:0u)|(g.breakers.emitting ? Emitting:0u)|(held ? Reserve:0u);
     out(Magic,Version,uint32_t(g.width),uint32_t(g.scene),flags);
     if (!Settings(out,g,levels)) return {};
     Field(out,g);
+    if (held) out(g.outletReserve);
     if (!out.valid || out.bytes.size()!=4) return {};
     out(Checksum(std::span<const uint8_t>(data).first(data.size()-4)));
     return data;
@@ -180,9 +183,10 @@ inline bool Decode(std::span<const uint8_t> bytes,Grid& destination,Levels& leve
     uint32_t magic=0,version=0,width=0,scene=0,flags=0;
     in(magic,version,width,scene,flags);
     if (magic!=Magic || version!=Version || width<16 || width>1024 || int(width)>maxWidth ||
-        scene>uint32_t(Scene::Custom) || flags>15 || ((flags&Emitting) && !(flags&Flying))) return false;
+        scene>uint32_t(Scene::Custom) || flags>31 || ((flags&Emitting) && !(flags&Flying))) return false;
     // Check dimensions before allocating any arrays, including the scratch grid.
-    if (bytes.size()!=PacketSize(width,(flags&Flying)!=0) || crc!=Checksum(bytes.first(bytes.size()-4))) return false;
+    if (bytes.size()!=PacketSize(width,(flags&Flying)!=0,(flags&Reserve)!=0) ||
+        crc!=Checksum(bytes.first(bytes.size()-4))) return false;
     Grid g;
     // Allocate an empty bed. The packet already contains the evolved terrain.
     g.Reset(Scene::Custom,int(width));
@@ -204,6 +208,7 @@ inline bool Decode(std::span<const uint8_t> bytes,Grid& destination,Levels& leve
         g.breakers.emitting=(flags&Emitting)!=0;
     }
     Field(in,g);
+    if (flags&Reserve) in(g.outletReserve);
     if (!in.valid || !in.bytes.empty() || !ValidField(g)) return false;
     destination=std::move(g);
     levels=info;

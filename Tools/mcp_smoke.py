@@ -420,7 +420,7 @@ try:
     packet.write_bytes(changed[:-1])
     rejected("LoadWaterCheckpoint","Invalid",slot=slot)
     with packet.open("wb") as stream:
-        stream.truncate(4718785)
+        stream.truncate(512*384*24+192+4+1)  # One byte beyond a full grid, jets and drain reserve.
     rejected("LoadWaterCheckpoint","oversized",slot=slot)
     assert water("InspectWater",id=key,u=.5,v=.5)["width"]==32
     packet.write_bytes(changed)
