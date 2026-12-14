@@ -95,6 +95,26 @@ The test measures 29 consecutive native 1920 × 1080 frames. It subtracts two Ga
 
 These are matched Windows UE 5.9.0 renders with D3D12 SM6, software Lumen, Nanite scenery, 200% TSR history, a 384 × 288 resident grid and a high-end desktop GPU. The mean limits are 0.50 and 0.38 and the single-frame limits are 0.64 and 0.53. Contrast must stay within 5–18 levels in each frame and average at least 8. The median absolute change in contrast must reach 0.04. Measurements use the uncompressed frames from the two loops. The original sequence first fails at frame 253. Inspect the motion too. A trial with a shared phase distortion broke up the diamonds but produced curved stripes.
 
+### Cost of the wind change
+
+We profiled the two sets of five water materials and their shared wind shader from `cc2e431` (A) and `e9a2736` (B) in one WaterLab build. Each view ran in order A B B A B A A B. Each run measured 240 frames after 100 warm-up frames. All 24 runs advanced the full 12.167 s requested. The GPU ran the first-order solver at 384 × 288 with 6.25 cm cells on a 24 × 18 m domain.
+
+These are Windows UE 5.9.0 build 61469031 results on a high-end desktop GPU, D3D12 SM6, software Lumen and Nanite scenery. Input and output were 1920 × 1080 with fixed 100% screen percentage and 200% TSR history. Entries give median / p95 in milliseconds, taking the median of each statistic over four launches. The GPU frame includes the rest of the scene. The underwater timer includes all post-processing.
+
+| Cove view and measured pass | A pass | B pass | A GPU frame | B GPU frame |
+| --- | ---: | ---: | ---: | ---: |
+| Sunset breaker, Single Layer Water | 0.3752 / 0.4101 | 0.3754 / 0.4109 | 4.1676 / 6.0881 | 4.1558 / 6.0909 |
+| 65 cm underwater, post-processing | 0.1807 / 0.1859 | 0.1832 / 0.1881 | 4.6524 / 5.6266 | 4.8903 / 5.6596 |
+| Daylight, projected sunlight | 0.0690 / 1.2186 | 0.0701 / 0.6021 | 5.2704 / 6.5434 | 5.1964 / 6.6130 |
+
+The median cost of the breaking-wave water pass changed by 0.0002 ms. Underwater post-processing rose by 0.0025 ms and the median GPU frame there rose by 0.238 ms. Solver medians across these views stayed between 0.0435 and 0.0437 ms. Projected sunlight had large spikes in both versions. It took over 0.3 ms in 54 of 960 frames with straight crests and 66 of 960 with curved crests. The lower median of the four p95s hides that increase in frequency. The runs do not establish a consistent whole-frame speedup.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -Breakers -Sunset -Camera 1 -Widths 384 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM -65 -Widths 384 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Caustics -Widths 384 -SkipBuild
+```
+
 ## Check the Windows build
 
 Run `python Tools/validate.py --suite distribution` to build, stage and check the Windows game. To test a game already staged by `./Tools/standalone.ps1`, run these commands at the repository root. The frames go in a separate `Packaged` folder. Each capture requires a fresh sequence and checks the game's log for the rendering and simulation settings.
@@ -108,7 +128,7 @@ python Tools/check_ripples.py --crest build/Shore/Packaged/Breakers/Samples
 python Tools/check_ripples.py --sunset build/Shore/Packaged/Breakers/Samples
 ```
 
-In the Win64 Development game with the settings above, the first frame measured 54 aligned rows. The first 30 averaged 64.23 and reached 93. The next 56 averaged 69.27 and reached 113. The sunset crest averaged 0.354 and 0.294 along the two diagonals with 9.41 levels of RMS contrast. The five later views peaked at a correlation of 0.272. The same limits apply in the editor and game.
+In the Win64 Development game with the settings above, the first frame measured 54 aligned rows. The first 30 averaged 64.23 and reached 93. The next 56 averaged 69.27 and reached 113. The sunset crest averaged 0.354 and 0.294 along the two diagonals with 9.41 levels of RMS contrast. The five later views averaged a correlation of 0.272 and peaked at 0.327. The same limits apply in the editor and game.
 
 ## Watch a wave pass the lens
 
@@ -184,7 +204,7 @@ python Tools/check_falls.py --foam build/Falls/Samples
 | 400 | 150 | 0 | 0 | 46.81 / 42.20 |
 | 421 | 62 | 0 | 3 | 52.02 / 45.93 |
 
-The [foam comparison](../Tools/compare.html) plays reel frames 360 through 479. Its control uses the pool material from revision `807359f` in an isolated copy of the same WaterLab build. Over these 120 frames the mean count fell from 43.33 to 6.64. A total of 29 frames exceeded 80 aligned points in the control and none did in the revision. The camera passes a fern at the beginning, and the dense raft leaves the sample area towards the end. Contrast fell below 30 in both clips during the shot. The original three-frame test above uses times when the raft is visible.
+The [foam comparison](../Tools/compare.html#foam) plays reel frames 360 through 479. Its control uses the pool material from revision `807359f` in an isolated copy of the same WaterLab build. Over these 120 frames the mean count fell from 43.33 to 6.64. A total of 29 frames exceeded 80 aligned points in the control and none did in the revision. The camera passes a fern at the beginning, and the dense raft leaves the sample area towards the end. Contrast fell below 30 in both clips during the shot. The original three-frame test above uses times when the raft is visible.
 
 Run the full four seconds with the appearance suite or check this shot on its own.
 
