@@ -452,6 +452,16 @@ source,dest = [water("ControlWater",id=i,action="sync")["stats"] for i in (first
 assert source["removedLitres"]>.05 and abs(source["removedLitres"]-dest["addedLitres"])<1.e-5
 assert source["seconds"]==dest["seconds"]==0
 assert water("InspectWater",id=second,u=.75,v=.5)["depthMetres"]>0
+for step,coefficient in enumerate((.61,0),1):
+    previous=source["removedLitres"]
+    water("DrainWaterTo",id=first,receiverId=second,advanceSlices=4,dischargeCoefficient=coefficient,**outlet)
+    source,dest = [water("ControlWater",id=i,action="sync")["stats"] for i in (first,second)]
+    assert max(abs(s["seconds"]-step*.02) for s in (source,dest))<1.e-6
+    assert abs(source["removedLitres"]-dest["addedLitres"])<1.e-5
+    if coefficient:
+        assert source["removedLitres"]>previous
+    else:
+        assert abs(source["removedLitres"]-previous)<1.e-6
 for i in (first,second):
     water("ControlWater",id=i,action="portable")
 portable = water("DrainWaterTo",id=first,receiverId=second,**outlet)

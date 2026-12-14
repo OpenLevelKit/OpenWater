@@ -523,13 +523,13 @@ FWaterReport UOpenWaterToolset::SetWaveMaker(const FString& Id,float PeakAcceler
 }
 
 FWaterReport UOpenWaterToolset::DrainWaterTo(const FString& Id,const FString& ReceiverId,FVector2D InletUV,FVector2D ExitUV,
-    float Seconds,float SillMetres,float DiameterMetres,float DischargeCoefficient)
+    float Seconds,float SillMetres,float DiameterMetres,float DischargeCoefficient,int32 AdvanceSlices)
 {
     auto* Source=FindWater(Id);
     auto* Target=FindWater(ReceiverId);
     if (!Source || !Target || Source==Target) return Failure(TEXT("Choose two distinct domains from ListWater."));
-    if (!Source->DrainWaterTo(Target,InletUV,ExitUV,Seconds,SillMetres,DiameterMetres,DischargeCoefficient))
-        return Failure(TEXT("Check matching CPU or resident modes, UVs, 0 < seconds and coefficient <= 1, and a positive diameter up to 16 cells on both grids."));
+    if (!Source->DrainWaterTo(Target,InletUV,ExitUV,Seconds,SillMetres,DiameterMetres,DischargeCoefficient,AdvanceSlices))
+        return Failure(TEXT("Check matching CPU or resident modes, UVs, 0 < seconds and coefficient <= 1, diameter up to 16 cells. AdvanceSlices 1..16 requires resident mode and allows a closed valve (coefficient 0)."));
     return Report(Source,float(InletUV.X),float(InletUV.Y));
 }
 

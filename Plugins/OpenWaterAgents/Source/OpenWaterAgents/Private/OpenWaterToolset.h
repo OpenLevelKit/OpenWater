@@ -229,11 +229,13 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport PaintFlow(const FString& Id, float U, float V, float Radius, float MetresPerSecond);
 
-    /** Drain from Id into ReceiverId for one interval without stepping either domain. Use two CPU or two resident fields.
+    /** Drain from Id into ReceiverId for one interval on two CPU or two resident fields.
+     *  Leave AdvanceSlices at 0 for transfer only. Set 1..16 to step both resident solvers in equal slices.
+     *  Use paused actors for manual stepping. Zero coefficient closes the valve in this mode.
      *  InletUV and ExitUV are normalized. SillMetres uses local Z in the sender. Returns the sender's report. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport DrainWaterTo(const FString& Id,const FString& ReceiverId,FVector2D InletUV,FVector2D ExitUV,
-        float Seconds,float SillMetres,float DiameterMetres=.04f,float DischargeCoefficient=.61f);
+        float Seconds,float SillMetres,float DiameterMetres=.04f,float DischargeCoefficient=.61f,int32 AdvanceSlices=0);
 
     /** Set the play backend and preview tint. Unsupported GPU targets fall back to CPU. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
