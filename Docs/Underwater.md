@@ -86,6 +86,30 @@ The [regression](../Tools/check_dive.py) reduces each frame to 320 × 180, takes
 
 With the same GPU and resolution, camera 65 cm below the surface, the updated crossing shader ran eight times in ABBA BAAB order. A used `-NoBed` and B used the 1.54 m sand tile. Virtual shadows were active with [non-Nanite HZB disabled](Rendering.md#shadow-diagnostics). The median of the four 240-frame medians for the whole post-processing stage was 0.1561 ms with ambient light and 0.1580 ms with sand. The median of run p95s was 0.1737 and 0.4562 ms respectively. Total GPU run medians varied from 3.57 to 6.79 ms and the solver p95 also varied widely (0.046 to 1.54 ms) on the shared workstation. The profiles do not establish a reliable whole-frame cost.
 
+### Looking through the next wave
+
+From underwater, a ray can briefly enter the air and hit the front of a second wave. When the eight search samples skipped the air gap, the underwater pass treated the second wave as an opaque object. The result was a bright horizontal sliver. Narrowing the transition and matching the local mesh triangles both left that sliver in place.
+
+On a desktop deferred renderer, when the search misses and the scene depth lies inside the domain, the shader checks the [Single Layer Water shading model](https://dev.epicgames.com/documentation/unreal-engine/single-layer-water-shading-model-in-unreal-engine) at that pixel. If the pixel is water it uses the interface branch and the visible depth as an upper bound on the path. This fixes the classification. The exact position of a crossing between samples is still an estimate. Forward and mobile renderers keep the original traversal.
+
+Run the moving checks separately with FFmpeg after building WaterLab.
+
+```powershell
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345,419,420
+python Tools/check_dive.py --reel
+```
+
+At 320 × 180, the test reads a 124 × 17 region starting at (26, 92) in the sunset ascent. It checks contrast and absorption and allows up to 30 samples with green above 140. Frames 419 and 420 initially had 221 and 420 bright samples. Both had zero with the shading check. The full film and the sampled sequence use the same camera path, wave history and 30 fps clock.
+
+For this change we profiled the rolling cove on Windows, D3D12 SM6, UE 5.9.0 build 61469031, desktop GPU. The grid was 384 × 288 at native 1920 × 1080, TSR history 200%. Each cell lists the median of three run medians and the median of their p95 values, in milliseconds. Each run measured 240 frames after 100 warm-up frames. We reversed the build order on the second pair.
+
+| Eye height | Post-processing before | Post-processing after | GPU frame before | GPU frame after |
+| --- | ---: | ---: | ---: | ---: |
+| Waterline | 0.1631 / 0.1806 | 0.1679 / 0.1841 | 3.215 / 4.209 | 3.216 / 4.180 |
+| 65 cm underwater | 0.1670 / 0.1724 | 0.1733 / 0.1797 | 2.984 / 3.911 | 2.988 / 4.123 |
+
+These post-processing numbers include the engine's other effects. The larger change in submerged whole-frame p95 cannot be attributed solely to this shader.
+
 ## Limits
 
 Transmission and the primary reflection use the visible screen. The optional bed tile cannot reproduce hidden rocks, shadows or overhangs. Hidden geometry, offscreen detail and some silhouettes can smear or disappear, particularly on steep crests. Rays can skip thin features between samples. Distant wind displacement is approximated during traversal. The effect treats a ray leaving the domain underwater as deep water. It does not simulate the offshore mesh or combine overlapping water domains. Ambient lighting and caustics are approximations. A single height per cell cannot represent a pocket of air under an overturning wave.
