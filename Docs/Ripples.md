@@ -193,17 +193,37 @@ The test requires a fraction between 0.18 and 0.49, variation in the darker area
 
 ### Resident GPU water
 
-Check the bright water just below the hull in Survey Launch, camera 0, frame 90. The [daylight check](../Tools/check_render.py) uses the same patch and direction score as the CPU test below. It covers the normal view and three controls with wind, hull pressure or spray disabled individually. Inspect `highlights` in `build/Survey/appearance.json` or `build/Survey/Vulkan/appearance.json`.
+[Drag across the sunlight](../Tools/compare.html#sun) just below the hull in Survey Launch. Play the clip to watch the wake cross the bright patch. The earlier ripples passed the still check at frame 90 but the highlights lined up in 48 of the next 119 frames. The [motion test](../Tools/check_ripples.py) follows all four seconds at 30 fps.
+
+```powershell
+./Tools/creek.ps1 Capture -Scene Survey -Frame 90 -ClipFrames 120 -SkipBuild
+python Tools/check_ripples.py --glare
+./Tools/creek.ps1 Capture -Scene Survey -Frame 90 -ClipFrames 120 -Vulkan -SkipBuild
+python Tools/check_ripples.py --glare build/Survey/Vulkan/Frame90/Clip120
+```
+
+The patch uses the same direction score as the CPU test below. Lower scores mean less alignment along pairs of perpendicular axes. The controls keep the wake, projection and camera fixed. **First 48-wave model** uses the earliest directions with the current projection. **Earlier ripples** uses the shader from `8d2420a`. Columns for detail and contrast are means over 120 frames at native 1920 × 1080 with Lumen, Windows UE 5.9.0, desktop GPU.
+
+| Directions | Mean score | Peak score | Frames above 0.24 | Detail | Contrast |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| First 48-wave model, D3D12 SM6 | 0.2093 | 0.3456 | 26 | 7.36 | 49.59 |
+| Earlier ripples, D3D12 SM6 | 0.2326 | 0.3227 | 48 | 7.42 | 49.81 |
+| Revised, D3D12 SM6 | 0.1158 | 0.1859 | 0 | 7.67 | 48.26 |
+| Revised, Vulkan SM6 | 0.1094 | 0.1920 | 0 | 7.87 | 48.37 |
+
+The shader still uses eight directions in each of six bands. Within a band it advances by 5π/8, visiting each sector once. Between bands it rotates by the golden angle, about 137.5°. Each direction varies by at most 0.109 radians. Increasing the slope amplitudes by 8% kept contrast in the reflected sky at the waterline without extra waves or texture reads. The tests require a mean direction score at most 0.17, detail between 6 and 18, and contrast between 24 and 68. Motion must stay between 2 and 36 levels per frame. Once the wake clears, frames 166–195 also have to pass the CPU motion limit of 20.
+
+The [daylight check](../Tools/check_render.py) still tests camera 0 at frame 90 with wind, hull pressure and spray disabled individually as well as the unmodified shot. Inspect `highlights` in `build/Survey/appearance.json` or `build/Survey/Vulkan/appearance.json`. The rows below compare earlier development stages. Both the projection and temporal antialiasing changed over that period.
 
 | Windows UE 5.9.0, desktop GPU, 1080p | Direction score | Luminance contrast |
 | --- | ---: | ---: |
 | Original surface with TAA, D3D12 SM6 | 0.2531 | 34.32 |
 | First ripple revision with TSR, D3D12 SM6 | 0.3268 | 50.55 |
-| Revised D3D12 SM6 | 0.2263 | 51.85 |
-| Revised Vulkan SM6 | 0.2165 | 51.94 |
-| Revised Win64 Development game, D3D12 SM6 | 0.2148 | 51.80 |
+| Before the motion test, D3D12 SM6 | 0.2263 | 51.85 |
+| Before the motion test, Vulkan SM6 | 0.2165 | 51.94 |
+| Before the motion test, Win64 Development game, D3D12 SM6 | 0.2148 | 51.80 |
 
-Both earlier versions fail the 0.24 limit. The highest score among all eight revised editor views was 0.2282, with hull pressure disabled on Vulkan. These 384 × 288 simulations used Lumen. Multiple changes to the surface and temporal antialiasing separate the original and revised images.
+The first two versions failed the 0.24 limit. On the version just before the motion test, the highest score among all eight editor views was 0.2282, with hull pressure disabled on Vulkan. These 384 × 288 simulations used Lumen.
 
 ### CPU water
 
@@ -420,6 +440,18 @@ We compared the water, offshore and submerged materials from `572e788` and `8d24
 | Survey Launch 384 × 288 | 0.5479 / 0.7932 | 0.5537 / 0.7932 | 3.6165 / 3.9697 | 3.6227 / 4.0718 |
 
 The largest increase in the median Single Layer Water pass was 0.0082 ms in the creek. Its p95 rose by 0.0530 ms. The median solver cost stayed within 0.0003 ms in every view. The 24 runs each completed 12.1667 simulated seconds. For a new GPU, repeat with `./Tools/creek.ps1 Profile -Scene Creek -Widths 192 -SkipBuild`, then change the scene to `Shore -Underwater -EyeCM 0` or `Survey` and the width to 384.
+
+### Cost of redistributing the highlights
+
+We repeated the same 24 runs with the four water materials from `8d2420a` and `bd6ea04`. Each pair gives the median and p95 in milliseconds, aggregated across four launches per version as above. Every run finished on schedule.
+
+| View | Water before | Water after | GPU frame before | GPU frame after |
+| --- | ---: | ---: | ---: | ---: |
+| Forest Creek 192 × 144 | 0.2932 / 0.4832 | 0.2897 / 0.5197 | 4.1849 / 5.2784 | 4.1979 / 5.3109 |
+| Cove waterline 384 × 288 | 0.2268 / 0.3035 | 0.2301 / 0.3040 | 3.2148 / 4.0060 | 3.2180 / 4.0347 |
+| Survey Launch 384 × 288 | 0.5537 / 0.8591 | 0.5558 / 0.8311 | 3.6213 / 4.2409 | 3.6257 / 4.2219 |
+
+The median Single Layer Water pass changed by less than 0.004 ms in every view. Its p95 rose by 0.0365 ms in the creek and fell by 0.0280 ms beside the boat. Variability between launches makes these small differences weak evidence of any speed change.
 
 ## Cost of projected refraction
 
