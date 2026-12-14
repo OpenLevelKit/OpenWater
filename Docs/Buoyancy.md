@@ -34,3 +34,11 @@ CPU sampling uses the current field. Resident sampling batches all supports inde
 [The four checks](../Tools/check_float.py) compare a 20 cm radius sphere in a one-metre tank on the CPU and GPU, then compare a 14.48 kg buoy beside a moving launch with and without hull pressure. The tank is translated and yawed 37°. Its sphere moves onto a dry strip and then outside the domain. A simultaneous public GPU probe must still return one metre.
 
 On Windows UE 5.9.0, desktop GPU, D3D12 SM6, fixed 30 Hz, the tank runs reached a minimum center height of −0.139 m. Both settled within 0.01 mm of half immersion. The paused tank check requires zero latency on every settled sample. In a recorded run beside the launch, four 12 cm supports produced 12.26 cm peak vertical travel and 12.70° peak tilt. Their median sample age was two frames and p95 was three. A run without recording gave 12.06 cm and 13.04° with a median age of three and p95 of four. The pressure-free control stayed within 0.01 mm and 0.01°. [Portable tests](../Tests/water.cpp) also check roll torque, partial immersion, current response and force balance at 30, 60 and 120 Hz. These timings and movements depend on the scenario, device and physics step.
+
+## Profiling four supports
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Survey -Buoy -Widths 384 -Runs 3 -SkipBuild
+```
+
+In three 1920 × 1080 Survey runs on Windows, UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, the game thread spent 0.038 ms (p95 0.052) in the component. The GPU spent 0.0075 ms (p95 0.0158) in `OpenWaterProbes` on active frames. There were 119, 119 and 120 active frames of 240 per run. The 384 × 288 solver measured 0.0379 ms (p95 0.0390). These figures are medians across the runs. They describe the timed component and compute passes only. They exclude the cost of rendering the added scenery and integrating the body in Chaos.

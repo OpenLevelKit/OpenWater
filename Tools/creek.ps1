@@ -16,6 +16,7 @@ param(
     [switch]$Caustics,
     [switch]$Portable,
     [switch]$MobilePreview,
+    [ValidateSet(100,200)][int]$TsrHistory,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [ValidateRange(0,479)][int[]]$SampleFrames,
@@ -71,6 +72,12 @@ try {
     $Bin="$EngineRoot\Engine\Binaries\Win64"
     $Options=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding","-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     . "$PSScriptRoot/render_checks.ps1"
+    if ($TsrHistory) {
+        if ($Portable -or $Action -notin 'Play','Profile','Capture') {
+            throw 'TsrHistory is for desktop Play, Profile and Capture.'
+        }
+        $Options+="-ini:Engine:[SystemSettings]:r.TSR.History.ScreenPercentage=$TsrHistory"
+    }
     if ($Portable) { $Options+='-WaterPortable' }
     if ($MobilePreview) {
         $Options+=@('-d3d11','-FeatureLevelES31','-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
@@ -124,6 +131,7 @@ try {
     }
     if ($Sunset) { $OutputDir+='/Sunset' }
     if ($Waves -ne $DefaultWaves) { $OutputDir+="/$Waves" }
+    if ($TsrHistory) { $OutputDir+="/TSR$TsrHistory" }
     if ($Height -ne 1080) { $OutputDir+="/${Height}p" }
     if ($Action -eq 'Capture') {
         if ($Camera) { $OutputDir+="/Camera$Camera" }
@@ -136,6 +144,7 @@ try {
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView; $Settings.NoBed=$NoBed }
+    if ($TsrHistory) { $Settings.TsrHistory=$TsrHistory }
     if ($Buoy) { $Settings.Buoy=$true }
     if ($Action -eq 'Buoyancy') {
         $Check=@()

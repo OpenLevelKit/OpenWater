@@ -36,6 +36,7 @@ function Assert-WaterLabRender {
         [int]$DiveHeight,
         [switch]$NoView,
         [switch]$NoBed,
+        [int]$TsrHistory,
         [switch]$Buoy,
         [switch]$NoLoad,
         [switch]$NoSpray,
@@ -75,6 +76,8 @@ function Assert-WaterLabRender {
     }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Inlet') { $Checks+='Inlet supply=' }
+    if ($TsrHistory -and ($Trace -notmatch "WaterLab: r\.TSR\.History\.ScreenPercentage=$TsrHistory(\.0+)?\s" -or
+        $Trace -notmatch 'WaterLab: r\.AntiAliasingMethod=4\s')) { throw "Expected TSR with history $TsrHistory in $Log" }
     if ($Scene -eq 'Survey') {
         if ($Buoy) { $Checks+='Flotation mass=* points=4 * resident=1' }
         $Checks+="Launch load=$([int](!$NoLoad))"

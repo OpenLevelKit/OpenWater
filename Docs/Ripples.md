@@ -41,3 +41,22 @@ On a Windows test system with D3D12 SM6, UE 5.9.0 build 61469031 and the same 38
 These are local measurements of repetition and retained contrast. They cannot determine whether a moving scene looks realistic. The [appearance suite](Automation.md#regression-suites) also checks the response to reflections, sunlight, optical changes and pressure or wave impulses. Keep corresponding shots and GPU profiles together.
 
 The [creek check](../Tools/check_render.py) counts isolated peaks in a 390 × 218 reflection patch at (770, 652). A sample more than 20 levels above or below the mean of its four nearest neighbors counts as a peak. The fraction dropped from 4.49% to 0.60% and the luminance standard deviation went from 28.3 to 24.6. The check rejects more than 2.5% isolated peaks or a standard deviation below 15. This also catches a loss of contrast from indiscriminate smoothing.
+
+## Comparing temporal history cost
+
+The sample keeps the engine's desktop quality setting. For a smaller history buffer, request 100% on the command line. This leaves both the input resolution and the water grid unchanged. Use 200% for the higher-detail comparison. This option applies to desktop Play, Capture and Profile. Output from explicit overrides goes in a separate `TSR100` or `TSR200` subdirectory.
+
+```powershell
+./Tools/creek.ps1 Capture -Scene Shore -Underwater -Frame 343 -TsrHistory 100 -SkipBuild
+python Tools/check_ripples.py build/Shore/Dive/Eye0/TSR100/Frame343/Lumen.png
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -Widths 384 -TsrHistory 100 -Runs 4 -SkipBuild
+```
+
+An alternating comparison used four launches per setting in the order 200, 100, 100, 200, 100, 200, 200, 100. Each launch measured 240 frames after 100 warm-up frames on the same Windows test system, UE 5.9.0 build 61469031, D3D12 SM6, at 1920 × 1080 with native input. The grid was 384 × 288. Lumen, Nanite, denoising and the reflection resolution stayed fixed. This is the waterline view before the reef scenery changes.
+
+| History | Solver ms | Single Layer Water ms | Whole GPU ms | Range of GPU medians |
+| --- | ---: | ---: | ---: | ---: |
+| 200% | 0.044 / 0.047 | 0.212 / 0.291 | 5.55 / 8.51 | 5.13–5.59 |
+| 100% | 0.044 / 0.046 | 0.213 / 0.290 | 4.32 / 6.84 | 3.28–4.75 |
+
+Each pair is the median of the four run medians and the median of their p95 values. Other GPU work was active on this machine. Lumen and shadow timing varied between launches, so the difference in whole-scene time cannot be attributed solely to TSR. Both settings measured 0.276 correlation at the waterline. In the creek the fraction of isolated peaks was 0.60% at 200% and 0.96% at 100%. Choose using moving highlights and representative profiling on the intended platform.

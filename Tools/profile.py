@@ -89,6 +89,11 @@ def metadata(path):
                 "r.Water.SingleLayer.ShadersSupportVSMFiltering","r.Water.SingleLayer.VSMFiltering",
                 "r.Water.SingleLayer.DepthPrepass")
         settings["quality"] = {name: float(match(r"WaterLab: "+re.escape(name)+r"=([\d.]+)")[0]) for name in keys}
+        # Older profiles recorded the factor without the checkerboard mode.
+        for name in ("r.Water.SingleLayer.Reflection.DownsampleCheckerboard",
+                     "r.Water.SingleLayer.RefractionDownsampleFactor"):
+            if "WaterLab: "+name+"=" in text:
+                settings["quality"][name] = float(match(r"WaterLab: "+re.escape(name)+r"=([\d.]+)")[0])
     if "WaterLab: r.Shadow.Virtual." in text:
         settings["virtual_shadows"] = bool(int(match(r"WaterLab: r\.Shadow\.Virtual\.Enable=([01])")[0]))
         settings["non_nanite_hzb"] = bool(int(match(r"WaterLab: r\.Shadow\.Virtual\.NonNanite\.UseHZB=([01])")[0]))

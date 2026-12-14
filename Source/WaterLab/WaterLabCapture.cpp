@@ -70,6 +70,7 @@ void AWaterLabHUD::RecordShowcase()
             TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite"),
             TEXT("r.AntiAliasingMethod"),TEXT("r.TSR.History.ScreenPercentage"),
             TEXT("r.Water.SingleLayer.Reflection.Denoising"),TEXT("r.Water.SingleLayer.Reflection.DownsampleFactor"),
+            TEXT("r.Water.SingleLayer.Reflection.DownsampleCheckerboard"),TEXT("r.Water.SingleLayer.RefractionDownsampleFactor"),
             TEXT("r.Water.SingleLayer.ShadersSupportVSMFiltering"),TEXT("r.Water.SingleLayer.VSMFiltering"),
             TEXT("r.Water.SingleLayer.DepthPrepass"),TEXT("r.Shadow.Virtual.Enable"),TEXT("r.Shadow.Virtual.NonNanite.UseHZB")})
         {
