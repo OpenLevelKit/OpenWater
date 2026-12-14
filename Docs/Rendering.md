@@ -134,6 +134,24 @@ The smaller grid saved 18% of the median solver time. Whole-frame time was essen
 
 For a memory estimate, a 1024 × 1024 resident domain uses 16 MiB of texels for the water field and 8 MiB for surface history. [Projected sunlight](Caustics.md) adds a 2048 × 2048 target (32 MiB) and transient 32-bit accumulation bins (16 MiB). Budget separately for solver buffers, meshes, host state and allocator overhead. These texture and bin sizes alone cannot predict peak memory use on a target device.
 
+### A smaller CPU channel
+
+For a 24 m × 12 m creek with 37.5 cm cells, run these commands. The two paths use the CPU solver. The mobile preview runs in Windows on the same desktop hardware.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Creek -Widths 64 -GridRows 32 -Portable -SkipBuild
+./Tools/creek.ps1 Profile -Scene Creek -Widths 64 -GridRows 32 -MobilePreview -SkipBuild
+```
+
+Both runs completed 12.166667 simulated seconds on schedule. At three seconds they reported 49,561.982581 L with a ledger error of 0.000856 L. These are single-run median and p95 times in milliseconds over the same 240-frame window as above. UE 5.9.0, desktop CPU and GPU, 1920 × 1080, camera 0. CPU refresh includes updating the visible surface.
+
+| Windows renderer | CPU integration | CPU refresh | GPU frame |
+| --- | ---: | ---: | ---: |
+| D3D12 SM6 | 0.0498 / 0.0891 | 0.0952 / 0.1415 | 3.532 / 4.298 |
+| D3D11 ES3.1 preview, deferred fallback, mobile HDR | 0.0467 / 0.0678 | 0.0455 / 0.0627 | 1.628 / 2.182 |
+
+Use [the portable tests](Portable.md) to check distortion and silhouettes. Measure sustained frame times on a physical device before choosing a grid size for it.
+
 ## Local measurements
 
 The Forest Creek test compares the solver at `d3ab0cc` to the fused reduction at `228be52`. The scene, solver timestep budget and visual features were unchanged. Win64 UE 5.9.0 Development editor in game mode, D3D12 SM6, desktop GPU, offscreen 1920 × 1080, camera 0, Lumen and Nanite. These measurements isolate the kernel change before adding the wave maker.
