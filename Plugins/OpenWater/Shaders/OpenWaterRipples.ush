@@ -11,17 +11,28 @@ float k=7.4;
     // Change the curvature and direction of the wave fronts at each scale.
     float2 axis=float2(cos(i*1.941+.35),sin(i*1.941+.35));
     float2 region=float2(dot(p,axis),dot(p,float2(-axis.y,axis.x)));
-    float2 bend=sin(region*(k*float2(.14,.19))+float2(1.1,-.81)*Clock+i*2.8);
+    float2 frequency=k*float2(.14,.19);
+    float2 angle=region*frequency+float2(1.1,-.81)*Clock+i*2.8;
+    float2 bend=sin(angle);
+    float2 curvature=1.95*frequency*cos(angle);
     float amplitude=.010+.00175*i;
     [unroll] for(int j=0;j<8;++j)
     {
         float index=i*8+j;
         float q=k*exp2((j+.5+.29*sin(11.3*index))/8);
-        float theta=.73+index*2.39996+.36*sin(index*4.37);
+        // Step by 5*pi/8 to visit all eight axes before the next octave.
+        // Jitter each axis within its sector, then rotate the whole set.
+        float theta=.39+i*2.11350+j*1.963495+.085*sin(index*4.37);
         float2 dir=float2(cos(theta),sin(theta));
         float omega=sqrt(9.81*q+.000073*q*q*q);
         float phase=dot(p,dir)*q-Clock*omega+index*11.97;
-        phase+=1.95*dot(bend,float2(cos(index*5.25),sin(index*5.25)));
+        float2 curve=float2(cos(index*5.25),sin(index*5.25));
+        phase+=1.95*dot(bend,curve);
+
+        // The slope and footprint both use the local phase gradient / q.
+        // The extra terms turn the reflected highlight with the crest.
+        float2 turn=curve*curvature/q;
+        dir+=axis*turn.x+float2(-axis.y,axis.x)*turn.y;
 
         // Project the pixel onto this wave, retaining detail along crests.
         float reach=max(abs(dot(pixelDx,dir)),abs(dot(pixelDy,dir)));

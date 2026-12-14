@@ -38,7 +38,7 @@ We reproduced a diagonal quilt across the reflection with wind displacement disa
 
 ## Surface treatment
 
-- The [shared slope calculation](../Plugins/OpenWater/Shaders/OpenWaterRipples.ush) distributes 48 gravity-capillary waves across six octaves. Each octave has a different curvature and eight directions. The angular frequency obeys ω² = 9.81 k + 0.000073 k³, with wave number k in radians per metre. A separate pair of windows carries fine eddies with the local current.
+- The [shared slope calculation](../Plugins/OpenWater/Shaders/OpenWaterRipples.ush) distributes 48 gravity-capillary waves across six octaves. Each octave uses eight slightly jittered directions, one per 22.5° sector modulo 180°. The sectors rotate between octaves. Each wave has a curved phase. The highlight direction and the pixel filter account for the derivative of that curve. The angular frequency obeys ω² = 9.81 k + 0.000073 k³, with wave number k in radians per metre. A separate pair of windows carries fine eddies with the local current.
 - Each wave is filtered using the pixel extent in its direction. Variance removed from the normals increases the material roughness. This is an approximation inspired by [Bruneton, Neyret and Holzschuch on ocean lighting](https://onlinelibrary.wiley.com/doi/full/10.1111/j.1467-8659.2009.01618.x). A steep view can preserve short waves along the image plane while filtering similar waves running into the distance.
 - The [surface](../Tools/WaterNormal.hlsl), [offshore continuation](../Tools/OffshoreNormal.hlsl), [underwater crossings](../Tools/Underwater.hlsl) and [projected sunlight](../Plugins/OpenWater/Shaders/OpenWaterLight.usf) use the same spectrum with different footprints. A [smaller expression](../Tools/PortableWater.hlsl) uses 12 waves and the CPU mesh.
 - [Pixel normal offset](https://dev.epicgames.com/documentation/en-us/unreal-engine/refraction-using-pixel-normal-offset-in-unreal-engine) bends the scene behind the surface. `RippleRefraction` defaults to 0.069. Set it to zero in a material instance to disable the offset. Shallow water and steep slopes limit the displacement. Screen edges, occlusion and translucent objects remain constraints of the screen-space approximation.
@@ -57,7 +57,8 @@ On a Windows test system with D3D12 SM6, UE 5.9.0 build 61469031 and the same 38
 | Original surface and TAA | 0.459 | 3.041 |
 | Reflections on, fine ripples removed | 0.096 | 1.515 |
 | Revised surface and TSR, original reef | 0.276 | 2.123 |
-| Revised surface and TSR, revised reef | 0.280 | 2.095 |
+| Revised surface and TSR, western ledge | 0.280 | 2.095 |
+| Both ledges, revised directions and curved highlights | 0.261 | 2.304 |
 | Acceptance range | ≤ 0.38 | 1.95–6.00 |
 
 The left edge of the image also showed a nearly straight wall below the water. Moving the nearest rock alone moved that edge. The [sample reef](../Source/WaterLab/WaterLabShore.cpp) now uses a less stretched profile with smaller sloping stones at its base. The crest height parameter, flow obstacles and rise of the solver bed stay fixed. [Reef materials](../Tools/build_materials.py) add world-scale rock grain and reduce specular reflection under the water. The stones are visual details, so small ones do not block flow.
@@ -65,6 +66,20 @@ The left edge of the image also showed a nearly straight wall below the water. M
 These are local measurements of repetition and retained contrast. They cannot determine whether a moving scene looks realistic. The [appearance suite](Automation.md#regression-suites) also checks the response to reflections, sunlight, optical changes and pressure or wave impulses. Keep corresponding shots and GPU profiles together.
 
 The [creek check](../Tools/check_render.py) counts isolated peaks in a 390 × 218 reflection patch at (770, 652). A sample more than 20 levels above or below the mean of its four nearest neighbors counts as a peak. The fraction dropped from 4.49% to 0.60% and the luminance standard deviation went from 28.3 to 24.6. The check rejects more than 2.5% isolated peaks or a standard deviation below 15. This also catches a loss of contrast from indiscriminate smoothing.
+
+## Cost of curved highlights
+
+These captures compare the previous 48-wave material to the same number of waves with stratified directions and the local phase derivative. The solver, both reef profiles, lens, 200% TSR history and reflection settings stayed fixed. The waterline correlation changed from 0.272 to 0.261 and the sunset average from 0.274 to 0.247.
+
+Each entry below gives the median and p95 in milliseconds. For each version we took the median of three independent launches per scene, each measuring 240 frames after 100 warm-up frames. The second version ran in the reverse scene order. Windows, desktop GPU, UE 5.9.0 build 61469031, D3D12 SM6, 1920 × 1080 at 100% input, camera 0.
+
+| View and grid | Single Layer Water before | Single Layer Water after | GPU frame before | GPU frame after |
+| --- | ---: | ---: | ---: | ---: |
+| Forest Creek 192 × 144 | 0.283 / 0.500 | 0.284 / 0.535 | 4.167 / 5.652 | 4.167 / 5.685 |
+| Cove waterline 384 × 288 | 0.218 / 0.289 | 0.222 / 0.300 | 3.184 / 4.102 | 3.207 / 4.322 |
+| Cove with projected sunlight 384 × 288 | 0.392 / 0.611 | 0.410 / 0.614 | 3.515 / 3.785 | 3.553 / 4.354 |
+
+Sunlight projection rose from 0.062 / 0.064 to 0.069 / 0.071 ms. The cove solver median was 0.043 ms in both versions. Whole-frame timings include other passes, and other GPU work was active. Use the water passes for estimating the incremental cost on this machine.
 
 ## Comparing temporal history cost
 
