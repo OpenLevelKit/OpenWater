@@ -50,10 +50,10 @@ On the same Windows system as the opening comparison, each row covers 30 frames.
 
 | Renderer | Native height | Mean rows | Most rows |
 | --- | ---: | ---: | ---: |
-| Software Lumen | 720p | 62.63 | 95 |
-| Software Lumen | 1080p | 64.10 | 94 |
-| Software Lumen | 1440p | 65.57 | 96 |
-| Software Lumen | 2160p | 67.27 | 96 |
+| Software Lumen | 720p | 58.37 | 82 |
+| Software Lumen | 1080p | 61.20 | 82 |
+| Software Lumen | 1440p | 61.93 | 80 |
+| Software Lumen | 2160p | 64.63 | 81 |
 | Hardware Lumen | 1080p | 64.17 | 97 |
 | Mobile preview | 720p | 25.53 | 54 |
 
@@ -176,7 +176,7 @@ The [motion check](../Tools/check_ripples.py) inspects the same three patches as
 | Original water and reef | 0.267 | 0.449 at 343 | 3.055 | 3 |
 | Revised water and reef | 0.174 | 0.316 at 334 | 2.710 | 0 |
 
-We rendered two 120-frame clips starting at 283, then measured the same interval in both. The original used revision `8887374` with capture instrumentation and the sample's Enhanced Input class settings. The revision with curved wind crests used `e9a2736`. Both runs used the 384 × 288 resident grid, D3D12 SM6, Lumen, a Windows test system and UE 5.9.0 build 61469031. We changed rendering, scenery and antialiasing between builds. The later table isolates some of those effects. Small differences between runs are expected.
+We rendered two 120-frame clips starting at 283, then measured the same interval in both. The original used revision `8887374` with capture instrumentation and the sample's Enhanced Input class settings. The revision with curved wind crests used `e9a2736`. Both runs used the 384 × 288 resident grid, D3D12 SM6, Lumen, a Windows test system and UE 5.9.0 build 61469031. We changed rendering, scenery and antialiasing between builds. The later table isolates some of those effects. Small differences between runs are expected. With the later [short-wave directions](#resident-gpu-water), the 69-frame command above measured 0.172 mean correlation, a peak of 0.314 at frame 334 and 2.774 levels of contrast.
 
 Repetition fell in 64 of the 69 frames. Reject a series if any peak exceeds 0.38, the mean exceeds 0.23, or mean contrast falls below 2.3 levels. Per-frame contrast can vary from 1.2 to 7 as water crosses the camera. Median frame-to-frame change in contrast must be at least 0.025 levels. Repeating the same still cannot pass.
 
@@ -358,6 +358,7 @@ On a Windows test system with D3D12 SM6, UE 5.9.0 build 61469031 and the same 38
 | Both ledges, revised directions and curved highlights | 0.261 | 2.304 |
 | Projected refraction and grazing reflections | 0.215 | 2.371 |
 | Resolution-corrected projection | 0.219 | 2.370 |
+| Shallow refraction and revised short waves | 0.203 | 2.007 |
 | Acceptance range | ≤ 0.38 | 1.95–6.00 |
 
 Two more tests use the same fixed camera and frame. All coordinates are pixels from the upper left at 1920 × 1080.
@@ -393,7 +394,7 @@ The moving check reads a 128 × 64 patch starting at (914, 573) in the native 19
 
 Hiding the surface showed that the rock itself also had a level top. In the [creek and waterfall scenes](../Source/WaterLab/WaterLabCreek.cpp) each loose stone now rests against the local bed slope, measured across its diameter. Its vertical scale is bounded by its width and its center can rise at most 35% of its half-height above the gravel. The larger islands that obstruct the simulated flow keep their original heights and footprints. WaterLab reported 369 wet Nanite instances and 49,527.3247 litres at 2.9333 seconds in both desktop captures.
 
-These are four runs of the first 120 frames on Windows, UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, software Lumen, Nanite scenery and the 192 × 144 resident solver. The camera and random seed match. Lighting can vary slightly from run to run.
+These are four runs of the first 120 frames on Windows, UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, software Lumen, Nanite scenery and the 192 × 144 resident solver. The camera and random seed match. The table isolates the shallow refraction change and the loose stones before the later [rotation of short waves](#resident-gpu-water). Lighting can vary slightly from run to run.
 
 | Refraction | Loose stones | Mean columns | Peak columns | Frames above 85 |
 | --- | --- | ---: | ---: | ---: |
@@ -401,6 +402,8 @@ These are four runs of the first 120 frames on Windows, UE 5.9.0 build 61469031,
 | Earlier | Follow the bed | 99.30 | 115 | 106 |
 | Revised | Earlier | 47.94 | 92 | 2 |
 | Revised | Follow the bed | 28.11 | 59 | 0 |
+
+The current comparison clip also includes the revised short waves. In that recording the same test measured a mean of 29.71 columns and a peak of 49. A separate D3D12 run measured 29.90 and 51. Both passed all 120 frames.
 
 ### Inspect the bed at the same instant
 
