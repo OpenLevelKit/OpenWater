@@ -37,25 +37,32 @@ class PortableFoam
         return {c.qx*inv,c.qy*inv};
     }
 
-    // Each term needs a change in current. Constant-speed sheets of
-    // water stay clear until they swirl, converge or hit shallower water.
+    // A uniform sheet stays clear until the current swirls, converges
+    // or runs into decreasing depth on the way up the beach.
     float Emission(const Grid& g,int i,int x,Velocity v) const
     {
+        const float speed2=v.x*v.x+v.y*v.y;
+        if (speed2<=.16f*.16f) return 0;
         const auto& cells=g.cells;
         const float depth=cells[i].h;
-        const auto l=flow[x>0 ? i-1:i];
-        const auto r=flow[x+1<g.width ? i+1:i];
-        const auto b=flow[i>=g.width ? i-g.width:i];
-        const auto t=flow[i+g.width<int(cells.size()) ? i+g.width:i];
-        const float compression=(l.x-r.x+b.y-t.y)*(.5f/g.dx);
-        const float rotation=std::abs((r.y-l.y)-(t.x-b.x))*(.5f/g.dx);
+        const int left=x>0 ? i-1:i, right=x+1<g.width ? i+1:i;
+        const int bottom=i>=g.width ? i-g.width:i, top=i+g.width<int(cells.size()) ? i+g.width:i;
+        const auto l=flow[left], r=flow[right], b=flow[bottom], t=flow[top];
+        const float halfInvDx=.5f/g.dx;
+        const float compression=(l.x-r.x+b.y-t.y)*halfInvDx;
+        const float rotation=std::abs((r.y-l.y)-(t.x-b.x))*halfInvDx;
         const float churn=std::max(compression,0.f)+.18f*rotation;
-        if (churn<=.18f) return 0;
-        const float speed=std::sqrt(v.x*v.x+v.y*v.y);
+        // Rate at which the current meets shallower water in m/s.
+        const float rise=depth<.28f ?
+            ((cells[left].h-cells[right].h)*v.x+(cells[bottom].h-cells[top].h)*v.y)*halfInvDx : 0;
+        if (churn<=.18f && rise<=.01f) return 0;
+        const float speed=std::sqrt(speed2);
         const float froude=speed/std::sqrt(Gravity*std::max(.006f,depth));
         const float crest=Smooth(.18f,2.2f,churn)*(.22f+.78f*Smooth(.25f,1.15f,froude));
         const float front=Smooth(1.1f,4.5f,compression)*Smooth(.38f,1.3f,froude);
-        return (4.5f*crest+8*front)*Smooth(.16f,.9f,speed);
+        const float shore=rise>.01f ?
+            Smooth(.01f,.09f,rise)*Smooth(.3f,1.15f,froude)*(1-Smooth(.06f,.28f,depth)) : 0;
+        return (3.7f*shore+4.5f*crest+8*front)*Smooth(.16f,.9f,speed);
     }
 
     // Bubbles separate behind the hull at a fraction of the local

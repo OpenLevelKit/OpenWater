@@ -1023,6 +1023,27 @@ static void portableFoam()
     foam.Update(g);
     check(foam[i+1]==0,"no stale foam on rewind");
 
+    // Run-up on an incline. This sheet has constant velocity, so a
+    // compression-only detector misses the thin, aerated leading edge.
+    for (const float speed : {1.f,-1.f,0.f})
+    {
+        g.Reset(Scene::Custom,32);
+        g.dx=.25f;
+        for (int j=0;j<int(g.cells.size());++j)
+        {
+            const float h=std::clamp(.09f-.05f*(j%g.width-g.width/2),.01f,.33f);
+            g.cells[j]={h,h*speed,0,-h};
+        }
+        g.initial=g.Volume();
+        foam.Reset(g);
+        g.time=.2;
+        const auto before=Checkpoint::Encode(g);
+        foam.Update(g);
+        check(!before.empty() && Checkpoint::Encode(g)==before,"shore foam leaves the field alone");
+        if (speed>0) check(foam[i]>.15f && foam[i-8]==0,"foam builds on run-up");
+        else check(foam[i]==0,"no new bubbles in a resting or receding sheet");
+    }
+
     // A partial-cell pour does not foam before its leading edge lands.
     g.Reset(Scene::Lake,64);
     std::fill(g.cells.begin(),g.cells.end(),Cell{.25f,0,0,0});

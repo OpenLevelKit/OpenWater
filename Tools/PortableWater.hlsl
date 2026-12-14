@@ -110,4 +110,9 @@ float2 current=flow*rsqrt(1+.42*dot(flow,flow));
     foam+=bubbles.Lace(q,amount,pixel)*(1-abs(2*age-1));
 }
 foam=lerp(foam,.73*amount,smoothstep(.04,.14,pixel));
-return float4(normal,foam*smoothstep(.017,.28,amount)*smoothstep(.002,.024,depth));
+// A thin film can still carry a raft of bubbles. Estimate coverage
+// of a second overlapping layer where the bottom approaches the surface.
+float shallow=1-smoothstep(.06,.26,depth);
+float cover=foam*smoothstep(.017,.28,amount);
+cover+=shallow*cover*(1-cover);
+return float4(normal,cover*smoothstep(.002,.021,depth));
