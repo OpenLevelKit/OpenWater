@@ -290,6 +290,9 @@ float4 PrepareCell(uint i)
 {
     WaterCell c=OutputCells[i];
     c.Aux.z-=FrameSeconds;
+    // Reserve one word after the speed reductions for the batch start.
+    // Resident effects can recover actual elapsed time even on activation.
+    if (i==0 && StepCount>0) MaxSignal[StepCount]=asuint(c.Aux.z);
     if (ApplyEdits!=0)
     {
         float2 edit=Edits[i];

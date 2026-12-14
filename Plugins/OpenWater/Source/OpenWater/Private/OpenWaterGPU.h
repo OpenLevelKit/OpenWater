@@ -23,6 +23,8 @@ struct FWaterGPUJob : public TSharedFromThis<FWaterGPUJob,ESPMode::ThreadSafe>
 struct FWaterMeterSample
 {
     double Seconds,Depth,AddedDepth,RemovedDepth;
+    double BreakDepth=0;
+    int32 FlyingParcels=0;
 };
 
 // Capture the destinations together when submitting a batch. Empty output
@@ -35,6 +37,10 @@ struct FWaterOutput
     FVector3f SunTravel=FVector3f(0,0,-1);
     float WindHeight=0;
 
+    class FTextureRenderTargetResource* BreakField=nullptr;
+
+    void AdvanceBreakers(FRDGBuilder& Graph,FRDGBufferRef Water,FRDGBufferRef Parcels,FRDGBufferRef Clock,
+        FIntPoint Size,int32 Units,bool bEmit,float Pitch) const;
     void ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGTextureRef Detail,float Pitch,float Clock) const;
 };
 
@@ -42,9 +48,9 @@ struct FWaterOutput
 // field transfer. The game thread explicitly requests a snapshot on handoff.
 struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSafe>
 {
-    TRefCountPtr<FRDGPooledBuffer> State;
+    TRefCountPtr<FRDGPooledBuffer> State, BreakState;
     FRHIGPUBufferReadback Meter{TEXT("OpenWater.Meter")};
-    bool bReading = false;
+    bool bReading = false, bReadingBreakers = false;
     double MeterTime = 0;
     FVector2d IntegratedDepth{0,0}; // Render thread only. Cleared intervals from completed readbacks.
     bool CollectMeter();
@@ -55,7 +61,7 @@ struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSaf
     double AddedBase = 0, RemovedBase = 0;
     double NextMeter = 0;
     bool bDirty = false;
-    bool bInitialized = false;
+    bool bInitialized = false, bBreakersInitialized = false;
     TQueue<FWaterMeterSample,EQueueMode::Spsc> Reports;
 
     void Advance(const OpenWater::Grid& Grid, float Seconds, int32 Steps, FWaterOutput Output={},

@@ -307,14 +307,15 @@ struct FWaterBatch
 };
 
 FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Width,float Pitch,
-    float Drag,const FWaterBatch& Batch,const TArray<FVector2f>& Updates={})
+    float Drag,const FWaterBatch& Batch,const TArray<FVector2f>& Updates={},FRDGBufferRef* BatchClock=nullptr)
 {
     const FIntVector Groups((N+127)/128,1,1);
     auto* Map=GetGlobalShaderMap(GMaxRHIFeatureLevel);
     // A slot is only written by the preceding dispatch. RDG orders the UAV
     // accesses so no step can start until all groups have contributed.
     auto* Signals=Graph.CreateUAV(Graph.CreateBuffer(
-        FRDGBufferDesc::CreateStructuredDesc(sizeof(uint32),FMath::Max(1,Batch.Steps)),TEXT("OpenWater.Speed")));
+        FRDGBufferDesc::CreateStructuredDesc(sizeof(uint32),Batch.Steps+1),TEXT("OpenWater.Speed")));
+    if (BatchClock) *BatchClock=Signals->GetParent();
     if (Batch.Steps>0) AddClearUAVPass(Graph,Signals,0u);
     auto* P=Graph.AllocParameters<FWaterPrepareCS::FParameters>();
     P->Count=N;
@@ -441,6 +442,7 @@ bool FWaterGPUJob::Collect(OpenWater::Grid& Grid)
         Grid.added+=AddedDepth*Grid.dx*Grid.dx;
         Grid.removed+=RemovedDepth*Grid.dx*Grid.dx;
         FMemory::Memcpy(Grid.cells.data(),Result.GetData(),Count*sizeof(OpenWater::Cell));
+        Grid.breakers.Advance(Grid.cells,Grid.width,Grid.height,Grid.dx,Elapsed);
     }
     return true;
 }
@@ -449,13 +451,15 @@ bool FWaterResident::CollectMeter()
 {
     if (!bReading) return true;
     if (!Meter.IsReady()) return false;
-    const void* Src=Meter.Lock(sizeof(FVector4f));
+    const void* Src=Meter.Lock((bReadingBreakers ? 2 : 1)*sizeof(FVector4f));
     if (!ensure(Src)) return false;
     const FVector4f Sample=*static_cast<const FVector4f*>(Src);
+    const FVector4f Air=bReadingBreakers ? static_cast<const FVector4f*>(Src)[1] : FVector4f(0,0,0,0);
     Meter.Unlock();
     bReading=false;
     IntegratedDepth+=FVector2d(Sample.Y,Sample.Z);
-    Reports.Enqueue(FWaterMeterSample{MeterTime+Sample.W,Sample.X,IntegratedDepth.X,IntegratedDepth.Y});
+    Reports.Enqueue(FWaterMeterSample{MeterTime+Sample.W,double(Sample.X)+Air.Z,IntegratedDepth.X,IntegratedDepth.Y,
+        Air.Z,int32(Air.Y)});
     return true;
 }
 
@@ -480,6 +484,14 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
         Updates.Reserve(N);
         for (uint32 I=0;I<N;++I) Updates.Emplace(Grid.rates[I],Grid.cells[I].bed);
     }
+    const uint32 SlotCount=uint32(Grid.breakers.slots.size());
+    TArray<OpenWater::WaveParcel> Air;
+    if (SlotCount && !bBreakersInitialized)
+    {
+        Air.Append(Grid.breakers.slots.data(),SlotCount);
+        Air.AddDefaulted(); // totals for the last exchange
+        bBreakersInitialized=true;
+    }
     bDirty=false;
     Scheduled+=Seconds;
     FWaterBatch Batch(Grid,Scheduled,0,Steps,Confirmed);
@@ -492,17 +504,30 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
     if (bRead) NextMeter=Scheduled+0.25;
     ENQUEUE_RENDER_COMMAND(OpenWaterResident)(
         [Owner=AsShared(),Initial=MoveTemp(Initial),Updates=MoveTemp(Updates),Batch,Output,N,
+            Air=MoveTemp(Air),SlotCount,Units=Grid.breakers.units,bEmit=Grid.breakers.emitting,
             Width=Grid.width,Pitch=Grid.dx,Drag=Grid.drag,bRead,Time=Scheduled](FRHICommandListImmediate& Cmd)
         {
             Owner->CollectMeter();
             FRDGBuilder Graph(Cmd);
             auto* Input=Initial.Num() ? CreateCopySource(Graph,TEXT("OpenWater.Initial"),N,Initial.GetData())
                 : Graph.RegisterExternalBuffer(Owner->State);
+            FRDGBufferRef Parcels=nullptr;
+            if (SlotCount)
+            {
+                Parcels=Air.Num() ? CreateCopySource(Graph,TEXT("OpenWater.Parcels"),SlotCount+1,Air.GetData())
+                    : Graph.RegisterExternalBuffer(Owner->BreakState);
+            }
             const FIntVector Groups((N+127)/128,1,1);
             auto* Map=GetGlobalShaderMap(GMaxRHIFeatureLevel);
+            FRDGBufferRef Clock=nullptr;
             {
                 RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSolver,"OpenWater.Solver %u cells x %d",N,Batch.Steps);
-                Input=Simulate(Graph,Input,N,Width,Pitch,Drag,Batch,Updates);
+                Input=Simulate(Graph,Input,N,Width,Pitch,Drag,Batch,Updates,&Clock);
+            }
+            if (Parcels)
+            {
+                Output.AdvanceBreakers(Graph,Input,Parcels,Clock,FIntPoint(Width,N/Width),Units,bEmit,Pitch);
+                Graph.QueueBufferExtraction(Parcels,&Owner->BreakState);
             }
             if (Output.Field && Output.History)
             {
@@ -534,7 +559,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                 RDG_EVENT_SCOPE_STAT(Graph,OpenWaterMeter,"OpenWater.Meter");
                 // At most 128 partial sums so one final group can combine them.
                 const uint32 MeterGroups=FMath::Min(128u,(N+511u)/512u);
-                auto* Summary=CreateCopySource<FVector4f>(Graph,TEXT("OpenWater.Totals"),MeterGroups);
+                auto* Summary=CreateCopySource<FVector4f>(Graph,TEXT("OpenWater.Totals"),Parcels ? FMath::Max(2u,MeterGroups) : MeterGroups);
                 auto* T=Graph.AllocParameters<FWaterTotalsCS::FParameters>();
                 T->Count=N;
                 T->MeterGroups=MeterGroups;
@@ -548,7 +573,10 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                     C->Totals=T->Totals;
                     FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Combine"),TShaderMapRef<FWaterCombineTotalsCS>(Map),C,FIntVector(1,1,1));
                 }
-                AddEnqueueCopyPass(Graph,&Owner->Meter,Summary,sizeof(FVector4f));
+                if (Parcels)
+                    AddCopyBufferPass(Graph,Summary,sizeof(FVector4f),Parcels,SlotCount*sizeof(FVector4f),sizeof(FVector4f));
+                Owner->bReadingBreakers=Parcels!=nullptr;
+                AddEnqueueCopyPass(Graph,&Owner->Meter,Summary,(Parcels ? 2 : 1)*sizeof(FVector4f));
                 Owner->bReading=true;
                 Owner->MeterTime=Time;
             }
@@ -562,15 +590,19 @@ bool FWaterResident::Snapshot(OpenWater::Grid& Grid)
     if (!bInitialized) return false;
     if (bDirty) Advance(Grid,0,0);
     TArray<FPacket> Data;
+    TArray<OpenWater::WaveParcel> Air;
+    const int32 Slots=bBreakersInitialized ? int32(Grid.breakers.slots.size()) : 0;
     FVector2d Integrated{0,0};
     const int32 Count=int32(Grid.cells.size());
     ENQUEUE_RENDER_COMMAND(OpenWaterSnapshot)(
-        [Owner=AsShared(),&Data,&Integrated,Count](FRHICommandListImmediate& Cmd)
+        [Owner=AsShared(),&Data,&Integrated,Count,&Air,Slots](FRHICommandListImmediate& Cmd)
         {
-            FRHIGPUBufferReadback Transfer(TEXT("OpenWater.Handoff"));
+            FRHIGPUBufferReadback Transfer(TEXT("OpenWater.Handoff")),Flights(TEXT("OpenWater.FlightHandoff"));
+            const uint32 FlightBytes=Slots*sizeof(OpenWater::WaveParcel);
             const uint32 Bytes=Count*sizeof(FPacket);
             FRDGBuilder Graph(Cmd);
             AddEnqueueCopyPass(Graph,&Transfer,Graph.RegisterExternalBuffer(Owner->State),Bytes);
+            if (Slots) AddEnqueueCopyPass(Graph,&Flights,Graph.RegisterExternalBuffer(Owner->BreakState),FlightBytes);
             Graph.Execute();
             Cmd.SubmitAndBlockUntilGPUIdle();
             Cmd.ImmediateFlush(EImmediateFlushType::FlushRHIThread);
@@ -578,6 +610,13 @@ bool FWaterResident::Snapshot(OpenWater::Grid& Grid)
             // An in-flight interval must land before handing the field to the CPU.
             if (!Owner->CollectMeter()) return;
             Integrated=Owner->IntegratedDepth;
+            if (Slots)
+            {
+                const void* Src=Flights.Lock(FlightBytes);
+                if (!Src) return;
+                Air.Append(static_cast<const OpenWater::WaveParcel*>(Src),Slots);
+                Flights.Unlock();
+            }
             if (const void* Src=Transfer.Lock(Bytes))
             {
                 Data.Append(static_cast<const FPacket*>(Src),Count);
@@ -585,7 +624,8 @@ bool FWaterResident::Snapshot(OpenWater::Grid& Grid)
             }
         });
     FlushRenderingCommands();
-    if (Data.Num()!=Count) return false;
+    if (Data.Num()!=Count || Air.Num()!=Slots) return false;
+    if (Slots) FMemory::Memcpy(Grid.breakers.slots.data(),Air.GetData(),Slots*sizeof(OpenWater::WaveParcel));
     Grid.time=Scheduled+Data[0].Elapsed;
     if (Grid.scene==OpenWater::Scene::Breach && Grid.time>=.5-1.e-7) Grid.broken=true;
     Grid.added=AddedBase+Integrated.X*Grid.dx*Grid.dx;

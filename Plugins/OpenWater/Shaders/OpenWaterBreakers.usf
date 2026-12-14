@@ -1,0 +1,125 @@
+#include "/Engine/Public/Platform.ush"
+#include "/Plugin/OpenWater/OpenWaterCell.ush"
+
+StructuredBuffer<WaterCell> InputCells;
+RWStructuredBuffer<WaterCell> OutputCells;
+RWStructuredBuffer<float4> Parcels; // qx, qy (fixed point), launch level, age
+RWStructuredBuffer<int4> Exchange;
+StructuredBuffer<int4> Transfers;
+RWTexture2D<float4> BreakField;
+int2 GridSize;
+int Units;
+uint Emit;
+float Pitch;
+uint StepCount;
+StructuredBuffer<uint> BatchClock;
+
+int SlotCount() { return (GridSize.x/2)*(GridSize.y/2); }
+int CellCount() { return GridSize.x*GridSize.y; }
+
+int2 Site(int slot)
+{
+    uint bits=uint(slot)*2654435761u;
+    return 2*int2(slot%(GridSize.x/2),slot/(GridSize.x/2))+int2((bits>>28)&1u,(bits>>15)&1u);
+}
+
+// Keep criteria and quantization in sync with BreakingWaves::Launch.
+float4 Launch(int i)
+{
+    float4 c=InputCells[i].State;
+    if (c.x<.08) return 0;
+    float4 l=InputCells[i-1].State, r=InputCells[i+1].State;
+    float4 b=InputCells[i-GridSize.x].State, t=InputCells[i+GridSize.x].State;
+    if (min(min(l.x,r.x),min(b.x,t.x))<=.004) return 0;
+    float inv=.5/Pitch;
+    float2 slope=(float2(l.x-r.x,b.x-t.x)+float2(l.w-r.w,b.w-t.w))*inv;
+    if (dot(slope,slope)<.36*.36) return 0;
+    float compression=((l.y/l.x-r.y/r.x)+(b.z/b.x-t.z/t.x))*inv;
+    if (compression<1.2) return 0;
+    float2 normal=normalize(slope), flow=c.yz/c.x;
+    float wave=sqrt(9.81*c.x);
+    if (dot(flow,normal)<max(.45,.34*wave)) return 0;
+    float2 velocity=flow+.8*wave*normal;
+    float scale=Units*min(1.0,5.75/length(velocity));
+    return float4(floor(velocity*scale+.5),c.w+c.x,1.e-6);
+}
+
+int Landing(inout float4 p,int2 site,float dt)
+{
+    float2 velocity=p.xy/Units;
+    float speed=length(velocity);
+    float end=min(.9,p.w+dt);
+    int samples=clamp(int(ceil((end-p.w)*2*speed/Pitch)),1,1024);
+    [loop] for (int n=1;n<=samples;++n)
+    {
+        float age=n==samples ? end : p.w+(end-p.w)*float(n)/samples;
+        int2 xy=int2(floor(site+.5+velocity*age/Pitch));
+        int2 at=clamp(xy,0,GridSize-1);
+        int i=at.y*GridSize.x+at.x;
+        float z=p.z+age*(clamp(.46*speed,.5,2.5)-4.905*age);
+        // Only the endpoint is synchronous with the new free surface.
+        float4 c=InputCells[i].State;
+        if (any(xy!=at) || age>=.9 || z<=c.w || (n==samples && z<=c.w+c.x)) return i;
+    }
+    p.w=end;
+    return -1;
+}
+
+// A launch debits its source. Many landings can credit the same cell.
+// At 512x384 there are at most 49152 contributions of magnitude <=4416.
+void Scatter(int i,int depth,int2 momentum)
+{
+    InterlockedAdd(Exchange[i].x,depth);
+    InterlockedAdd(Exchange[i].y,momentum.x);
+    InterlockedAdd(Exchange[i].z,momentum.y);
+}
+
+[numthreads(128,1,1)]
+void FlightCS(uint slot : SV_DispatchThreadID)
+{
+    if (slot>=uint(SlotCount())) return;
+    int2 site=Site(slot);
+    float4 p=Parcels[slot];
+    float dt=StepCount>0 ? InputCells[0].Aux.z-asfloat(BatchClock[StepCount]) : 0;
+    if (dt>0)
+    {
+        if (p.w>0)
+        {
+            int dest=Landing(p,site,dt);
+            if (dest>=0)
+            {
+                Scatter(dest,Units,int2(p.xy));
+                p=0;
+            }
+        }
+        else if (Emit && all(site>0) && all(site<GridSize-1))
+        {
+            int i=site.x+site.y*GridSize.x;
+            p=Launch(i);
+            if (p.w>0) Scatter(i,-Units,-int2(p.xy));
+        }
+        Parcels[slot]=p;
+    }
+    if (p.w>0) InterlockedAdd(Exchange[CellCount()].x,1);
+#if OPENWATER_BREAK_FIELD
+    BreakField[site/2]=float4(p.xy/Units,p.zw);
+#endif
+}
+
+[numthreads(128,1,1)]
+void TransferCS(uint i : SV_DispatchThreadID)
+{
+    if (i>=uint(CellCount())) return;
+    int3 delta=Transfers[i].xyz;
+    if (any(delta!=0))
+    {
+        WaterCell c=OutputCells[i];
+        c.State.xyz+=float3(delta)*(1.0/131072);
+        OutputCells[i]=c;
+    }
+    if (i==0)
+    {
+        int active=Transfers[CellCount()].x;
+        Parcels[SlotCount()]=float4(0,active,(active*Units)*(1.0/131072),0);
+    }
+}
