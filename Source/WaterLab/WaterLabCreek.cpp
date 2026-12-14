@@ -9,6 +9,10 @@ double Channel(double X)
 {
     return 60*FMath::Sin(X*0.004)+24*FMath::Cos(X*0.009);
 }
+double CreekBed(double U,double V)
+{
+    return -54+6*FMath::Sin(U*.024+V*.047)+5*FMath::Cos(V*.045);
+}
 struct FIsland { double X,Y,Radius,Height; };
 }
 
@@ -50,7 +54,17 @@ void FWaterLabScene::BuildCreek(bool bFalls)
     {
         const float X=Rand(-1170,1170);
         const float Y=Channel(X)+Rand(-238,238);
-        Stone(FVector(X,Y,Rand(-56,-35)),Rand(8,37),Rand(6,38));
+        // Keep the seeded sequence. Seat loose stones in the gravel and
+        // follow the average slope over each footprint, below the islands.
+        const float Tall=Rand(6,38);
+        const float Radius=Rand(8,37);
+        const float Height=FMath::Min(Tall,Radius*.86f);
+        const float Z=FMath::Min(Rand(-56,-35),float(CreekBed(X,Y)+Height*.35f));
+        const double R=Radius;
+        const FVector Normal=FVector(CreekBed(X-R,Y)-CreekBed(X+R,Y),
+                                     CreekBed(X,Y-R)-CreekBed(X,Y+R),2*R).GetSafeNormal();
+        const FQuat Tilt=FQuat::FindBetweenNormals(FVector::UpVector,Normal);
+        Stone(FVector(X,Y,Z),Radius,Height,FBox2D(ForceInit),0,Tilt);
     }
     for (int32 I=0;I<12;++I) Stone(FVector(-1260+Rand(-80,50),-480+I*85,4),Rand(72,142),Rand(75,187));
     auto* Wood=SceneAsset<UStaticMesh>(TEXT("/Game/WaterLab/Scans/SM_dead_tree_trunk_02_0"));
@@ -88,7 +102,7 @@ void FWaterLabScene::BuildCreek(bool bFalls)
     for (int32 X=0;X<W;++X)
     {
         const double U=(X+.5-W*.5)*Dx*100,V=(Y+.5-H*.5)*Dx*100;
-        double Z=-54+6*FMath::Sin(U*.024+V*.047)+5*FMath::Cos(V*.045);
+        double Z=CreekBed(U,V);
         Z+=FMath::Clamp((FMath::Abs(V-Channel(U))-178)*.86,0.,165.);
         for (const auto& I : Islands)
         {

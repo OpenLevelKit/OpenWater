@@ -44,7 +44,8 @@ private:
         FRotator Rot,FVector Scale,EGroup Group=EGroup::Other,UMaterialInterface* Leaves=nullptr);
     void AddFalls();
     void SetSand(int32 Width,float Spacing,const TArray<float>& Bed);
-    void Stone(FVector P,float Radius,float Height,const FBox2D& Channel=FBox2D(ForceInit),float Turn=0);
+    void Stone(FVector P,float Radius,float Height,const FBox2D& Channel=FBox2D(ForceInit),
+               float Turn=0,const FQuat& Alignment=FQuat::Identity);
     struct FFlow { double Supply=0, Demand=0; };
     FFlow MeasureFlow() const;
     int32 GridWidth(int32 Default,int32 Portable=96) const;
