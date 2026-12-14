@@ -97,6 +97,7 @@ def plan(suites, skip_build=False):
     if "distribution" in suites:
         yield "isolated", ps + ["Tools/verify_plugin.ps1"]
         yield "cooked", ps + ["Tools/standalone.ps1", "-SkipBuild"]
+        yield "cooked-tank", python + ["Tools/check_tank.py", "--packaged"]
 
 
 def run(steps, folder):

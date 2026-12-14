@@ -12,8 +12,8 @@ try {
     $Root="$PWD\Saved\StagedBuilds\Windows"
     $Common=@('-WaterCapture','-Windowed','-ForceRes','-ResX=1920','-ResY=1080','-RenderOffscreen',
               '-unattended','-NoCrashDialog','-nosound','-UseFixedTimeStep','-FPS=30')
-    foreach ($Test in 'Creek','Portable','Shore','Sunset','Falls','Inlet','Survey','Dive') {
-        $Scene=if ($Test -in 'Sunset','Dive') {'Shore'} elseif ($Test -eq 'Portable') {'Creek'} else {$Test}
+    foreach ($Test in 'Creek','Portable','Tank','Shore','Sunset','Falls','Inlet','Survey','Dive') {
+        $Scene=if ($Test -in 'Sunset','Dive') {'Shore'} elseif ($Test -in 'Portable','Tank') {'Creek'} else {$Test}
         $Log="$PWD\build\cooked-$Test.log"
         $Options=$Common+@("-AbsLog=""$Log""")
         $Name='Packaged'
@@ -27,6 +27,12 @@ try {
             $Options+='-WaterPortable'
             $Checks.Portable=$true
             $Name+='Portable'
+        }
+        if ($Test -eq 'Tank') {
+            $Options+=@('-WaterTank','-WaterCamera=1')
+            $Checks.Tank=$true
+            $Checks.FixedView=$true
+            $Name+='Tank'
         }
         if ($Scene -eq 'Inlet') { $Checks.Waves='Gentle' }
         if ($Scene -eq 'Survey') { $Checks.Waves='Off' }

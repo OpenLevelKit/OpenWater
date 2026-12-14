@@ -9,6 +9,10 @@ if "%~1"=="Shore" set "scene=-WaterShore"
 if "%~1"=="Survey" set "scene=-WaterSurvey"
 if "%~1"=="Inlet" set "scene=-WaterInlet"
 if "%~1"=="Falls" set "scene=-WaterFalls"
+if "%~1"=="Tank" (
+    set "scene=-WaterShowcase -WaterTank"
+    set "options=-Tank"
+)
 if "%~1"=="Lab" (
     set "size=-ResX=1280 -ResY=720"
     set "scene="

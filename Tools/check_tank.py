@@ -1,4 +1,5 @@
 """Compare visible tank heights to the resident solver, and check the volume ledger."""
+import argparse
 import json
 import math
 from pathlib import Path
@@ -125,6 +126,15 @@ def page():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--packaged", action="store_true", help="Measure the cooked game's side view")
+    if parser.parse_args().packaged:
+        report = meter(read_log(ROOT/"cooked-Tank.log"), "Brake")
+        window = ROOT/"Creek"/"PackagedTank.png"
+        print("Cooked tank", height_check(window, report),
+              "gauge contrast", gauge(luma(window, "crop=38:32:303:317", 38*32)))
+        return
+
     folder = ROOT/"Creek"/"Tank"/"Check"
     frames = {name:read_frame(folder/f"{name}.png") for name in CASES}
     logs = {name:read_log(folder/f"{name}.log") for name in CASES}
