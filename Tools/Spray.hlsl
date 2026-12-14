@@ -25,7 +25,11 @@ if (Impact<.5)
 
 float speed=9.81*Dims.y;
 float kick=lerp(.095,.48,Seed.g*Seed.g);
+// Divert a share of the slowest splash droplets into loose, aerated
+// clumps at contact. These ride lower than the fast, individual drops.
+float clump=(1-mist)*(1-smoothstep(.17,.34,Seed.g))*smoothstep(.002,.045,Dims.z);
 float up=min(speed*kick,4.25)*lerp(1,.68,mist);
+up+=min(1.65,.18*speed)*phase*phase*clump;
 float life=max(.02,2*up/9.81);
 float arrival=Age-Dims.y;
 float elapsed=frac(arrival/life+phase)*life;
@@ -39,6 +43,7 @@ float2 drift=(float2(cos(turn),sin(turn))*lateral+float2(.14*speed,0))*elapsed;
 drift+=clamp(Pool.xy,-3,3)*(.24*elapsed);
 float height=Pool.z+elapsed*(up-4.905*elapsed);
 float radius=lerp(.0011+.0035*phase,.14+.27*phase,mist);
+radius+=clump*(.005+.015*phase*phase);
 float fade=smoothstep(0,.14,elapsed/life)*(1-smoothstep(.55,1,elapsed/life));
 float scale=saturate(Dims.x*1.4)*saturate(Dims.y/.5);
 return float4(100*float3(drift,height),100*radius*scale*fade*live);
