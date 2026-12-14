@@ -36,7 +36,7 @@ Use [StartWaterWake](../../../Docs/Automation.md) with a paused 64-cell lake in 
 
 Use `./Tools/creek.ps1 Breakers -SkipBuild` for [airborne crests](../../../Docs/Breakers.md). Repeat with `-Portable` and `-MobilePreview`. Check that both crests change while the ledger agrees with hidden spray. Read `bBreakerSprayActive` through `SetBreakingWaves` or `InspectWater` on either backend.
 
-Use `./Tools/creek.ps1 Wake -SkipBuild` to compare the [survey launch](../../../Docs/Wakes.md) with pressure disabled and with spray disabled. Review `build/Survey/wake.json`. Use `-Scene Survey` with Compare and Effects, then run `python Tools/check_render.py --scene Survey`.
+Use `./Tools/creek.ps1 Wake -SkipBuild` to compare the [survey launch](../../../Docs/Wakes.md) with pressure disabled and with spray disabled. Review `build/Survey/wake.json`. Use `-Scene Survey` with Compare and Effects, then run `python Tools/check_render.py --scene Survey`. For repeating highlights, [test all 120 frames](../../../Docs/Ripples.md#resident-gpu-water) as the boat crosses the reflection. Measure [projected light](../../../Docs/Caustics.md#where-to-measure-light-under-the-launch) on the sand outside the wake.
 
 ## Checking the shore
 
@@ -86,6 +86,6 @@ For mobile refraction, [compare the three paths](../../../Docs/Portable.md#mobil
 
 For a machine-readable plan run `python Tools/validate.py --plan --suite all`. On Windows choose the relevant [suites](../../../Docs/Automation.md#regression-suites) and check the exit code and per-job logs in the printed report directory. Run one suite command at a time.
 
-For a cross-scene comparison, run the appearance suite and save its six views with [compare_runs.py](../../../Docs/Ripples.md#compare-changes-across-all-five-scenes). Use a fresh folder for each revision.
+For a cross-scene comparison, run the appearance suite and save its seven views with [compare_runs.py](../../../Docs/Ripples.md#compare-changes-across-all-five-scenes). Use a fresh folder for each revision. Compare frame 0 at `index.html#opening`. Keep `inputs.json` with the PNGs so the next comparison can verify their hashes.
 
-Run `./Tools/test.ps1` for the portable suite. Run `./Tools/lab.ps1 Server` for the [headless spill, probes and checkpoints](../../../Docs/Checkpoints.md#dedicated-server). Use `./Tools/lab.ps1 Test` for the Win64 editor, game and RHI checks, then `./Tools/lab.ps1 MCP -SkipBuild` for protocol changes. Consult [numerics](../../../Docs/Numerics.md) for units and thresholds. Report which configurations actually ran. Submit a minimal reproducible case with changes to wetting, mass accounting or timing.
+Run `./Tools/test.ps1` for the portable suite. Run `./Tools/lab.ps1 Server` for the [headless spill, probes and one-hour channel replay](../../../Docs/Checkpoints.md#dedicated-server). Use `./Tools/lab.ps1 Test` for the Win64 editor, game and RHI checks, then `./Tools/lab.ps1 MCP -SkipBuild` for protocol changes. Consult [numerics](../../../Docs/Numerics.md) for units and thresholds. Report which configurations actually ran. Submit a minimal reproducible case with changes to wetting, mass accounting or timing.
