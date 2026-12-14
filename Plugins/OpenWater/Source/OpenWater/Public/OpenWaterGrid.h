@@ -111,6 +111,10 @@ class Grid
     }
 
 public:
+    static constexpr int MinWidth=16, MaxExtent=1024;
+    static constexpr int DefaultHeight(int columns) { return columns*3/4; }
+    static constexpr int MinHeight=MinWidth*3/4;
+
     int width = 0, height = 0;
     float dx = 0, drag = 0.9f;
     double time = 0, initial = 0, added = 0, removed = 0;
@@ -133,7 +137,8 @@ public:
         return sum * dx * dx;
     }
 
-    void Reset(Scene preset, int resolution = 64)
+    // Cells are square. Zero rows preserves the footprint of existing scenes.
+    void Reset(Scene preset, int resolution = 64, int rows = 0)
     {
         scene = preset;
         waves = {};
@@ -142,8 +147,8 @@ public:
         pour = {};
         wake = {};
         breakers = {};
-        width = std::clamp(resolution, 16, 1024);
-        height = width * 3 / 4;
+        width = std::clamp(resolution, MinWidth, MaxExtent);
+        height = rows==0 ? DefaultHeight(width) : std::clamp(rows, MinHeight, MaxExtent);
         const bool sink = preset <= Scene::Breach;
         dx = (sink ? 1.6f : 16.f) / width;
         drag = sink ? 1.4f : 0.25f;

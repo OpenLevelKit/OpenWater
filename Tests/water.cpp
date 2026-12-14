@@ -205,6 +205,14 @@ static void checkpoints()
             replay(g);
         }
     }
+    g.Reset(Scene::River,96,24);
+    check(g.width==96 && g.height==24 && g.cells.size()==96*24,"narrow river dimensions");
+    g.Advance(.13);
+    replay(g);
+    g.Reset(Scene::Lake,65,65);
+    g.reconstructSurface=true;
+    g.Advance(.1);
+    replay(g);
     g.Reset(Scene::Custom,65);
     g.dx=.125f;
     g.drag=.11f;
@@ -258,7 +266,7 @@ static void checkpoints()
     replaceWord(4,123); // unsupported version
     replaceWord(8,0xfffffff0u);
     replaceWord(12,255); // scene
-    replaceWord(16,64); // unknown option
+    replaceWord(16,128); // unknown option
     replaceWord(16,8);  // emitting with no slots
     replaceWord(20,0);  // spacing
     const size_t field=packet.size()-4-16*g.breakers.slots.size()-20*g.cells.size();
@@ -270,7 +278,22 @@ static void checkpoints()
     auto invalid=g;
     invalid.cells[42].qy=NAN;
     check(Encode(invalid).empty(),"reject non-finite discharge");
-    std::printf("checkpoints: 10 exact continuations, %d parcels, %zu bytes\n",g.breakers.Count(),packet.size());
+    const auto legacy=packet;
+    Grid tall;
+    tall.Reset(Scene::Lake,33,95);
+    tall.breakers.Enable(tall.width,tall.height,tall.dx,true);
+    replay(tall);
+    packet=Encode(tall);
+    check(packet.size()==Detail::PacketSize(33,95,true) && (packet[16]&Detail::ExplicitRows)!=0 &&
+          (legacy[16]&Detail::ExplicitRows)==0,"only non-default shapes store a row count");
+    check(!Decode(packet,target,out,64) && Encode(target)==before,"check both extents against host limit");
+    replaceWord(20,0);
+    replaceWord(20,11);
+    replaceWord(20,Grid::DefaultHeight(33));
+    replaceWord(20,94);
+    replaceWord(20,1025);
+    replaceWord(20,0xffffffffu);
+    std::printf("checkpoints: 13 exact continuations, %d parcels, %zu bytes\n",g.breakers.Count(),legacy.size());
 }
 
 // Small standing wave on a one-metre-deep bed with no drag. Compare the
@@ -1194,12 +1217,12 @@ static void checkpointBench(int width)
         const auto restored=Clock::now();
         save[i]=Ms(encoded-start).count();
         load[i]=Ms(restored-encoded).count();
-        check(bytes.size()==Detail::PacketSize(width,true) && Encode(dst,levels)==bytes,"benchmark round trip");
+        check(bytes.size()==Detail::PacketSize(width,src.height,true) && Encode(dst,levels)==bytes,"benchmark round trip");
     }
     std::sort(save.begin(),save.end());
     std::sort(load.begin(),load.end());
     std::printf("%d x %d  %zu bytes  median encode %.3f ms  decode %.3f ms\n",
-                width,src.height,Detail::PacketSize(width,true),save[5],load[5]);
+                width,src.height,Detail::PacketSize(width,src.height,true),save[5],load[5]);
 }
 
 int main(int argc, char** argv)
