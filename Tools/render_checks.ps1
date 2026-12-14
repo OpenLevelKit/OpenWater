@@ -106,6 +106,12 @@ function Assert-WaterLabRender {
         }
         if ($PathSamples) {
             $Checks+=@('r.RayTracing.NonBlockingPipelineCreation=0','Path async shaders=0')
+            $Atmosphere=$Scene -in 'Shore','Survey','Inlet' -and !$Sunset
+            $Checks+="r.PathTracing.EnableReferenceAtmosphere=$([int]$Atmosphere)"
+            if (!$Atmosphere) {
+                $Angle=if ($Sunset) {207} elseif ($Scene -eq 'Falls') {225} else {0}
+                $Checks+="Path sky resolution=1024 angle=$Angle"
+            }
             if (!$Trace.Contains('Set new viewmode: PathTracing') -or
                 $Trace -match '(?s)Set new viewmode: PathTracing.*Ray Tracing PSO is not ready' -or
                 $Trace -notmatch 'WaterLab: Path traced frame=(\d+) samples=(\d+) seconds=([\d.]+) displaced=([01])' -or

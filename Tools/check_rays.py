@@ -3,22 +3,66 @@ import json
 from pathlib import Path
 import statistics
 import struct
+from typing import NamedTuple
 
 from check_render import ROOT, luma, metrics, patch, read_frame
+
+
+# Explicit frame folders keep a lighting study away from default captures.
+class Shot(NamedTuple):
+    title: str
+    scene: str
+    frame: int
+    option: str
+    focus: str
+    patch: tuple[int,int,int,int]
+    notes: str
+
+    def files(self):
+        root = "../../"+self.scene+"/" if self.scene!="Shore" else "../"
+        traced = root+"RayTracing/" if self.scene!="Shore" else ""
+        sub = "Dive/Eye0/" if self.option=="Underwater" else self.option+"/" if self.option else ""
+        image = f"Frame{self.frame}/"
+        live = sub+image+"Lumen"
+        offline = sub+("NoView/" if self.option=="Underwater" else "")+image+"Path96"
+        return traced+offline,traced+live,root+live
+
+
+CAMERAS = {
+    "beach": Shot("Tidepool Cove","Shore",343,"","72% 57%",(235,54,80,25),
+        "Follow the crest past the two right-hand rocks. The flat control disables displacement on both ray meshes. Frame 247 shows the earlier wave."),
+    "waterline": Shot("Waterline","Shore",343,"Underwater","26% 80%",(101,114,95,43),
+        "Compare the submerged rock and the far-bank reflection. Lumen uses the real-time waterline pass. The path tracer follows refracted rays."),
+    "sunset": Shot("Sunset","Shore",343,"Sunset","66% 57%",(178,56,106,40),
+        "Check the crest against the reflected sun. Look at the shadow detail underneath the rocks."),
+    "inlet": Shot("Driftwood Inlet","Inlet",486,"","52% 70%",(146,57,114,32),
+        "Look at the river entering the surf and the water through the gap in the rocks."),
+    "creek": Shot("Forest Creek","Creek",135,"","50% 70%",(125,113,60,51),
+        "Follow the sunlight onto the gravel in the middle of the creek."),
+    "falls": Shot("Fern Falls","Falls",135,"","52% 72%",(132,131,56,23),
+        "Compare the descending sheet, the splash and the reflection in the pool."),
+    "buoy": Shot("Survey Launch","Survey",90,"Buoy","43% 67%",(152,63,134,58),
+        "Look for the moving wake passing the floating buoy. Each capture runs the physics simulation again."),
+}
+
 
 # Measured on 320 x 180 area averages. Keep the fixed bank as a control
 # for changes in the camera, light or exposure that could pass as motion.
 def regions(frame):
-    return dict(water=patch(frame,235,54,80,25), offshore=patch(frame,232,26,69,17),
+    return dict(water=patch(frame,*CAMERAS["beach"].patch), offshore=patch(frame,232,26,69,17),
                 bank=patch(frame,12,28,54,27), foam=patch(frame,187,95,62,25),
                 sky=patch(frame,164,3,59,12))
 
 
-def check_material(pixels,name):
+def check_material(pixels,name,camera="beach"):
     # A first launch can finish every path sample using Unreal's gray
     # checkerboard. Check the clear cove even in the negative controls.
     r,g,b = [statistics.mean(pixels[i::3]) for i in range(3)]
-    if g-r < 18 or b-r < 15:
+    if camera in ("creek","falls","sunset"):
+        # The forest canopy and the low sun change the reflected color.
+        if g <= r or statistics.mean(pixels) < 80 or statistics.pstdev(pixels[1::3]) < 10:
+            raise ValueError(f"Missing water, texture or environment lighting in {name}")
+    elif g-r < 18 or b-r < 15:
         raise ValueError(f"Missing water material or unexpected lighting in {name}")
 
 
@@ -55,33 +99,31 @@ def film_edge(pixels):
 
 
 def comparison_views():
-    beach = "Frame343/"
-    eye = "Dive/Eye0/Frame343/"
-    path_eye = "Dive/Eye0/NoView/Frame343/Path96"
-    return dict(title="Tidepool Cove",views=[
-        dict(title="Beach",focus="72% 57%",file=beach+"Path96",label="Path tracer",
-             modes={beach+"Lumen":"Hardware Lumen","../"+beach+"Lumen":"Standard Lumen",
-                    beach+"Path96-Flat":"Path tracer · flat mesh","Frame247/Path96":"Path tracer · earlier wave"},
-             description="Frame 343. Watch the crest beside the two right-hand rocks and the swell beyond. The flat control disables ray displacement on both meshes. The earlier view is frame 247."),
-        dict(title="Waterline",focus="26% 80%",file=path_eye,label="Path tracer",
-             modes={eye+"Lumen":"Hardware Lumen","../"+eye+"Lumen":"Standard Lumen"},
-             description="Frame 343 at mean water level. Compare the submerged rock and the far-bank reflection. Lumen uses the real-time waterline pass. The path tracer follows refracted rays instead.")
-    ])
+    views = []
+    for key,shot in CAMERAS.items():
+        path,hardware,standard = shot.files()
+        modes = {hardware:"Hardware Lumen",standard:"Standard Lumen"}
+        if key=="beach":
+            modes[path+"-Flat"] = "Path tracer · flat mesh"
+            modes["Frame247/Path96"] = "Path tracer · earlier wave"
+        views.append(dict(title=shot.title,focus=shot.focus,file=path,label="Path tracer",modes=modes,
+                          description=f"Frame {shot.frame}. {shot.notes}"))
+    return dict(title="OpenWater",views=views)
 
 
 def main():
     folder = ROOT / "Shore" / "RayTracing"
     config = comparison_views()
     beach = {}
-    for view in config["views"]:
+    for key,view in zip(CAMERAS,config["views"]):
         for name in [view["file"],*view["modes"]]:
             frame = read_frame(folder / (name+".png"))
-            if view["title"] == "Beach":
+            if key=="beach":
                 sample = beach[name] = regions(frame)
                 check_material(sample["water"],name)
                 check_material(sample["offshore"],name+" offshore")
             else:
-                check_material(patch(frame,101,114,95,43),name)
+                check_material(patch(frame,*CAMERAS[key].patch),name,key)
     report = compare(beach["Frame343/Path96"],beach["Frame343/Path96-Flat"],beach["Frame247/Path96"])
     corner = luma(folder / "Frame343" / "Path96.png","crop=64:64:327:693",64*64)
     report["wet_sand_step"] = film_edge(corner)

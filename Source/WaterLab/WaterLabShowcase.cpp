@@ -52,7 +52,7 @@ void AWaterLabHUD::BuildShowcase()
     bFallback=bPortable || FParse::Param(FCommandLine::Get(),TEXT("WaterFallback"));
     bSunset=IsCoast() && FParse::Param(FCommandLine::Get(),TEXT("WaterSunset"));
     Lighting.Apply(GetWorld(),bSunset ? EWaterLabSky::Sunset : IsCoast() ? EWaterLabSky::Beach :
-        Showcase==EShowcase::Falls ? EWaterLabSky::Falls : EWaterLabSky::Creek);
+        Showcase==EShowcase::Falls ? EWaterLabSky::Falls : EWaterLabSky::Creek,PathSamples>0);
     FWaterLabScene Scene(GetWorld(),Domain,bFallback);
     if (bPortable && !Domain->SetPortableSurface(true))
         UE_LOG(LogTemp,Error,TEXT("The portable creek needs its lightweight material and no custom water override"));

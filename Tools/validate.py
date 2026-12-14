@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+from check_rays import CAMERAS as RAY_CAMERAS
 from check_ripples import SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
 
@@ -72,8 +73,10 @@ def plan(suites, skip_build=False):
         yield "dxr-mcp", lab + ["MCP", "-RayTracing", "-SkipBuild"]
         still = creek + ["Capture", "-Scene", "Shore", "-SkipBuild"]
         path = ["-PathSamples", "96"]
-        for title, camera in (("beach", []),("waterline", ["-Underwater"])):
-            view = still + ["-Frame", "343"] + camera
+        for title, shot in RAY_CAMERAS.items():
+            view = creek + ["Capture", "-SkipBuild", "-Scene", shot.scene, "-Frame", str(shot.frame)]
+            if shot.option:
+                view.append("-"+shot.option)
             yield f"dxr-{title}-lumen", view
             yield f"dxr-{title}-hardware", view + ["-RayTracing"]
             yield f"dxr-{title}-path", view + path

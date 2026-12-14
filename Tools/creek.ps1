@@ -109,8 +109,11 @@ try {
         $Options+=Get-WaterLabRayArguments -HardwareLumen:(!$PathSamples) -PathTracing:([bool]$PathSamples)
         if (!$FlatControl) { $Options+='-WaterRays' }
         if ($PathSamples) {
+            # A reference atmosphere replaces the environment light. Keep
+            # the forest and sunset skies in their respective shots.
+            $Atmosphere=[int]($Coast -and !$Sunset)
             $Options+="-WaterPathSamples=$PathSamples"
-            $Options+="-ExecCmds=r.RayTracing.NonBlockingPipelineCreation 0,r.PathTracing.ProgressDisplay 0,r.PathTracing.SamplesPerPixel $PathSamples,r.PathTracing.MaxBounces 5,r.PathTracing.Denoiser 1,r.PathTracing.VisibleLights 2,r.PathTracing.EnableReferenceAtmosphere 1"
+            $Options+="-ExecCmds=r.RayTracing.NonBlockingPipelineCreation 0,r.PathTracing.ProgressDisplay 0,r.PathTracing.SamplesPerPixel $PathSamples,r.PathTracing.MaxBounces 5,r.PathTracing.Denoiser 1,r.PathTracing.VisibleLights 2,r.PathTracing.EnableReferenceAtmosphere $Atmosphere"
         }
     }
     $Movie="OpenWater.mp4"

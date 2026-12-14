@@ -30,9 +30,10 @@ const FSkySetting SunsetSky={TEXT("/Game/WaterLab/Scans/qwantani_sunset_puresky"
     {-7.4,-27,0},.56f,6.6f,{1,.525f,.23f},{1.25f,.93f,.89f}};
 }
 
-void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset)
+void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill)
 {
     const bool bSunset=Preset==EWaterLabSky::Sunset;
+    const bool bVisibleSky=bPathStill && Preset!=EWaterLabSky::Beach;
     const FSkySetting& Setting=bSunset ? SunsetSky : Preset==EWaterLabSky::Beach ? BeachSky :
         Preset==EWaterLabSky::Falls ? FallsSky : CreekSky;
     auto* Environment=LoadObject<UTextureCube>(nullptr,Setting.Environment);
@@ -47,6 +48,8 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset)
         Sky=World->SpawnActor<ASkyLight>()->GetLightComponent();
         Sky->SetMobility(EComponentMobility::Movable);
         Sky->SourceType=SLS_SpecifiedCubemap;
+        // The offline camera can see the lighting cube itself through the trees.
+        if (bVisibleSky) Sky->CubemapResolution=1024;
         auto* Light=World->SpawnActor<ADirectionalLight>(FVector(0,0,1400),Setting.Direction);
         Sun=CastChecked<UDirectionalLightComponent>(Light->GetLightComponent());
         Sun->SetMobility(EComponentMobility::Movable);
@@ -56,7 +59,11 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset)
     }
     Air->SetSkyLuminanceFactor(Setting.SkyScale);
     Sky->SetCubemap(Environment);
-    Sky->SetSourceCubemapAngle(bSunset ? 207 : 0);
+    // Face the forest canopy in the gap above the falls.
+    const float Angle=bSunset ? 207 : bVisibleSky && Preset==EWaterLabSky::Falls ? 225 : 0;
+    Sky->SetSourceCubemapAngle(Angle);
+    if (bVisibleSky)
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Path sky resolution=%d angle=%.0f"),Sky->CubemapResolution,Angle);
     Sky->SetIntensity(Setting.SkyIntensity);
     Sky->RecaptureSky();
     // Directional light actors have a default relative pitch on their light component.

@@ -19,7 +19,7 @@ Start-Process ./build/Shore/RayTracing/index.html
 
 `-RayTracing` applies to Play, Capture, Profile and Reel. The launch enables skin-cache shaders and ray tracing. Hardware Lumen remains a real-time lighting system. Its Single Layer Water refraction is still screen-space. Changing Lumen's tracing backend alone leaves that refraction model intact.
 
-`-PathSamples` accepts 1–4096 samples per pixel for Capture. It enables ray tracing, freezes the WaterLab camera, launch, floating body and water after the requested simulation step, and switches the view to path tracing. Five bounces, reference atmosphere and the denoiser are enabled. Hardware Lumen is off during this warm-up. The waterline shot omits the real-time underwater overlay to avoid applying transmission twice. The output folder includes `NoView` in this case. Use enough samples for your shot.
+`-PathSamples` accepts 1–4096 samples per pixel for Capture. It enables ray tracing, freezes the WaterLab camera, launch, floating body and water after the requested simulation step, and switches the view to path tracing. The capture uses five bounces and denoising. The daylight coast uses a reference atmosphere. The creek, falls and sunset keep their forest or evening environment lighting. The camera can see those cubemaps, so the sky light processes them at 1024 pixels per face for offline stills. The view above the waterfall faces the forest canopy. Hardware Lumen is off during this warm-up. The waterline shot omits the real-time underwater overlay to avoid applying transmission twice. The output folder includes `NoView` in this case. Use enough samples for your shot.
 
 ## What the rays hit
 
@@ -31,14 +31,17 @@ The path-traced shader increases scattering with the square of the local foam am
 
 ## How to verify it
 
-The optional `rays` suite runs native engine and MCP tests, renders eight 1920 × 1080 views and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`.
+The optional `rays` suite runs native engine and MCP tests, renders 23 images at 1920 × 1080 from seven cameras and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`.
 
 - The beach view compares standard Lumen, hardware Lumen, path tracing and two controls. `-FlatControl` keeps the material and field but leaves the ray geometry undisplaced. Frame 247 changes wave phase. The bank and sky should stay fixed in both controls.
 - The waterline view shows how the three renderers treat the submerged rock. The sky lights and reflection paths differ. Compare geometry and motion separately from tone.
-- Check the actual path sample count in the renderer, the frozen solver schedule and both ray meshes. Shader compilation and ray pipeline creation block only for the offline capture. A cold shader test rendered the default checkerboard despite reaching 96 samples. The suite checks the water color in every frame, including the controls.
+- Sunset, Driftwood Inlet, Forest Creek, Fern Falls and the Survey Launch buoy each compare all three modes. Look through the water at lit gravel, into the shade beneath the shelf, and along the foam trailing the wake. The suite checks the water color and, for the forest and sunset, contrast and exposure.
+- Check the actual path sample count in the renderer, the frozen solver schedule and both ray meshes. The offline capture forces synchronous shader and ray pipeline compilation. A cold shader test rendered the default checkerboard despite reaching 96 samples. The suite checks the water color in every frame, including the controls.
 - A failure to trace the offshore waves, a dry crest or a bright discontinuity across the wet sand fails the image test. The tests are specific to this clear-water shot.
 
-On UE 5.9.0-61469031, Windows, desktop GPU, D3D12 SM6, the frame 343 beach crest changed by about 24 levels out of 255 against the flat control and 38 against the earlier wave. Offshore changes were about 25 and 15. The fixed bank changed by less than one level. The wet-sand edge test fell from 21 to about 5.5 levels. These are differences in area-averaged RGB or, for the sand edge, native-resolution luminance. They test sensitivity to the correct changes.
+On UE 5.9.0-61469031, Windows, desktop GPU, D3D12 SM6, the frame 343 beach crest changed by about 24 levels out of 255 against the flat control and 38 against the earlier wave. Offshore changes were about 25 and 15. The fixed bank changed by less than one level. The wet-sand edge test fell from 21 to about 5.5 levels. The wave measurements use differences in area-averaged RGB. The sand edge uses native-resolution luminance. They test sensitivity to the correct changes.
+
+At frame 135 of Forest Creek, replacing the forest skylight with the reference atmosphere darkened the gravel below the water to 65 of 255 on average. The forest preset gave 125. The green channel standard deviation was about 26 in both views.
 
 A separate development control compared the ray mesh with a mesh constructed from the GPU snapshot and matching wind displacement. At 960 × 540 and 48 samples, after a 2.5 px Gaussian filter the mean absolute crest error was 1.53 levels at frame 343 and 0.49 at frame 247. The flat control differed by 21.0 at frame 343. This diagnostic used an earlier material. The automated suite requires no frozen CPU mesh.
 

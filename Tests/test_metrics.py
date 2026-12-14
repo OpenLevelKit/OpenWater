@@ -21,7 +21,7 @@ from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
 from check_portable import check as check_portable
-from check_rays import compare as ray_compare, film_edge, check_material
+from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
 from check_ripples import SUNSET_FRAMES, check as check_ripples, check_sunset, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -55,6 +55,13 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("-Underwater",optional["dxr-waterline-path"])
         self.assertIn("-PathSamples",optional["dxr-beach-path"])
         self.assertNotIn("-RayTracing",optional["dxr-beach-lumen"])
+        self.assertIn("-Sunset",optional["dxr-sunset-path"])
+        self.assertIn("-Buoy",optional["dxr-buoy-hardware"])
+        self.assertIn("Dive/Eye0/NoView/Frame343/Path96",RAY_CAMERAS["waterline"].files())
+        self.assertIn("../../Survey/RayTracing/Buoy/Frame90/Path96",RAY_CAMERAS["buoy"].files())
+        views = comparison_views()["views"]
+        self.assertEqual(len(views),7)
+        self.assertEqual(sum(1+len(view["modes"]) for view in views),23)
 
     def test_failed_job_stops_suite(self):
         steps = [("ok", [sys.executable, "-c", "print(5)"]),
@@ -93,6 +100,10 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ray_compare(example,flat,example)
         check_material(example["water"],"water")
+        check_material(bytes([124,115,119,125,180,106])*20,"lit","creek")
+        for color in (rgb(126,135,100),bytes([55,50,45,56,88,52])*20,rgb(120,107,92)):
+            with self.assertRaisesRegex(ValueError,"lighting"):
+                check_material(color,"poor exposure","creek")
         for color in (rgb(120,107,92),rgb(95,95,95)):
             with self.assertRaisesRegex(ValueError,"Missing water"):
                 check_material(color,"gray fallback")

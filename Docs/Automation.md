@@ -155,7 +155,7 @@ python Tools/validate.py --suite all rays
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases, plus [ripple tests](Ripples.md) at the waterline and in a moving sunset shot |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
 | `mobile` | Seven Windows ES3.1 diagnostics and the [CPU creek](Portable.md) with desktop and mobile lighting, a pulse and three liquids |
-| `rays` | Optional [D3D12 hardware ray tracing](RayTracing.md) tests, native MCP, two cameras, material checks and wave controls. Invoke explicitly, even with `all` |
+| `rays` | Optional [D3D12 hardware ray tracing](RayTracing.md) tests, native MCP, seven cameras, material checks and wave controls. Invoke explicitly, even with `all` |
 | `distribution` | Isolated Win64 plugin build and eight cooked game captures including a forced CPU creek |
 
 The [runner](../Tools/validate.py) builds the editor and game once if needed. Use `--skip-build` only for matching binaries. Commands run serially because captures share file names and a GPU. The runner stops at the first failure and returns a nonzero exit code. It prints the path of `build/validation/<UTC time>/report.json` before the first job. Each step records its arguments, result and log name relative to that report. Durations include startup and compilation. Use the dedicated [GPU profiles](Rendering.md#compare-gpu-profiles) to measure frame cost. Logs, reports, screenshots and staged games stay local.

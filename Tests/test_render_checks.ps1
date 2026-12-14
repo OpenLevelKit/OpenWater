@@ -71,6 +71,7 @@ WaterLab: r.Lumen.DiffuseIndirect.Allow=1
 WaterLab: r.Water.SingleLayer.Reflection=1
 WaterLab: r.Lumen.Reflections.Allow=1
 WaterLab: r.ReflectionMethod=1
+WaterLab: r.PathTracing.EnableReferenceAtmosphere=1
 WaterLab: r.RayTracing.NonBlockingPipelineCreation=0
 WaterLab: r.Lumen.HardwareRayTracing=0
 "@
@@ -93,7 +94,7 @@ WaterLab: Path traced frame=343 samples=96 seconds=11.433334 displaced=1
     $Trace="$RayTrace`n$Mesh`n$Still"
     Test-RayLog $Trace $true
     foreach ($Value in 'Ray tracing is enabled','Displaced ray mesh','Displaced offshore mesh','viewmode: PathTracing',
-             'Path async shaders=0','samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {
+             'Path async shaders=0','EnableReferenceAtmosphere=1','samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {
         Test-RayLog ($Trace.Replace($Value,'missing')) $false
     }
     Test-RayLog ($Trace.Replace('seconds=11.433334','seconds=11.399999')) $false

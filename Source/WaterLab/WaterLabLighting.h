@@ -7,7 +7,7 @@ enum class EWaterLabSky { Creek, Falls, Beach, Sunset };
 // The world owns the actors. Reuse their components across live time-of-day changes.
 struct FWaterLabLighting
 {
-    void Apply(UWorld* World,EWaterLabSky Preset);
+    void Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill=false);
     FVector SunTravel() const;
 
 private:

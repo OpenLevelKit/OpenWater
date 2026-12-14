@@ -72,7 +72,8 @@ void AWaterLabHUD::RecordShowcase()
             ShowcaseName(),SizeX,SizeY,Shot,Optics);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Caustics projected=%d strength=%.3f"),Domain->CausticField ? 1 : 0,Domain->CausticStrength);
         for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
-            TEXT("r.RayTracing.NonBlockingPipelineCreation"),TEXT("r.Lumen.HardwareRayTracing"),
+            TEXT("r.PathTracing.EnableReferenceAtmosphere"),TEXT("r.RayTracing.NonBlockingPipelineCreation"),
+            TEXT("r.Lumen.HardwareRayTracing"),
             TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite"),
             TEXT("r.AntiAliasingMethod"),TEXT("r.TSR.History.ScreenPercentage"),
             TEXT("r.Water.SingleLayer.Reflection.Denoising"),TEXT("r.Water.SingleLayer.Reflection.DownsampleFactor"),
