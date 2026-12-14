@@ -163,7 +163,7 @@ function Assert-WaterLabRender {
     foreach ($Check in $Checks) {
         if ($Trace -notlike "*WaterLab: $Check*") { throw "Missing $Check in $Log" }
     }
-    if ($Trace -match 'Failed to compile Material|missing usage flag (Nanite|InstancedStaticMeshes)|missing the usage flag bUsedWithInstancedStaticMeshes|Assertion failed|Ensure condition failed|LogLoad: Error:|LogTemp: Error:') {
+    if ($Trace -match 'Failed to compile Material|missing usage flag (Nanite|InstancedStaticMeshes)|missing the usage flag bUsedWithInstancedStaticMeshes|Assertion failed|Ensure condition failed|LogLoad: Error:|LogEnhancedInput: Error:|LogTemp: Error:') {
         throw "See $Log"
     }
 }

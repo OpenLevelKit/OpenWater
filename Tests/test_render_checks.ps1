@@ -105,6 +105,7 @@ WaterLab: Path traced frame=343 samples=96 seconds=11.433334 displaced=1
     }
     $Trace="$RayTrace`n$Mesh`n$Still"
     Test-RayLog $Trace $true
+    Test-RayLog "$Trace`nLogEnhancedInput: Error: [AppendTagsToInputMode] Null player input" $false
     foreach ($Value in 'Ray tracing is enabled','Displaced ray mesh','Displaced offshore mesh','viewmode: PathTracing',
              'Path async shaders=0','PathTracing.Denoiser=1','EnableReferenceAtmosphere=1','samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {
         Test-RayLog ($Trace.Replace($Value,'missing')) $false

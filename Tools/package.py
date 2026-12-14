@@ -21,7 +21,7 @@ ALLOWED = [
     "Play Tidepool Cove.cmd", "Play Sliding Basin.cmd", "Play WaterLab.cmd", "WaterLab.uproject",
     ".gitignore", ".gitattributes", ".github/pull_request_template.md",
     ".github/workflows/solver.yml", ".agents/skills/openwater/SKILL.md",
-    "Config/DefaultEngine.ini", "Config/DefaultGame.ini",
+    "Config/DefaultEngine.ini", "Config/DefaultGame.ini", "Config/DefaultInput.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/gallery.html", "Docs/breach.png",
     "Docs/waterline-original.png", "Docs/waterline-early.png", "Docs/waterline-revised.png",
