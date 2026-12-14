@@ -1,4 +1,5 @@
 #include "OpenWaterGrid.h"
+#include "OpenWaterCheckpoint.h"
 #include "OpenWaterBuoyancy.h"
 #include "OpenWaterTrace.h"
 #include "../Source/WaterLab/WaterLabStroke.h"
@@ -81,6 +82,103 @@ static void run(Scene scene, int n, int frames, const char* dump, bool test)
 }
 
 // Ritter's frictionless dry-bed dam break, before either signal reaches a wall.
+static void checkpoints()
+{
+    using namespace OpenWater::Checkpoint;
+    const Levels saved{.55f,-.375f};
+    // The CPU reference must resume with the same bits in the same build.
+    // Include the automatic wall change and deliberately odd row sizes.
+    auto replay=[&](Grid a)
+    {
+        auto bytes=Encode(a,saved);
+        check(!bytes.empty(),"checkpoint encoding");
+        Grid b;
+        Levels received;
+        check(Decode(bytes,b,received),"checkpoint decode");
+        check(Encode(b,received)==bytes && received.still==saved.still &&
+              received.receiver==saved.receiver,"canonical checkpoint round trip");
+        for (int i=0;i<80;++i)
+        {
+            const double dt=i%2 ? 1./90 : 1./45;
+            a.Advance(dt);
+            b.Advance(dt);
+        }
+        check(Encode(a)==Encode(b) && !Encode(a).empty(),"bitwise continuation");
+    };
+    Grid g;
+    for (int i=0;i<7;++i)
+    {
+        g.Reset(Scene(i),65);
+        g.Advance(.29);
+        replay(g);
+    }
+    g.Reset(Scene::Custom,65);
+    g.dx=.125f;
+    g.drag=.11f;
+    for (int i=0;i<int(g.cells.size());++i)
+        g.cells[i]=i%g.width<=15 ? Cell{1.15f,1.61f,-.23f,0} : Cell{.35f,0,0,0};
+    g.initial=g.Volume();
+    g.rates[101]=.02f;
+    g.rates[520]=-.03f;
+    check(g.SetContainerMotion({-.27f,.12f,.45f,-.09f}) &&
+          g.SetWaveMaker({.64f,1.92f,.78f,.46f}) &&
+          g.SetOcean({true,.41f,.037f,1.3f}),"checkpoint forcings");
+    check(g.wake.Begin({.13f,.26f,.88f,.72f,1.65f,1.3f,.74f,.08f},0,g.width,g.height,g.dx) &&
+          g.StartPour({.3f,.63f,.2f,1.1f,.55f,.023f,1.4f}),"checkpoint sources");
+    g.breakers.Enable(g.width,g.height,g.dx,true);
+    g.Advance(1./90);
+    check(g.breakers.Count()>0 && g.pour.Pending(g.time) && g.wake.Pending(g.time),"snapshot in flight");
+    replay(g);
+    g.breakers.Enable(g.width,g.height,g.dx,false);
+    replay(g);
+    auto packet=Encode(g,saved);
+    check(packet.size()<=256+24*g.cells.size(),"checkpoint size budget");
+    check(Detail::Checksum(std::array<uint8_t,9>{'1','2','3','4','5','6','7','8','9'})==0xcbf43926u,
+          "standard CRC-32");
+    Grid target;
+    target.Reset(Scene::Drain,32);
+    const auto before=Encode(target);
+    Levels out{7,8};
+    auto reject=[&](const auto& bytes) {
+        check(!Decode(bytes,target,out) && Encode(target)==before && out.still==7 && out.receiver==8,
+              "reject damaged checkpoint without changing destination");
+    };
+    check(!Decode(packet,target,out,64),"declared grid exceeds host width");
+    for (size_t k:{size_t(0),size_t(4),size_t(17),packet.size()/2,packet.size()-1})
+    {
+        reject(std::span<const uint8_t>(packet.data(),k));
+        packet[k]^=128;
+        reject(packet);
+        packet[k]^=128;
+    }
+    // Recompute the trailer on malformed but intact packets. The checksum
+    // must never substitute for validating the actual numerical inputs.
+    auto replaceWord=[&](size_t pos,uint32_t v) {
+        auto copy=packet;
+        auto put=[&](size_t index,uint32_t word) {
+            for (unsigned i=0;i<4;++i) copy[index+i]=uint8_t(word>>(8*i));
+        };
+        put(pos,v);
+        put(copy.size()-4,Detail::Checksum(std::span<const uint8_t>(copy).first(copy.size()-4)));
+        reject(copy);
+    };
+    replaceWord(4,123); // unsupported version
+    replaceWord(8,0xfffffff0u);
+    replaceWord(12,255); // scene
+    replaceWord(16,8);  // emitting with no slots
+    replaceWord(20,0);  // spacing
+    const size_t field=packet.size()-4-16*g.breakers.slots.size()-20*g.cells.size();
+    replaceWord(field,std::bit_cast<uint32_t>(-1.f));
+    replaceWord(field+4,0x7fc00000); // NaN discharge
+    replaceWord(field+16,std::bit_cast<uint32_t>(2.25f));
+    replaceWord(packet.size()-8,std::bit_cast<uint32_t>(2.f));
+    check(Encode(Grid{}).empty() && Encode(g,{NAN,0}).empty(),"reject missing grid or bad level");
+    auto invalid=g;
+    invalid.cells[42].qy=NAN;
+    check(Encode(invalid).empty(),"reject non-finite discharge");
+    std::printf("checkpoints: 9 exact continuations, %d parcels, %zu bytes\n",g.breakers.Count(),packet.size());
+}
+
 static void convergence()
 {
     double previous=1;
@@ -731,6 +829,7 @@ int main(int argc, char** argv)
         spill(1.5);
         surfaceTraces();
         buoyancy();
+        checkpoints();
         convergence();
         impulse();
         breakers();
