@@ -6,6 +6,7 @@
 #include "Engine/World.h"
 #include "OpenWaterSurfaceComponent.h"
 #include "OpenWaterMobileSurface.h"
+#include "Misc/App.h"
 #include "RenderUtils.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -15,6 +16,12 @@
 
 CSV_DECLARE_CATEGORY_EXTERN(OpenWater);
 
+// A dedicated PIE world can share a rendering process with its clients.
+static bool CanDrawWater(const UWorld* World)
+{
+    return World && FApp::CanEverRender() && !World->IsNetMode(NM_DedicatedServer);
+}
+
 AOpenWaterDomain::AOpenWaterDomain()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -23,7 +30,7 @@ AOpenWaterDomain::AOpenWaterDomain()
     SetRootComponent(Mesh);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Mesh->SetCastShadow(false);
-    if (!IsRunningCommandlet() || IsRunningCookCommandlet())
+    if (IsRunningCookCommandlet() || (!IsRunningCommandlet() && FApp::CanEverRender()))
     {
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Preview(
             TEXT("/OpenWater/Materials/M_OpenWaterPreview.M_OpenWaterPreview"));
@@ -186,7 +193,7 @@ bool AOpenWaterDomain::CanUseGPU(bool bRequireResidentSurface) const
 {
     // A mobile preview world can use a lower feature level than the editor's RHI.
     const UWorld* World=GetWorld();
-    if (!World || World->GetFeatureLevel()<ERHIFeatureLevel::SM5) return false;
+    if (!CanDrawWater(World) || World->GetFeatureLevel()<ERHIFeatureLevel::SM5) return false;
     return bRequireResidentSurface ? WaterMaterial && SupportsResidentSurface() : FWaterGPUJob::Supported();
 }
 
@@ -194,7 +201,7 @@ bool AOpenWaterDomain::SetPortableSurface(bool Enabled)
 {
     if (Enabled)
     {
-        if (!PortableMaterial || SurfaceMaterial || !LeaveResident(false)) return false;
+        if (!CanDrawWater(GetWorld()) || !PortableMaterial || SurfaceMaterial || !LeaveResident(false)) return false;
         bUseGPU=false;
         bResidentSurface=false;
         Pending.Reset();
@@ -795,6 +802,14 @@ FOpenWaterPortableSurface AOpenWaterDomain::GetPortableSurface() const
 
 void AOpenWaterDomain::Refresh(bool Rebuild)
 {
+    if (!CanDrawWater(GetWorld()))
+    {
+        // Placed actors can bring preview sections from the authored map.
+        // Server probes and traces use the grid directly.
+        if (Rebuild && Mesh->GetNumSections()) Mesh->ClearAllMeshSections();
+        PortableMID=nullptr;
+        return;
+    }
     const int32 W = Grid.width, H = Grid.height, N = W*H;
     const float Pitch = Grid.dx * 100;
     if (Resident && !Rebuild) return;
@@ -915,7 +930,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             Colors[I]=Color.ToFColor(false);
         }
         // Only the simplified mobile path blends the surface without depth.
-        if (bPacked && Rebuild && FApp::CanEverRender() && GetWorld())
+        if (bPacked && Rebuild)
         {
             const auto Platform=GetFeatureLevelShaderPlatform(GetWorld()->GetFeatureLevel());
             if (IsMobilePlatform(Platform) && IsUsingSingleLayerWaterFallback(Platform))

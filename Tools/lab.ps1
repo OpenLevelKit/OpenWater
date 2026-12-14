@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Editor','Test','Build','Capture','MCP')]
+    [ValidateSet('Play','Editor','Test','Build','Capture','MCP','Server')]
     [string]$Action='Play',
     [string]$EngineRoot=$env:UE_59_ROOT,
     [ValidateRange(0,6)][int]$Scene=2,
@@ -14,6 +14,9 @@ param(
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
+    if ($Action -eq 'Server' -and ($GPU -or $SM5 -or $Vulkan -or $RayTracing -or $MobilePreview)) {
+        throw 'The Server regression uses CPU water without a rendering device.'
+    }
     if ($RayTracing -and ($SM5 -or $MobilePreview -or $Vulkan -or $Action -notin 'Editor','Test','MCP')) {
         throw 'RayTracing uses D3D12 SM6 in Editor, Test or MCP.'
     }
@@ -93,12 +96,26 @@ try {
         return
     }
     $Report="$PWD\build\report-$([DateTime]::UtcNow.Ticks)"
-    # Readback usage and barrier errors can be logged even if Unreal exits successfully.
-    & $Editor @Options -rhivalidation '-ExecCmds=Automation RunTests OpenWater.' '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$Report" > build/automation.log 2>&1
-    if ($LASTEXITCODE -or !(Test-Path "$Report\index.json")) { throw 'See build/automation.log' }
-    Assert-WaterLabBackend -Log build/automation.log -Vulkan:$Vulkan -SM5:$SM5
+    if ($Action -eq 'Server') {
+        $Log='build/server.log'
+        $Options+=@('/Engine/Maps/Entry','-server','-nullrhi','-MULTIHOME=127.0.0.1','-port=0',
+                    '-ExecCmds=Automation RunTests OpenWater.Server.')
+    } else {
+        $Log='build/automation.log'
+        $Options+=@('-rhivalidation','-ExecCmds=Automation RunTests OpenWater.')
+    }
+    & $Editor @Options '-TestExit=Automation Test Queue Empty' "-ReportExportPath=$Report" > $Log 2>&1
+    if ($LASTEXITCODE -or !(Test-Path "$Report\index.json")) { throw "See $Log" }
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
+    if ($Action -eq 'Server') {
+        if ($Results.failed -or $Results.notRun -or !($Results.tests | Where-Object {
+            $_.fullTestPath -eq 'OpenWater.Server.Breach' -and $_.state -eq 'Success'
+        })) { throw "Missing or failed server regression in $Report. See $Log" }
+        return
+    }
+    # Readback usage and barrier errors can be logged even if Unreal exits successfully.
+    Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan -SM5:$SM5
     $RequiredTests=@(
         'OpenWater.GPU.Caustics', 'OpenWater.GPU.Parity', 'OpenWater.GPU.Ledger',
         'OpenWater.GPU.Motion', 'OpenWater.GPU.Ocean', 'OpenWater.GPU.Outlet',
