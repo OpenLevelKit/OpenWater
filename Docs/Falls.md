@@ -14,9 +14,11 @@ The runtime [builds the sheet and spray geometry](../Plugins/OpenWater/Source/Op
 
 ### What you see in flight
 
+[Play the four-second comparison](../Tools/compare.html#spray) or open [the original](spray-original.png) and [the revised frame](spray-revised.png). Both crops show frame 421 from camera 3. Look at the space between the strands and the fern on the right.
+
 A vertex on the sheet represents water of a particular age. [The motion shader](../Tools/PourMotion.hlsl) works backwards to the release time. Small variations in the horizontal launch velocity stay with each parcel. Lip height varies across the crest and tapers to zero by impact. The sheet follows the nominal ballistic trajectory while the solver delivers the original outlet flux.
 
-[The sheet shader](../Tools/Pour.hlsl) starts with the flow rate divided by the lip width and horizontal speed. It scales that thickness by the ratio of launch speed to current speed. Faster water makes a thinner sheet. An irregular set of eddies breaks up the edges and stretches patches of entrained air as the sheet accelerates. The finest detail fades when a pixel covers several filaments. This is an opaque, masked approximation. Light does not trace through a volume of spray.
+[The sheet shader](../Tools/Pour.hlsl) starts with the flow rate divided by the lip width and horizontal speed. It scales that thickness by the ratio of launch speed to current speed. Faster water makes a thinner sheet. An irregular set of eddies breaks up the edges and stretches patches of entrained air as the sheet accelerates. Two fine patterns run at different angles in release coordinates so their edges do not line up in rows. They fade with the pixel footprint. The material uses full precision for the release time and noise coordinates. This is an opaque, masked approximation. Light does not trace through a volume of spray.
 
 [Small drops](../Tools/Spray.hlsl) leave the lip and stretch along their velocity. The effect reuses the impact spray's draw call and adds no water to the ledger. At drops of 0.5 m or less there are no extra quads. Taller falls add up to twice the splash count, capped at 6,400 additional quads. The four corners of each splash now read the same local pool height and current from their launch point. An earlier version read the lower corner of the grid for every drop. The engine test `OpenWater.Simulation.SprayAnchors` catches that mistake.
 
@@ -28,22 +30,35 @@ The [portable paths](Portable.md) use the same lip, duration and flight under gr
 
 The last part of a thick sheet continues through the local pool surface by a small, varying distance. The mask fills some gaps near impact, then the shading loses white air with depth. The former straight cut at 1.2 cm exposed rectangular streaks through the CPU water surface. Narrow pours keep the shallow overlap. The pool still receives the same water and momentum.
 
-The [spray material](../Tools/build_materials.py) limits the apparent radius of a droplet to 0.0036 times its distance from the camera. The finer mist forms broader patches with a limit of 0.19. This keeps nearby spray from covering the waterfall with round discs. It affects the falling water and its splash, leaving bow spray alone.
+[Droplets](../Tools/Spray.hlsl) stretch with their velocity on the way up and back down. The [spray material](../Tools/build_materials.py) limits the radius of a drop to 0.0028 times its distance from the camera, or 0.106 for the broader mist. [The light pattern](../Tools/SprayLight.hlsl) gives each drop a bright rim and a translucent center. The material uses per-vertex diffuse lighting and an emissive term. The wake has a separate material.
+
+The [portable pool](../Tools/PortableWater.hlsl) carries the concentration of air with the current. It opens small gaps in the surface foam near the camera. On mobile a dense patch also scatters blue light under the foam. This reduces the visibility of the rectangular underside of the sheet without painting the gaps white. The underside of a rock can still look sharp through simplified mobile water. Try [mobile distortion](Portable.md#mobile-water-paths) for that case.
+
+### Check the approach to the pool
+
+Run these from the repository root after a build. Both shots run from frame 360 to 479 at 1920 × 1080.
 
 ```powershell
-./Tools/creek.ps1 Reel -Scene Falls -MobilePreview -SkipBuild -SampleFrames 366,421,475
-python Tools/check_falls.py --reel build/Falls/MobilePreview/Samples
+./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames (360..479)
+python Tools/check_falls.py --foam-motion build/Falls/Samples
+./Tools/creek.ps1 Reel -Scene Falls -MobilePreview -SkipBuild -SampleFrames (360..479)
+python Tools/check_falls.py --landing-motion build/Falls/MobilePreview/Samples
 ```
 
-In the Windows D3D11 ES3.1 preview at 1920 × 1080, the 96 × 72 CPU scene uses a moving camera. The check measures the fraction of horizontal pairs four pixels apart with a luminance difference above 14 in the 768 × 48 crop at (484, 315). Require at most 1.8% in each shot, mean luminance between 165 and 224 and contrast between 3 and 24 on an 8-bit scale. The last two limits guard against hiding the contact under uniform mist.
+[The image check](../Tools/check_falls.py) inspects the descending jets in a 792 × 144 region at (420, 128). A 12 × 12 patch is flat and bright if its mean exceeds 180 and its standard deviation falls below two levels on a 0–255 scale. The second measure is the mean absolute difference between vertically adjacent pixels. Excess noise fails too.
 
-| Frame | Earlier edge fraction | Revised edge fraction |
-| ---: | ---: | ---: |
-| 366 | 2.168% | 0.810% |
-| 421 | 0.063% | 0.063% |
-| 475 | 0.491% | 0.922% |
+| 120-frame average | Flat and bright | Vertical difference |
+| --- | ---: | ---: |
+| D3D12 SM6, 288 × 216 resident, original | 21.99% | 0.782 |
+| D3D12 SM6, 288 × 216 resident, revised | 0.93% | 1.979 |
+| D3D11 ES3.1, 96 × 72 CPU, original | 38.06% | 0.583 |
+| D3D11 ES3.1, 96 × 72 CPU, revised | 8.18% | 1.291 |
 
-This is a local check on one approach to the pool. The last view has more sharp points than before. With a tighter limit of 0.123 on the mist radius it exceeded 2.2%. Inspect the full sequence for changes in visibility.
+All four runs used UE 5.9.0 on the Windows test system. The mobile preview uses a different pool resolution and lighting. The figures describe these views only.
+
+On mobile, follow both ends of the falling sheet. A straight edge showed through the foam even when the central contact strip looked good. The test averages signed three-pixel differences over 52 rows and checks 15 slopes. The original version averaged 11.94 levels but peaked at 46.48 in frame 453. An intermediate version with new spray still passed the three center checks but peaked at 56.33 levels in frame 428. The revised version averaged 8.60 levels across the 120 frames with a maximum of 16.35. The limits are 13 on average and 22 in any frame. Adjacent views of the jets must also change by at least one level on average.
+
+For a quick check, render only `-SampleFrames 366,421,475` with `-MobilePreview` and run `python Tools/check_falls.py --reel build/Falls/MobilePreview/Samples`. Within the 768 × 48 center strip at (484, 315), the fraction of horizontal pairs four pixels apart differing by more than 14 levels measured 0.513%, 0.262% and 1.279%. Each must stay at or below 1.8%, with mean luminance between 165 and 224 and contrast between 3 and 24. That fraction includes the edges of fine bubbles. As foam moves through the strip it can exceed 1.8% at other times. The two side checks cover the whole shot.
 
 ## Reproduce the short release
 
@@ -86,14 +101,47 @@ The delivery test rejects a rate more than 0.01 L/s from the reference, checks t
 
 For the foam in front of the pool, see the [moving close-up comparison and performance measurements](Ripples.md#straight-cuts-through-foam).
 
-At 1080p, Delivery examines a 188 × 373 pixel area at (862, 305) in frames 45 and 60. The [image check](../Tools/check_falls.py) subtracts the mean of each row and measures correlation with the image 24 pixels lower. A long, rigid column gives a high value. We require 0.12–0.68, mean luminance 118–192 and contrast 20–60 on an 8-bit scale. The other bounds reject white sheets and uncorrelated noise. The same check on the previous material failed before the revision.
+At 1080p, Delivery examines a 188 × 373 pixel area at (862, 305) in frames 45 and 60. The [image check](../Tools/check_falls.py) subtracts the mean of each row and measures correlation with the image 24 pixels lower. A long, rigid column gives a high value. We require 0.12–0.68, mean luminance 118–192 and contrast 20–60 on an 8-bit scale. The other bounds reject white sheets and uncorrelated noise. The first version with rigid streaks failed this test.
 
-| Time | Previous correlation | Current correlation | Current mean | Current contrast |
+| Time | First correlation | Current correlation | Current mean | Current contrast |
 | --- | ---: | ---: | ---: | ---: |
-| 1.5 s | 0.724 | 0.325 | 171.94 | 27.79 |
-| 2.0 s | 0.733 | 0.366 | 158.03 | 35.25 |
+| 1.5 s | 0.724 | 0.343 | 167.03 | 29.49 |
+| 2.0 s | 0.733 | 0.374 | 154.51 | 35.84 |
 
-For the GPU comparison, we corrected the impact lookup on both sides, then changed the material and added the falling drops. Win64 UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1080p, 100% input with 200% TSR history, camera 0, software Lumen, Nanite, 288 × 216. Run `./Tools/creek.ps1 Profile -Scene Falls -Widths 288 -Runs 3 -SkipBuild`. The table gives the median of each statistic over three launches in milliseconds. Each launch measured 240 frames after 100 warm-up frames.
+### Cost of the finer spray and foam
+
+We rendered `4d62521` and then swapped in the spray, falling sheet and portable surface materials from `6925462`. Only those three assets changed. The 24 launches used the order ABBA BAAB for each view. Both versions completed the scheduled 12.166667 seconds of simulation. We used UE 5.9.0 build 61469031 on Windows, desktop GPU and 1920 × 1080 at 100% input. Desktop used D3D12 SM6 with software Lumen, Nanite scenery, 200% TSR history and the 288 × 216 resident solver. Preview used the D3D11 ES3.1 deferred fallback with a 96 × 72 CPU grid.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Falls -Camera 0 -Widths 288 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Falls -Camera 3 -Widths 288 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Falls -Camera 3 -MobilePreview -Widths 96 -SkipBuild
+```
+
+Each column gives the median across four launches of the run median and p95 in milliseconds. Each launch measured frames 100 through 339. Pass timings include other objects in that pass. The integration time for the preview comes from the game thread.
+
+| View | Work | Original median / p95 | Revised median / p95 |
+| --- | --- | ---: | ---: |
+| Desktop 0 | Solver | 0.0340 / 0.0360 | 0.0341 / 0.1320 |
+| Desktop 0 | Base pass | 0.0641 / 0.0701 | 0.0657 / 0.0708 |
+| Desktop 0 | Translucency | 0.0283 / 0.0303 | 0.0285 / 0.0305 |
+| Desktop 0 | Single Layer Water | 0.2002 / 0.4393 | 0.1986 / 0.4578 |
+| Desktop 0 | GPU frame | 4.1756 / 6.5048 | 4.2532 / 6.5636 |
+| Desktop 3 | Solver | 0.0350 / 0.0367 | 0.0341 / 0.0353 |
+| Desktop 3 | Base pass | 0.0609 / 0.0692 | 0.0645 / 0.0686 |
+| Desktop 3 | Translucency | 0.1311 / 0.4223 | 0.1192 / 0.2633 |
+| Desktop 3 | Single Layer Water | 0.3479 / 1.6801 | 0.3702 / 0.7530 |
+| Desktop 3 | GPU frame | 6.1518 / 9.4132 | 4.8898 / 7.0389 |
+| Preview 3 | CPU solver | 0.5050 / 0.6582 | 0.5122 / 0.6449 |
+| Preview 3 | Base pass | 0.1621 / 0.3186 | 0.1833 / 0.3640 |
+| Preview 3 | Translucency | 0.1920 / 0.3709 | 0.1225 / 0.1363 |
+| Preview 3 | GPU frame | 2.5895 / 4.5879 | 2.5777 / 4.0034 |
+
+At close range the scene spent less time in the translucency pass with the smaller mist. The base pass and desktop water pass took longer. Whole-frame results varied substantially. For example, the four revised desktop camera 3 GPU medians ranged from 4.48 to 8.48 ms. Treat those as observations on this workstation. The preview cannot predict phone performance.
+
+### Earlier cost of adding the falling drops
+
+For this earlier GPU comparison, we corrected the impact lookup on both sides, then changed the material and added the falling drops. Win64 UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1080p, 100% input with 200% TSR history, camera 0, software Lumen, Nanite, 288 × 216. Run `./Tools/creek.ps1 Profile -Scene Falls -Widths 288 -Runs 3 -SkipBuild`. The table gives the median of each statistic over three launches in milliseconds. Each launch measured 240 frames after 100 warm-up frames.
 
 | GPU timing | Before median / p95 | After median / p95 |
 | --- | ---: | ---: |
