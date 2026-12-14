@@ -457,7 +457,10 @@ bool AOpenWaterDomain::SetWaterPose(FVector WorldCm,double YawDegrees,bool Conti
     // A teleport explicitly discards previous transforms for the renderer.
     // A tracking camera then leaves trails even on a steady glass scale.
     const auto Mode=Continuous ? ETeleportType::None : ETeleportType::TeleportPhysics;
-    if (!SetActorLocationAndRotation(WorldCm,Pose,false,nullptr,Mode)) return false;
+    // A primitive root returns false for a nonzero displacement below
+    // transform tolerance. A smooth reversal must still advance the field.
+    if (!SetActorLocationAndRotation(WorldCm,Pose,false,nullptr,Mode) &&
+        (!GetRootComponent() || !GetActorLocation().Equals(WorldCm) || !GetActorRotation().Equals(Pose))) return false;
 
     // The solver and projected light stay in local metres. Only a turn
     // changes the local sun direction. Update paused views as well.

@@ -263,9 +263,18 @@ void AWaterLabHUD::StepTank(float Seconds)
 {
     const double Start=Tank->GetWaterStats().ScheduledSeconds;
     const double Accel=bNoSlosh ? 0 : WaterLab::Slide::FStroke(Start+.5*Seconds).Acceleration;
-    if (!Tank->SetContainerMotion(FVector2D(Accel,0)) || !Tank->SetWaterPose(CenterAt(Start+Seconds),90,true)
-        || !Tank->AdvanceResident(Seconds))
-        UE_LOG(LogTemp,Error,TEXT("WaterLab tank step failed"));
+    if (!Tank->SetContainerMotion(FVector2D(Accel,0)))
+    {
+        UE_LOG(LogTemp,Error,TEXT("WaterLab tank forcing failed at %.8f s"),Start);
+    }
+    else if (!Tank->SetWaterPose(CenterAt(Start+Seconds),90,true))
+    {
+        UE_LOG(LogTemp,Error,TEXT("WaterLab tank pose failed at %.8f s"),Start);
+    }
+    else if (!Tank->AdvanceResident(Seconds))
+    {
+        UE_LOG(LogTemp,Error,TEXT("WaterLab tank advance failed at %.8f s"),Start);
+    }
 }
 
 void AWaterLabHUD::FrameTank()

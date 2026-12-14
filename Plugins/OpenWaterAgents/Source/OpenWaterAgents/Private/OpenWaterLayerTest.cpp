@@ -88,6 +88,15 @@ bool FWaterLayerTest::RunTest(const FString&)
     TestTrue(TEXT("Resident move keeps clock and view"),Carried.Error.IsEmpty() && Carried.Stats.bResident &&
         Carried.UnderwaterActive && Carried.CausticsActive &&
         Carried.Stats.ScheduledSeconds==InFlight.ScheduledSeconds && Carried.Stats.bSamplesStale);
+    // A smooth reversal leaves a tiny, non-zero displacement. Primitive
+    // roots report no movement when this is below their transform tolerance.
+    const FVector Stop=Pool->GetActorLocation();
+    const FVector Reversing=Stop+FVector(0,1.e-7,0);
+    TestTrue(TEXT("Nonzero displacement"),Reversing.Y!=Stop.Y);
+    TestTrue(TEXT("Keep stepping during a smooth reversal"),Pool->SetWaterPose(Reversing,143,true));
+    TestTrue(TEXT("At the requested stop"),Pool->GetActorLocation().Equals(Reversing));
+    TestTrue(TEXT("Move past the stop"),Pool->SetWaterPose(Stop+FVector(0,.1,0),143,true) &&
+        Pool->GetActorLocation().Equals(Stop+FVector(0,.1,0)));
     TestTrue(TEXT("Local probe was not cancelled"),Ticket>0 && Pool->RequestWaterProbes({FVector2D(.5,.5)})==0);
     TestTrue(TEXT("Sync plateau"),Pool->SyncWaterSnapshot());
     TestTrue(TEXT("Depth and bed after move"),Pool->SampleWater(.5,.5).X==.5 &&
