@@ -130,6 +130,12 @@ function Assert-WaterLabRender {
         $Deferred=[int]($MobilePath -ne 'Forward')
         $Fallback=[int]($MobilePath -ne 'Deferred')
         $Checks+="Mobile deferred=$Deferred fetch=0 fallback=$Fallback hdr=1"
+        if (!$Fallback) {
+            $Checks+='Mobile SSR camera roughness=0.350'
+            if ($Trace -notmatch 'WaterLab: r\.SSR\.MaxRoughness=-1(\.0+)?\s') {
+                throw "Check for a global SSR roughness override in $Log"
+            }
+        }
         $Bend=[int]$MobileDistortion.IsPresent
         $Checks+="Mobile distortion enabled=$Bend active=$Bend"
     }

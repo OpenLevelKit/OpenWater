@@ -15,6 +15,7 @@
 #include "Misc/CommandLine.h"
 #include "ContentStreaming.h"
 #include "Engine/LocalPlayer.h"
+#include "RenderUtils.h"
 #include "RenderingThread.h"
 #include "ShaderPipelineCache.h"
 #if WITH_EDITOR
@@ -54,6 +55,16 @@ void AWaterLabHUD::BuildShowcase()
     bSunset=IsCoast() && FParse::Param(FCommandLine::Get(),TEXT("WaterSunset"));
     Lighting.Apply(GetWorld(),bSunset ? EWaterLabSky::Sunset : IsCoast() ? EWaterLabSky::Beach :
         Showcase==EShowcase::Falls ? EWaterLabSky::Falls : EWaterLabSky::Creek,PathSamples>0);
+    const auto Platform=GetFeatureLevelShaderPlatform(GetWorld()->GetFeatureLevel());
+    if (IsMobilePlatform(Platform) && !IsUsingSingleLayerWaterFallback(Platform))
+    {
+        // On full mobile water, let the sky capture take over from noisy
+        // screen traces as subpixel waves broaden the specular lobe.
+        auto& Settings=View->GetCameraComponent()->PostProcessSettings;
+        Settings.bOverride_ScreenSpaceReflectionMaxRoughness=true;
+        Settings.ScreenSpaceReflectionMaxRoughness=.35f;
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Mobile SSR camera roughness=%.3f"),Settings.ScreenSpaceReflectionMaxRoughness);
+    }
     FWaterLabScene Scene(GetWorld(),Domain,bFallback);
     if (bPortable && !Domain->SetPortableSurface(true))
         UE_LOG(LogTemp,Error,TEXT("The portable water surface needs its lightweight material and no custom water override"));

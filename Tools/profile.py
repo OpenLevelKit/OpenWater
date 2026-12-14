@@ -128,7 +128,9 @@ def metadata(path):
                 if enabled!=active or (active=="1" and fallback=="0"):
                     raise ValueError("Unexpected mobile distortion")
                 settings["mobile"]["distortion"] = active=="1"
-            for key in ("r.Mobile.AntiAliasing","r.SSR.Quality","r.Mobile.ScreenSpaceReflections.Intensity"):
+            if "WaterLab: Mobile SSR camera roughness=" in text:
+                settings["mobile"]["camera_ssr_roughness"] = float(match(r"WaterLab: Mobile SSR camera roughness=([\d.]+)")[0])
+            for key in ("r.Mobile.AntiAliasing","r.SSR.Quality","r.SSR.MaxRoughness","r.Mobile.ScreenSpaceReflections.Intensity"):
                 if "WaterLab: "+key+"=" in text:
                     settings["mobile"][key] = float(match(r"WaterLab: "+re.escape(key)+r"=([-\d.]+)")[0])
         if scene in ("Shore","Inlet","Survey"):

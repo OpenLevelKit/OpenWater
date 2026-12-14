@@ -57,9 +57,12 @@ WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 er
     Test-PortableLog ($Bending.Replace('enabled=1 active=1','enabled=1 active=0')) $false Creek @{MobileDistortion=$true}
     Test-PortableLog $PortableTrace $false Creek @{MobileDistortion=$true}
     $Full=$PortableTrace.Replace('fallback=1','fallback=0')
+    $Full+="`nWaterLab: Mobile SSR camera roughness=0.350`nWaterLab: r.SSR.MaxRoughness=-1`n"
     $Forward=$PortableTrace.Replace('deferred=1','deferred=0')
     Test-PortableLog $Full $false
     Test-PortableLog $Full $true Creek @{MobilePath='Deferred'}
+    Test-PortableLog ($Full.Replace('roughness=0.350','roughness=0.6')) $false Creek @{MobilePath='Deferred'}
+    Test-PortableLog ($Full.Replace('MaxRoughness=-1','MaxRoughness=0.6')) $false Creek @{MobilePath='Deferred'}
     Test-PortableLog $PortableTrace $false Creek @{MobilePath='Deferred'}
     Test-PortableLog $PortableTrace $false Creek @{MobilePath='Forward'}
     Test-PortableLog $Forward $true Creek @{MobilePath='Forward'}

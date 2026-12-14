@@ -273,9 +273,13 @@ def portable_refraction(normal,depth):
     # Water also tests depth against the opaque geometry behind the surface.
     mat.set_editor_property("refraction_method",u.RefractionMode.RM_PIXEL_NORMAL_OFFSET)
     amount=refraction_strength()
-    offset=custom("Depth weighted refraction",
-        "float slopeFade=rsqrt(1+100*dot(N.xy,N.xy)); "
-        "return 1+saturate(Amount)*smoothstep(.016,.28,Depth)*slopeFade*(1920*View.ViewResolutionFraction/max(Size.x,1));",
+    offset=custom("Depth weighted refraction","""
+// A fixed screen offset would let a distant ripple draw in a rock
+// several metres away. Keep the near response and taper with clip W.
+float reach=Parameters.ScreenPosition.w/300.; // Clip W in cm for a perspective view.
+float slopeFade=rsqrt(1+100*dot(N.xy,N.xy)+reach*reach);
+return 1+saturate(Amount)*smoothstep(.016,.28,Depth)*slopeFade*(1920*View.ViewResolutionFraction/max(Size.x,1));
+""",
         1,N=normal,Depth=depth,Amount=amount,Size=node("ViewSize"))
     link(offset,mp.MP_REFRACTION)
 
@@ -350,7 +354,18 @@ return 0;
 """,1,F=film,Memory=(state,"A"))
     link(custom("Foam tint","return lerp(float3(.025,.054,.063)*Air,float3(.34,.408,.423),D.w);",D=detail,Air=cloud),mp.MP_BASE_COLOR)
     link(custom("Surface opacity","return lerp(.022*F+.71*D.w,.958+.032*D.w,Air);",1,D=detail,F=film,Air=cloud),mp.MP_OPACITY)
-    link(custom("Surface roughness","return lerp(.92,.085+.39*D.w,F);",1,D=detail,F=film),mp.MP_ROUGHNESS)
+    link(custom("Surface roughness","""
+float rough=.085+.39*D.w;
+#if SHADING_PATH_MOBILE && !MOBILE_SINGLELAYERWATER_FALLBACK
+// Estimate the variance of a linear slope over the pixel. Add it to
+// squared GGX width, retaining a sharp sun glint on the wave face.
+float2 dx=ddx(D.xy),dy=ddy(D.xy);
+float variance=(dot(dx,dx)+dot(dy,dy))/12.;
+float filtered=sqrt(sqrt(.085*.085*.085*.085+variance));
+rough=max(rough,min(filtered,.13));
+#endif
+return lerp(.92,rough,F);
+""",1,D=detail,F=film),mp.MP_ROUGHNESS)
     link(custom("Wet reflection","return .255*F;",1,F=film),mp.MP_SPECULAR)
     finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1.,1.,1.)))
 

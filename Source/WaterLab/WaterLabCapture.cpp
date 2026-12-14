@@ -90,7 +90,7 @@ void AWaterLabHUD::RecordShowcase()
             TEXT("r.Lumen.HardwareRayTracing"),
             TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite"),
             TEXT("r.AntiAliasingMethod"),TEXT("r.TSR.History.ScreenPercentage"),
-            TEXT("r.Mobile.AntiAliasing"),TEXT("r.SSR.Quality"),TEXT("r.Mobile.ScreenSpaceReflections.Intensity"),
+            TEXT("r.Mobile.AntiAliasing"),TEXT("r.SSR.Quality"),TEXT("r.SSR.MaxRoughness"),TEXT("r.Mobile.ScreenSpaceReflections.Intensity"),
             TEXT("r.Water.SingleLayer.Reflection.Denoising"),TEXT("r.Water.SingleLayer.Reflection.DownsampleFactor"),
             TEXT("r.Water.SingleLayer.Reflection.DownsampleCheckerboard"),TEXT("r.Water.SingleLayer.RefractionDownsampleFactor"),
             TEXT("r.Water.SingleLayer.ShadersSupportVSMFiltering"),TEXT("r.Water.SingleLayer.VSMFiltering"),
