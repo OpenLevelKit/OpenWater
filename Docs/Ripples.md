@@ -22,9 +22,11 @@ All 30 counts decreased. The original strongest edge at frame 0 ran through colu
 
 [Drag across the waterline](../Tools/compare.html#waterline). The [original](waterline-original.png), [first surface fix](waterline-early.png) and [revised water and reef](waterline-revised.png) are native crops from our own UE renders. Each shows the same 1280 × 720 area starting at (112, 360) of a 1920 × 1080 capture. The intermediate view keeps the original reef so you can separate the change to the water from the change to the near rock.
 
-Choose **Original ledge**, **Original water and reef**, **Original foam** or the **mobile** view to use the motion controls. **Play** starts a four-second loop at 30 frames/s. Drag the divider during playback, lower the speed, or use **−1** and **+1** to pause and step. **Still** returns to the native PNGs. The player decodes all versions of a shot from the same video frame. The compressed clips show motion. We measure the uncompressed engine frames.
+Every shot opens with motion controls. The two early stills in the waterline and foam menus have no video. **Play** starts a four-second loop at 30 frames/s. Drag the divider during playback, lower the speed, or use **−1** and **+1** to pause and step. **Still** returns to the native PNGs. The player decodes all versions of a shot from the same video frame. The compressed clips show motion. We measure the uncompressed engine frames.
 
 In [Tidepool Cove · mobile](../Tools/compare.html#mobile), start with [simplified water](mobile-fallback.png). The ripples move, but the submerged rock still has a straight edge. Compare with [full water](mobile-full.png) or [simplified water with refraction](mobile-bend.png). Switch comparisons during playback or while paused to keep the same frame. All three use the same rocks, camera, solver, light and mobile deferred renderer on Windows. The 1088 × 612 crops start at (604, 110). The still shows frame 211. To regenerate the three stills and synchronized video, record the [mobile motion controls](Portable.md#mobile-water-paths) and run `python Tools/check_mobile_water.py --export` with FFmpeg and FFprobe installed.
+
+[Follow the moving reflection](../Tools/compare.html#channel) behind the rock. The [island test](Portable.md#the-island-reflection) checks for pieces of the far rock that detach in the wave and for speckles across the reflection.
 
 ## Reproduce the waterline
 

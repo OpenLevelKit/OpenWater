@@ -44,25 +44,47 @@ On either simplified path, add `-MobileDistortion` to bend the image behind the 
 
 Run `python Tools/check_mobile_water.py` after all five captures or include them in `python Tools/validate.py --suite mobile`. The check writes [the measurements](../Tools/check_mobile_water.py) to `build/Shore/MobilePreview/water.json`. Near the center rock it looks for a two-pixel luminance step that persists in one direction over at least 52 of 64 rows. It tries 33 slopes in a 350 × 96 crop. Separate checks require water contrast, a visible reflection below the distant island, unchanged dry sand and rock, and identical water accounting. Blurring the shot or moving the camera should fail.
 
-[Watch four seconds at the rock](../Tools/compare.html) by choosing **Tidepool Cove · mobile**. At frame 211 the strongest straight step was 10 levels on forward and deferred fallback and 2 with the full pass. The full and simplified paths differed by 4.16 levels on average at the submerged rock and 0.002 in the dry controls. Switch **Compare with** to **Simplified with refraction** for the optional layer. The edge measured 2 on both simplified paths with that layer on. The dry areas changed by 0.008 levels. Each reported 18 hidden parcels carrying 6.59 litres. Turning off `r.SSR.Quality` in a separate test removed the island reflection and left the submerged edge at 2. The distant screen-space reflection still has visible grain.
+[Watch four seconds at the rock](../Tools/compare.html#mobile). At frame 211, the strongest straight step was 11 levels on both simplified paths and 1 with full water. The full and simplified deferred paths differed by 3.02 levels on average at the submerged rock and 0.009 in the dry controls. Switch **Compare with** to **Simplified with refraction** for the optional layer. With that layer, the step measured 1 on forward and 2 on deferred. All five paths reported the same 18 hidden parcels carrying 6.59 litres.
 
-To follow the same rock through a wave, keep the camera fixed and record frames 151–270. The motion check compares the exposed face at 183–195 with the submerged face at 209–230. It also checks water contrast, motion between frames, capture settings and water accounting. The mobile suite includes these clips.
+To follow the rock through a wave, keep the camera fixed and record frames 151–270. Compare the exposed face at 183–195 with the submerged face at 209–230. Include `-Portable` for the same CPU simulation with desktop lighting. The mobile suite records all four clips.
 
 ```powershell
 $view=@{Action='Capture'; Scene='Shore'; Camera=1; Frame=151; ClipFrames=120; HideBreakers=$true; SkipBuild=$true}
 ./Tools/creek.ps1 @view -MobilePath DeferredFallback
 ./Tools/creek.ps1 @view -MobilePath DeferredFallback -MobileDistortion
 ./Tools/creek.ps1 @view -MobilePath Deferred
-python Tools/check_mobile_water.py --motion
+./Tools/creek.ps1 @view -Portable
+python Tools/check_mobile_water.py --motion --portable
 ```
 
-The check writes `build/Shore/MobilePreview/rock-motion.json`. Run `python Tools/check_mobile_water.py --export` to check motion and replace the three mobile PNGs and the four-second movie in `Docs/`. The dry edge remains sharp on all three paths. Values are two-pixel luminance steps on a 0–255 scale in the same Windows preview.
+The check writes `build/Shore/MobilePreview/rock-motion.json`. For the three mobile renders alone, omit `--portable`. Use `--export` in place of `--motion` to check motion and replace the three mobile PNGs and the four-second movie in `Docs/`. The dry face stays sharp in all four views. Values are two-pixel luminance steps on a 0–255 scale.
 
-| Deferred water | Exposed median | Submerged mean | Submerged peak |
+| CPU grid, 96 × 72 | Exposed median | Submerged mean | Submerged peak |
 | --- | ---: | ---: | ---: |
-| Simplified | 44 | 7.09 | 11 |
-| Simplified with distortion | 42 | 0.95 | 3 |
-| Full | 43 | 0.86 | 2 |
+| Simplified deferred | 35 | 5.05 | 12 |
+| Simplified deferred with distortion | 26 | 0.82 | 2 |
+| Full mobile deferred | 25 | 0.64 | 2 |
+| Desktop D3D12 SM6 | 45 | 2.45 | 5 |
+
+### The island reflection
+
+[Drag across the far rock at frame 217](../Tools/compare.html#channel). The two full mobile renders show the same 640 × 360 crop starting at (804, 222). Two effects stood out while the wave passed the island.
+
+* The old refraction offset could pull dark pieces of the rock into a distant wave. On the CPU surface, the [material](../Tools/build_materials.py) now limits the offset with both slope and distance. For a perspective camera, the squared view depth in units of three metres enters the denominator under a square root. Near the camera the ripples still bend light around the submerged edge. The optional distortion layer for simplified water uses its own projection.
+* Screen-space reflections left speckles on the water behind the near rock. On the full mobile path the material estimates normal variance across a pixel from screen derivatives. It adds that variance to the squared width of the specular highlight and limits the clear-water roughness to 0.13. Foam can be rougher. WaterLab sets **Screen Space Reflections → Max Roughness** to 0.35 on this camera path, so the captured sky takes over sooner. For a similar look in your project, tune this setting on your camera and leave `r.SSR.MaxRoughness=-1`. The plugin does not change your camera or global console settings.
+
+| Windows render, 1920 × 1080 | Mean isolated points | Peak share | Mean dark pixels on far wave | Peak count |
+| --- | ---: | ---: | ---: | ---: |
+| Full mobile, before | 6.56% | 15.93% | 98.41 | 169 |
+| Full mobile, revised | 1.55% | 3.24% | 0.73 | 5 |
+| Desktop CPU, before | 0.53% | 1.33% | 115.68 | 195 |
+| Desktop CPU, revised | 0.55% | 1.23% | 4.36 | 25 |
+
+In the 35 sampled frames, the test counts pixels more than 20 levels away from their four neighbors' mean in a 150 × 42 patch at (1116, 356). In the 22 submerged frames, it also counts pixels more than 40 levels below the median of a 45 × 50 patch at (1215, 305). These are indicators for this fixed camera. The test also checks island contrast, visible detail on dry stone and water, continuous motion and the volume ledger. Disabling reflections removes the island image. At frame 211 the revised full mobile view still darkens the distant water by 21.41 levels compared with simplified water.
+
+These comparisons use UE 5.9.0 build 61469031 on Windows, desktop GPU, with D3D11 ES3.1 for mobile and D3D12 SM6 for desktop. The mobile pair uses the same sky capture, solver and wave settings. The full mobile render combines the camera and material changes from `46764e7`. Some grain remains at grazing angles. Screen traces can miss objects outside the view.
+
+### Mobile renderer timings
 
 WaterLab on Windows, UE 5.9.0 build 61469031, D3D11 ES3.1, desktop GPU, 1920 × 1080 native. The Shore camera above used the 96 × 72 CPU grid with limited reconstruction. Repeat with `Profile -Widths 96` in place of `Capture` and omit `-Frame 211`. We rotated the order across three launches per path, skipped the first 100 frames and measured 240 per launch. Cells show the median of run medians and the median of run p95s in milliseconds.
 
@@ -111,6 +133,8 @@ The median frame was about 18% shorter on both paths. The GPU translucency measu
 Run `./Tools/creek.ps1 Play -Scene Falls -MobilePreview -SkipBuild` to watch the 3.42 m drop hit a 96 × 72 pool. For a controlled release, use `./Tools/creek.ps1 Delivery -MobilePreview -SkipBuild`. [The delivery check](Falls.md) follows a known supply through the air into the pool and compares six frames against the empty lip. Use `-Portable` for D3D12 desktop lighting.
 
 ## WaterLab on the coast
+
+The daylight mobile scenes use a [sky capture](../Source/WaterLab/WaterLabLighting.cpp) 1.28 m above the pool at (−1.45, 0) m. Its 4.5 m distance threshold excludes nearby waves and rocks. This puts the local sky and coast in the reflection even on simplified water. Switching to sunset restores the sunset environment and the normal sky distance.
 
 Run these after building WaterLab. Substitute `-Portable` for `-MobilePreview` to keep the desktop renderer. Close the game between interactive runs.
 
