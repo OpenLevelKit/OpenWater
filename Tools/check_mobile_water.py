@@ -16,6 +16,7 @@ MOTION_START, MOTION_COUNT = 151, 120
 EXPOSED = range(183,196)
 COVERED = range(209,231)
 ROCK = (350,96,850,452)
+CROWN = (80,46,978,424)
 
 
 def shot_log(path,deferred,fallback,distortion):
@@ -37,6 +38,12 @@ def check_motion(samples, refracted):
     # A dry edge must remain sharp. Suppress it only after immersion.
     if not 25 <= face <= 66 or min(s["contrast"] for s in samples.values()) < 12:
         raise ValueError("Expected a visible exposed rock")
+    # An incoming wave can mask some of the edge. Check the dry face
+    # above it independently, even when the silhouette is sharp.
+    for i in EXPOSED:
+        crown=samples[i]["crown"]
+        if not 48<crown["contrast"]<78 or not 4<crown["residual"]<10:
+            raise ValueError(f"Blurred or noisy dry rock at frame {i} ({crown})")
     if refracted and (mean(submerged) > 3.0 or max(submerged) > 8):
         raise ValueError("Straight submerged edge returned during the wave")
     if min(changes) < 1 or max(changes) > 10:
@@ -57,14 +64,20 @@ def motion(folder,fallback,distortion):
         raise ValueError(f"Wrong breaker control at {path}")
     samples = {}
     w,h,x,y = ROCK
+    cw,ch,cx,cy = CROWN
     for period in (EXPOSED,COVERED):
         previous = None
         for i in period:
             file = path/f"Frame{i:04d}.png"
             require_native_frame(file)
-            pixels = luma(file,f"crop={w}:{h}:{x}:{y}",w*h)
+            top=cy if i in EXPOSED else y
+            crop=luma(file,f"crop={w}:{h+y-top}:{x}:{top}",w*(h+y-top))
+            pixels=crop[-w*h:]
             change = None if previous is None else mean(abs(a-b) for a,b in zip(previous,pixels,strict=True))
             samples[i] = dict(edge=straight_edge(pixels,w), contrast=round(pstdev(pixels),2),change=change)
+            if i in EXPOSED:
+                crown=b"".join(crop[j+cx-x:j+cx-x+cw] for j in range(0,ch*w,w))
+                samples[i]["crown"]=reflection_detail(crown,cw)
             previous = pixels
     stats = check_motion(samples, not fallback or distortion)
     return ledger[0],dict(**stats,frames=samples)

@@ -713,7 +713,8 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             wet_pair(runup,first,80)
 
     def test_moving_rock_edge(self):
-        samples = {i:dict(edge=40 if i in EXPOSED else 2,contrast=25,change=3)
+        crown=dict(contrast=62,residual=7)
+        samples = {i:dict(edge=40 if i in EXPOSED else 2,contrast=25,change=3,crown=crown)
                    for i in (*EXPOSED,*COVERED)}
         self.assertEqual(check_rock_motion(samples,True)["covered"],2)
         for frame,change in ((210,dict(edge=11)),(217,dict(change=0)),(215,dict(change=20)),(211,dict(contrast=1))):
@@ -723,6 +724,9 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             check_rock_motion({},True)
         with self.assertRaisesRegex(ValueError,"exposed"):
             check_rock_motion({i:dict(v,edge=1) for i,v in samples.items()},True)
+        for bad in (dict(crown,residual=1.9),dict(crown,residual=19),dict(crown,contrast=10)):
+            with self.assertRaisesRegex(ValueError,"dry rock"):
+                check_rock_motion({**samples,188:dict(samples[188],crown=bad)},True)
         simple = {i:dict(v,edge=10) if i in COVERED else v for i,v in samples.items()}
         self.assertEqual(check_rock_motion(simple,False)["peak"],10)
         with self.assertRaisesRegex(ValueError,"submerged"):
