@@ -21,7 +21,7 @@ from gallery import DOCS, check_clip, check_panel, comparison_files, comparisons
 from film_review import SHOTS as REVIEW_SHOTS
 from check_mobile_water import COVERED, EXPOSED, check_motion as check_rock_motion, inspect_water, straight_edge
 from check_outlet import drain_edge, meter as outlet_meter
-from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
+from check_tank import WINDOW as TANK_WINDOW, gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
 from check_float import drop, response
 from check_falls import FOAM_FRAMES, FOAM_SEQUENCE, check_foam, check_foam_motion, foam_edges
@@ -182,12 +182,12 @@ class TankTests(unittest.TestCase):
             with self.subTest(old=old), self.assertRaises(ValueError):
                 tank_meter(line.replace(old,new),"Brake")
         def stripe(at):
-            return b"".join(bytes([75 if j==at else 205 if j<at else 145])*4 for j in range(486))
+            return b"".join(bytes([75 if j==at else 205 if j<at else 145])*TANK_WINDOW for j in range(486))
         self.assertEqual(contact_height(stripe(245)),0)
         self.assertAlmostEqual(contact_height(stripe(142)),5,delta=.05)
         self.assertAlmostEqual(contact_height(stripe(348)),-5,delta=.05)
         with self.assertRaises(ValueError):
-            contact_height(bytes([111])*4*486)
+            contact_height(bytes([111])*TANK_WINDOW*486)
         frame = bytearray(bytes((197,194,189))*(320*180))
         self.assertEqual(tank_corner(frame),0)
         for i in range(9,20):
@@ -195,6 +195,24 @@ class TankTests(unittest.TestCase):
             frame[p:p+3]=bytes((23,24,31))
         with self.assertRaises(ValueError):
             tank_corner(frame)
+
+    def test_tank_contact_rejects_a_local_reflection(self):
+        # A dark glint 56 pixels above the wet edge wins a single strip.
+        # The glass contact slopes in either direction across the window.
+        def patch(slope=None, hole=False):
+            pixels=bytearray([150])*(TANK_WINDOW*486)
+            for col in range(TANK_WINDOW):
+                offset=col//4-TANK_WINDOW//8
+                if abs(offset)<=1:
+                    pixels[84*TANK_WINDOW+col]=25
+                if slope is not None and (offset or not hole):
+                    pixels[(140+slope*offset)*TANK_WINDOW+col]=115
+            return pixels
+        for slope in (-4,-3,0,2,4):
+            self.assertAlmostEqual(contact_height(patch(slope)),5.08,delta=.05)
+        for invalid in (patch(),patch(3,hole=True),patch(3)[:-1]):
+            with self.assertRaises(ValueError):
+                contact_height(invalid)
 
 
 class TransmissionTests(unittest.TestCase):

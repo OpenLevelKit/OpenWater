@@ -58,14 +58,16 @@ The standard water model still has one free surface per cell. Use explicit bed c
 
 In the Windows UE 5.9.0 build 61469031 test, `OpenWater.GPU.Motion` compared tilt, rotation, a partly dry elevated bed and an accelerating fill on D3D12 SM6, D3D11 SM5 and Vulkan. The largest depth change from the elevated equilibrium was 5.96 × 10⁻⁸ m. The forced case reached a maximum local depth change of 12.26 cm with relative volume error below 4 × 10⁻⁸. The [portable spill test](Numerics.md) uses a wider domain with a catch tray.
 
-In the side camera, the reader finds the wet line in two image strips centred 27.5 cm either side of the middle. It converts the pixel row to height using the fixed camera projection and compares with separately reported grid readings. The maximum difference across eight readings was 1.92 px at 1920 × 1080. This checks agreement between display and solver. A physical tank would be needed to validate against measured water motion.
+The [side camera check](../Tools/check_tank.py) reads the glass 27.5 cm either side of the middle. In one braking frame a reflected streak was darker than the wet edge 56 pixels below it. A single four-pixel strip gave a false reading of 7.84 cm. The reader now follows candidate lines across nine neighboring four-pixel strips. It tries slopes up to 45° in both directions and checks the central contrast and the median along the line. An isolated reflection cannot pass by itself.
+
+Only after finding the line does the reader convert the pixel row to a height and compare it with the independently sampled grid. On the same braking frame it measured 5.08 cm against 5.15 cm. The maximum difference across eight readings was 1.37 pixels at 1920 × 1080 with D3D12 SM6 on the desktop GPU. The limit remains four pixels. This checks agreement between display and solver. A physical tank would be needed to validate against measured water motion.
 
 | Phase | Left level, image / GPU (cm) | Right level, image / GPU (cm) |
 | --- | ---: | ---: |
 | Level | 0.00 / 0.00 | −0.05 / 0.00 |
-| Push | −5.66 / −5.67 | 5.61 / 5.67 |
+| Push | −5.71 / −5.67 | 5.61 / 5.67 |
 | Brake | 5.08 / 5.15 | −4.02 / −3.97 |
-| Rebound | −2.90 / −2.87 | 6.63 / 6.72 |
+| Rebound | −2.90 / −2.87 | 6.68 / 6.72 |
 
 Reproduce the GPU profile with `./Tools/creek.ps1 Profile -Tank -Widths 192 -Runs 3 -SkipBuild`. Each launch warms up for 100 frames and measures 240 more. These are medians of the three run statistics. The view includes a 192 × 144 creek and a 100 × 75 tank, window and moving carriage. Windows D3D12 SM6, same UE build, desktop GPU, camera 0, native 1920 × 1080 input, TSR history 200%.
 

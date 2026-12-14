@@ -17,6 +17,12 @@ STATIC = {"Level", "Still"}
 CALIBRATED = {"Push", "Brake", "Rebound", "Level"}
 # 36-degree horizontal lens, 143 cm from the centre of the outer row.
 PIXELS_PER_CM = 160/(143*math.tan(math.radians(18)))
+# The wave can rise almost one pixel per pixel along the glass. Resolve
+# its slope before taking the median across nine adjacent strips.
+STRIP = 4
+RADIUS = 4
+WINDOW = STRIP*(2*RADIUS+1)
+MIN_CONTRAST = 19
 
 
 def meter(log, case):
@@ -54,22 +60,41 @@ def meter(log, case):
 
 
 def contact_height(pixels):
-    """Find the dark contact line in a native four-pixel-wide strip."""
-    if len(pixels)!=4*486:
+    """Find a continuous wet line without using the simulated height."""
+    if len(pixels)!=WINDOW*486:
         raise ValueError("Expected 486 rows")
-    return (540-(295+contact_row(pixels,4)))/(6*PIXELS_PER_CM)
+    scores = []
+    for x in range(0,WINDOW,STRIP):
+        rows = [sum(pixels[i:i+STRIP])/STRIP for i in range(x,len(pixels),WINDOW)]
+        scores.append(contact_scores(rows))
+    middle = scores[RADIUS]
+    # A reflection can be darker than the contact line in the central
+    # strip. Require support from a majority along the same slope.
+    def support(y):
+        return max(statistics.median(band[y+slope*(i-RADIUS)] for i,band in enumerate(scores))
+                   for slope in range(-STRIP,STRIP+1))
+    margin = 10+STRIP*RADIUS
+    candidates = (y for y in range(margin,len(middle)-margin) if middle[y]>=MIN_CONTRAST)
+    centre = max(candidates,key=support,default=None)
+    if centre is None or support(centre)<MIN_CONTRAST:
+        raise ValueError("Could not resolve a continuous waterline at the glass")
+    return (540-(295+centre))/(6*PIXELS_PER_CM)
+
+
+def contact_scores(rows):
+    # Compare luma with five rows above and below a 2 mm wet edge.
+    scores = [0.]*len(rows)
+    for j in range(10,len(rows)-10):
+        scores[j]=(sum(rows[j-10:j-5])+sum(rows[j+6:j+11]))/5-2*rows[j]
+    return scores
 
 
 def contact_row(pixels, width):
     if width<1 or len(pixels)%width or len(pixels)<21*width:
         raise ValueError("Invalid waterline strip")
-    rows = [statistics.mean(pixels[i:i+width]) for i in range(0,len(pixels),width)]
-    # Find the line independently of the reported depth. Compare its luma
-    # with five rows above and below, leaving room for a 2 mm wet edge.
-    def score(j):
-        return (sum(rows[j-10:j-5])+sum(rows[j+6:j+11]))/5-2*rows[j]
-    centre = max(range(10,len(rows)-10),key=score)
-    if score(centre)<19:
+    scores = contact_scores([statistics.mean(pixels[i:i+width]) for i in range(0,len(pixels),width)])
+    centre = max(range(len(scores)),key=scores.__getitem__)
+    if scores[centre]<MIN_CONTRAST:
         raise ValueError("Could not resolve the waterline at the glass")
     return centre
 
@@ -78,12 +103,12 @@ def height_check(path, report):
     values = []
     for x,key in ((-27.5,"edge22"), (27.5,"edge77")):
         col = round(960-6*PIXELS_PER_CM*x)
-        strip = luma(path,f"crop=4:486:{col-2}:295",4*486)
+        strip = luma(path,f"crop={WINDOW}:486:{col-WINDOW//2}:295",WINDOW*486)
         measured = contact_height(strip)
         expected = 100*report[key]-17.2
         delta = abs(measured-expected)*6*PIXELS_PER_CM
         if delta>4:
-            raise ValueError(f"At {x} cm measured {measured:.2f} cm, expected {expected:.2f} cm ({delta:.1f} pixels)")
+            raise ValueError(f"{path.name} at {x} cm measured {measured:.2f} cm, expected {expected:.2f} cm ({delta:.1f} pixels)")
         values.append(dict(x=x, image_cm=round(measured,3), solver_cm=round(expected,3), error_px=round(delta,2)))
     return values
 
