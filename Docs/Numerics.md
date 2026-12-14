@@ -54,7 +54,9 @@ Choose `SetWaterDischarge` for a pump with a known total rate. It takes a normal
 
 For overlap fractions wᵢ, cell area A and signed Q in m³/s, the painted vertical rate in cell i is Qwᵢ / (A Σwⱼ). Check the maximum absolute rate against 2 m/s before writing any cells. A clipped disk near a corner may need a larger radius. Once painted, the existing CPU and GPU solvers consume the same rates. Edits to a resident field update its inputs without reading back all cells. Checkpoints already include the resulting rate grid.
 
-The standalone tests cover widths 32, 65, 96, 288 and 512, a subcell jet, a clipped disk, an empty drain, atomic rejection and independent clearing. [Fern Falls](Falls.md) uses a fixed discharge at both the lip and outlet. The older `SetFlow` is still useful for a depth rate such as rainfall. Its brush uses a normalized radius and selects cell centers, so its total volume per second changes with grid spacing and location.
+The standalone tests cover widths 32, 65, 96, 288 and 512, a subcell jet, a clipped disk, an empty drain, atomic rejection and independent clearing. [Fern Falls](Falls.md) uses a fixed discharge at both the lip and outlet. Forest Creek and [Driftwood Inlet](Ocean.md) use it to hold upstream supply fixed as grid spacing changes. Creek asks for 1,750 L/s at both ends with a 1.2 m radius. The WaterLab log reports the sums over the actual positive and negative cell rates separately in m³/s.
+
+The older `SetFlow` is still useful for a depth rate such as rainfall. Its brush uses a normalized radius and selects cell centers, so its total volume per second changes with grid spacing and location.
 
 ## Connected grids
 

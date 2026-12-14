@@ -18,7 +18,7 @@ A 24 × 18 m channel drops between rocks, splits around a bar and opens onto a t
 
 1. Use a domain with a wet opening at local −X. Lower or raise the bed to change where the ocean can reach. All other edges reflect flow.
 2. In Blueprint call **Set Ocean Edge** with Open enabled. The mean level is a local Z coordinate in metres. An amplitude of 0 selects a fixed reservoir. An amplitude of 0.16 m and period of 18 s give a 32 cm tidal range in this accelerated demonstration.
-3. Call **Set Flow** near +X to supply the river. The rate is a depth per second, so the discharge depends on the footprint. For a single uniform brush, count the painted cells and multiply by spacing squared and the rate. Driftwood Inlet paints the bed near u = 0.95. Its 384 × 288 grid has 6.25 cm cells and receives 2.88203 m³/s.
+3. Call [Set Water Discharge](Numerics.md#total-discharge-across-grid-sizes) near +X to supply the river. Driftwood Inlet uses u = 0.95, a 0.77 m radius and 2,882.031 L/s. The total matches the original 384 × 288 grid at 6.25 cm spacing. A uniform depth rate over whole cells had supplied only 2,809.375 L/s at 96 × 72.
 4. Optionally call **Set Wave Maker** to add a shorter period forcing along −X. It changes momentum only. For the same control through MCP see [agent operations](Automation.md).
 
 The exterior level at time t is mean + amplitude × sin(2πt / period). At each substep midpoint the solver uses the adjacent bed elevation, nonnegative exterior depth and zero exterior momentum. The same face flux used within the domain moves water across the boundary in either direction. The timestep accounts for the largest high-tide wave speed and resolves a varying tide at least 64 times per period, even at a dry edge.
@@ -33,6 +33,8 @@ Closing the edge restores a wall without resetting the pool. Rebuilding the grid
 ./Tools/test.ps1
 ./Tools/lab.ps1 Test
 ./Tools/creek.ps1 Exchange -SkipBuild
+./Tools/creek.ps1 Exchange -MobilePreview -SkipBuild
+./Tools/creek.ps1 Exchange -Portable -SkipBuild
 ./Tools/creek.ps1 Compare -Scene Inlet -SkipBuild
 ./Tools/creek.ps1 Effects -Scene Inlet -SkipBuild
 python Tools/check_render.py --scene Inlet
@@ -45,4 +47,12 @@ python Tools/check_render.py --scene Inlet
 
 **Three tides.** The [exchange regression](../Tools/check_inlet.py) advances the actual WaterLab scene at 30 steps per simulated second for 54 s. It synchronizes one snapshot each second, integrates cell discharge across the channel at local X = +6 m and −6 m, and captures six images near opposite tide stages. Those cross-section estimates independently check flow direction. Use the boundary flux ledger for volume. Profiling skips these blocking snapshots.
 
-On UE 5.9.0, Win64, desktop GPU, D3D12 SM6, 1920 × 1080, Gentle waves, upstream flow averaged 2.979 m³/s over the last two cycles. The seaward section reversed in both cycles. The river delivered 103.753 m³ and net export was 109.961 m³. Storage dropped by 6.208 m³. The peak volume residual was 5.09 × 10⁻⁷ or less relative to the starting volume. See `build/Inlet/exchange.json` after a run. The profile records the supply, initial volume, tidal settings and actual simulation clock along with GPU timings.
+With the same river supply and Gentle waves, both grid sizes showed a reversal at the seaward section during each of the last two cycles. The river supplied 103.753 m³ over these 36 seconds. The excess net export came from storage. The regression rejects a supply error of 0.01 L/s or more.
+
+| UE 5.9.0 build 61469031, Windows, desktop GPU, 1920 × 1080 | Mean upstream section flow (m³/s) | Net export (m³) | Peak relative volume error |
+| --- | ---: | ---: | ---: |
+| D3D12 SM6 resident, 384 × 288 | 2.978 | 109.970 | 7.01 × 10⁻⁷ |
+| D3D12 SM6 CPU, 96 × 72 | 3.117 | 109.564 | 5.72 × 10⁻⁸ |
+| D3D11 ES3.1 CPU preview, 96 × 72 | 3.117 | 109.564 | 5.72 × 10⁻⁸ |
+
+The upstream section estimate depends on the sampled bed and local velocity. Inspect the recorded ledger under `build/Inlet/exchange.json` or the corresponding `MobilePreview` and `Portable` subdirectories. Each has an `Exchange` folder with the six frames. The profile records the supply, initial volume, tidal settings and actual simulation clock alongside timings.

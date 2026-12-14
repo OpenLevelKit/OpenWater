@@ -166,6 +166,12 @@ function Assert-WaterLabRender {
         $Checks+="Tank 100 x 75 drive=$([int](!$NoSlosh)) sides=1 ray=$([int]$RayTracing.IsPresent)"
         if ($FixedView) { $Checks+='Stroke seconds=* stale=0' }
     }
+    if ($Scene -eq 'Creek' -and
+        ($Trace -notmatch 'WaterLab: Creek supply=(\d+\.\d+) demand=(\d+\.\d+)\s' -or
+        [math]::Abs([double]$Matches[1]-1.75) -gt .00001 -or
+        [math]::Abs([double]$Matches[2]-1.75) -gt .00001)) {
+        throw "Creek expects a 1.75 m3/s source and drain in $Log"
+    }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Inlet') { $Checks+='Inlet supply=' }
     if ($InputPercent -and ($Trace -notmatch "WaterLab: r\.ScreenPercentage=$InputPercent(\.0+)?\s" -or

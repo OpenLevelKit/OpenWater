@@ -89,3 +89,18 @@ int32 FWaterLabScene::GridWidth(int32 Default,int32 Portable) const
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Grid %d x %d, cell %.6f m"),W,H,Dx);
     return W;
 }
+
+// Integrate the actual brush grid in cubic metres per second. Withdrawal
+// is a request. The solver can only remove as much water as is available.
+FWaterLabScene::FFlow FWaterLabScene::MeasureFlow() const
+{
+    const auto& Grid=Domain->GetGrid();
+    FFlow Result;
+    for (float Rate : Grid.rates)
+    {
+        const double Q=double(Rate)*Grid.dx*Grid.dx;
+        if (Q>0) Result.Supply+=Q;
+        else Result.Demand-=Q;
+    }
+    return Result;
+}

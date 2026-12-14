@@ -12,7 +12,7 @@ from unreal_log import read_log, telemetry
 def analyse(log):
     [settings] = telemetry(log, "Inlet", "supply initial amplitude period".split())
     supply, initial = settings["supply"], settings["initial"]
-    if not (2.8 < supply < 3 and 240 < initial < 255 and settings["amplitude"] == .16 and settings["period"] == 18):
+    if not (abs(supply-2.882031) < 1.e-5 and 240 < initial < 255 and settings["amplitude"] == .16 and settings["period"] == 18):
         raise ValueError(f"Unexpected inlet configuration {settings}")
     rows = list(telemetry(log, "Exchange", "frame scheduled seconds level pool added removed error river sea".split()))
     if [r["frame"] for r in rows] != list(range(30,1621,30)):

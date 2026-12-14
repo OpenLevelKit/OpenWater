@@ -103,8 +103,13 @@ void FWaterLabScene::BuildCreek(bool bFalls)
     if (bFalls) AddFalls();
     else
     {
-        Domain->SetFlow(.945f,.50f,.057f,-.40f);
-        Domain->SetFlow(.055f,.50f,.057f,.40f);
+        // Preserve the 192-cell creek's total supply at every resolution.
+        constexpr float Litres=1750;
+        if (!Domain->SetWaterDischarge(.945f,.50f,1.2f,-Litres) ||
+            !Domain->SetWaterDischarge(.055f,.50f,1.2f,Litres))
+            UE_LOG(LogTemp,Error,TEXT("Could not configure the creek source and drain"));
+        const auto Flow=MeasureFlow();
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Creek supply=%.9f demand=%.9f"),Flow.Supply,Flow.Demand);
     }
 }
 

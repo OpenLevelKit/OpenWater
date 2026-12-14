@@ -120,10 +120,9 @@ void FWaterLabScene::BuildInlet()
     }
     SetSand(W,Dx,Bed);
     const float V=.5f+float(Channel(1080)/1800);
-    if (!Domain->SetFlow(.95f,V,.037f,1.55f) || !Domain->SetOceanEdge(true,0,.16f,18))
+    // Match the 384-cell reference supply even on the smaller CPU grid.
+    if (!Domain->SetWaterDischarge(.95f,V,.77f,2882.031f) || !Domain->SetOceanEdge(true,0,.16f,18))
         UE_LOG(LogTemp,Error,TEXT("Could not set river supply and tidal stage"));
-    double Supply=0;
-    for (float Rate : Domain->GetGrid().rates) Supply+=double(Rate)*Dx*Dx;
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Inlet supply=%.9f initial=%.7f amplitude=%.3f period=%.3f"),
-        Supply,Domain->GetGrid().initial,Domain->GetGrid().ocean.amplitude,Domain->GetGrid().ocean.period);
+        MeasureFlow().Supply,Domain->GetGrid().initial,Domain->GetGrid().ocean.amplitude,Domain->GetGrid().ocean.period);
 }

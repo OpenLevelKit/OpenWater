@@ -170,6 +170,9 @@ def metadata(path):
             if int(active) and "WaterLab: Bed reflection=" in text:
                 enabled,tile,gain=match(r"WaterLab: Bed reflection=([01]) tile=([\d.]+) gain=([\d.]+)")
                 settings["reflected_bed"] = dict(tile_metres=float(tile), brightness=float(gain)) if int(enabled) else None
+    if scene=="Creek" and "WaterLab: Creek supply=" in text:
+        supply,demand=map(float,match(r"WaterLab: Creek supply=([\d.]+) demand=([\d.]+)"))
+        settings.update(supply_m3_per_s=supply,demand_m3_per_s=demand)
     if scene=="Inlet":
         supply,initial,amplitude,period=map(float,match(
             r"WaterLab: Inlet supply=([\d.]+) initial=([\d.]+) amplitude=([\d.]+) period=([\d.]+)"))

@@ -42,12 +42,16 @@ WaterLab reset view at tick 64
 WaterLab first view ready at tick 192 after 160 steady frames
 WaterLab: Solver FirstOrder
 WaterLab: View Creek 1920 x 1080,
+WaterLab: Creek supply=1.750000020 demand=1.749999998
 WaterLab: Nanite wet instances 0/369, resident=0
 WaterLab: Nanite pines 0/92
 WaterLab: Grid 64 x 48, cell 0.375000 m
 WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 error=-0.025
 "@
     Test-PortableLog $PortableTrace $true
+    Test-PortableLog ($PortableTrace.Replace('supply=1.750000020','supply=1.9125')) $false
+    Test-PortableLog ($PortableTrace.Replace('demand=1.749999998','demand=0.0')) $false
+    Test-PortableLog ($PortableTrace.Replace('Creek supply','missing')) $false
     Test-PortableLog ($PortableTrace.Replace('reset view','no reset')) $false
     Test-PortableLog ($PortableTrace.Replace('tick 192','tick 193')) $false
     Test-PortableLog ($PortableTrace.Replace('tick 192','tick 193').Replace('tick 64','tick 65')) $false
@@ -102,6 +106,7 @@ WaterLab: r.Lumen.HardwareRayTracing=0
     $Fixture=$RayTrace.Replace("Shore","Creek").Replace('390/390','369/369').Replace('30/30','92/92')
     $Pair=@"
 $Fixture
+WaterLab: Creek supply=1.75 demand=1.75
 WaterLab reset view at tick 64
 WaterLab first view ready at tick 192 after 160 steady frames
 WaterLab: Paired basins 100 x 75 closed=0 sides=1 ray=0

@@ -79,7 +79,7 @@ python Tools/validate.py --suite mobile
 python Tools/compare_runs.py build/review/second --mobile --before build/review/first
 ```
 
-On Windows UE 5.9.0 with a high-end desktop GPU, the two CPU paths agreed at 3.000000 s on a 64 × 48 grid over 24 × 18 m. The Windows ES3.1 image at frame 135 recorded 4.500000 s, 49,967.932604 L and a ledger residual of −0.00479768 L. The editor test `OpenWater.Editor.Portable` also checks queued GPU work during a mode switch, a CPU drain step and preservation of every cell on returning to the GPU.
+On Windows UE 5.9.0 with a high-end desktop GPU, the two CPU paths agreed at 3.000000 s on a 64 × 48 grid over 24 × 18 m. With the [fixed discharge](Numerics.md#total-discharge-across-grid-sizes), the Windows ES3.1 image at frame 135 recorded 4.500000 s, 49,672.244668 L and a ledger residual of 0.00282127 L. The earlier normalized source painted 1,912.5 L/s at width 64. The new source and drain each request 1,750 L/s within 0.01 L/s at widths 32, 64, 65, 96 and 192. The editor test `OpenWater.Editor.Portable` also checks queued GPU work during a mode switch, a CPU drain step and preservation of every cell on returning to the GPU.
 
 ### What catches a regression
 
