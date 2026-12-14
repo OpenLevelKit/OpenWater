@@ -18,26 +18,28 @@ float2 edge=lerp(uv,1-uv,step(0,stepUV))/max(abs(stepUV),.00001);
 float distanceToScene=max(0.,(ZBuffer.x-ResolvedView.NearPlane)*.01/max(.001,dot(ray,ResolvedView.ViewForward)));
 float extent=min(edge.x,edge.y);
 float path=min(distanceToScene,extent);
-float end=min(path,24.);
+const float marchRange=24.;
+float end=min(path,marchRange);
 float last=0,head=max(0.,below);
 bool exitSurface=false;
 #if defined(OPENWATER_PORTABLE_VIEW)
     #include "PortableCrossing.hlsl"
-float start=last;
-[loop] for (int i=1;i<=6 && last<end;++i)
+    const int steps=6;
 #else
-[loop] for (int i=1;i<=8;++i)
+    const int steps=8;
 #endif
+// Spacing depends on distance from the eye. A change from rock to
+// sky at the far end of the ray must not move the wave in front.
+// The doubling strides sum to marchRange. Once a sample is above
+// water, halve the interval around the crossing up to four times.
+const int refinements=4;
+float stride=marchRange/((1<<steps)-1);
+float tail=0; // Negative depth at the dry end of the interval.
+int limit=steps;
+[loop] for (int i=0;i<limit && last<end;++i)
 {
-#if defined(OPENWATER_PORTABLE_VIEW)
-    float s=i/6.;
-    float t=lerp(start,end,s*s);
-#else
-    float s=i/8.;
-    // Resolve short exits through a crest even when the next visible
-    // solid is far away. Never take the first 37 cm in a single step.
-    float t=end*s*s*lerp(1,s,saturate(end/5));
-#endif
+    float t=tail<0 ? (last+end)*.5 : min(end,last+stride);
+    stride*=2;
     float4 h=Texture2DSampleLevel(Field,FieldSampler,uv+stepUV*t,0);
 #if defined(OPENWATER_PORTABLE_VIEW)
     float surface=h.w;
@@ -48,13 +50,19 @@ float start=last;
     float depth=surface-(Point.z+dir.z*t);
     if (depth<0)
     {
-        path=lerp(last,t,saturate(head/max(.000001,head-depth)));
+        if (tail==0) limit=i+1+refinements;
+        end=t;
+        tail=depth;
         exitSurface=h.x>.005;
-        break;
     }
-    last=t;
-    head=depth;
+    else
+    {
+        last=t;
+        head=depth;
+    }
+    if (tail<0 && end-last<.32*Pitch) break;
 }
+if (tail<0) path=lerp(last,end,saturate(head/max(.000001,head-tail)));
 float3 extinction=max(Absorb.rgb+Scatter.rgb,1.e-7);
 float3 transmittance=exp(-100*extinction*path);
 // The source illumination is an art control approximation. A near ray

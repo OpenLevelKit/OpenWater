@@ -32,7 +32,7 @@ float3 Wind=0;
 // A front face of a later wave can write scene depth right at the
 // silhouette. The upward crossing then lies within a pixel of that face.
 // Test the actual triangle instead of treating its color as dry terrain.
-[branch] if (!exitSurface && path==distanceToScene && path<24.)
+[branch] if (!exitSurface && path==distanceToScene && path<marchRange)
 {
     float2 endGrid=sampleUV*size-.5;
     float4 lastCell=mesh.Sample(Field,FieldSampler,clamp(endGrid,0,size-1),size);
