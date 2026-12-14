@@ -2,7 +2,10 @@
 #include "OpenWaterDomain.h"
 #include "PrimitiveSceneProxy.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "RenderUtils.h"
+#include "RHIGlobals.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
@@ -72,12 +75,20 @@ void AWaterLabHUD::RecordShowcase()
         PlayerOwner->GetViewportSize(SizeX,SizeY);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: View %s %d x %d, camera=%d, optics=%d"),
             ShowcaseName(),SizeX,SizeY,Shot,Optics);
+        const auto Platform=GetFeatureLevelShaderPlatform(GetWorld()->GetFeatureLevel());
+        if (IsMobilePlatform(Platform))
+        {
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Mobile deferred=%d fetch=%d fallback=%d hdr=%d"),
+                int32(IsMobileDeferredShadingEnabled(Platform)),int32(MobileAllowFramebufferFetch(Platform)),
+                int32(IsUsingSingleLayerWaterFallback(Platform)),int32(IsMobileHDR()));
+        }
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Caustics projected=%d strength=%.3f"),Domain->CausticField ? 1 : 0,Domain->CausticStrength);
         for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
             TEXT("r.PathTracing.Denoiser"),TEXT("r.PathTracing.EnableReferenceAtmosphere"),TEXT("r.RayTracing.NonBlockingPipelineCreation"),
             TEXT("r.Lumen.HardwareRayTracing"),
             TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite"),
             TEXT("r.AntiAliasingMethod"),TEXT("r.TSR.History.ScreenPercentage"),
+            TEXT("r.Mobile.AntiAliasing"),TEXT("r.SSR.Quality"),TEXT("r.Mobile.ScreenSpaceReflections.Intensity"),
             TEXT("r.Water.SingleLayer.Reflection.Denoising"),TEXT("r.Water.SingleLayer.Reflection.DownsampleFactor"),
             TEXT("r.Water.SingleLayer.Reflection.DownsampleCheckerboard"),TEXT("r.Water.SingleLayer.RefractionDownsampleFactor"),
             TEXT("r.Water.SingleLayer.ShadersSupportVSMFiltering"),TEXT("r.Water.SingleLayer.VSMFiltering"),

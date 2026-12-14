@@ -29,6 +29,7 @@ param(
     [switch]$Portable,
     [switch]$NoShallows,
     [switch]$MobilePreview,
+    [ValidateSet('DeferredFallback','Deferred','Forward')][string]$MobilePath='DeferredFallback',
     [ValidateSet(100,200)][int]$TsrHistory,
     [ValidateRange(25,100)][int]$InputPercent,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
@@ -45,7 +46,14 @@ param(
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
-    if ($MobilePreview) { $Portable=$true }
+    if ($PSBoundParameters.ContainsKey('MobilePath')) { $MobilePreview=$true }
+    if ($MobilePreview) {
+        $Portable=$true
+        # PowerShell's ValidateSet accepts lowercase names. Keep output paths canonical.
+        $Paths=($MyInvocation.MyCommand.Parameters['MobilePath'].Attributes |
+            Where-Object {$_ -is [System.Management.Automation.ValidateSetAttribute]}).ValidValues
+        $MobilePath=$Paths -eq $MobilePath | Select-Object -First 1
+    }
     if ($PathSamples) {
         if ($Action -ne 'Capture') { throw 'PathSamples applies to still captures.' }
         $RayTracing=$true
@@ -145,9 +153,7 @@ try {
     }
     if ($Portable) { $Options+='-WaterPortable' }
     if ($NoShallows) { $Options+='-WaterNoShallows' }
-    if ($MobilePreview) {
-        $Options+=@('-d3d11','-FeatureLevelES31','-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
-    }
+    if ($MobilePreview) { $Options+=Get-WaterLabMobileArguments $MobilePath }
     if ($Caustics) { $Options+='-WaterCaustics' }
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     if ($RayTracing) {
@@ -207,7 +213,10 @@ try {
         return
     }
     $OutputDir="build/$Scene"
-    if ($MobilePreview) { $OutputDir+='/MobilePreview' }
+    if ($MobilePreview) {
+        $OutputDir+='/MobilePreview'
+        if ($MobilePath -ne 'DeferredFallback') { $OutputDir+="/$MobilePath" }
+    }
     elseif ($Portable) { $OutputDir+='/Portable' }
     if ($Solver) { $OutputDir+="/$Solver" }
     if ($Vulkan) { $OutputDir+='/Vulkan' }
@@ -254,6 +263,7 @@ try {
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
+    if ($MobilePreview) { $Settings.MobilePath=$MobilePath }
     if ($Solver) { $Settings.Solver=$Solver }
     if ($RayTracing) {
         $Settings.RayTracing=$true

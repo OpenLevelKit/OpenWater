@@ -28,16 +28,17 @@ try {
     Test-BackendLog $Vk $false
     Test-BackendLog "$Vk`nLogVulkanRHI: Warning: ** LEAK 001" $false @{Vulkan=$true}
     Test-BackendLog "$Vk`nLogVulkanRHI: Fatal: Device lost" $false @{Vulkan=$true}
-    function Test-PortableLog([string]$Body,[bool]$Expected,[string]$Scene='Creek') {
+    function Test-PortableLog([string]$Body,[bool]$Expected,[string]$Scene='Creek',[hashtable]$Options=@{}) {
         Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
         $Passed=$true
         $Waves=if ($Scene -eq 'Survey') { 'Off' } else { 'Rolling' }
-        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene $Scene -Waves $Waves -Portable -MobilePreview -FixedView }
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene $Scene -Waves $Waves -Portable -MobilePreview -FixedView @Options }
         catch { $Passed=$false }
         if ($Passed -ne $Expected) { throw "Incorrect portable renderer result for $Body" }
     }
     $PortableTrace=@"
 $Mobile
+WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
 WaterLab reset view at tick 64
 WaterLab first view ready at tick 192 after 160 steady frames
 WaterLab: Solver FirstOrder
@@ -49,6 +50,16 @@ WaterLab: Grid 64 x 48, cell 0.375000 m
 WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 error=-0.025
 "@
     Test-PortableLog $PortableTrace $true
+    $Full=$PortableTrace.Replace('fallback=1','fallback=0')
+    $Forward=$PortableTrace.Replace('deferred=1','deferred=0')
+    Test-PortableLog $Full $false
+    Test-PortableLog $Full $true Creek @{MobilePath='Deferred'}
+    Test-PortableLog $PortableTrace $false Creek @{MobilePath='Deferred'}
+    Test-PortableLog $PortableTrace $false Creek @{MobilePath='Forward'}
+    Test-PortableLog $Forward $true Creek @{MobilePath='Forward'}
+    Test-PortableLog ($Full.Replace('fetch=0','fetch=1')) $false Creek @{MobilePath='Deferred'}
+    Test-PortableLog ($Full.Replace('hdr=1','hdr=0')) $false Creek @{MobilePath='Deferred'}
+    Test-PortableLog ($PortableTrace.Replace('Mobile deferred=','missing=')) $false
     $Draw='WaterLab: Scene start on game tick running=1'
     $Worker="LogModuleManager: InternalLoadLibrary: 'AutomationWorker'"
     Test-PortableLog "$Draw`n$Worker`n$PortableTrace" $false

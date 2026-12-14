@@ -33,7 +33,7 @@ from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, ch
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from compare_runs import CAMERAS, page as review_page, snapshot
-from profile import combine, compare, profile
+from profile import combine, compare, metadata, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
 
@@ -489,6 +489,36 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(times["GPU/TranslucentLighting"]["median"],.027)
             self.assertEqual(times["GPU/OpenWaterProbes"], {"median":.008,"p95":.008,"active_frames":80})
             self.assertEqual(times["OpenWater/GameThread/Buoyancy"]["median"],.012)
+
+    def test_mobile_path_metadata(self):
+        trace = """LogInit: Engine Version: 5.9.0
+LogRHI: Name: GPU
+LogRHI: Driver Version: 1
+LogRHI: RHI D3D11 with Feature Level ES3_1 is supported and will be used.
+WaterLab: View Creek 1920 x 1080, camera=0, optics=0
+WaterLab: Profile scheduled=12.166666 seconds=12.166665 slots=0
+WaterLab: Portable active=1 gpu=0 resident=0 seconds=3.0
+WaterLab: r.ScreenPercentage=100
+WaterLab: r.DynamicRes.OperationMode=0
+WaterLab: r.Mobile.ScreenSpaceReflections.Intensity=-1
+WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"mobile.log"
+            def read(body):
+                path.write_text(body,encoding="utf-8")
+                return {"settings":metadata(path),"milliseconds":{}}
+            base = read(trace)
+            full = read(trace.replace("fallback=1","fallback=0"))
+            mobile = full["settings"]["mobile"]
+            self.assertTrue(mobile["deferred"])
+            self.assertFalse(mobile["water_fallback"])
+            self.assertFalse(mobile["framebuffer_fetch"])
+            self.assertEqual(mobile["r.Mobile.ScreenSpaceReflections.Intensity"],-1.)
+            with self.assertRaisesRegex(ValueError,"Mixed settings"):
+                combine([base,full])
+            with self.assertRaisesRegex(ValueError,"Mobile"):
+                read(trace.replace("Mobile deferred=", "Missing="))
 
     def test_cpu_profile(self):
         integration="OpenWater/GameThread/CPUIntegration"

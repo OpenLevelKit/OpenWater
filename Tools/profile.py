@@ -113,6 +113,13 @@ def metadata(path):
                     scheduled_seconds=scheduled,completed_seconds=completed)
     if portable:
         settings["portable"]=True
+        if settings["rhi"][1]=="ES3_1":
+            deferred,fetch,fallback,hdr = match(r"WaterLab: Mobile deferred=([01]) fetch=([01]) fallback=([01]) hdr=([01])\b")
+            settings["mobile"] = dict(deferred=bool(int(deferred)), framebuffer_fetch=bool(int(fetch)),
+                                      water_fallback=bool(int(fallback)), hdr=bool(int(hdr)))
+            for key in ("r.Mobile.AntiAliasing","r.SSR.Quality","r.Mobile.ScreenSpaceReflections.Intensity"):
+                if "WaterLab: "+key+"=" in text:
+                    settings["mobile"][key] = float(match(r"WaterLab: "+re.escape(key)+r"=([-\d.]+)")[0])
         if scene in ("Shore","Inlet","Survey"):
             receivers=int(match(r"WaterLab: Portable bed [^\r\n]+ receivers=(\d+)")[0])
             settings["shallow_receivers"]=receivers

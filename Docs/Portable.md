@@ -16,6 +16,26 @@ Run these commands from the repository root on a Windows UE 5.9 development mach
 
 Press P or click the water to disturb it. C changes the camera and O cycles clear water, tannins and coffee. W adds wind detail. The Windows D3D12 path keeps desktop lighting. The Windows D3D11 ES3.1 path uses the mobile renderer and a separate clear-stream optical preset. Both paths use conventional geometry for the trees, logs and rocks. A change of backend affects lighting and materials as well as simulation resolution.
 
+## Mobile water paths
+
+For a close look at a partially submerged rock, run the same camera with three ES3.1 preview paths.
+
+```powershell
+foreach ($path in 'Forward','DeferredFallback','Deferred') {
+    ./Tools/creek.ps1 Capture -SkipBuild -MobilePath $path -Scene Shore -HideBreakers -Camera 1 -Frame 211
+}
+```
+
+`-MobilePath` implies `-MobilePreview`. WaterLab applies startup overrides to that process only. The preview uses mobile HDR, disables framebuffer fetch and omits the editor's GBuffer visualizers, which require desktop scene textures. Each run checks Unreal's effective shader path in the log. The normal `-MobilePreview` still uses the deferred fallback.
+
+| Path | Renderer | Water | Folder under `build/Shore/MobilePreview` |
+| --- | --- | --- | --- |
+| Forward | Mobile forward | Simplified | `Forward/` |
+| DeferredFallback | Mobile deferred | Simplified | Current folder |
+| Deferred | Mobile deferred | Full Single Layer Water | `Deferred/` |
+
+On UE 5.9, the full pass needs [mobile deferred shading](https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine) with multiple passes on a non-OpenGL platform. With `r.Mobile.ShadingPath=1` and `r.Mobile.AllowFramebufferFetch=0`, the last two runs differ by `r.Water.SingleLayer.MobileFallback` (1 or 0). The full pass can refract scene color behind the water and show screen-space reflections. Extra color and depth copies cost bandwidth. Measure on the target device before switching a shipping project. These commands exercise D3D11 on Windows.
+
 ## Fern Falls
 
 Run `./Tools/creek.ps1 Play -Scene Falls -MobilePreview -SkipBuild` to watch the 3.42 m drop hit a 96 × 72 pool. For a controlled release, use `./Tools/creek.ps1 Delivery -MobilePreview -SkipBuild`. [The delivery check](Falls.md) follows a known supply through the air into the pool and compares six frames against the empty lip. Use `-Portable` for D3D12 desktop lighting.

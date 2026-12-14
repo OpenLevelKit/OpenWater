@@ -4,6 +4,18 @@ function Get-WaterLabVulkanArguments {
     @('-vulkan','-sm6','-ini:Engine:[/Script/WindowsTargetPlatform.WindowsTargetSettings]:VulkanTargetedShaderFormats=SF_VULKAN_SM6')
 }
 
+function Get-WaterLabMobileArguments {
+    param([ValidateSet('DeferredFallback','Deferred','Forward')][string]$MobilePath='DeferredFallback')
+    # Use one set of startup overrides. No edits to the project's cook settings.
+    $Overrides='-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False'
+    $Overrides+=",[/Script/Engine.RendererSettings]:r.Mobile.ShadingPath=$([int]($MobilePath -ne 'Forward'))"
+    $Overrides+=',[/Script/Engine.RendererSettings]:r.Mobile.AllowFramebufferFetch=0'
+    $Overrides+=",[SystemSettings]:r.Water.SingleLayer.MobileFallback=$([int]($MobilePath -ne 'Deferred'))"
+    # Desktop GBuffer visualization materials do not compile for ES3.1.
+    $Overrides+=',[SystemSettings]:r.ForceDebugViewModes=2'
+    @('-d3d11','-FeatureLevelES31',$Overrides)
+}
+
 function Get-WaterLabRayArguments {
     param([switch]$HardwareLumen,[switch]$PathTracing)
     # Apply startup settings to this D3D12 process only.
@@ -53,6 +65,7 @@ function Assert-WaterLabRender {
         [switch]$Caustics,
         [switch]$Portable,
         [switch]$MobilePreview,
+        [ValidateSet('DeferredFallback','Deferred','Forward')][string]$MobilePath='DeferredFallback',
         [switch]$NoShallows,
         [int]$PortableWidth,
         [int]$CaptureFrame=135,
@@ -112,6 +125,11 @@ function Assert-WaterLabRender {
         "View $Scene $Width x $Height,", "Nanite wet instances $Expected/$Instances, resident=$([int](!$Portable))",
         "Nanite pines $ExpectedPines/$Pines"
     )
+    if ($MobilePreview) {
+        $Deferred=[int]($MobilePath -ne 'Forward')
+        $Fallback=[int]($MobilePath -ne 'Deferred')
+        $Checks+="Mobile deferred=$Deferred fetch=0 fallback=$Fallback hdr=1"
+    }
     if ($Portable) {
         if (!$PortableWidth) { $PortableWidth=if ($Scene -eq 'Creek') {64} else {96} }
         $Rows=[int][math]::Floor(3*$PortableWidth/4)
