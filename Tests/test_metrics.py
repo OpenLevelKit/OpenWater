@@ -352,6 +352,12 @@ class ValidationTests(unittest.TestCase):
     def test_motion_sequences_match_the_desktop_control(self):
         commands = dict(plan([*SUITES,"rays"]))
         for prefix,mode in (("dxr","RayTracing"),("vulkan","Vulkan"),("cooked","Packaged")):
+            base = commands["appearance-glare-frames"]
+            expected = [("-Packaged" if arg=="-SkipBuild" else arg) for arg in base] if prefix=="cooked" else base+["-"+mode]
+            self.assertEqual(commands[prefix+"-glare-frames"],expected)
+            self.assertEqual(commands[prefix+"-glare-check"][-2:],["--glare",f"build/Survey/{mode}/Frame90/Clip120"])
+            if prefix=="cooked":
+                self.assertLess(list(commands).index("cooked"),list(commands).index("cooked-glare-frames"))
             for scene,folder,checks in (("opening","Shore/{}/Dive",("ledge","descent")),
                                         ("sunset","Shore/{}/Breakers",("crest","ripples")),
                                         ("creek","Creek/{}",("stone",))):

@@ -69,10 +69,23 @@ def plan(suites, skip_build=False):
         yield name+"-frames", capture_frames("-Scene Creek",frames,mode)
         yield name+"-stone", python+["Tools/check_ripples.py","--creek"]+source
 
+    def launch_glare(name, mode=""):
+        # The four-second reel cuts away at 120. Keep camera 0 on the
+        # same patch until the hull and its wake have both passed.
+        start,count = LAUNCH_FRAMES.start,len(LAUNCH_FRAMES)
+        host = "-Packaged" if mode=="Packaged" else "-SkipBuild"
+        capture = creek + ["Capture","-Scene","Survey",host,"-Frame",str(start),"-ClipFrames",str(count)]
+        if mode and mode!="Packaged":
+            capture.append("-"+mode)
+        output = f"build/Survey/{mode+'/' if mode else ''}Frame{start}/Clip{count}"
+        yield name+"-glare-frames", capture
+        yield name+"-glare-check", python + ["Tools/check_ripples.py","--glare",output]
+
     def motion_controls(name, mode):
         yield from creek_reel(name+"-creek",mode)
         yield from opening(name+"-opening",mode=mode,descent=True)
         yield from sunset_reel(name+"-sunset",mode)
+        yield from launch_glare(name,mode)
 
     def crossing(name,options="",folder=None,reflection=False):
         samples = (*OPENING_FRAMES,*PORTABLE_FRAMES) if folder else DIVE_FRAMES
@@ -127,11 +140,8 @@ def plan(suites, skip_build=False):
                 yield f"{name}-{mode.lower()}", args + (["-Vulkan"] if vk else [])
             check = python + ["Tools/check_render.py", "--scene", scene]
             yield name, check + (["--vulkan"] if vk else [])
-        start,count = LAUNCH_FRAMES.start,len(LAUNCH_FRAMES)
-        launch = creek + ["Capture","-Scene","Survey","-SkipBuild","-Frame",str(start),"-ClipFrames",str(count)]
-        output = f"build/Survey/{'Vulkan/' if vk else ''}Frame{start}/Clip{count}"
-        yield suite+"-glare-frames", launch + (["-Vulkan"] if vk else [])
-        yield suite+"-glare-check", python + ["Tools/check_ripples.py","--glare",output]
+        if not vk:
+            yield from launch_glare(suite)
     falls = f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})"
     if "appearance" in suites:
         yield "comparison-clips", python + ["Tools/gallery.py","--check-pairs"]

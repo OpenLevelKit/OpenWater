@@ -16,11 +16,13 @@ try {
     Test-BackendLog $D3D $true
     Test-BackendLog $D3D $false @{SM5=$true}
     foreach ($Invalid in @(
-        @{}, @{SampleFrames=0; Vulkan=$true}, @{SampleFrames=0; MobilePreview=$true},
-        @{SampleFrames=0; RayTracing=$true}
+        @{Action='Reel'}, @{Action='Reel'; SampleFrames=0; Vulkan=$true},
+        @{Action='Reel'; SampleFrames=0; MobilePreview=$true}, @{Action='Reel'; SampleFrames=0; RayTracing=$true},
+        @{Action='Capture'; Vulkan=$true}, @{Action='Capture'; MobilePreview=$true},
+        @{Action='Capture'; RayTracing=$true}, @{Action='Profile'}
     )) {
         try {
-            & "$PSScriptRoot/../Tools/creek.ps1" Reel -Packaged @Invalid
+            & "$PSScriptRoot/../Tools/creek.ps1" -Packaged @Invalid
             throw 'Accepted an unsupported packaged capture.'
         } catch {
             if ($_.Exception.Message -notlike 'Packaged uses the staged Windows D3D12 game*') { throw }

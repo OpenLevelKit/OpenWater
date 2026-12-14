@@ -104,11 +104,14 @@ try {
         ($Action -notin 'Capture','Play' -and !($Action -eq 'Reel' -and $SampleFrames.Count)))) {
         throw 'Use HideSurface with desktop real-time Capture, Play or Reel -SampleFrames.'
     }
+    $CaptureRoot='Saved'
     if ($Packaged) {
-        if ($Action -ne 'Reel' -or !$SampleFrames.Count -or $Vulkan -or $MobilePreview -or $RayTracing) {
-            throw 'Packaged uses the staged Windows D3D12 game with Reel and SampleFrames.'
+        $SampleReel=$Action -eq 'Reel' -and $SampleFrames.Count
+        if ((!$SampleReel -and $Action -ne 'Capture') -or $Vulkan -or $MobilePreview -or $RayTracing) {
+            throw 'Packaged uses the staged Windows D3D12 game with Capture or Reel -SampleFrames.'
         }
         $Stage="$PWD\Saved\StagedBuilds\Windows"
+        $CaptureRoot="$Stage/WaterLab/Saved"
     } else {
         $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
         if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
@@ -234,7 +237,12 @@ try {
     $Commands=@()
     if ($InputPercent) { $Commands+="r.ScreenPercentage $InputPercent",'r.DynamicRes.OperationMode 0' }
     if ($HideSurface) { $Commands+='r.Water.SingleLayer 0' }
-    if ($Commands.Count) { $Options+="-ExecCmds=$($Commands -join ',')" }
+    if ($Commands.Count) {
+        $CommandList=$Commands -join ','
+        # Start-Process joins ArgumentList before invoking the staged game.
+        if ($Packaged) { $CommandList='"'+$CommandList+'"' }
+        $Options+="-ExecCmds=$CommandList"
+    }
     if ($Action -eq 'Play') {
         & "$Bin\UnrealEditor.exe" @Options
         return
@@ -289,7 +297,7 @@ try {
     if ($ClipFrames) {
         $OutputDir+="/Clip$ClipFrames"
         $Options+="-WaterClipFrames=$ClipFrames"
-        New-Item -ItemType Directory -Force Saved/WaterClip | Out-Null
+        New-Item -ItemType Directory -Force "$CaptureRoot/WaterClip" | Out-Null
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
@@ -419,7 +427,7 @@ try {
     }
     if ($Action -eq 'Reel') {
         $Film=if ($Underwater) { 'DiveFilm' } else { $Scene+'Film' }
-        $Frames=if ($Packaged) { "$Stage/WaterLab/Saved/$Film" } else { "Saved/$Film" }
+        $Frames="$CaptureRoot/$Film"
         New-Item -ItemType Directory -Force -Path $Frames | Out-Null
         $Start=[DateTime]::UtcNow
         if ($Scene -eq 'Creek' -and !$Tank) { $Options+='-WaterRipple' }
@@ -591,8 +599,12 @@ try {
         if ($Action -eq 'Breakers') { $Settings.Waves=$Extra[0].Split('=')[1] }
         $Log="$OutputDir/$Name.log"
         $Start=[DateTime]::UtcNow
-        & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
-        if ($LASTEXITCODE) { throw "Check $Log" }
+        if ($Packaged) {
+            Invoke-WaterLabStaged -Root $Stage -Options ($Options+$Extra+'-WaterCapture') -Log "$PWD/$Log" -TimeoutMs (180000+1500*$ClipFrames)
+        } else {
+            & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
+            if ($LASTEXITCODE) { throw "Check $Log" }
+        }
         if ($Action -in 'Dive','Precision','Pick') {
             $Settings.DiveHeight=if ($Action -eq 'Precision') { 0.375 } else { [int]($Extra[0].Split('=')[1]) }
             $Settings.Far=$Extra -contains '-WaterFar'
@@ -609,12 +621,13 @@ try {
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
         if ($ClipFrames) {
             $Indices=$Frame..($Frame+$ClipFrames-1)
-            Get-WaterLabSequence Saved/WaterClip $Indices $Start $Log | Copy-Item -Destination $OutputDir
+            Get-WaterLabSequence "$CaptureRoot/WaterClip" $Indices $Start $Log | Copy-Item -Destination $OutputDir
             Write-Output "Verified $ClipFrames frames in $OutputDir"
             return
         }
-        if ((Get-Item Saved/$Scene.png).LastWriteTimeUtc -lt $Start) { throw "Stale image in $Log" }
-        Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
+        $Image=Get-Item -LiteralPath "$CaptureRoot/$Scene.png"
+        if ($Image.LastWriteTimeUtc -lt $Start) { throw "Stale image in $Log" }
+        Copy-Item -LiteralPath $Image.FullName -Destination "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
     }
     if ($Action -eq 'Drain') {

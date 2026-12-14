@@ -61,7 +61,7 @@ On the same Windows system as the opening comparison, each row covers 30 frames.
 
 [Drag across the waterline](../Tools/compare.html#waterline). The [original](waterline-original.png), [first surface fix](waterline-early.png) and [revised water and reef](waterline-revised.png) are native crops from our own UE renders. Each shows the same 1280 × 720 area starting at (112, 360) of a 1920 × 1080 capture. The intermediate view keeps the original reef so you can separate the change to the water from the change to the near rock.
 
-Every shot opens with motion controls. The two early stills in the waterline and foam menus have no video. **Play** starts a four-second loop at 30 frames/s. Drag the divider during playback, lower the speed, or use **−1** and **+1** to pause and step. **Still** returns to the native PNGs. The player decodes all versions of a shot from the same video frame. The compressed clips show motion. We measure the uncompressed engine frames.
+Every shot opens with motion controls. Some alternate shaders and exposed beds are stills only. **Play** starts a four-second loop at 30 frames/s. Drag the divider during playback, lower the speed, or use **−1** and **+1** to pause and step. **Still** returns to the native PNGs. The player decodes all moving versions of a shot from the same video frame. The compressed clips show motion. We measure the uncompressed engine frames.
 
 In [Tidepool Cove · mobile](../Tools/compare.html#mobile), start with [simplified water](mobile-fallback.png). The ripples move, but the submerged rock still has a straight edge. Compare with [full water](mobile-full.png) or [simplified water with refraction](mobile-bend.png). Switch comparisons during playback or while paused to keep the same frame. All three use the same rocks, camera, solver, light and mobile deferred renderer on Windows. The 1088 × 612 crops start at (604, 110). The still shows frame 211. To regenerate the three stills and synchronized video, record the [mobile motion controls](Portable.md#mobile-water-paths) and run `python Tools/check_mobile_water.py --export` with FFmpeg and FFprobe installed.
 
@@ -127,7 +127,7 @@ The median cost of the breaking-wave water pass changed by 0.0002 ms. Underwater
 
 ## Compare the same motion across renderers
 
-The `appearance`, `vulkan`, `rays` and `distribution` [validation suites](Automation.md#regression-suites) sample the same 120 frames on each path. Each run checks the opening and descent at frames 0–85, the sunset wave at 248–276 and five reflections at 459–479. Use `python Tools/validate.py --suite all rays` on a Windows DXR machine for all four. Hardware Lumen uses the real-time renderer for these frames. Path-traced stills provide a [separate reference](RayTracing.md).
+The `appearance`, `vulkan`, `rays` and `distribution` [validation suites](Automation.md#regression-suites) compare 360 frames per renderer. They sample the opening and descent at frames 0–85, the sunset wave at 248–276 and five reflections at 459–479. They also check [Forest Creek](#the-stone-in-forest-creek) at 0–119 and [sunlight under the launch](#resident-gpu-water) at 90–209. Use `python Tools/validate.py --suite all rays` on a Windows DXR machine for all four. Hardware Lumen uses the real-time renderer for these frames. Path-traced stills provide a [separate reference](RayTracing.md).
 
 | UE 5.9.0, Windows, 1080p | Frame 0 rows | Most in 0–29 | Most in 30–85 | Crest, stronger / weaker | Later reflection |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -152,9 +152,13 @@ python Tools/check_ripples.py --descent build/Shore/Packaged/Dive/Samples
 ./Tools/creek.ps1 Reel -Scene Shore -Breakers -Packaged -SampleFrames ((248..276)+@(459,464,469,474,479))
 python Tools/check_ripples.py --crest build/Shore/Packaged/Breakers/Samples
 python Tools/check_ripples.py --sunset build/Shore/Packaged/Breakers/Samples
+./Tools/creek.ps1 Reel -Scene Creek -Packaged -SampleFrames (0..119)
+python Tools/check_ripples.py --creek build/Creek/Packaged/Samples
+./Tools/creek.ps1 Capture -Scene Survey -Frame 90 -ClipFrames 120 -Packaged
+python Tools/check_ripples.py --glare build/Survey/Packaged/Frame90/Clip120
 ```
 
-The daylight check uses the existing staged stills for the creek reflection, submerged sand in the cove and [highlights beside the launch](#resident-gpu-water). Look for `build/cooked-appearance.json`.
+The daylight check uses the existing staged stills for the creek reflection, submerged sand in the cove and [highlights beside the launch](#resident-gpu-water). Look for `build/cooked-appearance.json`. Use `Capture` with `-ClipFrames` to follow a fixed camera through a cut in the scripted film. Omit `-ClipFrames` for one frame. Only the staged Windows D3D12 game supports `-Packaged` here.
 
 In the Win64 Development game with the settings above, the first frame measured 54 aligned rows. The first 30 averaged 64.23 and reached 93. The next 56 averaged 69.27 and reached 113. The sunset crest averaged 0.354 and 0.294 along the two diagonals with 9.41 levels of RMS contrast. The five later views averaged a correlation of 0.272 and peaked at 0.327. The same limits apply in the editor and game.
 
