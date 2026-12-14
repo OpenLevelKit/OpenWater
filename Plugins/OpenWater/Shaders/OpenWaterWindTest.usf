@@ -1,0 +1,24 @@
+#include "/Engine/Public/Platform.ush"
+
+RWStructuredBuffer<float4> Samples;
+float Step;
+float WindHeight;
+uint Count;
+
+// Each lane evaluates one point. The test differentiates the displacement
+// independently on the CPU using the four adjacent samples.
+[numthreads(64,1,1)]
+void SampleCS(uint3 id : SV_DispatchThreadID)
+{
+    float index=float(id.x);
+    float2 p=frac(float2(.754877666,.569840296)*index)*float2(24,18)-float2(12,9);
+    if (id.y==1) p.x-=Step;
+    if (id.y==2) p.x+=Step;
+    if (id.y==3) p.y-=Step;
+    if (id.y==4) p.y+=Step;
+    float Clock=frac(index*.02459)*28;
+    float Pitch=id.z==3 ? 2 : exp2(float(id.z)-4);
+    float fade=id.z==1 ? .4 : 1;
+    #include "/Plugin/OpenWater/OpenWaterWind.ush"
+    Samples[id.x+Count*(id.y+5*id.z)]=float4(wave,fade*WindHeight);
+}
