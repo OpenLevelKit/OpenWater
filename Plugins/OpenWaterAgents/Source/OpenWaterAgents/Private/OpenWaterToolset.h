@@ -216,6 +216,10 @@ public:
     static FWaterReport SetOceanEdge(const FString& Id, bool Enabled, float MeanMetres=0,
         float AmplitudeMetres=0, float PeriodSeconds=12);
 
+    /** Enable limited surface reconstruction for subsequent CPU and GPU steps. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetSurfaceReconstruction(const FString& Id,bool Enabled);
+
     /** Enable free flight on steep fronts. DrawSpray controls the resident display. Disable to stop new launches while existing parcels land. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetBreakingWaves(const FString& Id, bool Enabled, bool DrawSpray=true);

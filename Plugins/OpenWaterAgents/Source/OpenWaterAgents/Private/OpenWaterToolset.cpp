@@ -475,6 +475,16 @@ FWaterReport UOpenWaterToolset::SetOceanEdge(const FString& Id,bool Enabled,floa
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::SetSurfaceReconstruction(const FString& Id,bool Enabled)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Failure(TEXT("Unknown domain. Call ListWater."));
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","SurfaceReconstruction","Change water solver"),!Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    Actor->SetSurfaceReconstruction(Enabled);
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::SetBreakingWaves(const FString& Id,bool Enabled,bool DrawSpray)
 {
     auto* Actor=FindWater(Id);
@@ -620,6 +630,9 @@ bool FWaterToolTest::RunTest(const FString&)
     TestEqual(TEXT("Local acceleration"),T::InspectWater(R.Id).AccelerationX,.8f);
     TestEqual(TEXT("Release forcing"),T::SetContainerMotion(R.Id).YawRateRadians,0.f);
     TestFalse(TEXT("Reject narrow wave strip"),T::SetWaveMaker(R.Id,1,3,.1f).Error.IsEmpty());
+    TestFalse(TEXT("First order by default"),T::InspectWater(R.Id).Stats.bReconstructSurface);
+    TestTrue(TEXT("Reconstruct wet slopes"),T::SetSurfaceReconstruction(R.Id,true).Stats.bReconstructSurface);
+    TestFalse(TEXT("Disable reconstruction"),T::SetSurfaceReconstruction(R.Id,false).Stats.bReconstructSurface);
     TestTrue(TEXT("Enable breakers"),T::SetBreakingWaves(R.Id,true).Stats.bBreakingWaves);
     TestFalse(TEXT("Disable breakers"),T::SetBreakingWaves(R.Id,false).Stats.bBreakingWaves);
     TestTrue(TEXT("Wave maker"),T::SetWaveMaker(R.Id,2,3,3,.35f).WaveAcceleration==2);

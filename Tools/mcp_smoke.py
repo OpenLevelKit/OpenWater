@@ -205,6 +205,8 @@ assert rotating["yawRateRadians"]==.75 and rotating["accelerationX"]==0
 assert water("SetContainerMotion",id=key)["yawRateRadians"]==0
 print(f"MCP slosh {left:.3f} m versus {right:.3f} m")
 water("ConfigureWater",id=key,scenario="lake",width=64)
+assert not water("InspectWater",id=key)["stats"]["bReconstructSurface"]
+assert water("SetSurfaceReconstruction",id=key,enabled=True)["stats"]["bReconstructSurface"]
 breaking = water("SetBreakingWaves",id=key,enabled=True)["stats"]
 assert breaking["bBreakingWaves"] and breaking["breakerLitres"]==0 and breaking["flyingParcels"]==0
 maker = water("SetWaveMaker",id=key,peakAcceleration=2.0,periodSeconds=4.0,bandMetres=3.0,phaseLag=.5)
@@ -212,6 +214,8 @@ assert maker["waveAcceleration"] == 2.0 and maker["wavePeriodSeconds"] == 4.0
 water("ControlWater",id=key,action="step",seconds=.12)
 driven = water("InspectWater",id=key,u=.09,v=.5)
 assert driven["velocityX"]>.1 and abs(driven["stats"]["errorLitres"])<.1
+assert driven["stats"]["bReconstructSurface"]
+assert not water("SetSurfaceReconstruction",id=key,enabled=False)["stats"]["bReconstructSurface"]
 assert not water("SetBreakingWaves",id=key,enabled=False)["stats"]["bBreakingWaves"]
 assert water("SetWaveMaker",id=key,peakAcceleration=0)["waveAcceleration"]==0
 queued = water("ProbeWater",id=key,u=.09,v=.5)["ticket"]
@@ -420,6 +424,7 @@ def rejected(tool,reason,**args):
 for invalid in ("../wake", "Upper", "a"*49):
     rejected("SaveWaterCheckpoint","lowercase",slot=invalid)
 rejected("LoadWaterCheckpoint","Missing",slot=slot)
+assert water("SetSurfaceReconstruction",id=key,enabled=True)["stats"]["bReconstructSurface"]
 saved = water("SaveWaterCheckpoint",id=key,slot=slot)
 try:
     assert saved["stats"]["seconds"]==wake["seconds"] and slot in water("ListWaterCheckpoints")
@@ -428,7 +433,9 @@ try:
     water("ControlWater",id=key,action="gpu_step",seconds=.05)
     rejected("SaveWaterCheckpoint","Slot exists",slot=slot)
     assert packet.read_bytes()==original
+    assert not water("SetSurfaceReconstruction",id=key,enabled=False)["stats"]["bReconstructSurface"]
     restored = water("LoadWaterCheckpoint",id=key,slot=slot)
+    assert restored["stats"]["bReconstructSurface"]
     assert restored["stats"]["bResident"] and restored["stats"]["wakeProgress"]==wake["wakeProgress"]
     assert restored["stats"]["seconds"]==wake["seconds"]
     water("ControlWater",id=key,action="gpu_step",seconds=.05)
@@ -438,6 +445,8 @@ try:
     assert changed!=original
     water("ControlWater",id=key,action="portable")
     water("ConfigureWater",id=key,scenario="drain",width=32)
+    assert water("InspectWater",id=key)["stats"]["bReconstructSurface"]
+    assert not water("SetSurfaceReconstruction",id=key,enabled=False)["stats"]["bReconstructSurface"]
     packet.write_bytes(changed[:-1])
     rejected("LoadWaterCheckpoint","Invalid",slot=slot)
     with packet.open("wb") as stream:
@@ -447,7 +456,7 @@ try:
     packet.write_bytes(changed)
     cpu = water("LoadWaterCheckpoint",id=key,slot=slot)
     assert cpu["width"]==64 and not cpu["stats"]["bResident"] and cpu["stats"]["bWakeActive"]
-    assert cpu["stats"]["seconds"]==updated["stats"]["seconds"]
+    assert cpu["stats"]["seconds"]==updated["stats"]["seconds"] and cpu["stats"]["bReconstructSurface"]
     print(f"MCP checkpoint {len(changed)} bytes, restored wake {cpu['stats']['wakeProgress']:.3f}")
 finally:
     packet.unlink(missing_ok=True)
