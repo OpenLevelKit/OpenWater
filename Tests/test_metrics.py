@@ -20,7 +20,7 @@ from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
 from check_float import drop, response
-from check_falls import FOAM_FRAMES, check_foam, foam_edges
+from check_falls import FOAM_FRAMES, FOAM_SEQUENCE, check_foam, check_foam_motion, foam_edges
 from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, landing_sample, ledger, strands
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
@@ -169,8 +169,8 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
         self.assertIn(",".join(map(str,LANDING_FRAMES)),commands["mobile-falls-frames"][-1])
         self.assertIn("--reel",commands["mobile-falls-contact"])
-        self.assertIn(",".join(map(str,FOAM_FRAMES)),commands["falls-frames"][-1])
-        self.assertIn("--foam",commands["falls-foam"])
+        self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["falls-frames"][-1])
+        self.assertIn("--foam-motion",commands["falls-foam"])
         self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])
         self.assertIn("Transmission",commands["transmission"])
         self.assertIn("Slosh",commands["slosh"])
@@ -800,6 +800,25 @@ class CaptureTests(unittest.TestCase):
                 check_foam([sample,smooth,smooth])
         with self.assertRaisesRegex(ValueError, "crop"):
             foam_edges(bytes(128),64)
+
+    def test_foam_motion(self):
+        # The camera moves past the foam. Enforce close-up contrast at the
+        # original three viewpoints without demanding a raft in every frame.
+        good = {f: dict(aligned=3,peaks=130,contrast=36 if f<450 else 14,change=2)
+                for f in FOAM_SEQUENCE}
+        self.assertEqual(check_foam_motion(good)["p95"],3)
+        with self.assertRaisesRegex(ValueError, "frames"):
+            check_foam_motion({f: good[f] for f in FOAM_FRAMES})
+        for span, prop, value, reason in (
+                ([FOAM_FRAMES[0]], "contrast", 15, "contrast"),
+                (range(366,448), "peaks", 10, "detail"),
+                ([453], "change", 0, "motion"),
+                ([450], "aligned", 130, "seams"),
+                (range(454,462), "aligned", 68, "seams"),
+                (range(422,480), "aligned", 44, "seams"),
+                (range(422,480), "contrast", 6, "contrast")):
+            with self.subTest(prop=prop,value=value), self.assertRaisesRegex(ValueError,reason):
+                check_foam_motion({f: dict(s, **{prop:value}) if f in span else s for f,s in good.items()})
 
     def test_fall_contact(self):
         textured=bytes(range(181,204))+bytes(range(204,181,-1))

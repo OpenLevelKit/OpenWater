@@ -43,6 +43,8 @@ Press U for the [waterline](../../../Docs/Underwater.md) on either coast. C chan
 
 For a waterfall run `./Tools/creek.ps1 Play -Scene Falls`. Use `./Tools/creek.ps1 Delivery -SkipBuild` to verify flight, landing, cutoff and the pool ledger from six frames. See [Fern Falls](../../../Docs/Falls.md). Use Compare and Effects with `-Scene Falls`, then `python Tools/check_render.py --scene Falls`.
 
+For foam seams, render `./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames (360..479)` and run `python Tools/check_falls.py --foam-motion build/Falls/Samples`. Check the four-second shot for straight cuts, loss of fine bubbles and freezes.
+
 Use `./Tools/creek.ps1 Play -Scene Shore` for [Tidepool Cove](../../../Docs/Shore.md). The M key cycles physical wave settings. The W key toggles small wind waves and T changes the lighting. For captures use `-Sunset`, `-Camera 0` through `3` and `-Waves Rolling`, `Oblique`, `Gentle`, `Short` or `Off`. Default captures share camera 0. After an editor build, use `./Tools/creek.ps1 Swash -SkipBuild` for the probe and image series. Run Compare and Effects with `-Scene Shore`, then `python Tools/check_render.py --scene Shore`. The offshore mesh is visual. Use the simulated grid for probes and volume checks.
 
 For profiles specify the scene, grid widths, camera and height. Save the JSON settings with each timing. Check scheduled versus completed time. Compare matching scenes and hardware using the [benchmark criteria](../../../Docs/ReferenceReview.md).

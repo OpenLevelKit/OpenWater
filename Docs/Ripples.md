@@ -63,7 +63,16 @@ python Tools/check_falls.py --foam build/Falls/Samples
 
 The [foam comparison](../Tools/compare.html) plays reel frames 360 through 479. Its control uses the pool material from revision `807359f` in an isolated copy of the same WaterLab build. Over these 120 frames the mean count fell from 43.33 to 6.64. A total of 29 frames exceeded 80 aligned points in the control and none did in the revision. The camera passes a fern at the beginning, and the dense raft leaves the sample area towards the end. Contrast fell below 30 in both clips during the shot. The original three-frame test above uses times when the raft is visible.
 
-Small bubbles can line up by chance. Use this as a warning in this camera, then inspect motion and the original pixels. The test cannot establish photorealism.
+Run the full four seconds with the appearance suite or check this shot on its own.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames (360..479)
+python Tools/check_falls.py --foam-motion build/Falls/Samples
+```
+
+This includes the three close views above. Across the shot, the mean, 95th percentile and maximum counts must stay at or below 20, 55 and 100. We measured 43.33, 143 and 201 in the original and 6.64, 42 and 74 in the revision. Frame 384 had the highest original count. These Windows captures used a 288 × 216 resident grid, D3D12 SM6, Lumen, a high-end desktop GPU and UE 5.9.0 build 61469031.
+
+The moving shot must keep mean contrast between 26 and 52, median sharp points at or above 60 before the alignment test, and a mean absolute change over 0.25 luminance levels between each pair of crops. In the revised sequence these measured 33.04, 139 and a minimum of 6.33. Blurring the three close views with a one-pixel Gaussian left contrast above 40 but eliminated all sharp points. Small bubbles can line up by chance. Inspect motion and the original pixels before judging a failure. The test cannot establish photorealism.
 
 ### Cost of close foam
 

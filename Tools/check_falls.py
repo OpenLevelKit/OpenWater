@@ -17,6 +17,7 @@ LANDING_FRAMES = (366,421,475)
 
 
 FOAM_FRAMES = (366,400,421)
+FOAM_SEQUENCE = range(360,480)
 FOAM_BOX = (696,416,1208,643)
 
 
@@ -54,16 +55,51 @@ def check_foam(samples):
         raise ValueError(f"Check for straight seams in the foam {samples}")
 
 
-def foam_reel(folder):
+def check_foam_motion(samples):
+    """Check the full moving shot, including times when the raft leaves the crop."""
+    if set(samples) != set(FOAM_SEQUENCE):
+        raise ValueError("Missing or unexpected foam frames")
+    counts = sorted(s["aligned"] for s in samples.values())
+    summary = dict(mean=round(statistics.mean(counts),2),
+                   p95=counts[math.ceil(.95*len(counts))-1], maximum=counts[-1],
+                   median_peaks=statistics.median(s["peaks"] for s in samples.values()),
+                   contrast=round(statistics.mean(s["contrast"] for s in samples.values()),2),
+                   min_change=min(samples[f]["change"] for f in FOAM_SEQUENCE[1:]))
+    if not 26 < summary["contrast"] < 52:
+        raise ValueError(f"Check moving foam contrast {summary}")
+    # Blur can remove every sharp peak while preserving the patch contrast.
+    if summary["median_peaks"] < 60:
+        raise ValueError(f"Check moving foam for lost fine detail {summary}")
+    if not summary["min_change"] > .25:
+        raise ValueError(f"Check foam motion for a frozen frame {summary}")
+    if summary["mean"]>20 or summary["p95"]>55 or summary["maximum"]>100:
+        worst = max(samples,key=lambda f:samples[f]["aligned"])
+        raise ValueError(f"Check for straight seams in moving foam, worst frame {worst} {summary}")
+    check_foam(samples[f] for f in FOAM_FRAMES)
+    return summary
+
+
+def foam_reel(folder, motion=False):
     w,h,x,y = FOAM_BOX
     samples = {}
-    for frame in FOAM_FRAMES:
+    previous = None
+    for frame in FOAM_SEQUENCE if motion else FOAM_FRAMES:
         path = folder/f"Frame{frame:04d}.png"
         require_native_frame(path)
-        samples[frame] = foam_edges(luma(path,f"crop={w}:{h}:{x}:{y}",w*h),w)
-    print("Close foam",samples)
-    (folder/"foam.json").write_text(json.dumps(samples,indent=2)+"\n",encoding="utf-8")
-    check_foam(samples.values())
+        pixels = luma(path,f"crop={w}:{h}:{x}:{y}",w*h)
+        samples[frame] = foam_edges(pixels,w)
+        if motion and previous is not None:
+            change = sum(abs(a-b) for a,b in zip(previous,pixels))/len(pixels)
+            samples[frame]["change"] = round(change,3)
+        previous = pixels
+    name = "foam-motion.json" if motion else "foam.json"
+    (folder/name).write_text(json.dumps(samples,indent=2)+"\n",encoding="utf-8")
+    if motion:
+        print("Moving foam",check_foam_motion(samples))
+    else:
+        print("Close foam",samples)
+        check_foam(samples.values())
+
 
 def landing_sample(pixels, width=768):
     """Count sharp changes across submerged streaks without rewarding a blank pool."""
@@ -179,11 +215,13 @@ def image_changes(folder):
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",nargs="?",type=Path,default=OUT)
-    parser.add_argument("--reel",type=Path,help="Check three ES3.1 close views in the given Samples folder")
-    parser.add_argument("--foam",type=Path,help="Check three SM6 close views in the given Samples folder")
+    views = parser.add_mutually_exclusive_group()
+    views.add_argument("--reel",type=Path,help="Check three ES3.1 close views in the given Samples folder")
+    views.add_argument("--foam",type=Path,help="Check three SM6 close views in the given Samples folder")
+    views.add_argument("--foam-motion",type=Path,help="Check all 120 SM6 frames in the final waterfall shot")
     args=parser.parse_args()
-    if args.foam:
-        foam_reel(args.foam)
+    if args.foam or args.foam_motion:
+        foam_reel(args.foam or args.foam_motion, motion=bool(args.foam_motion))
         raise SystemExit(0)
     if args.reel:
         landing_reel(args.reel)
