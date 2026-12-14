@@ -6,45 +6,73 @@
 <title>WaterLab</title>
 <style>
 :root { color-scheme:dark; font: 16px system-ui,sans-serif; background:#081614; color:#e2f2ed }
-body { max-width: 1640px; margin:auto; padding:clamp(12px,3vw,42px) }
+body { max-width:clamp(740px,calc((100vh - 295px)*16/9),1640px); margin:auto; padding:clamp(12px,2vh,28px) clamp(12px,3vw,42px) 10px }
 header,footer,.options { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px }
-header {margin-bottom:22px}
+header {margin-bottom:18px}
+.options {justify-content:flex-start}
+button {cursor:pointer}
+button[aria-pressed=true] {background:#83e4d0;color:#081614}
+[hidden] {display:none!important}
+select {min-width:0}
 h1 {font-size:clamp(23px,3vw,36px);font-weight:500;letter-spacing:-.04em;margin:4px 0 0}
 small {color:#82dac5;letter-spacing:.12em;text-transform:uppercase}
 select,button {font:inherit;color:inherit;background:#15322e;padding:10px 14px;border:1px solid #36544b;border-radius:8px;max-width:100%}
 section {aspect-ratio:16/9;position:relative;touch-action:pan-y;cursor:ew-resize;overflow:hidden;border-radius:8px}
-section img {width:100%;height:100%;position:absolute;user-select:none;pointer-events:none}
-#reference {clip-path:inset(0 calc(100% - var(--split)) 0 0)}
+section img {inset:0;width:100%;height:100%;position:absolute;user-select:none;pointer-events:none}
+section.enlarged img {transform:scale(2.25);transform-origin:var(--focus)}
+#front {position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
 #divider {position:absolute;left:var(--split);height:100%;top:0;width:2px;background:white;box-shadow:0 0 4px #051413}
 #divider::before {content:"↔";position:absolute;left:0;top:50%;transform:translate(-50%,-50%);padding:.35em .55em;background:#112c25;color:#e3f6ef;border:1px solid;border-radius:40px}
 footer {margin:14px 0 8px}
 input {accent-color:#82dac5;width:100%;margin:0;height:28px}
-p {color:#abc2bf;max-width:85ch}
+p {color:#abc2bf;max-width:98ch;font-size:.93rem;line-height:1.45;margin:8px 0 0}
+@media(max-width:560px){.options {gap:10px} select {width:100%} header{gap:10px} h1{font-size:27px} footer{margin:10px 0 4px}}
 a {color:#82dac5}
 </style>
 </head>
 <body>
 <header><div><small>OpenWater / UE 5.9</small><h1 id="title"></h1></div>
-<div class="options"><label for="mode">Compare with</label>
+<div class="options">
+<select id="scene" aria-label="Camera" hidden></select>
+<label id="modeLabel" for="mode">Compare with</label>
 <select id="mode"></select>
+<button type="button" id="zoom" aria-pressed="false" hidden>Detail</button>
 <button type="button" id="swap">Swap sides</button></div></header>
 <section id="frame" style="--split:50%">
 <img id="other" alt="">
-<img id="reference" alt="">
+<div id="front"><img id="reference" alt=""></div>
 <div id="divider"></div>
 </section>
-<footer><span id="a"></span><span id="b" aria-live="polite"></span></footer>
+<footer><a id="a" target="_blank" rel="noopener"></a><a id="b" target="_blank" rel="noopener" aria-live="polite"></a></footer>
 <input id="position" type="range" aria-label="Image divider" min="0" max="100" value="50" step=".1">
-<p>Drag across the image or use the arrow keys. Both sides use the same camera and simulation step at <span id="size"></span>. <span id="description"></span></p>
+<p>Drag across the image or move the slider with the arrow keys. Open either label to see the full <span id="size"></span> render. <span id="description"></span></p>
 <script id="config" type="application/json">__CONFIG__</script>
 <script>
 const el=id=>document.getElementById(id);
 let flipped=false;
 const frame=el('frame'), mode=el('mode'), range=el('position');
-const config=JSON.parse(el('config').textContent);
-el('title').textContent=config.title;
-document.title=config.title+' · WaterLab';
-for(const [file,label] of Object.entries(config.modes)) mode.add(new Option(label,file));
+const data=JSON.parse(el('config').textContent), views=data.views||[data];
+const scene=el('scene'), zoom=el('zoom');
+let config;
+for(const [i,view] of views.entries()) scene.add(new Option(view.title,i));
+scene.hidden=views.length===1;
+scene.onchange=selectScene;
+function selectScene(){
+  config=views[scene.selectedIndex];
+  el('title').textContent=data.title;
+  document.title=config.title+' · WaterLab';
+  mode.replaceChildren();
+  for(const [file,label] of Object.entries(config.modes)) mode.add(new Option(label,file));
+  el('modeLabel').hidden=mode.hidden=mode.length===1;
+  zoom.hidden=!config.focus;
+  frame.style.setProperty('--focus',config.focus||'center');
+  images();
+}
+zoom.onclick=()=>{
+  const enlarged=frame.classList.toggle('enlarged');
+  zoom.setAttribute('aria-pressed',String(enlarged));
+  zoom.textContent=enlarged ? 'Full frame' : 'Detail';
+};
 el('reference').onload=({target})=>{el('size').textContent=target.naturalWidth+' × '+target.naturalHeight};
 function images(){
   const files=[config.file,mode.value], labels=[config.label,mode.selectedOptions[0].textContent];
@@ -52,11 +80,12 @@ function images(){
     ? 'The CPU grid uses 64 × 48 cells and conventional meshes. The mobile preview changes lighting and optics too. Both renders were made on Windows.'
     : config.description;
   if(flipped){files.reverse();labels.reverse()}
-  el('reference').src=files[0]+'.png'; el('other').src=files[1]+'.png';
+  el('reference').src=el('a').href=files[0]+'.png';
+  el('other').src=el('b').href=files[1]+'.png';
   el('reference').alt=el('a').textContent=labels[0];
   el('other').alt=el('b').textContent=labels[1];
 }
-images();
+selectScene();
 mode.addEventListener('change',images);
 el('swap').onclick=()=>{flipped=!flipped;images()};
 function split(){frame.style.setProperty('--split',range.value+'%')}

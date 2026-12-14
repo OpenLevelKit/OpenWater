@@ -11,6 +11,20 @@ python Tools/check_ripples.py
 
 Open `build/Shore/Dive/Eye0/Frame343/Lumen.png` at 100%. Watch the reflected sky to the right of the near rock. Look for repeating diamonds, bright steps in the reflection and an unnaturally straight underwater silhouette. Repeat at frame 250 and play the waterline reel to check a different part of the wave. The numerical gate is specific to frame 343.
 
+## Compare changes across all five scenes
+
+After the [appearance suite](Automation.md#regression-suites) passes, save its five daylight frames and the frame 343 waterline in a new directory. Rerun the suite with the next build, then save a second snapshot with the first as a reference.
+
+```powershell
+python Tools/validate.py --suite appearance
+python Tools/compare_runs.py build/review/first
+# Change the renderer and rerun the same suite before taking the next snapshot.
+python Tools/validate.py --suite appearance
+python Tools/compare_runs.py build/review/second --before build/review/first
+```
+
+Open `build/review/second/index.html`. Select a camera, press **Detail** for a closer look and drag to compare. The labels link to native PNGs. Keep the two folders together. The [snapshot tool](../Tools/compare_runs.py) checks each PNG's dimensions and refuses to replace a saved directory. It cannot verify whether you changed the camera, settings or timing between builds. Use the associated Unreal logs to establish that the scenes are comparable.
+
 ## What was happening
 
 We reproduced a diagonal quilt across the reflection with wind displacement disabled and again with the underwater post-process disabled. Disabling reflections hid the pattern. Keeping reflections and removing just the old fine ripple slopes also removed it. The coarse solver was identical in these controls. A few regular waves with a common phase distortion remained conspicuous when the camera filtered the other frequencies. The submerged rock also remained perfectly sharp because the material had no refraction input.

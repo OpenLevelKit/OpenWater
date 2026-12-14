@@ -23,6 +23,7 @@ from check_render import check_deck, check_water, glints
 from check_ripples import check as check_ripples, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
+from compare_runs import CAMERAS, page as review_page, snapshot
 from profile import combine, compare, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
@@ -90,6 +91,33 @@ class CaptureTests(unittest.TestCase):
             response(wake.replace("load=1","load=0"),False)
         with self.assertRaisesRegex(ValueError,"clock"):
             response(wake.replace("seconds=0.","seconds=50."),True)
+
+    def test_review_snapshots(self):
+        header = b"\x89PNG\r\n\x1a\n"+bytes(8)+b"\x00\x00\x07\x80\x00\x00\x04\x38"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first,second = root/"v1 #1",root/"v2"
+            for name in CAMERAS:
+                path = root/name/"Lumen.png"
+                if name=="Eye343":
+                    path = root/"Shore"/"Dive"/"Eye0"/"Frame343"/"Lumen.png"
+                path.parent.mkdir(parents=True,exist_ok=True)
+                path.write_bytes(header)
+            snapshot(first,root)
+            with self.assertRaises(FileExistsError):
+                snapshot(first,root)
+            snapshot(second,root)
+            page = second/"index.html"
+            review_page(page, {k:first/(k+".png") for k in CAMERAS},
+                        {k:second/(k+".png") for k in CAMERAS})
+            text = page.read_text(encoding="utf-8")
+            self.assertIn("../v1%20%231/Eye343",text)
+            self.assertNotIn("__CONFIG__",text)
+            self.assertNotIn(str(root),text)
+            path.write_bytes(b"bad")
+            with self.assertRaises(ValueError):
+                snapshot(root/"v3",root)
+            self.assertFalse((root/"v3").exists())
 
     def test_subcentimetre_waterline(self):
         control = bytes(320*180*3)
