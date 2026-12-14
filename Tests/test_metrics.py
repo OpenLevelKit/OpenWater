@@ -22,7 +22,7 @@ from check_inlet import analyse as exchange
 from check_pick import picked
 from check_portable import check as check_portable
 from check_render import check_deck, check_water, glints
-from check_ripples import check as check_ripples, measure as ripple_stats
+from check_ripples import SUNSET_FRAMES, check as check_ripples, check_sunset, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from compare_runs import CAMERAS, page as review_page, snapshot
@@ -42,6 +42,8 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("-Vulkan", commands["vulkan-survey-compare"])
         self.assertIn("--vulkan", commands["vulkan-survey"])
         self.assertNotIn("--vulkan", commands["appearance-survey"])
+        self.assertIn(",".join(map(str,SUNSET_FRAMES)), commands["sunset-frames"][-1])
+        self.assertIn("--sunset", commands["sunset-ripples"])
 
     def test_failed_job_stops_suite(self):
         steps = [("ok", [sys.executable, "-c", "print(5)"]),
@@ -156,6 +158,19 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Repeated"):
             check_ripples([ripple_stats(grid,0)])
         self.assertLess(check_ripples([ripple_stats(varied,0)])["correlation"], .15)
+
+    def test_ripples_across_a_moving_crest(self):
+        samples = {i:[dict(rms=7,peak=.24)]*3 for i in SUNSET_FRAMES}
+        samples[479] = [dict(rms=20,peak=.33)]*3
+        self.assertAlmostEqual(check_sunset(samples)["correlation"], .258)
+        with self.assertRaisesRegex(ValueError,"Missing"):
+            check_sunset({459:samples[459]})
+        with self.assertRaisesRegex(ValueError,"contrast"):
+            check_sunset({**samples,464:[dict(rms=.8,peak=.07)]*3})
+        with self.assertRaisesRegex(ValueError,"Repeated ripple"):
+            check_sunset({**samples,469:[dict(rms=8,peak=.49)]*3})
+        with self.assertRaisesRegex(ValueError,"across sunset"):
+            check_sunset({i:[dict(rms=8,peak=.33)]*3 for i in samples})
 
     def test_glints(self):
         ramp = bytes(x*4 for x in range(64)) * 64

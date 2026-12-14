@@ -9,7 +9,14 @@ Use WaterLab on Windows with UE 5.9, a D3D12 SM6 GPU and FFmpeg. This view uses 
 python Tools/check_ripples.py
 ```
 
-Open `build/Shore/Dive/Eye0/Frame343/Lumen.png` at 100%. Watch the reflected sky to the right of the near rock. Look for repeating diamonds, bright steps in the reflection and an unnaturally straight underwater silhouette. Repeat at frame 250 and play the waterline reel to check a different part of the wave. The numerical gate is specific to frame 343.
+Open `build/Shore/Dive/Eye0/Frame343/Lumen.png` at 100%. Watch the reflected sky to the right of the near rock. Look for repeating diamonds, bright steps in the reflection and an unnaturally straight underwater silhouette. Repeat at frame 250 and play the waterline reel to check a different part of the wave. This gate uses frame 343. A second test follows the approaching swell in the closing sunset shot. Keep the same [breaker settings](Breakers.md) and frame indices.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Shore -Breakers -SkipBuild -SampleFrames 459,464,469,474,479
+python Tools/check_ripples.py --sunset
+```
+
+The sunset test uses three adjacent patches starting at (552, 872). For each frame it requires a mean contrast of 3.5–32 levels and a mean peak correlation no higher than 0.44. The average across the five frames must be at most 0.31. The last wave catches the sun and has substantially higher contrast. A test with an alternative set of wave directions passed at the waterline (0.235) but failed across the sunset (0.327). Removing the fine slopes dropped the contrast below one level in the first three sunset frames. These limits apply to the specified cameras and exposure.
 
 ## Compare changes across all five scenes
 

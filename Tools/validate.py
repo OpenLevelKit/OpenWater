@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+from check_ripples import SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
 
 SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
@@ -56,6 +57,10 @@ def plan(suites, skip_build=False):
     if "appearance" in suites:
         yield "waterline-frame", creek + ["Capture", "-Scene", "Shore", "-Underwater", "-Frame", "343", "-SkipBuild"]
         yield "waterline-ripples", python + ["Tools/check_ripples.py"]
+        frames = ",".join(map(str,SUNSET_FRAMES))
+        yield "sunset-frames", ps[:-1] + ["-Command",
+                f"./Tools/creek.ps1 Reel -Scene Shore -Breakers -SkipBuild -SampleFrames {frames}"]
+        yield "sunset-ripples", python + ["Tools/check_ripples.py", "--sunset"]
     if "mobile" in suites:
         for i in range(7):
             yield f"preview-{i}", lab + ["Capture", "-MobilePreview", "-GPU", "-SkipBuild", "-Scene", str(i)]

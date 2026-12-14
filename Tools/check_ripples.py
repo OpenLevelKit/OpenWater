@@ -1,4 +1,4 @@
-"""Measure repeated ripple contrast at the waterline in a native 1080p frame."""
+"""Measure repeated ripple contrast in native 1080p waterline and sunset frames."""
 import argparse
 import json
 import math
@@ -7,16 +7,16 @@ import statistics
 
 from check_render import ROOT, luma, require_native_frame
 
-# Three adjacent patches of the reflection to the right of the near rock.
-# Coordinates are in the original 1920 x 1080 image.
-X, Y, WIDTH, HEIGHT = 616, 808, 256, 192
+# Three adjacent patches of the reflection in each native 1920 x 1080 frame.
+WIDTH, HEIGHT = 256, 192
+SUNSET_FRAMES = (459, 464, 469, 474, 479)
 
 
-def band(image):
+def band(image,x,y):
     """Remove broad lighting gradients and pixel shimmer before comparing shifts."""
     require_native_frame(image)
     # Allow the kernels to see the pixels outside the target crops.
-    graph = (f"crop={WIDTH*3+32}:{HEIGHT+32}:{X-16}:{Y-16},split[a][b];"
+    graph = (f"crop={WIDTH*3+32}:{HEIGHT+32}:{x-16}:{y-16},split[a][b];"
              "[a]gblur=sigma=1.35:steps=3[fine];[b]gblur=sigma=5.25:steps=3[coarse];"
              "[fine][coarse]blend=all_expr='128+A-B',crop=iw-32:ih-32")
     pixels = luma(image, graph, WIDTH*3*HEIGHT)
@@ -44,28 +44,59 @@ def measure(rows, x):
     return dict(rms=round(math.sqrt(energy/len(base)),3), peak=round(peak,3))
 
 
-def check(patches):
+def check(patches, *, low=1.95, high=6, limit=.38):
     contrast = statistics.mean(p["rms"] for p in patches)
     peak = statistics.mean(p["peak"] for p in patches)
-    if contrast < 1.95 or contrast > 6:
+    if not low <= contrast <= high:
         raise ValueError(f"Unexpected ripple contrast ({contrast:.3f})")
-    if peak > .38:
+    if peak > limit:
         raise ValueError(f"Repeated ripple pattern ({peak:.3f})")
     return dict(contrast=round(contrast,3), correlation=round(peak,3))
 
 
+def sample(image, x, y):
+    rows = band(image,x,y)
+    return [measure(rows,u) for u in (0, WIDTH, WIDTH*2)]
+
+
+def check_sunset(frames):
+    """Score five views of the approaching crest before the end of the glide."""
+    if set(frames) != set(SUNSET_FRAMES):
+        raise ValueError("Missing or unexpected sunset frames")
+    result = {}
+    for frame in SUNSET_FRAMES:
+        # The sun moves through the patches on the final frames. Allow
+        # higher contrast here, while still rejecting a smoothed reflection.
+        patches = frames[frame]
+        metrics = check(patches, low=3.5, high=32, limit=.44)
+        result[frame] = dict(patches=patches, **metrics)
+    peak = statistics.mean(s["correlation"] for s in result.values())
+    if peak > .31:
+        raise ValueError(f"Repeated pattern across sunset frames ({peak:.3f})")
+    return dict(correlation=round(peak,3), frames=result)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("image", type=Path, nargs="?",
-                        default=ROOT / "Shore" / "Dive" / "Eye0" / "Frame343" / "Lumen.png")
+    parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or sunset sample directory")
+    parser.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
     args = parser.parse_args()
-    rows = band(args.image)
-    patches = [measure(rows, x) for x in (0, WIDTH, WIDTH*2)]
-    print("Waterline patches", patches)
-    metrics = check(patches)
-    out = dict(patches=patches, **metrics)
-    args.image.with_suffix(".ripples.json").write_text(json.dumps(out,indent=2)+"\n", encoding="utf-8")
-    print("Waterline ripples passed", metrics)
+    if args.sunset:
+        folder = args.source or ROOT / "Shore" / "Breakers" / "Samples"
+        frames = {i:sample(folder / f"Frame{i:04d}.png",552,872) for i in SUNSET_FRAMES}
+        print("Sunset patches", frames)
+        out = check_sunset(frames)
+        path = folder / "sunset.ripples.json"
+        print("Sunset ripples passed", out["correlation"])
+    else:
+        image = args.source or ROOT / "Shore" / "Dive" / "Eye0" / "Frame343" / "Lumen.png"
+        patches = sample(image,616,808)
+        print("Waterline patches", patches)
+        metrics = check(patches)
+        out = dict(patches=patches, **metrics)
+        path = image.with_suffix(".ripples.json")
+        print("Waterline ripples passed", metrics)
+    path.write_text(json.dumps(out,indent=2)+"\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
