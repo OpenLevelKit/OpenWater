@@ -33,7 +33,7 @@ param(
     [ValidateSet('DeferredFallback','Deferred','Forward')][string]$MobilePath='DeferredFallback',
     [ValidateSet(100,200)][int]$TsrHistory,
     [ValidateRange(25,100)][int]$InputPercent,
-    [ValidateSet(1080,1440,2160)][int]$Height=1080,
+    [ValidateSet(720,1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [ValidateRange(0,479)][int[]]$SampleFrames,
     [ValidateRange(2,480)][int]$ClipFrames,
@@ -135,7 +135,9 @@ try {
     if ($Action -in 'Dive','Precision') { $Waves='Off'; $Frame=180 }
     if ($Action -eq 'Pick') { $Frame=343 }
     if ($Action -eq 'Transmission') { $Frame=343; $Waves='Off' }
-    if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture') { throw 'Only Profile, Capture and Play take custom heights.' }
+    if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture' -and !$SampleFrames.Count) {
+        throw 'Custom heights need Profile, Capture, Play or Reel with SampleFrames.'
+    }
     # Normalize case for log checks and keep custom runs away from reference images.
     $Scene=@('Shore','Creek','Falls','Inlet','Survey') -eq $Scene | Select-Object -First 1
     if ($Runs -ne 1 -and $Action -ne 'Profile') { throw 'Runs applies to Profile.' }

@@ -9,11 +9,12 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1] / "build"
 NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple", "Tannins", "Coffee"]
 
-def require_native_frame(path):
+def require_native_frame(path, *, height=1080):
     with path.open("rb") as stream:
         header = stream.read(24)
-    if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1920, 1080):
-        raise ValueError(f"Expected a 1080p PNG at {path}")
+    png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
+    if header != png + struct.pack(">II", height*16//9, height):
+        raise ValueError(f"Expected a {height}p PNG at {path}")
 
 
 def luma(path, graph, size):

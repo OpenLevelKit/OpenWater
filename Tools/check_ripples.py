@@ -80,12 +80,13 @@ def rim_sample(pixels):
     return dict(rows=peak, column=92+counts.index(peak)+span//2, contrast=round(statistics.pstdev(pixels),2))
 
 
-def rim_frame(path):
-    require_native_frame(path)
-    # All three regions come from one native frame. The controls prevent
-    # replacing the ledge with blank or uniformly darkened water.
+def rim_frame(path, height=1080):
+    require_native_frame(path,height=height)
+    # Measure the same angles and contrast at each output size. Validate
+    # the native frame before mapping it to the reference pixel grid.
+    scale = "" if height==1080 else "scale=1920:1080:flags=area,"
     w,h = 860,552
-    area = luma(path,f"crop={w}:{h}:0:504",w*h)
+    area = luma(path,scale+f"crop={w}:{h}:0:504",w*h)
     def rect(x,y,width,height):
         return b"".join(area[j*w+x:j*w+x+width] for j in range(y-504,y-504+height))
     result = rim_sample(rect(92,743,368,300))
@@ -222,9 +223,13 @@ def main():
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
     mode.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
     parser.add_argument("--mobile",action="store_true",help="Use ES3.1 lighting bounds with --opening")
+    parser.add_argument("--height",type=int,choices=(720,1080,1440,2160),default=1080,
+                        help="Expected native output height for --opening")
     args = parser.parse_args()
     if args.mobile and not args.opening:
         parser.error("--mobile requires --opening")
+    if args.height!=1080 and not args.opening:
+        parser.error("--height requires --opening")
     if args.scale:
         folder = args.source or ROOT / "Shore" / "Dive" / "Eye0" / "Frame343"
         out = check_scale(*(read_frame(folder / f"Input{p}" / "Lumen.png") for p in (50, 100)))
@@ -234,8 +239,10 @@ def main():
         base = ROOT/"Shore"
         if args.mobile:
             base = base/"MobilePreview"
-        folder = args.source or base/"Dive"/"Samples"
-        out = check_opening({n:rim_frame(folder/f"Frame{n:04d}.png") for n in OPENING_FRAMES},mobile=args.mobile)
+        size = f"{args.height}p" if args.height!=1080 else ""
+        folder = args.source or base/"Dive"/size/"Samples"
+        frames = {n:rim_frame(folder/f"Frame{n:04d}.png",args.height) for n in OPENING_FRAMES}
+        out = dict(height=args.height,**check_opening(frames,mobile=args.mobile))
         path = folder/"opening.json"
         print("Opening ledge passed", {k:v for k,v in out.items() if k!="frames"})
     elif args.ledge:

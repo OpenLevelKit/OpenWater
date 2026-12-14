@@ -26,6 +26,25 @@ def plan(suites, skip_build=False):
     creek = ps + ["Tools/creek.ps1"]
     python = [sys.executable]
 
+    def opening(name, height=1080, mode=""):
+        frames=f"({OPENING_FRAMES.start}..{OPENING_FRAMES[-1]})"
+        capture=f"./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames {frames}"
+        check=python+["Tools/check_ripples.py","--opening"]
+        if mode:
+            capture+=" -"+mode
+        if mode=="MobilePreview":
+            check+=["--mobile"]
+        elif mode=="RayTracing":
+            size=f"{height}p/" if height!=1080 else ""
+            check+=[f"build/Shore/RayTracing/Dive/{size}Samples"]
+        elif mode:
+            raise ValueError(f"Unknown opening renderer {mode}")
+        if height!=1080:
+            capture+=f" -Height {height}"
+            check+=["--height",str(height)]
+        yield name+"-frames", ps[:-1]+["-Command",capture]
+        yield name+"-ledge", check
+
     def crossing(name,options="",folder=None,reflection=False):
         samples = (*OPENING_FRAMES,*PORTABLE_FRAMES) if folder else DIVE_FRAMES
         ids = ",".join(map(str,samples))
@@ -88,10 +107,9 @@ def plan(suites, skip_build=False):
                 yield f"transmission-{mode.lower()}-{pct}", creek + ["Capture","-LayerMode",mode,"-SkipBuild",
                         "-Waves","Off","-Frame","343","-InputPercent",str(pct)]
         yield "transmission-scale", python + ["Tools/check_transmission.py","--scale"]
-        opening=f"({OPENING_FRAMES.start}..{OPENING_FRAMES[-1]})"
-        yield "opening-frames", ps[:-1]+["-Command",
-                f"./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames {opening}"]
-        yield "opening-ledge", python + ["Tools/check_ripples.py", "--opening"]
+        yield from opening("opening")
+        for height in (720,1440,2160):
+            yield from opening(f"opening-{height}",height)
         eye = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-SkipBuild"]
         yield "crossing-frames", eye + ["-Frame", str(CROSSING_FRAMES[0]), "-ClipFrames", str(len(CROSSING_FRAMES))]
         yield "crossing-ripples", python + ["Tools/check_ripples.py", "--crossing"]
@@ -123,6 +141,7 @@ def plan(suites, skip_build=False):
         yield "mobile-wave-distortion", clip+["-MobilePath","DeferredFallback","-MobileDistortion"]
         yield "portable-wave", clip+["-Portable"]
         yield "mobile-wave-check", python + ["Tools/check_mobile_water.py","--motion","--portable"]
+        yield from opening("mobile-opening-720",720,"MobilePreview")
         for name,mode in (("portable", "-Portable"), ("mobile", "-MobilePreview")):
             check = python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
             yield name+"-creek", creek + ["Effects", mode, "-SkipBuild"]
@@ -159,6 +178,7 @@ def plan(suites, skip_build=False):
     if "rays" in suites:
         yield "dxr-tests", lab + ["Test", "-RayTracing", "-SkipBuild"]
         yield "dxr-mcp", lab + ["MCP", "-RayTracing", "-SkipBuild"]
+        yield from opening("dxr-opening",mode="RayTracing")
         still = creek + ["Capture", "-Scene", "Shore", "-SkipBuild"]
         path = ["-PathSamples", "96"]
         for title, shot in RAY_CAMERAS.items():

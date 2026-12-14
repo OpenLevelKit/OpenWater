@@ -7,6 +7,7 @@ import json
 import math
 import random
 from pathlib import Path
+import struct
 import sys
 import tempfile
 import unittest
@@ -31,7 +32,7 @@ from check_pick import picked
 from check_portable import GLARE_FRAMES, IMPACT_FRAMES, check_impact, check_glare, check_glints, glint_axes
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
-from check_render import check_deck, check_water, glints
+from check_render import check_deck, check_water, glints, require_native_frame
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -162,6 +163,11 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("--crossing", commands["crossing-ripples"])
         self.assertIn("-Underwater -SkipBuild -SampleFrames (0..29)",commands["opening-frames"][-1])
         self.assertIn("--opening",commands["opening-ledge"])
+        for height in (720,1440,2160):
+            self.assertEqual(commands[f"opening-{height}-frames"][-1],commands["opening-frames"][-1]+f" -Height {height}")
+            self.assertEqual(commands[f"opening-{height}-ledge"],commands["opening-ledge"]+["--height",str(height)])
+        self.assertIn("-MobilePreview -Height 720",commands["mobile-opening-720-frames"][-1])
+        self.assertEqual(commands["mobile-opening-720-ledge"][-3:],["--mobile","--height","720"])
         for pct in (50, 100):
             self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
         self.assertIn("--scale", commands["waterline-scale"])
@@ -232,6 +238,8 @@ class ValidationTests(unittest.TestCase):
         optional = dict(plan(["rays"]))
         self.assertIn("-RayTracing",optional["dxr-tests"])
         self.assertIn("-RayTracing",optional["dxr-mcp"])
+        self.assertIn("-RayTracing",optional["dxr-opening-frames"][-1])
+        self.assertEqual(optional["dxr-opening-ledge"][-2:],["--opening","build/Shore/RayTracing/Dive/Samples"])
         self.assertIn("-FlatControl",optional["dxr-flat"])
         self.assertIn("-RawPath",optional["dxr-raw"])
         self.assertIn("-Underwater",optional["dxr-waterline-path"])
@@ -258,6 +266,10 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual([x["exit_code"] for x in result["steps"]], [0, 7])
             self.assertEqual((folder / "ok.log").read_text().strip(), "5")
             self.assertFalse((folder / "skipped.log").exists())
+
+
+def png_header(width=1920, height=1080):
+    return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", width, height)
 
 
 class CaptureTests(unittest.TestCase):
@@ -332,7 +344,7 @@ class CaptureTests(unittest.TestCase):
             response(wake.replace("seconds=0.","seconds=50."),True)
 
     def test_review_snapshots(self):
-        header = b"\x89PNG\r\n\x1a\n"+bytes(8)+b"\x00\x00\x07\x80\x00\x00\x04\x38"
+        header = png_header()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             first,second = root/"v1 #1",root/"v2"
@@ -353,14 +365,14 @@ class CaptureTests(unittest.TestCase):
             self.assertIn("../v1%20%231/Eye343",text)
             self.assertNotIn("__CONFIG__",text)
             self.assertNotIn(str(root),text)
-            for invalid in (b"bad", header[:-1]):
+            for invalid in (b"bad", header[:-1], header.replace(b"IHDR", b"IDAT")):
                 path.write_bytes(invalid)
                 with self.assertRaises(ValueError):
                     snapshot(root/"v3",root)
             self.assertFalse((root/"v3").exists())
 
     def test_cpu_review_snapshots(self):
-        header = b"\x89PNG\r\n\x1a\n"+bytes(8)+b"\x00\x00\x07\x80\x00\x00\x04\x38"
+        header = png_header()
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             for mode in ("Portable","MobilePreview"):
@@ -429,6 +441,19 @@ class CaptureTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Repeated"):
             check_ripples([ripple_stats(grid,0)])
         self.assertLess(check_ripples([ripple_stats(varied,0)])["correlation"], .15)
+
+    def test_capture_size_before_measurement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"frame.png"
+            for height in (720,1080,1440,2160):
+                path.write_bytes(png_header(height*16//9,height))
+                require_native_frame(path,height=height)
+                if height!=1080:
+                    with self.assertRaisesRegex(ValueError,"1080p"):
+                        require_native_frame(path)
+                path.write_bytes(png_header(height,height))
+                with self.assertRaisesRegex(ValueError,f"{height}p"):
+                    require_native_frame(path,height=height)
 
     def test_opening_rock(self):
         # A bent edge covers the same area but crosses different columns.

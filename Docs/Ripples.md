@@ -18,6 +18,32 @@ To catch a vertical wall anywhere under the rock, start at (92, 743) and measure
 
 All 30 counts decreased. The original strongest edge at frame 0 ran through column 340. This measurement is specific to the framing and daylight exposure. It does not classify real rock shapes in other scenes. See `build/Shore/Dive/Samples/opening.json` for individual frames. The comparison used Windows UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1920 × 1080, Lumen, Nanite scenery and a 384 × 288 grid. The original used revision `8887374` with capture instrumentation. The revised view uses `5b51217` and includes changes to lighting on the stone, surface shading and temporal antialiasing. [Follow the same shot beneath the crest](../Tools/compare.html#dive).
 
+## The rock at different resolutions
+
+Use the same opening, camera and simulation. The script verifies each PNG's native size before measuring the same angular region on a 1920 × 1080 grid. Row counts in this comparison are in 1080p units.
+
+```powershell
+foreach ($h in 720,1080,1440,2160) {
+    ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29) -Height $h
+    python Tools/check_ripples.py --opening --height $h
+}
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29) -MobilePreview -Height 720
+python Tools/check_ripples.py --opening --mobile --height 720
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29) -RayTracing
+python Tools/check_ripples.py --opening build/Shore/RayTracing/Dive/Samples
+```
+
+On the same Windows system as the opening comparison, each row covers 30 frames. Both Lumen modes use the GPU simulation with D3D12 SM6. The Windows mobile preview uses D3D11 ES3.1 and the 96 × 72 CPU grid. Its different lighting and refraction have [their own thresholds](../Tools/check_ripples.py).
+
+| Renderer | Native height | Mean rows | Most rows |
+| --- | ---: | ---: | ---: |
+| Software Lumen | 720p | 53.07 | 81 |
+| Software Lumen | 1080p | 55.03 | 81 |
+| Software Lumen | 1440p | 55.40 | 81 |
+| Software Lumen | 2160p | 57.73 | 83 |
+| Hardware Lumen | 1080p | 55.07 | 78 |
+| Mobile preview | 720p | 25.53 | 54 |
+
 ## Beside the same rock at water level
 
 [Drag across the waterline](../Tools/compare.html#waterline). The [original](waterline-original.png), [first surface fix](waterline-early.png) and [revised water and reef](waterline-revised.png) are native crops from our own UE renders. Each shows the same 1280 × 720 area starting at (112, 360) of a 1920 × 1080 capture. The intermediate view keeps the original reef so you can separate the change to the water from the change to the near rock.
