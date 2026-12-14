@@ -1,3 +1,4 @@
+#include "OpenWaterBreakers.h"
 #include "OpenWaterGPU.h"
 #include "DataDrivenShaderPlatformInfo.h"
 #include "GlobalShader.h"
