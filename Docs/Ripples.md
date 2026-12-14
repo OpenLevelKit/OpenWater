@@ -67,7 +67,7 @@ On the same Windows system as the opening comparison, each row covers 30 frames.
 | Software Lumen | 1080p | 61.20 | 82 |
 | Software Lumen | 1440p | 61.93 | 80 |
 | Software Lumen | 2160p | 64.63 | 81 |
-| Hardware Lumen | 1080p | 64.17 | 97 |
+| Hardware Lumen | 1080p | 61.10 | 81 |
 | Mobile preview | 720p | 25.53 | 54 |
 
 ## Beside the same rock at water level
@@ -144,12 +144,21 @@ The `appearance`, `vulkan`, `rays` and `distribution` [validation suites](Automa
 
 | UE 5.9.0, Windows, 1080p | Frame 0 rows | Most in 0–29 | Most in 30–85 | Crest, stronger / weaker | Later reflection |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| D3D12, software Lumen | 55 | 94 | 112 | 0.354 / 0.294 | 0.271 |
-| Vulkan, software Lumen | 57 | 93 | 110 | 0.354 / 0.294 | 0.271 |
-| D3D12, hardware Lumen | 53 | 97 | 110 | 0.354 / 0.294 | 0.276 |
-| D3D12, staged game | 55 | 94 | 114 | 0.354 / 0.294 | 0.272 |
+| D3D12, software Lumen | 55 | 82 | 100 | 0.357 / 0.283 | 0.267 |
+| Vulkan, software Lumen | 54 | 83 | 103 | 0.358 / 0.283 | 0.265 |
+| D3D12, hardware Lumen | 51 | 81 | 98 | 0.358 / 0.283 | 0.277 |
+| D3D12, staged game | 56 | 82 | 99 | 0.358 / 0.283 | 0.267 |
 
-The two crest scores and the later correlation are means. All paths use the same limits, including the 115-row maximum. The staged game came within one row of that maximum. Inspect the [moving shadow](../Tools/compare.html#ledge) if a new GPU fails. These runs used the same 384 × 288 simulation, SM6, desktop GPU. The Vulkan run still produced the [shutdown warnings](Rendering.md#diagnostics-on-ue-590-desktop-gpu).
+The two crest scores and the later correlation are means. All paths use the same limits, including the 115-row maximum. Inspect the [moving shadow](../Tools/compare.html#ledge) if a new GPU fails.
+
+| Same run | Creek columns, mean / peak | Highlight score, mean / peak | Highlight detail | Contrast |
+| --- | ---: | ---: | ---: | ---: |
+| D3D12, software Lumen | 29.90 / 51 | 0.1163 / 0.1877 | 7.66 | 48.26 |
+| Vulkan, software Lumen | 26.00 / 52 | 0.1099 / 0.1912 | 7.87 | 48.37 |
+| D3D12, hardware Lumen | 21.07 / 43 | 0.1143 / 0.1782 | 7.72 | 48.85 |
+| D3D12, staged game | 30.31 / 55 | 0.1163 / 0.1878 | 7.67 | 48.23 |
+
+The creek test counts columns across the submerged stone. The wake test measures the alignment of reflected sunlight. Every frame stayed below 85 columns and a direction score of 0.24 in the respective views. Detail and contrast are means over 120 frames. These runs used the revised short waves on a high-end desktop GPU, SM6, a 192 × 144 grid in the creek and 384 × 288 in the cove and under the launch. The Vulkan run still produced the [shutdown warnings](Rendering.md#diagnostics-on-ue-590-desktop-gpu).
 
 To repeat just the Vulkan or hardware Lumen captures in an existing build, use `-Vulkan` or `-RayTracing` in place of `-Packaged` in the commands below, add `-SkipBuild` and substitute the matching `Vulkan` or `RayTracing` directory in the checker commands.
 
@@ -173,7 +182,7 @@ python Tools/check_ripples.py --glare build/Survey/Packaged/Frame90/Clip120
 
 The daylight check uses the existing staged stills for the creek reflection, submerged sand in the cove and [highlights beside the launch](#resident-gpu-water). Look for `build/cooked-appearance.json`. Use `Capture` with `-ClipFrames` to follow a fixed camera through a cut in the scripted film. Omit `-ClipFrames` for one frame. Only the staged Windows D3D12 game supports `-Packaged` here.
 
-In the Win64 Development game with the settings above, the first frame measured 54 aligned rows. The first 30 averaged 64.23 and reached 93. The next 56 averaged 69.27 and reached 113. The sunset crest averaged 0.354 and 0.294 along the two diagonals with 9.41 levels of RMS contrast. The five later views averaged a correlation of 0.272 and peaked at 0.327. The same limits apply in the editor and game.
+In the Win64 Development game the opening frame measured 56 aligned rows. The first 30 frames averaged 61.40 and reached 82. The next 56 averaged 69.80 and reached 99. The sunset crest averaged 9.48 levels of RMS contrast. Correlation across the five later views averaged 0.267 and peaked at 0.395. The same limits apply in the editor and game.
 
 ## Watch a wave pass the lens
 
@@ -239,8 +248,11 @@ The [daylight check](../Tools/check_render.py) still tests camera 0 at frame 90 
 | Before the motion test, D3D12 SM6 | 0.2263 | 51.85 |
 | Before the motion test, Vulkan SM6 | 0.2165 | 51.94 |
 | Before the motion test, Win64 Development game, D3D12 SM6 | 0.2148 | 51.80 |
+| Revised, D3D12 SM6 | 0.0789 | 53.61 |
+| Revised, Vulkan SM6 | 0.0812 | 53.68 |
+| Revised, Win64 Development game, D3D12 SM6 | 0.0711 | 53.54 |
 
-The first two versions failed the 0.24 limit. On the version just before the motion test, the highest score among all eight editor views was 0.2282, with hull pressure disabled on Vulkan. These 384 × 288 simulations used Lumen.
+The first two versions failed the 0.24 limit. On the version just before the motion test, the highest score among all eight editor views was 0.2282, with hull pressure disabled on Vulkan. With the revised directions the highest score in those eight views was 0.1092, with hull pressure disabled on D3D12. These 384 × 288 simulations used Lumen.
 
 ### CPU water
 
