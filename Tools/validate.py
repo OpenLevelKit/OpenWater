@@ -9,7 +9,7 @@ import time
 
 from check_falls import FOAM_FRAMES, LANDING_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
-from check_ripples import SUNSET_FRAMES
+from check_ripples import CROSSING_FRAMES, SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
 
 SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
@@ -70,7 +70,10 @@ def plan(suites, skip_build=False):
                 yield f"transmission-{mode.lower()}-{pct}", creek + ["Capture","-LayerMode",mode,"-SkipBuild",
                         "-Waves","Off","-Frame","343","-InputPercent",str(pct)]
         yield "transmission-scale", python + ["Tools/check_transmission.py","--scale"]
-        waterline = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-Frame", "343", "-SkipBuild"]
+        eye = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-SkipBuild"]
+        yield "crossing-frames", eye + ["-Frame", str(CROSSING_FRAMES[0]), "-ClipFrames", str(len(CROSSING_FRAMES))]
+        yield "crossing-ripples", python + ["Tools/check_ripples.py", "--crossing"]
+        waterline = eye + ["-Frame", "343"]
         yield "waterline-frame", waterline
         yield "waterline-ripples", python + ["Tools/check_ripples.py"]
         for pct in (50, 100):

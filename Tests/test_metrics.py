@@ -28,6 +28,7 @@ from check_pick import picked
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
+from check_ripples import CROSSING_FRAMES, check_crossing
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
@@ -152,6 +153,8 @@ class ValidationTests(unittest.TestCase):
         self.assertNotIn("--vulkan", commands["appearance-survey"])
         self.assertIn(",".join(map(str,SUNSET_FRAMES)), commands["sunset-frames"][-1])
         self.assertIn("--sunset", commands["sunset-ripples"])
+        self.assertEqual(commands["crossing-frames"][-4:], ["-Frame","334","-ClipFrames","69"])
+        self.assertIn("--crossing", commands["crossing-ripples"])
         for pct in (50, 100):
             self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
         self.assertIn("--scale", commands["waterline-scale"])
@@ -405,6 +408,17 @@ class CaptureTests(unittest.TestCase):
             check_sunset({**samples,469:[dict(rms=8,peak=.49)]*3})
         with self.assertRaisesRegex(ValueError,"across sunset"):
             check_sunset({i:[dict(rms=8,peak=.33)]*3 for i in samples})
+
+    def test_waterline_sequence(self):
+        def clip(contrast=2.6, peak=.2, change=.15):
+            return {i:[dict(rms=contrast+change*(i%2),peak=peak)]*3 for i in CROSSING_FRAMES}
+        valid = clip()
+        self.assertEqual(check_crossing(valid)["median_contrast_change"], .15)
+        for reason, bad in [("contrast",clip(1.4)), ("Repeated",clip(peak=.25)),
+                            ("frozen",clip(change=0)), ("Missing",{343:valid[343]}),
+                            ("Frame 356", {**valid,356:clip(peak=.4)[356]})]:
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError,reason):
+                check_crossing(bad)
 
     def test_glints(self):
         ramp = bytes(x*4 for x in range(64)) * 64

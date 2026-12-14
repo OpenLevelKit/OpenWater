@@ -54,6 +54,8 @@ void AWaterLabHUD::SelectPlayback()
     else if (FParse::Param(Args,TEXT("WaterCapture")))
     {
         Playback=ERun::Capture;
+        if (FParse::Value(Args,TEXT("WaterClipFrames="),ClipFrames))
+            ClipFrames=FMath::Clamp(ClipFrames,1,480);
         if (FParse::Value(Args,TEXT("WaterPathSamples="),PathSamples))
             PathSamples=FMath::Clamp(PathSamples,1u,4096u);
     }
@@ -158,9 +160,15 @@ void AWaterLabHUD::RecordShowcase()
         }
         // DrawHUD queues the tank update after this view has been submitted.
         // Its side readout and the next rendered view refer to the same step.
-        if (Frames==CaptureFrame+(Tank ? 1 : 0))
-            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("%s.png"),ShowcaseName()),false,false);
-        if (Frames>CaptureFrame+10 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+        const int32 Index=Frames-(Tank ? 1 : 0);
+        if (Index>=CaptureFrame && Index<CaptureFrame+ClipFrames)
+        {
+            const FString File=ClipFrames>1 ?
+                FString::Printf(TEXT("WaterClip/Frame%04d.png"),Index) :
+                FString::Printf(TEXT("%s.png"),ShowcaseName());
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/File,false,false);
+        }
+        if (Index>=CaptureFrame+ClipFrames+10 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
 }
 

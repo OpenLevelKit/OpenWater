@@ -89,6 +89,7 @@ private:
     int32 WaveIndex=0;
     const TCHAR* SelectWaves(int32 Index);
     int32 CaptureFrame=135;
+    int32 ClipFrames=1;
     float PulseU=.727f;
     float WindOnMetres=.093f;
     bool bFrozen=false;

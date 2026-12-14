@@ -10,6 +10,7 @@ from check_render import ROOT, luma, patch, read_frame, reflection_detail, requi
 
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
 WIDTH, HEIGHT = 256, 192
+CROSSING_FRAMES = range(334,403)
 SUNSET_FRAMES = (459, 464, 469, 474, 479)
 
 
@@ -82,21 +83,39 @@ def check_seabed(pixels, width):
     return dict(gradient_ratio=round(ratio,3), contrast=round(contrast,3))
 
 
-def check_sunset(frames):
-    """Score five views of the approaching crest before the end of the glide."""
-    if set(frames) != set(SUNSET_FRAMES):
-        raise ValueError("Missing or unexpected sunset frames")
+def series(frames, indices, title, *, mean_limit, **thresholds):
+    if set(frames) != set(indices):
+        raise ValueError(f"Missing or unexpected {title} frames")
     result = {}
-    for frame in SUNSET_FRAMES:
-        # The sun moves through the patches on the final frames. Allow
-        # higher contrast here, while still rejecting a smoothed reflection.
+    for frame in indices:
         patches = frames[frame]
-        metrics = check(patches, low=3.5, high=32, limit=.44)
-        result[frame] = dict(patches=patches, **metrics)
+        try:
+            result[frame] = dict(patches=patches, **check(patches, **thresholds))
+        except ValueError as error:
+            raise ValueError(f"Frame {frame}: {error}") from error
     peak = statistics.mean(s["correlation"] for s in result.values())
-    if peak > .31:
-        raise ValueError(f"Repeated pattern across sunset frames ({peak:.3f})")
+    if peak > mean_limit:
+        raise ValueError(f"Repeated pattern across {title} frames ({peak:.3f})")
     return dict(correlation=round(peak,3), frames=result)
+
+
+def check_sunset(frames):
+    # Sunlight passes through the patches on the final frames.
+    return series(frames, SUNSET_FRAMES, "sunset", low=3.5, high=32, limit=.44, mean_limit=.31)
+
+
+def check_crossing(frames):
+    # The wave briefly submerges the lower part of the frame. Low contrast
+    # is normal for a few samples, but the whole sequence must retain detail.
+    out = series(frames, CROSSING_FRAMES, "waterline", low=1.2, high=7, mean_limit=.23)
+    contrast = [f["contrast"] for f in out["frames"].values()]
+    if statistics.mean(contrast)<2.3:
+        raise ValueError("Missing ripple contrast across the waterline")
+    delta = statistics.median(abs(a-b) for a,b in zip(contrast,contrast[1:]))
+    if delta<.025:
+        raise ValueError("Check for frozen waterline frames")
+    out.update(contrast=round(statistics.mean(contrast),3), median_contrast_change=round(delta,3))
+    return out
 
 
 def reef_edge(frame):
@@ -122,9 +141,10 @@ def check_scale(half, full):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or sunset sample directory")
+    parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or sample directory")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
+    mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
     mode.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
     args = parser.parse_args()
     if args.scale:
@@ -132,6 +152,12 @@ def main():
         out = check_scale(*(read_frame(folder / f"Input{p}" / "Lumen.png") for p in (50, 100)))
         path = folder / "scale.json"
         print("Submerged stone passed", out)
+    elif args.crossing:
+        folder = args.source or ROOT/"Shore"/"Dive"/"Eye0"/f"Frame{CROSSING_FRAMES[0]}"/f"Clip{len(CROSSING_FRAMES)}"
+        frames = {i:sample(folder/f"Frame{i:04d}.png",616,808) for i in CROSSING_FRAMES}
+        out = check_crossing(frames)
+        path = folder / "crossing.ripples.json"
+        print("Waterline motion passed", {k:v for k,v in out.items() if k!="frames"})
     elif args.sunset:
         folder = args.source or ROOT / "Shore" / "Breakers" / "Samples"
         frames = {i:sample(folder / f"Frame{i:04d}.png",552,872) for i in SUNSET_FRAMES}

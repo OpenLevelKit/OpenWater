@@ -33,6 +33,16 @@ function Assert-WaterLabBackend {
     }
 }
 
+function Get-WaterLabSequence {
+    param([string]$Folder,[int[]]$Indices,[datetime]$Since,[string]$Log)
+    $Actual=@(Get-ChildItem -LiteralPath $Folder -File -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Since)
+    $Names=foreach ($Index in $Indices) { 'Frame{0:D4}.png' -f $Index }
+    if (!$Actual.Count -or (Compare-Object @($Names) $Actual.Name)) {
+        throw "Expected $($Indices.Count) new frames. Check $Log"
+    }
+    $Actual
+}
+
 function Assert-WaterLabRender {
     param(
         [string]$Log,

@@ -34,6 +34,7 @@ param(
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [ValidateRange(0,479)][int[]]$SampleFrames,
+    [ValidateRange(2,480)][int]$ClipFrames,
     [string]$EngineRoot=$env:UE_59_ROOT,
     [ValidateRange(0,3)][int]$Camera=0,
     [ValidateRange(0,2)][int]$Optics=0,
@@ -74,6 +75,9 @@ try {
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($Solver -and $Action -notin 'Play','Capture','Reel','Profile','Swash') {
         throw 'Solver comparisons use Play, Capture, Reel, Profile or Swash.'
+    }
+    if ($ClipFrames -and ($Action -ne 'Capture' -or !$Frame -or $PathSamples)) {
+        throw 'ClipFrames needs a real-time Capture and a starting Frame.'
     }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
     if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery','Swash','Exchange' -or $Vulkan -or
@@ -243,6 +247,11 @@ try {
         if ($Frame -and $Action -eq 'Capture') { $OutputDir+="/Frame$Frame" }
     }
     if ($InputPercent) { $OutputDir+="/Input$InputPercent" }
+    if ($ClipFrames) {
+        $OutputDir+="/Clip$ClipFrames"
+        $Options+="-WaterClipFrames=$ClipFrames"
+        New-Item -ItemType Directory -Force Saved/WaterClip | Out-Null
+    }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
     if ($Solver) { $Settings.Solver=$Solver }
@@ -376,11 +385,8 @@ try {
             New-Item -ItemType Directory -Force $OutputDir | Out-Null
         }
         & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterReel > $OutputDir/reel.log 2>&1
-        $Actual=Get-ChildItem Saved/$Film -Filter 'Frame????.png' | Where-Object LastWriteTimeUtc -ge $Start
-        $Names=foreach ($Index in $Selected) { 'Frame{0:D4}.png' -f $Index }
-        if ($LASTEXITCODE -or !$Actual -or (Compare-Object @($Names) @($Actual.Name))) {
-            throw "Expected $($Selected.Count) new frames. Check $OutputDir/reel.log"
-        }
+        if ($LASTEXITCODE) { throw "See $OutputDir/reel.log" }
+        $Actual=Get-WaterLabSequence "Saved/$Film" $Selected $Start "$OutputDir/reel.log"
         Assert-WaterLabRender @Settings -Log "$OutputDir/reel.log" -Reel
         if ($SampleFrames.Count) {
             $Actual | Copy-Item -Destination $OutputDir
@@ -527,7 +533,7 @@ try {
         $Log="$OutputDir/$Name.log"
         $Start=[DateTime]::UtcNow
         & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
-        if ($LASTEXITCODE -or (Get-Item Saved/$Scene.png).LastWriteTimeUtc -lt $Start) { throw "Check $Log" }
+        if ($LASTEXITCODE) { throw "Check $Log" }
         if ($Action -in 'Dive','Precision','Pick') {
             $Settings.DiveHeight=if ($Action -eq 'Precision') { 0.375 } else { [int]($Extra[0].Split('=')[1]) }
             $Settings.Far=$Extra -contains '-WaterFar'
@@ -541,6 +547,13 @@ try {
             throw "Missing transmission fixture in $Log"
         }
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
+        if ($ClipFrames) {
+            $Indices=$Frame..($Frame+$ClipFrames-1)
+            Get-WaterLabSequence Saved/WaterClip $Indices $Start $Log | Copy-Item -Destination $OutputDir
+            Write-Output "Verified $ClipFrames frames in $OutputDir"
+            return
+        }
+        if ((Get-Item Saved/$Scene.png).LastWriteTimeUtc -lt $Start) { throw "Stale image in $Log" }
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
     }

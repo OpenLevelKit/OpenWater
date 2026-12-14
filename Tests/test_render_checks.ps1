@@ -179,6 +179,29 @@ WaterLab: Path traced frame=343 samples=96 seconds=11.433334 displaced=1
     Test-RayLog "$Checked`nLogRHI: Error: RHI validation failed for resource" $false -Raw
     Test-RayLog "$RayTrace`n$Mesh" $false 0
     Test-RayLog "$($RayTrace.Replace('HardwareRayTracing=0','HardwareRayTracing=1'))`n$Mesh" $true 0
+    $Folder=New-Item -ItemType Directory -Path ($LogFile.FullName+'.frames')
+    $Files=foreach ($Index in 283,284,285) {
+        New-Item -ItemType File -Path (Join-Path $Folder.FullName ('Frame{0:D4}.png' -f $Index))
+    }
+    try {
+        $Now=[datetime]::UtcNow
+        $Files[0].LastWriteTimeUtc=$Now.AddMinutes(-2)
+        $Since=$Now.AddMinutes(-1)
+        $Received=Get-WaterLabSequence $Folder.FullName (284..285) $Since $LogFile.Name
+        if ($Received.Count -ne 2) { throw 'Expected the two fresh frames' }
+        foreach ($Indices in @((283..285),(284..286),@(284))) {
+            $Accepted=$true
+            try { Get-WaterLabSequence $Folder.FullName $Indices $Since $LogFile.Name | Out-Null }
+            catch { $Accepted=$false }
+            if ($Accepted) { throw "Accepted stale, missing or extra frames for $Indices" }
+        }
+        $Files[1].LastWriteTimeUtc=$Now.AddMinutes(-2)
+        $Result=Get-WaterLabSequence $Folder.FullName @(285) $Since $LogFile.Name
+        if ($Result.Name -ne 'Frame0285.png') { throw 'Expected one sample' }
+    } finally {
+        Remove-Item -LiteralPath $Files.FullName
+        Remove-Item -LiteralPath $Folder.FullName
+    }
     Write-Output 'Graphics log checks passed'
 } finally {
     Remove-Item -LiteralPath $LogFile.FullName

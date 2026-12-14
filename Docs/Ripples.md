@@ -20,6 +20,24 @@ python Tools/check_ripples.py --sunset
 
 The sunset test uses three adjacent patches starting at (552, 872). For each frame it requires a mean contrast of 3.5–32 levels and a mean peak correlation no higher than 0.44. The average across the five frames must be at most 0.31. The last wave catches the sun and has substantially higher contrast. A test with an alternative set of wave directions passed at the waterline (0.235) but failed across the sunset (0.327). Removing the fine slopes dropped the contrast below one level in the first three sunset frames. These limits apply to the specified cameras and exposure.
 
+## Watch a wave pass the lens
+
+```powershell
+./Tools/creek.ps1 Capture -Scene Shore -Underwater -Frame 334 -ClipFrames 69 -SkipBuild
+python Tools/check_ripples.py --crossing
+```
+
+The [motion check](../Tools/check_ripples.py) inspects the same three patches as the still at frame 343. It follows the wave from frames 334 to 402, including the moments when the camera crosses the surface. Check the native images and `crossing.ripples.json` under `build/Shore/Dive/Eye0/Frame334/Clip69`.
+
+| Same 69 frames, 1920 × 1080 | Mean peak correlation | Worst frame | Mean RMS contrast | Frames above 0.38 |
+| --- | ---: | --- | ---: | ---: |
+| Original water and reef | 0.267 | 0.449 at 343 | 3.055 | 3 |
+| Revised water and reef | 0.178 | 0.319 at 356 | 2.756 | 0 |
+
+We rendered two 120-frame clips starting at 283, then measured the same interval in both. The original used revision `8887374` with capture instrumentation and the sample's Enhanced Input class settings. Both runs used the 384 × 288 resident grid, D3D12 SM6, Lumen, a Windows test system and UE 5.9.0 build 61469031. We changed rendering, scenery and antialiasing between builds. The later table isolates some of those effects. Small differences between runs are expected.
+
+Repetition fell in 64 of the 69 frames. Reject a series if any peak exceeds 0.38, the mean exceeds 0.23, or mean contrast falls below 2.3 levels. Per-frame contrast can vary from 1.2 to 7 as water crosses the camera. Median frame-to-frame change in contrast must be at least 0.025 levels. Repeating the same still cannot pass.
+
 ## Straight cuts through foam
 
 Choose **Fern Falls · foam** in the [offline comparison](../Tools/compare.html). Look at the right edge and the middle of the foam raft. The [original](foam-original.png), [first correction](foam-early.png) and [detailed surface](foam-revised.png) show the same 640 × 360 pixels at (1272, 654) of frame 421. We changed only the pool surface material between shots. These are native crops of our own UE 5.9 renders.
