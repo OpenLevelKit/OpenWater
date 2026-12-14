@@ -108,7 +108,7 @@ For a [tidal test](Ocean.md), create a paused lake at width 64 and select reside
 
 For example, call SetUnderwaterBed with the target id, `texturePath="/Game/WaterLab/Scans/coast_sand_01_D.coast_sand_01_D"`, `tileMetres=1.54` and `brightness=0.86` in WaterLab. Inspect underwaterBedPath, bedTileMetres and bedBrightness. Projects using only the runtime plugin can supply their own texture.
 
-SetUnderwaterView can be enabled before selecting resident mode. The preference survives a reset or CPU handoff. The pass runs only with a resident surface. Set enabled=false to release the pass and disable the preference.
+SetUnderwaterView can be enabled before selecting a renderer. The preference survives a reset or backend change. Both a resident surface and a [portable surface](Underwater.md#crossing-on-a-cpu-grid) can register the pass. A diagnostic mesh keeps the preference with `underwaterActive=false`. A mobile preview requires HDR and a filterable floating point texture. Check the response after every switch. Set `enabled=false` to release the pass and disable the preference.
 
 To make an existing physics actor [float](Buoyancy.md), pass its full scene path as actorPath. The editor's AddToSceneFromAsset returns this as `structuredContent.returnValue.refPath`. For a sphere of radius 20 cm centered on the primitive root, pass `spheres=[{"offsetCm":{"x":0,"y":0,"z":0},"radiusMetres":0.2}]`. The radius is in world metres, independent of actor scale. Each offset follows the actor transform. Inspect `buoyancy` in the report for registration, force, immersion, sample age and physics state. Use at most 64 supports across one domain. Avoid overlapping duplicate volumes. The component applies one-way forces during gameplay. Binding does not change the root's physics settings. A successful editor registration alone cannot make a static mesh simulate physics.
 
@@ -166,7 +166,7 @@ python Tools/validate.py --suite all rays
 | `dynamics` | Shoreline probes, breaking crests, waterfall delivery, tidal exchange, launch controls, buoyancy, slosh, [paired basins](Outlets.md), waterline crossings and [cursor traces](Queries.md) |
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases, plus [ripple tests](Ripples.md) at the waterline, in a moving sunset shot and [across the waterfall foam](Ripples.md#straight-cuts-through-foam) |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
-| `mobile` | Seven Windows ES3.1 diagnostics, the [CPU creek, waterfall and coasts](Portable.md) with desktop and mobile lighting, three liquids, pulse and wake controls, a buoy, wet sand, ripple repetition, shallow light, [22 seconds of swash](Shore.md#wave-detail-and-cost) and [three tides](Ocean.md) |
+| `mobile` | Seven Windows ES3.1 diagnostics, the [CPU creek, waterfall and coasts](Portable.md) with desktop and mobile lighting, three liquids, pulse and wake controls, a buoy, wet sand, ripple repetition, shallow light, [five waterline crossings](Underwater.md#check-a-moving-cpu-waterline), [22 seconds of swash](Shore.md#wave-detail-and-cost) and [three tides](Ocean.md) |
 | `rays` | Optional [D3D12 hardware ray tracing](RayTracing.md) tests, native MCP, seven cameras, material checks and wave controls. Invoke explicitly, even with `all` |
 | `distribution` | Isolated Win64 plugin build and ten cooked game captures including a forced CPU creek, a measured tank reversal and two connected water levels |
 

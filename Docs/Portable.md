@@ -16,6 +16,8 @@ Run these commands from the repository root on a Windows UE 5.9 development mach
 
 Press P or click the water to disturb it. C changes the camera and O cycles clear water, tannins and coffee. W adds wind detail. The Windows D3D12 path keeps desktop lighting. The Windows D3D11 ES3.1 path uses the mobile renderer and a separate clear-stream optical preset. Both paths use conventional geometry for the trees, logs and rocks. A change of backend affects lighting and materials as well as simulation resolution.
 
+Press **U** in a coastal scene to cross the surface. The [underwater camera](Underwater.md#crossing-on-a-cpu-grid) supports both CPU paths. Its texture upload is independent of the optional refraction draw.
+
 ## Mobile water paths
 
 For a close look at a partially submerged rock, run the same camera with three ES3.1 preview paths.
@@ -75,6 +77,17 @@ WaterLab on Windows, UE 5.9.0 build 61469031, D3D11 ES3.1, desktop GPU, 1920 × 
 The optional layer uses the [same projection](../Tools/WaterProjection.hlsl) as desktop water with two changes. It omits the uniform shift through flat water because the image already contains reflections. It limits the change in ray slope near the eye. The lit mesh supplies interpolated depth and velocity directly. This eliminates a second 108 KiB texture upload per 96 × 72 frame and the vertex texture fetch. This layer changes the image only. It leaves the solver and the water ledger alone.
 
 We compared three ways to bend the image over the 22 submerged frames. The extra texture and pixel normal offset averaged 1.50 levels and peaked at 6. Reusing the mesh with the original formula averaged 1.68 and peaked at 7. The shared mesh and the ripple projection averaged 0.95 and peaked at 3.
+
+We built `5cff1b2` (texture) and `d5276f7` (shared mesh) from separate source archives. Both use the same wave order, camera, machine and 1080p settings above. Each row shows the median of four run medians and the median of four run p95s in milliseconds. We alternated the revisions, skipped 100 warm-up frames and sampled 240 per run. The CPU column covers the requested distortion update. GPU translucency includes other draws.
+
+| Renderer and method | CPU distortion | GPU translucency | GPU time, whole frame | Frame time |
+| --- | ---: | ---: | ---: | ---: |
+| Forward, texture | 0.0270 / 0.0352 | 0.0641 / 0.0716 | 2.250 / 3.100 | 2.407 / 3.193 |
+| Forward, shared | 0.0027 / 0.0043 | 0.0640 / 0.0709 | 2.203 / 3.122 | 2.263 / 3.090 |
+| DeferredFallback, texture | 0.0276 / 0.0367 | 0.0650 / 0.0769 | 2.226 / 3.098 | 2.344 / 3.046 |
+| DeferredFallback, shared | 0.0027 / 0.0044 | 0.0646 / 0.0736 | 2.223 / 3.077 | 2.264 / 3.130 |
+
+The CPU update took about a tenth as long. GPU translucency was nearly unchanged. Frame time varied more. The median improved in both interleaved tests, while the deferred p95 increased by 0.084 ms. One deferred texture run had a 4.23 ms median. An earlier set of three consecutive runs per revision showed the shared version taking 0.38–0.41 ms longer per frame. Repeat the comparison on your target hardware before budgeting the effect.
 
 ### Keeping the near wave in front
 

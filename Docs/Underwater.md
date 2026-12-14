@@ -37,11 +37,11 @@ At 1920 × 1080, D3D12 SM6, the mean absolute RGB difference at 320 × 180 was 7
 
 ## Adding the effect to a domain
 
-Use an upright actor with unit scale. Translation and yaw are supported. Call **Set Underwater View** in Blueprint or [SetUnderwaterView](Automation.md) through Unreal MCP. It is off by default. The actor registers a [post-process material](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-materials-in-unreal-engine) when a resident surface exists. Disabling the effect removes that pass. Switching to CPU removes the pass and keeps the preference for the next resident surface. Set Water Optics controls absorption and scattering above and below.
+Use an upright actor with unit scale. Translation and yaw are supported. Call **Set Underwater View** in Blueprint or [SetUnderwaterView](Automation.md) through Unreal MCP. It is off by default. The actor registers a [post-process material](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-materials-in-unreal-engine) on a resident or supported portable surface. Check **Is Underwater View Active** after changing backend. A diagnostic mesh stores the preference without registering a pass. Disabling the effect removes the pass and clears the preference. Set Water Optics controls absorption and scattering above and below.
 
 The [camera ray](../Tools/ViewRay.hlsl) begins at each pixel on the near plane. A crest can therefore cover part of the screen. The [underwater shader](../Tools/Underwater.hlsl) rejects dry points, views outside the grid and points above the maximum wind displacement. The remaining pixels use the simulated height plus the same short wind waves as the surface. No game-thread camera sample or full-field transfer is required.
 
-For a submerged pixel the shader estimates how far the ray travels before it reaches visible geometry, leaves the grid or crosses the surface. Up to eight samples search the first 24 m for a crossing. Increasing the sample density near the eye on long rays resolves short exits through steep crests. A linear interpolation refines the first detected crossing. Transmittance in each channel is exp(−100 × path in metres × the sum of absorption and scattering per centimetre). An approximate ambient term supplies light scattered into the view.
+For a submerged pixel the resident shader estimates how far the ray travels before it reaches visible geometry, leaves the grid or crosses the surface. Up to eight samples search the first 24 m for a crossing. Increasing the sample density near the eye on long rays resolves short exits through steep crests. A linear interpolation refines the first detected crossing. Transmittance in each channel is exp(−100 × path in metres × the sum of absorption and scattering per centimetre). An approximate ambient term supplies light scattered into the view.
 
 At an upward crossing, the surface slope and wind detail determine the normal. A soft transition near the [critical angle](https://openstax.org/books/college-physics/pages/25-4-total-internal-reflection) of about 48.6° from the normal for water to air approximates Snell's window. The view blends a bent scene lookup with a reflected lookup towards the bottom. By default the reflection fades to ambient light at the edge of the image.
 
@@ -90,13 +90,13 @@ With the same GPU and resolution, camera 65 cm below the surface, the updated cr
 
 From underwater, a ray can briefly enter the air and hit the front of a second wave. When the eight search samples skipped the air gap, the underwater pass treated the second wave as an opaque object. The result was a bright horizontal sliver. Narrowing the transition and matching the local mesh triangles both left that sliver in place.
 
-On a desktop deferred renderer, when the search misses and the scene depth lies inside the domain, the shader checks the [Single Layer Water shading model](https://dev.epicgames.com/documentation/unreal-engine/single-layer-water-shading-model-in-unreal-engine) at that pixel. If the pixel is water it uses the interface branch and the visible depth as an upper bound on the path. This fixes the classification. The exact position of a crossing between samples is still an estimate. Forward and mobile renderers keep the original traversal.
+On a desktop deferred renderer, when the search misses and the scene depth lies inside the domain, the shader checks the [Single Layer Water shading model](https://dev.epicgames.com/documentation/unreal-engine/single-layer-water-shading-model-in-unreal-engine) at that pixel. If the pixel is water it uses the interface branch and the visible depth as an upper bound on the path. This fixes the classification. The exact position of a crossing between samples is still an estimate. The resident forward renderer uses the height samples alone. The portable traversal is described below.
 
 Run the moving checks separately with FFmpeg after building WaterLab.
 
 ```powershell
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345,419,420
-python Tools/check_dive.py --reel
+python Tools/check_dive.py --samples
 ```
 
 At 320 × 180, the test reads a 124 × 17 region starting at (26, 92) in the sunset ascent. It checks contrast and absorption and allows up to 30 samples with green above 140. Frames 419 and 420 initially had 221 and 420 bright samples. Both had zero with the shading check. The full film and the sampled sequence use the same camera path, wave history and 30 fps clock.
@@ -109,6 +109,62 @@ For this change we profiled the rolling cove on Windows, D3D12 SM6, UE 5.9.0 bui
 | 65 cm underwater | 0.1670 / 0.1724 | 0.1733 / 0.1797 | 2.984 / 3.911 | 2.988 / 4.123 |
 
 These post-processing numbers include the engine's other effects. The larger change in submerged whole-frame p95 cannot be attributed solely to this shader.
+
+## Crossing on a CPU grid
+
+For a desktop view with a CPU simulation use `-Portable`. For the Windows D3D11 ES3.1 preview use `-MobilePreview`. Both support **U**, **C**, **Space** and the fixed camera controls. The following commands use the 96 × 72 coast, including the same wave in the active view and the ambient reference.
+
+```powershell
+./Tools/creek.ps1 Play -Scene Shore -MobilePreview -Underwater -EyeCM -65 -SkipBuild
+./Tools/creek.ps1 Dive -MobilePreview -SkipBuild
+./Tools/creek.ps1 Precision -MobilePreview -SkipBuild
+./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -SampleFrames 82,150,298,306,345,418,419,420
+./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -NoBed -SampleFrames 82
+python Tools/check_dive.py --portable --folder build/Shore/MobilePreview/Dive --samples
+python Tools/check_dive.py --portable --folder build/Shore/MobilePreview/Dive --reflection
+```
+
+Open `build/Shore/MobilePreview/Dive/compare.html`. Look along the underside of the incoming crest. `Dive` includes a separate pair with and without the sand reflection at a camera depth of 65 cm. `Precision` compares a camera near the world origin with one 125 km higher. The [mobile suite](../Tools/validate.py) also samples the moving crossing on desktop CPU water, mobile forward, full mobile deferred and simplified deferred with optional refraction.
+
+The [portable view](../Tools/PortableUnderwater.hlsl) uses a single filtered texture for depth, two current components and surface height. The plugin allocates it on demand and releases it when the view is disabled. On mobile the view requires HDR and prefers RGBA16F. On desktop it prefers RGBA32F. Either format can serve as a fallback if the device can filter it. For a 96 × 72 grid these formats cost 54 and 108 KiB per update. Both leave the simulation in full precision. [Camera binding](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterView.cpp) shifts the vertical origin to the center cell's initial surface before packing height. This keeps a small wave on a high lake visible. Half precision still loses detail far from that local level.
+
+The eye test follows the visible triangle, including its diagonal. The ray visits the first six [triangle boundaries](../Tools/PortableCrossing.hlsl) and then uses up to six more widely spaced samples. The camera and surface use the same [ripple spectrum](../Tools/PortableRipples.hlsl). Wind changes the portable normals, while the mesh height follows the solver. At a grazing angle the projected reflection of the bed can collapse to a thin line. The shader widens the filter using the slope under the ray and gives the scene lookup less weight when the reflected and direct rays almost coincide. The portable view uses the bottom lighting already present in the image. The resident view can also use the projected caustic map.
+
+Some mobile renderers write depth at the face of a second wave. A narrow gap of air before that face can slip between height samples. If a ray ends at visible geometry within the first 24 m, the shader compares the height of the actual triangle there with scene depth. A match within roughly a pixel of the surface can recover the interface. An unrelated object very close to the surface may also pass this test.
+
+### Check a moving CPU waterline
+
+At frame 82, look for a bright diagonal at the underside of the wave. In the 930 × 96 region at (945, 718), count a column if one of its pixels is over 24 levels brighter than both pixels five rows above and below. The limit is 200 columns. The check is sensitive to a narrow bright line and ignores a single broad edge. Comparing with the scene depth triangle brought the full mobile deferred count from 239 to 96 and the desktop count from 63 to zero.
+
+On Windows with UE 5.9.0 build 61469031, desktop GPU, 1920 × 1080, 96 × 72 Limited, these are the results of the [moving checks](../Tools/check_dive.py). The crest counts use separate 770-column strips on frames 298 and 306. Exit rows track the connected underwater region at 320 × 180 on frames 418–420.
+
+| View | Bright columns at entry | Crest columns | Exit rows |
+| --- | ---: | ---: | ---: |
+| Desktop CPU, D3D12 SM6 | 0 | 0 / 0 | 79 / 115 / 152 |
+| Mobile forward | 87 | 0 / 0 | 79 / 115 / 153 |
+| Mobile deferred fallback | 88 | 0 / 0 | 79 / 115 / 153 |
+| Mobile deferred fallback with distortion | 88 | 1 / 0 | 79 / 115 / 153 |
+| Full mobile deferred | 96 | 5 / 0 | 79 / 114 / 153 |
+
+All five paths had zero sky samples through the rock and zero cyan leaks in the sunset test. The fallback reflection changed the underside by 3.50 levels and the open sky by zero. With forcing off, the resident, desktop CPU and mobile fallback views each changed 0, 87 and 180 rows at the three camera heights. All three found the transition at row 102 near the origin and 125 km higher. The mobile results use the Windows D3D11 ES3.1 preview.
+
+### Measure the upload and camera pass
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM -65 -Waves Off -MobilePreview -Widths 96 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM -65 -Waves Off -MobilePreview -Widths 96 -NoView -SkipBuild
+```
+
+Using the same preview and hardware at native 1080p with deferred fallback and HDR, we interleaved four runs per setting in ABBA BAAB order, starting with the view off. Every run measured 240 frames after the first 100. Each pair gives the median of run medians and the median of run p95s, in milliseconds.
+
+| Interval | View off | View on |
+| --- | ---: | ---: |
+| CPU field packing and upload submission | Inactive | 0.0349 / 0.0463 |
+| GPU post-processing | 0.0116 / 0.0155 | 0.0713 / 0.0769 |
+| GPU frame | 2.310 / 3.780 | 2.447 / 3.518 |
+| Frame time | 2.736 / 3.845 | 2.697 / 3.704 |
+
+The post-processing stage increased by about 0.060 ms at the median. The other phases varied between launches. These measurements cover a Windows preview at one depth and cannot establish a phone budget.
 
 ## Limits
 

@@ -4,7 +4,7 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 **Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
 
-[Open the ten-film gallery](Docs/gallery.html) or [compare the waterline and foam before and after](Tools/compare.html) in a local browser. Both work offline from the checkout. Drag across the paired clips or step one frame at a time to see the change in the reflections and foam. After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
+[Open the ten-film gallery](Docs/gallery.html) or [compare the waterline, foam and mobile refraction](Tools/compare.html) in a local browser. Both work offline from the checkout. Drag across the paired clips or step one frame at a time to see the change in the reflections and foam. After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
 
 ![Daylight on the beach at Tidepool Cove, rendered in WaterLab with Lumen and Nanite](Docs/tidepool-cove.jpg)
 
@@ -30,7 +30,7 @@ In [Tidepool Cove](Docs/Shore.md), **M** changes the wave maker and **T** switch
 
 [Watch the river meet the ocean](Docs/driftwood-motion.webp) · [Cross the waterline at sunset](Docs/dive-motion.webp) · 8 seconds each
 
-In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in the rocks. Look down from camera 2 to see the tidal basin. Press **U** in any coastal scene to enter the [waterline view](Docs/Underwater.md). Press **C** to move below the surface and back up. Use `./Tools/creek.ps1 Reel -Scene Shore -Underwater -SkipBuild` for a daylight and sunset crossing.
+In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in the rocks. Look down from camera 2 to see the tidal basin. Press **U** in any coastal scene to enter the [waterline view](Docs/Underwater.md). Press **C** to move below the surface and back up. Use `./Tools/creek.ps1 Reel -Scene Shore -Underwater -SkipBuild` for a daylight and sunset crossing. Add `-Portable` for a CPU grid or `-MobilePreview` for the [Windows mobile renderer](Docs/Underwater.md#crossing-on-a-cpu-grid).
 
 ![A falling sheet of water and spray at Fern Falls in UE 5.9](Docs/fern-falls.jpg)
 

@@ -99,7 +99,7 @@ Set Water Optics takes linear RGB coefficients in inverse centimetres. Increasin
 | Tannins | 0.004, 0.013, 0.033 | 0.002, 0.001, 0.0006 |
 | Coffee | 0.052, 0.13, 0.21 | 0.0038, 0.0018, 0.0008 |
 
-For an optional [underwater view](Underwater.md), the plugin registers a post-process material that samples the same surface and history textures. It runs after the water shading pass. The camera can cross a wave without requesting a GPU readback.
+For an optional [underwater view](Underwater.md), the plugin registers a post-process material that samples the resident surface and history textures. A [portable camera](Underwater.md#crossing-on-a-cpu-grid) can instead upload the live CPU heights and currents in one texture. Both run after the water shading pass. The camera can cross a wave without requesting a GPU readback.
 
 For an image on a mesh that should remain visible below the water, use a [submerged layer](Transmission.md). The marker test checks alpha, refraction and solid occlusion independently.
 
