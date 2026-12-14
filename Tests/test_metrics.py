@@ -24,7 +24,7 @@ from check_falls import FRAMES, check_strands, ledger, strands
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
-from check_portable import check as check_portable
+from check_portable import check as check_portable, coast_metrics, wet_edge
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
@@ -470,6 +470,41 @@ class CaptureTests(unittest.TestCase):
             samples(log.replace("front=18","front=nan"))
         with self.assertRaisesRegex(ValueError, "unordered"):
             analyse(rows[:5] + rows[10:])
+
+    def test_shoreline_contrast(self):
+        smooth = bytes(range(100,180))*50
+        self.assertEqual(wet_edge(smooth,80)["sharp"], 0)
+        for bad in (bytes([135])*4000, bytes([100,154])*2000, smooth[:-1]):
+            with self.assertRaises(ValueError):
+                wet_edge(bad,80)
+
+    def test_portable_coast(self):
+        def frame():
+            return bytearray([174,195,155]*320*180)
+
+        def fill(image, x, y, w, h, color):
+            for j in range(h):
+                for i in range(w):
+                    start = 3*((y+j)*320+x+i)
+                    image[start:start+3] = bytes(color(i+w*j))
+
+        shore,inlet = frame(),frame()
+        fill(shore,104,121,40,24,lambda i: (155,135,104))
+        fill(inlet,165,35,69,17,lambda i: (65,100+(i%12),127))
+        fill(inlet,141,111,46,45,lambda i: (255,)*3 if i%23==0 else (95,112,110))
+        fill(inlet,156,89,27,13,lambda i: (255,)*3 if i%6==0 else (85,113,121))
+        self.assertEqual(coast_metrics(shore,inlet)["sand_drop"],60)
+        with self.assertRaisesRegex(ValueError,"sand"):
+            coast_metrics(frame(),inlet)
+        with self.assertRaisesRegex(ValueError,"offshore"):
+            coast_metrics(shore,frame())
+        for period in (4,120):
+            wrong = inlet.copy()
+            fill(wrong,141,111,46,45,lambda i: (255,)*3 if i%period==0 else (19,120,140))
+            if period==120:
+                fill(wrong,156,89,27,13,lambda i: (80,99,124))
+            with self.assertRaisesRegex(ValueError,"whitewater"):
+                coast_metrics(shore,wrong)
 
     def test_cpu_shading(self):
         def changed(delta, rgb):

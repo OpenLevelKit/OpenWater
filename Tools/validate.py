@@ -78,9 +78,15 @@ def plan(suites, skip_build=False):
     if "mobile" in suites:
         for i in range(7):
             yield f"preview-{i}", lab + ["Capture", "-MobilePreview", "-GPU", "-SkipBuild", "-Scene", str(i)]
-        for name,mode in (("portable-creek", "-Portable"), ("mobile-creek", "-MobilePreview")):
-            yield name, creek + ["Effects", mode, "-SkipBuild"]
-            yield name+"-check", python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
+        for name,mode in (("portable", "-Portable"), ("mobile", "-MobilePreview")):
+            check = python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
+            yield name+"-creek", creek + ["Effects", mode, "-SkipBuild"]
+            yield name+"-creek-check", check
+            for scene in ("Shore","Inlet"):
+                yield name+"-"+scene.lower(), creek + ["Capture", mode, "-Scene", scene, "-SkipBuild"]
+            if mode=="-MobilePreview":
+                yield "mobile-film", creek + ["Reel",mode,"-Scene","Shore","-SkipBuild","-SampleFrames","340"]
+            yield name+"-coast-check", check + ["--coast"]
     if "rays" in suites:
         yield "dxr-tests", lab + ["Test", "-RayTracing", "-SkipBuild"]
         yield "dxr-mcp", lab + ["MCP", "-RayTracing", "-SkipBuild"]

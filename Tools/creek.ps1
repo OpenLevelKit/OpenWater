@@ -411,7 +411,6 @@ try {
         return
     }
     $Cases=[ordered]@{Lumen=@()}
-    if ($Portable -and $Scene -ne 'Creek') { $Cases=[ordered]@{Water=@()} }
     if ($PathSamples) {
         $Mode="Path$PathSamples"
         if ($FlatControl) { $Mode+='-Flat' }

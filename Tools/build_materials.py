@@ -319,11 +319,13 @@ def portable():
     link(custom("Wet edge","return saturate(A*(255./127.));",1,A=(state,"A")),mp.MP_OPACITY_MASK)
     normal=custom("Ripple normal","return D.xyz;",D=detail)
     link(normal,mp.MP_NORMAL)
-    portable_refraction(normal,custom("Water depth","return .5*S.r;",1,S=state))
+    depth=custom("Water depth","return .5*S.r;",1,S=state)
+    portable_refraction(normal,depth)
+    film=custom("Continuous film","return smoothstep(.0002,.034,Depth);",1,Depth=depth)
     link(custom("Foam tint","return D.w*float3(.34,.408,.423);",D=detail),mp.MP_BASE_COLOR)
-    link(custom("Surface opacity","return .022+.71*D.w;",1,D=detail),mp.MP_OPACITY)
-    link(custom("Surface roughness","return .085+.39*D.w;",1,D=detail),mp.MP_ROUGHNESS)
-    link(constant(.255),mp.MP_SPECULAR)
+    link(custom("Surface opacity","return .022*F+.71*D.w;",1,D=detail,F=film),mp.MP_OPACITY)
+    link(custom("Surface roughness","return lerp(.92,.085+.39*D.w,F);",1,D=detail,F=film),mp.MP_ROUGHNESS)
+    link(custom("Wet reflection","return .255*F;",1,F=film),mp.MP_SPECULAR)
     finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1.,1.,1.)))
 
 def water_field(placeholder,uv):
