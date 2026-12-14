@@ -33,7 +33,9 @@ from check_pick import picked
 from check_portable import GLARE_FRAMES, IMPACT_FRAMES, check_impact, check_glare
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
+from check_render import check_stone, creek_stone
 from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
+from check_ripples import CREEK_FRAMES, check_creek
 from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
@@ -266,6 +268,8 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(commands["mobile-film-control"],commands["mobile-film"]+["-Solver","FirstOrder"])
         self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["falls-frames"][-1])
         self.assertIn("--foam-motion",commands["falls-foam"])
+        self.assertIn(f"({CREEK_FRAMES.start}..{CREEK_FRAMES[-1]})",commands["creek-frames"][-1])
+        self.assertIn("--creek",commands["creek-stone"])
         self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])
         self.assertIn("Transmission",commands["transmission"])
         self.assertIn("Slosh",commands["slosh"])
@@ -622,6 +626,33 @@ class CaptureTests(unittest.TestCase):
         for invalid in (noisy, bytes(64*64)):
             with self.assertRaisesRegex(ValueError, "reflection detail"):
                 glints(invalid,64)
+
+    def test_creek_refraction(self):
+        def rock(level):
+            # The water and rock differ in color at nearly constant brightness.
+            return b"".join(bytes((55,90,91) if y<level(x) else (74,81,87))
+                            for y in range(64) for x in range(128))
+        flat = creek_stone(rock(lambda x:32))
+        self.assertEqual(flat["columns"],128)
+        with self.assertRaisesRegex(ValueError,"Flat cut"):
+            check_stone(flat,"flat")
+        tilted = check_stone(creek_stone(rock(lambda x:12+x//3)),"sloped")
+        self.assertLess(tilted["columns"],16)
+        with self.assertRaisesRegex(ValueError,"visibility"):
+            check_stone(creek_stone(bytes([55,90,91])*(128*64)),"empty")
+        with self.assertRaisesRegex(ValueError,"native"):
+            creek_stone(bytes(13))
+        frames = {n:dict(tilted,change=2) for n in CREEK_FRAMES}
+        self.assertEqual(check_creek(frames)["worst_columns"],tilted["columns"])
+        with self.assertRaisesRegex(ValueError,"first shot"):
+            check_creek({0:tilted})
+        with self.assertRaisesRegex(ValueError,"Flat cut"):
+            check_creek({**frames,16:flat})
+        with self.assertRaisesRegex(ValueError,"Persistent"):
+            check_creek({n:dict(s,columns=77) for n,s in frames.items()})
+        for change in (0,25):
+            with self.assertRaisesRegex(ValueError,"flickering"):
+                check_creek({**frames,17:dict(tilted,change=change)})
 
     def test_shallow_sand(self):
         frame = bytearray([105,150,185])*(320*180)

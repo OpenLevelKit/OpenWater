@@ -5,7 +5,7 @@ import statistics
 import struct
 
 from check_render import (ROOT, check_deck, check_glints, check_highlights, highlight_sample,
-                          image, luma, metrics, patch, read_frame, require_native_frame)
+                          image, luma, metrics, motion_frames, patch, read_frame, require_native_frame)
 from check_ripples import check as check_ripples, sample
 
 GLARE_FRAMES = range(166,196)
@@ -102,18 +102,6 @@ def check_glare(frames):
     if axes>.17 or min(changes)<2 or max(changes)>20:
         raise ValueError(f"Repeated, frozen or flickering glints ({axes:.3f}, {min(changes)}..{max(changes)})")
     return dict(axes=round(axes,4),frames=frames)
-
-
-def motion_frames(folder,numbers,measure):
-    frames={}
-    previous=None
-    for n in numbers:
-        sample,pixels=measure(folder/f"Frame{n:04d}.png")
-        if previous is not None:
-            sample["change"]=round(statistics.fmean(abs(a-b) for a,b in zip(previous,pixels,strict=True)),2)
-        frames[n]=sample
-        previous=pixels
-    return frames
 
 
 def check_shallows(lit,control):

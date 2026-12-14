@@ -12,7 +12,7 @@ from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_portable import GLARE_FRAMES, IMPACT_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
-from check_ripples import CREST_FRAMES, CROSSING_FRAMES, DESCENT_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
+from check_ripples import CREEK_FRAMES, CREST_FRAMES, CROSSING_FRAMES, DESCENT_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
 
 SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
@@ -121,6 +121,10 @@ def plan(suites, skip_build=False):
     falls = f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})"
     if "appearance" in suites:
         yield "comparison-clips", python + ["Tools/gallery.py","--check-pairs"]
+        creek_frames = f"({CREEK_FRAMES.start}..{CREEK_FRAMES[-1]})"
+        yield "creek-frames", ps[:-1]+["-Command",
+                f"./Tools/creek.ps1 Reel -Scene Creek -SkipBuild -SampleFrames {creek_frames}"]
+        yield "creek-stone", python+["Tools/check_ripples.py","--creek"]
         yield "falls-frames", ps[:-1]+["-Command",
                 f"./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames {falls}"]
         yield "falls-foam", python+["Tools/check_falls.py","--foam-motion","build/Falls/Samples"]

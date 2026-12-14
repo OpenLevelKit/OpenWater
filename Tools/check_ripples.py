@@ -1,4 +1,4 @@
-"""Measure repeated ripple contrast in native 1080p waterline and sunset frames."""
+"""Measure repeated ripple contrast in waterline, creek and sunset frames."""
 import argparse
 import json
 import math
@@ -7,13 +7,15 @@ from pathlib import Path
 import statistics
 import struct
 
-from check_render import ROOT, luma, patch, read_frame, reflection_detail, require_native_frame
+from check_render import (ROOT, check_stone, creek_sample, luma, motion_frames, patch,
+                          read_frame, reflection_detail, require_native_frame)
 
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
 WIDTH, HEIGHT = 256, 192
 OPENING_FRAMES = range(30)
 DESCENT_FRAMES = range(OPENING_FRAMES.stop,86)
 CROSSING_FRAMES = range(334,403)
+CREEK_FRAMES = range(120)
 CREST_FRAMES = range(248,277)
 SUNSET_FRAMES = (459, 464, 469, 474, 479)
 
@@ -270,13 +272,29 @@ def check_scale(half, full):
     return dict(half=a, full=b, row_pixels=6)
 
 
+def check_creek(frames):
+    if set(frames) != set(CREEK_FRAMES):
+        raise ValueError("Expected the entire first shot of Forest Creek")
+    for n, sample in frames.items():
+        check_stone(sample,n)
+    widths = [s["columns"] for s in frames.values()]
+    changes = [s["change"] for n,s in frames.items() if n != CREEK_FRAMES.start]
+    mean = statistics.fmean(widths)
+    if mean > 72:
+        raise ValueError(f"Persistent flat cut in the creek ({mean:.2f} columns)")
+    if min(changes) < .35 or max(changes) > 16:
+        raise ValueError(f"Frozen or flickering creek ({min(changes)}..{max(changes)})")
+    return dict(mean_columns=round(mean,2), worst_columns=max(widths), frames=frames)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or sample directory")
+    parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or directory of sample frames")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--opening",action="store_true",help="Check the submerged rock in the first second of the dive")
     mode.add_argument("--descent", action="store_true", help="Follow the ledge through frame 85 after --opening")
     mode.add_argument("--ledge", action="store_true", help="Check rock shadow coverage in Shore camera 3")
+    mode.add_argument("--creek", action="store_true", help="Follow the submerged stone in Forest Creek")
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
     mode.add_argument("--crest", action="store_true", help="Check the reflection on a rising breaker")
@@ -289,7 +307,12 @@ def main():
         parser.error("--mobile requires --opening")
     if args.height!=1080 and not args.opening:
         parser.error("--height requires --opening")
-    if args.scale:
+    if args.creek:
+        folder = args.source or ROOT / "Creek" / "Samples"
+        out = check_creek(motion_frames(folder,CREEK_FRAMES,creek_sample))
+        path = folder / "stone.json"
+        print("Creek stone verified",out["mean_columns"],out["worst_columns"])
+    elif args.scale:
         folder = args.source or ROOT / "Shore" / "Dive" / "Eye0" / "Frame343"
         out = check_scale(*(read_frame(folder / f"Input{p}" / "Lumen.png") for p in (50, 100)))
         path = folder / "scale.json"

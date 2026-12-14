@@ -5,7 +5,7 @@ import statistics
 import struct
 from typing import NamedTuple
 
-from check_render import ROOT, luma, metrics, patch, read_frame
+from check_render import ROOT, check_stone, creek_sample, luma, metrics, patch, read_frame
 
 
 # Explicit frame folders keep a lighting study away from default captures.
@@ -38,7 +38,7 @@ CAMERAS = {
     "inlet": Shot("Driftwood Inlet","Inlet",486,"","52% 70%",(146,57,114,32),
         "Look at the river entering the surf and the water through the gap in the rocks."),
     "creek": Shot("Forest Creek","Creek",135,"","50% 70%",(125,113,60,51),
-        "Follow the sunlight onto the gravel in the middle of the creek."),
+        "Watch the top of the submerged stone just below center. Check the gravel behind it in each lighting mode."),
     "falls": Shot("Fern Falls","Falls",135,"","52% 72%",(132,131,56,23),
         "Compare the descending sheet, the splash and the reflection in the pool."),
     "buoy": Shot("Survey Launch","Survey",90,"Buoy","43% 67%",(152,63,134,58),
@@ -125,9 +125,14 @@ def main():
     folder = ROOT / "Shore" / "RayTracing"
     config = comparison_views()
     beach = {}
+    stones = {}
     for key,view in zip(CAMERAS,config["views"]):
         for name in [view["file"],*view["modes"]]:
-            frame = read_frame(folder / (name+".png"))
+            image = folder / (name+".png")
+            frame = read_frame(image)
+            if key=="creek" and name in view["modes"]:
+                sample, _ = creek_sample(image)
+                stones[view["modes"][name]] = check_stone(sample,name)
             if key=="beach":
                 sample = beach[name] = regions(frame)
                 check_material(sample["water"],name)
@@ -135,6 +140,7 @@ def main():
             else:
                 check_material(patch(frame,*CAMERAS[key].patch),name,key)
     report = compare(beach["Frame343/Path96"],beach["Frame343/Path96-Flat"],beach["Frame247/Path96"])
+    report["creek_stone"] = stones
     report["denoised_vs_raw"] = compare_raw(beach["Frame343/Path96"],beach["Frame343/Path96-Raw"])
     corner = luma(folder / "Frame343" / "Path96.png","crop=64:64:327:693",64*64)
     report["wet_sand_step"] = film_edge(corner)

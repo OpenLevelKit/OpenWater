@@ -10,6 +10,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1] / "build"
 NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple", "Tannins", "Coffee"]
 GLINT_WIDTH, GLINT_HEIGHT = 264,202
+CREEK_STONE = 914, 573, 128, 64
 
 
 def require_native_frame(path, *, height=1080):
@@ -97,13 +98,62 @@ def check_highlights(path,case):
     return check_glints(sample,f"90 {case}")
 
 
-def read_frame(path):
+def read_rgb(path, graph, count):
     require_native_frame(path)
-    frame = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-vf",
-        "scale=320:180:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"])
-    if len(frame) != 320*180*3:
+    pixels = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-vf",
+        graph, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"])
+    if len(pixels) != count*3:
         raise ValueError(f"Invalid frame for {path.name}")
-    return frame
+    return pixels
+
+
+def read_frame(path):
+    return read_rgb(path, "scale=320:180:flags=area", 320*180)
+
+
+def creek_stone(rgb):
+    """Count aligned water-to-stone transitions in the middle of Forest Creek."""
+    # Reflections change brightness. A blue-green tint vanishes at the top of
+    # the submerged rock even when the rock has the same luminance as water.
+    _, top, width, height = CREEK_STONE
+    span = 4
+    if len(rgb) != 3*width*height:
+        raise ValueError("Expected the native creek stone patch")
+    tint = [b-r for r,_,b in struct.iter_unpack("BBB", rgb)]
+    shift = width*span
+    counts = [sum(a-b >= 14 for a,b in zip(tint[k:k+width], tint[k+shift:k+shift+width]))
+              for k in range(0, len(tint)-shift, width)]
+    peak = max(counts)
+    return dict(columns=peak, row=top+counts.index(peak)+span//2,
+                blue=round(statistics.fmean(tint),2), contrast=round(statistics.pstdev(tint),2))
+
+
+def creek_sample(path):
+    x, y, width, height = CREEK_STONE
+    pixels = read_rgb(path, f"crop={width}:{height}:{x}:{y}", width*height)
+    return creek_stone(pixels), pixels
+
+
+def check_stone(sample, name):
+    if sample["columns"] > 85:
+        raise ValueError(f"Flat cut across the creek stone in {name} ({sample})")
+    if not (4 < sample["contrast"] < 20 and 10 < sample["blue"] < 45):
+        raise ValueError(f"Check creek stone visibility in {name} ({sample})")
+    return sample
+
+
+def motion_frames(folder,numbers,measure):
+    """Keep adjacent pixel changes on the same crop as each spatial check."""
+    frames = {}
+    previous = None
+    for n in numbers:
+        sample, pixels = measure(folder/f"Frame{n:04d}.png")
+        if previous is not None:
+            sample["change"] = round(statistics.fmean(abs(a-b) for a,b in zip(previous,pixels,strict=True)),2)
+        frames[n] = sample
+        previous = pixels
+    return frames
+
 
 def patch(frame, x, y, width, height):
     return b"".join(frame[(i*320+x)*3:(i*320+x+width)*3] for i in range(y,y+height))
@@ -168,6 +218,9 @@ def daylight(scene, path, frame, caustics=False):
     case = path.stem
     base = case in ("Lumen", "Packaged")
     result = {}
+    if scene == "Creek" and (base or case == "NoReflections"):
+        sample, _ = creek_sample(path)
+        result["stone"] = check_stone(sample,case)
     if scene == "Creek" and base and not caustics:
         peaks = luma(path, "crop=390:218:770:652", 390*218)
         result["reflection_detail"] = glints(peaks, 390)
