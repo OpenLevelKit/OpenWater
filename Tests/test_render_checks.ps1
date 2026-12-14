@@ -79,6 +79,7 @@ WaterLab: Displaced ray mesh created in 236 ms
 WaterLab: Displaced offshore mesh created in 190 ms
 "@
     $Still=@"
+WaterLab: Path async shaders=0
 Set new viewmode: PathTracing
 WaterLab: Path traced frame=343 samples=96 seconds=11.433334 displaced=1
 "@
@@ -92,7 +93,7 @@ WaterLab: Path traced frame=343 samples=96 seconds=11.433334 displaced=1
     $Trace="$RayTrace`n$Mesh`n$Still"
     Test-RayLog $Trace $true
     foreach ($Value in 'Ray tracing is enabled','Displaced ray mesh','Displaced offshore mesh','viewmode: PathTracing',
-             'samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {
+             'Path async shaders=0','samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {
         Test-RayLog ($Trace.Replace($Value,'missing')) $false
     }
     Test-RayLog ($Trace.Replace('seconds=11.433334','seconds=11.399999')) $false

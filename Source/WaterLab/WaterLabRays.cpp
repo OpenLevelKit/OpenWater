@@ -9,6 +9,9 @@
 #include "SceneInterface.h"
 #include "SceneManagement.h"
 #include "UnrealClient.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 
 // Only called for stills. The solver and camera stop before the view mode
 // changes. The renderer can discard samples when a shader or texture arrives.
@@ -17,6 +20,10 @@ void AWaterLabHUD::TraceStill()
 #if RHI_RAYTRACING
     if (Frames++==CaptureFrame)
     {
+#if WITH_EDITOR
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Path async shaders=%d"),
+            GShaderCompilingManager && GShaderCompilingManager->AllowAsynchronousShaderCompiling());
+#endif
         if (IsValid(FloatingBody))
             CastChecked<UPrimitiveComponent>(FloatingBody->GetRootComponent())->SetSimulatePhysics(false);
         PathTime=Domain->GetWaterStats().ScheduledSeconds;

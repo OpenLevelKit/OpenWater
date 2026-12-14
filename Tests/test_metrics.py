@@ -21,7 +21,7 @@ from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
 from check_portable import check as check_portable
-from check_rays import compare as ray_compare, film_edge
+from check_rays import compare as ray_compare, film_edge, check_material
 from check_render import check_deck, check_water, glints
 from check_ripples import SUNSET_FRAMES, check as check_ripples, check_sunset, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -92,8 +92,11 @@ class CaptureTests(unittest.TestCase):
                 ray_compare(example,bad,old)
         with self.assertRaises(ValueError):
             ray_compare(example,flat,example)
-        for bad in (dict(example,water=rgb(95,95,95)),
-                    dict(example,foam=rgb(190,190,190)), dict(example,foam=rgb(205,205,205))):
+        check_material(example["water"],"water")
+        for color in (rgb(120,107,92),rgb(95,95,95)):
+            with self.assertRaisesRegex(ValueError,"Missing water"):
+                check_material(color,"gray fallback")
+        for bad in (dict(example,foam=rgb(190,190,190)), dict(example,foam=rgb(205,205,205))):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 ray_compare(bad,flat,old)
 

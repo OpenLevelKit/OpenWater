@@ -5,12 +5,15 @@ function Get-WaterLabVulkanArguments {
 }
 
 function Get-WaterLabRayArguments {
-    param([switch]$HardwareLumen)
+    param([switch]$HardwareLumen,[switch]$PathTracing)
     # Apply startup settings to this D3D12 process only.
     $Overrides='-ini:Engine:[/Script/Engine.RendererSettings]:r.SkinCache.CompileShaders=True,[/Script/Engine.RendererSettings]:r.RayTracing=True,[/Script/Engine.RendererSettings]:r.PathTracing=True'
-    if ($PSBoundParameters.ContainsKey('HardwareLumen')) {
-        $Overrides+=",[SystemSettings]:r.Lumen.HardwareRayTracing=$([int]$HardwareLumen.IsPresent)"
+    if ($PathTracing) {
+        # Switching view modes can request new material shaders after the
+        # Lumen warm-up. Never accumulate a default material on a cold DDC.
+        $Overrides+=',[SystemSettings]:r.Lumen.HardwareRayTracing=0,[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False'
     }
+    elseif ($HardwareLumen) { $Overrides+=',[SystemSettings]:r.Lumen.HardwareRayTracing=1' }
     @('-d3d12','-sm6',$Overrides)
 }
 
@@ -102,7 +105,7 @@ function Assert-WaterLabRender {
             if ($Scene -in 'Shore','Inlet','Survey') { $Checks+='Displaced offshore mesh created in' }
         }
         if ($PathSamples) {
-            $Checks+='r.RayTracing.NonBlockingPipelineCreation=0'
+            $Checks+=@('r.RayTracing.NonBlockingPipelineCreation=0','Path async shaders=0')
             if (!$Trace.Contains('Set new viewmode: PathTracing') -or
                 $Trace -match '(?s)Set new viewmode: PathTracing.*Ray Tracing PSO is not ready' -or
                 $Trace -notmatch 'WaterLab: Path traced frame=(\d+) samples=(\d+) seconds=([\d.]+) displaced=([01])' -or

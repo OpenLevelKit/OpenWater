@@ -106,7 +106,7 @@ try {
     if ($Caustics) { $Options+='-WaterCaustics' }
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     if ($RayTracing) {
-        $Options+=Get-WaterLabRayArguments -HardwareLumen:(!$PathSamples)
+        $Options+=Get-WaterLabRayArguments -HardwareLumen:(!$PathSamples) -PathTracing:([bool]$PathSamples)
         if (!$FlatControl) { $Options+='-WaterRays' }
         if ($PathSamples) {
             $Options+="-WaterPathSamples=$PathSamples"

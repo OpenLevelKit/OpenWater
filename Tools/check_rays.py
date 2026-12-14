@@ -4,7 +4,7 @@ from pathlib import Path
 import statistics
 import struct
 
-from check_render import ROOT, luma, metrics, patch, read_frame, require_native_frame
+from check_render import ROOT, luma, metrics, patch, read_frame
 
 # Measured on 320 x 180 area averages. Keep the fixed bank as a control
 # for changes in the camera, light or exposure that could pass as motion.
@@ -12,6 +12,14 @@ def regions(frame):
     return dict(water=patch(frame,235,54,80,25), offshore=patch(frame,232,26,69,17),
                 bank=patch(frame,12,28,54,27), foam=patch(frame,187,95,62,25),
                 sky=patch(frame,164,3,59,12))
+
+
+def check_material(pixels,name):
+    # A first launch can finish every path sample using Unreal's gray
+    # checkerboard. Check the clear cove even in the negative controls.
+    r,g,b = [statistics.mean(pixels[i::3]) for i in range(3)]
+    if g-r < 18 or b-r < 15:
+        raise ValueError(f"Missing water material or unexpected lighting in {name}")
 
 
 def compare(current,flat,earlier):
@@ -23,8 +31,7 @@ def compare(current,flat,earlier):
         if difference["bank"] > 3 or difference["sky"] > 2:
             raise ValueError(f"Unstable bank or sky against {key}")
         result[key] = difference
-    r,g,b = [statistics.mean(current["water"][i::3]) for i in range(3)]
-    if g-r < 18 or b-r < 15 or statistics.mean(current["sky"]) < 125:
+    if statistics.mean(current["sky"]) < 125:
         raise ValueError("Check the path-traced water and atmosphere")
     foam = current["foam"]
     bright = sum(min(rgb)>192 for rgb in struct.iter_unpack("BBB",foam))/(len(foam)//3)
@@ -47,11 +54,11 @@ def film_edge(pixels):
     return jump
 
 
-def review(folder):
+def comparison_views():
     beach = "Frame343/"
     eye = "Dive/Eye0/Frame343/"
     path_eye = "Dive/Eye0/NoView/Frame343/Path96"
-    config = dict(title="Tidepool Cove",views=[
+    return dict(title="Tidepool Cove",views=[
         dict(title="Beach",focus="72% 57%",file=beach+"Path96",label="Path tracer",
              modes={beach+"Lumen":"Hardware Lumen","../"+beach+"Lumen":"Standard Lumen",
                     beach+"Path96-Flat":"Path tracer · flat mesh","Frame247/Path96":"Path tracer · earlier wave"},
@@ -60,21 +67,26 @@ def review(folder):
              modes={eye+"Lumen":"Hardware Lumen","../"+eye+"Lumen":"Standard Lumen"},
              description="Frame 343 at mean water level. Compare the submerged rock and the far-bank reflection. Lumen uses the real-time waterline pass. The path tracer follows refracted rays instead.")
     ])
-    for view in config["views"]:
-        for name in [view["file"],*view["modes"]]:
-            require_native_frame(folder / (name+".png"))
-    html = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")
-    (folder/"index.html").write_text(html.replace("__CONFIG__",json.dumps(config)),encoding="utf-8")
 
 
 def main():
     folder = ROOT / "Shore" / "RayTracing"
-    def sample(frame, suffix=""):
-        return regions(read_frame(folder / f"Frame{frame}" / f"Path96{suffix}.png"))
-    report = compare(sample(343),sample(343,"-Flat"),sample(247))
+    config = comparison_views()
+    beach = {}
+    for view in config["views"]:
+        for name in [view["file"],*view["modes"]]:
+            frame = read_frame(folder / (name+".png"))
+            if view["title"] == "Beach":
+                sample = beach[name] = regions(frame)
+                check_material(sample["water"],name)
+                check_material(sample["offshore"],name+" offshore")
+            else:
+                check_material(patch(frame,101,114,95,43),name)
+    report = compare(beach["Frame343/Path96"],beach["Frame343/Path96-Flat"],beach["Frame247/Path96"])
     corner = luma(folder / "Frame343" / "Path96.png","crop=64:64:327:693",64*64)
     report["wet_sand_step"] = film_edge(corner)
-    review(folder)
+    html = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")
+    (folder/"index.html").write_text(html.replace("__CONFIG__",json.dumps(config)),encoding="utf-8")
     (folder/"comparison.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     print("Path tracing checks passed",report)
     print(folder/"index.html")
