@@ -37,7 +37,7 @@ def plan(suites, skip_build=False):
             yield action.lower(), creek + [action, "-SkipBuild"]
         # PowerShell -File does not bind native command-line arrays.
         yield "dive-frames", ps[:-1] + ["-Command",
-                "./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345"]
+                "./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345,419,420"]
         yield "dive-crossing", python + ["Tools/check_dive.py", "--reel"]
         yield "dive-ambient", ps[:-1] + ["-Command",
                 "./Tools/creek.ps1 Reel -Underwater -SkipBuild -NoBed -SampleFrames 82"]

@@ -13,7 +13,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check_precision, waterline_row
-from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
+from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
 from gallery import DOCS, check_clip, previews, scenes
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
@@ -511,6 +511,16 @@ class CaptureTests(unittest.TestCase):
         image[start:start+3*9] = bytes([184,212,226])*9
         with self.assertRaisesRegex(ValueError, "rock"):
             check_entry(image)
+
+    def test_wave_crossing_from_below(self):
+        field = bytearray([18,88,110,32,112,125])*(320*90)
+        self.assertEqual(check_exit(field), 0)
+        start = 3*(102*320+30)
+        field[start:start+3*90] = bytes([78,164,168])*90
+        with self.assertRaisesRegex(ValueError,"seam"):
+            check_exit(field)
+        with self.assertRaisesRegex(ValueError,"contrast"):
+            check_exit(bytes([18,90,115])*(320*180))
 
     def test_localized_bed_reflection(self):
         dark = bytes(320*180*3)

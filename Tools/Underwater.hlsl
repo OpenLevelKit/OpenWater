@@ -58,6 +58,17 @@ bool exitSurface=false;
     last=t;
     head=depth;
 }
+// From inside the water a front-facing water pixel is the next wave,
+// after the ray has already surfaced. Eight steps can miss the narrow
+// air gap. Keep that pixel out of the bed and caustic path in deferred.
+#if !FORWARD_SHADING && !SHADING_PATH_MOBILE
+[branch] if (!exitSurface && distanceToScene<extent)
+{
+    float2 sceneUV=GetDefaultSceneTextureUV(Parameters,PPI_ShadingModelID);
+    float model=SceneTextureLookup(Parameters,sceneUV,PPI_ShadingModelID,false).x;
+    exitSurface=model==SHADINGMODELID_SINGLELAYERWATER;
+}
+#endif
 float3 extinction=max(Absorb.rgb+Scatter.rgb,1.e-7);
 float3 transmittance=exp(-100*extinction*path);
 // The source illumination is an art control approximation. A near ray

@@ -64,6 +64,20 @@ def check_entry(entering):
     return sky
 
 
+def check_exit(frame):
+    # In the sunset ascent the next wave is visible through a thin sheet
+    # of air. Sampling it as an opaque bed used to leave a bright stripe.
+    band = patch(frame,26,92,124,17)
+    green = band[1::3]
+    bright = sum(g>140 for g in green)
+    if bright > 30:
+        raise ValueError(f"Bright seam below the waterline ({bright} of {len(green)} samples)")
+    if not (75 < statistics.mean(green) < 125 and statistics.stdev(green)>5 and
+            statistics.mean(band[2::3])-statistics.mean(band[::3])>45):
+        raise ValueError("Missing contrast or absorption at the rising waterline")
+    return bright
+
+
 def check_reflection(control, reflected):
     # Frame 82 looks up through the interface. Check the reflection under
     # the crest and the unobstructed sky, which should stay unchanged.
@@ -131,6 +145,7 @@ def main():
         frames = ROOT.parent / "Saved" / "DiveFilm"
         result = check_reel(*(read_frame(frames/f"Frame{f:04d}.png") for f in (150,306,345)))
         result["sky_in_rock"] = check_entry(read_frame(frames/"Frame0082.png"))
+        result["exit_seam"] = {f:check_exit(read_frame(frames/f"Frame{f:04d}.png")) for f in (419,420)}
         (dive/"motion.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
         print("Waterline film passed",result)
         return
