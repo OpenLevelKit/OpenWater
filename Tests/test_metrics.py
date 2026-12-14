@@ -294,10 +294,36 @@ class CaptureTests(unittest.TestCase):
             self.assertIn("../v1%20%231/Eye343",text)
             self.assertNotIn("__CONFIG__",text)
             self.assertNotIn(str(root),text)
-            path.write_bytes(b"bad")
-            with self.assertRaises(ValueError):
-                snapshot(root/"v3",root)
+            for invalid in (b"bad", header[:-1]):
+                path.write_bytes(invalid)
+                with self.assertRaises(ValueError):
+                    snapshot(root/"v3",root)
             self.assertFalse((root/"v3").exists())
+
+    def test_cpu_review_snapshots(self):
+        header = b"\x89PNG\r\n\x1a\n"+bytes(8)+b"\x00\x00\x07\x80\x00\x00\x04\x38"
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for mode in ("Portable","MobilePreview"):
+                # A desktop photo cannot silently stand in for a missing CPU view.
+                src = ["Creek/{}/Clear", "Inlet/{}/Base", "Shore/{}/Base", "Survey/{}/Base",
+                       "Falls/{}/Delivery/Frame0060"]
+                if mode=="MobilePreview":
+                    src.append("Shore/{}/Samples/Frame0340")
+                for frame in src:
+                    path = root/(frame.format(mode)+".png")
+                    path.parent.mkdir(parents=True,exist_ok=True)
+                    path.write_bytes(header+frame.encode())
+                out = root/mode
+                snapshot(out,root,mode)
+                photos = {p.stem[len(mode):]:p for p in out.glob(mode+"*.png")}
+                self.assertEqual(len(photos),len(src))
+                self.assertTrue(photos["Falls"].read_bytes().endswith(b"0060"))
+                review_page(out/"index.html",photos,photos,mode)
+                text = (out/"index.html").read_text(encoding="utf-8")
+                self.assertIn(mode+"Creek",text)
+                self.assertNotIn("Eye343",text)
+                self.assertEqual("Frame 340" in text,mode=="MobilePreview")
 
     def test_subcentimetre_waterline(self):
         control = bytes(320*180*3)

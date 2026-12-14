@@ -68,6 +68,15 @@ python Tools/validate.py --suite mobile --skip-build
 
 The mobile suite runs seven Windows ES3.1 diagnostics. Both renderers then run four creek controls, a finite waterfall, three coast views, the unloaded launch and a separate float. The mobile preview also checks the sunset shoreline at frame 340 and switches off the light pattern for a second look at the launch. The comparison page in `build/Creek/compare.html` offers both CPU renders when their Clear.png files exist. Use [the image checker](../Tools/check_portable.py) on matching 1920 × 1080 views. It checks contrast, the position of a pulse and the relative colors and brightness of the liquids. For the coast it writes a second report under `build/Shore/<mode>/coast.json`. Use the indicated cameras and frame numbers.
 
+For a visual regression, save a snapshot after each successful mobile suite. Use `--mobile` for Windows ES3.1 or `--portable` for the CPU grid with D3D12. Use the same switch both times. Open the second folder's `index.html` to drag between runs at the same camera. This covers five scenes, including the waterfall at two seconds. The ES3.1 comparison adds the sunset frame. Retain the logs to check matching settings.
+
+```powershell
+python Tools/compare_runs.py build/review/first --mobile
+# Rebuild with your change and run the suite again.
+python Tools/validate.py --suite mobile
+python Tools/compare_runs.py build/review/second --mobile --before build/review/first
+```
+
 On Windows UE 5.9.0 with a high-end desktop GPU, the two CPU paths agreed at 3.000000 s on a 64 × 48 grid over 24 × 18 m. The Windows ES3.1 image at frame 135 recorded 4.500000 s, 49,967.932604 L and a ledger residual of −0.00479768 L. The editor test `OpenWater.Editor.Portable` also checks queued GPU work during a mode switch, a CPU drain step and preservation of every cell on returning to the GPU.
 
 ### What catches a regression

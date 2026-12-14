@@ -12,7 +12,7 @@ NAMES = ["Lumen", "SSR", "NoReflections", "NoGI", "Fallback", "Clear", "Ripple",
 def require_native_frame(path):
     with path.open("rb") as stream:
         header = stream.read(24)
-    if header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1920, 1080):
+    if len(header) != 24 or header[:8] != b"\x89PNG\r\n\x1a\n" or struct.unpack(">II", header[16:24]) != (1920, 1080):
         raise ValueError(f"Expected a 1080p PNG at {path}")
 
 
