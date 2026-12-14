@@ -15,6 +15,9 @@ param(
     [switch]$HideBreakers,
     [switch]$Record,
     [switch]$Vulkan,
+    [switch]$RayTracing,
+    [ValidateRange(1,4096)][int]$PathSamples,
+    [switch]$FlatControl,
     [switch]$Caustics,
     [switch]$Portable,
     [switch]$MobilePreview,
@@ -33,6 +36,15 @@ $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
     if ($MobilePreview) { $Portable=$true }
+    if ($PathSamples) {
+        if ($Action -ne 'Capture') { throw 'PathSamples applies to still captures.' }
+        $RayTracing=$true
+        if ($Underwater) { $NoView=$true } # The path tracer handles transmission itself.
+    }
+    if ($FlatControl -and !$PathSamples) { throw 'FlatControl requires PathSamples.' }
+    if ($RayTracing -and ($Portable -or $Vulkan -or $Action -notin 'Play','Capture','Profile','Reel')) {
+        throw 'Use RayTracing with D3D12 SM6 for Play, Capture, Profile or Reel.'
+    }
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
     if ($Portable -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Effects' -or $Vulkan -or
@@ -93,6 +105,14 @@ try {
     }
     if ($Caustics) { $Options+='-WaterCaustics' }
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
+    if ($RayTracing) {
+        $Options+=Get-WaterLabRayArguments -HardwareLumen:(!$PathSamples)
+        if (!$FlatControl) { $Options+='-WaterRays' }
+        if ($PathSamples) {
+            $Options+="-WaterPathSamples=$PathSamples"
+            $Options+="-ExecCmds=r.RayTracing.NonBlockingPipelineCreation 0,r.PathTracing.ProgressDisplay 0,r.PathTracing.SamplesPerPixel $PathSamples,r.PathTracing.MaxBounces 5,r.PathTracing.Denoiser 1,r.PathTracing.VisibleLights 2,r.PathTracing.EnableReferenceAtmosphere 1"
+        }
+    }
     $Movie="OpenWater.mp4"
     if ($Coast) {
         $Options+=@("-Water$Scene","-WaterWaves=$Waves")
@@ -128,6 +148,7 @@ try {
     if ($MobilePreview) { $OutputDir+='/MobilePreview' }
     elseif ($Portable) { $OutputDir+='/Portable' }
     if ($Vulkan) { $OutputDir+='/Vulkan' }
+    if ($RayTracing) { $OutputDir+='/RayTracing' }
     if ($Caustics) { $OutputDir+='/Projected' }
     if ($Buoy) { $OutputDir+='/Buoy' }
     if ($Breakers) { $OutputDir+='/Breakers' }
@@ -156,6 +177,12 @@ try {
     }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
+    if ($RayTracing) {
+        $Settings.RayTracing=$true
+        $Settings.FlatControl=$FlatControl
+        $Settings.PathSamples=$PathSamples
+        $Settings.CaptureFrame=$Frame
+    }
     if ($Portable -and $Frame) { $Settings.CaptureFrame=$Frame }
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
@@ -320,6 +347,11 @@ try {
         return
     }
     $Cases=[ordered]@{Lumen=@()}
+    if ($PathSamples) {
+        $Mode="Path$PathSamples"
+        if ($FlatControl) { $Mode+='-Flat' }
+        $Cases=[ordered]@{ $Mode=@() }
+    }
     if ($Action -eq 'Breakers') {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterWaves=*'})
         $Cases=[ordered]@{Lumen=@('-WaterWaves=Rolling');Hidden=@('-WaterWaves=Rolling','-WaterHideBreakers');Quiet=@('-WaterWaves=Off')}

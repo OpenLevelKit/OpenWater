@@ -55,6 +55,52 @@ WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 er
     Test-PortableLog ($PortableTrace.Replace('-0.025','-50.000')) $false
     Test-PortableLog ($PortableTrace.Replace('40000.00','0')) $false
     Test-PortableLog ($PortableTrace.Replace('64 x 48','32 x 24')) $false
+    $RayTrace=@"
+$D3D
+LogRendererCore: Ray tracing is enabled.
+WaterLab: View Shore 1920 x 1080,
+WaterLab: Nanite wet instances 390/390, resident=1
+WaterLab: Nanite pines 30/30
+WaterLab: Waves Rolling, sunset=0
+WaterLab: Sky /Game/WaterLab/Scans/secluded_beach
+WaterLab: r.Shadow.Virtual.Enable=1
+WaterLab: r.Shadow.Virtual.NonNanite.UseHZB=0
+WaterLab: r.DynamicGlobalIlluminationMethod=1
+WaterLab: r.Nanite=1
+WaterLab: r.Lumen.DiffuseIndirect.Allow=1
+WaterLab: r.Water.SingleLayer.Reflection=1
+WaterLab: r.Lumen.Reflections.Allow=1
+WaterLab: r.ReflectionMethod=1
+WaterLab: r.RayTracing.NonBlockingPipelineCreation=0
+WaterLab: r.Lumen.HardwareRayTracing=0
+"@
+    $Mesh=@"
+WaterLab: Displaced ray mesh created in 236 ms
+WaterLab: Displaced offshore mesh created in 190 ms
+"@
+    $Still=@"
+Set new viewmode: PathTracing
+WaterLab: Path traced frame=343 samples=96 seconds=11.433334 displaced=1
+"@
+    function Test-RayLog([string]$Body,[bool]$Expected,[int]$Samples=96,[switch]$Flat) {
+        Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
+        $Passed=$true
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -PathSamples $Samples -RayTracing -CaptureFrame 343 -FlatControl:$Flat }
+        catch { $Passed=$false }
+        if ($Passed -ne $Expected) { throw "Incorrect ray tracing result for $Body" }
+    }
+    $Trace="$RayTrace`n$Mesh`n$Still"
+    Test-RayLog $Trace $true
+    foreach ($Value in 'Ray tracing is enabled','Displaced ray mesh','Displaced offshore mesh','viewmode: PathTracing',
+             'samples=96','frame=343','seconds=11.433334','displaced=1','HardwareRayTracing=0','NonBlockingPipelineCreation=0') {
+        Test-RayLog ($Trace.Replace($Value,'missing')) $false
+    }
+    Test-RayLog ($Trace.Replace('seconds=11.433334','seconds=11.399999')) $false
+    Test-RayLog "$Trace`nLogRenderer: Ray Tracing PSO is not ready yet, using fallback." $false
+    Test-RayLog $Trace $false -Flat
+    Test-RayLog "$RayTrace`n$($Still.Replace('displaced=1','displaced=0'))" $true -Flat
+    Test-RayLog "$RayTrace`n$Mesh" $false 0
+    Test-RayLog "$($RayTrace.Replace('HardwareRayTracing=0','HardwareRayTracing=1'))`n$Mesh" $true 0
     Write-Output 'Graphics log checks passed'
 } finally {
     Remove-Item -LiteralPath $LogFile.FullName

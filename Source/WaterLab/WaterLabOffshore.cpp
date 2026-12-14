@@ -1,5 +1,6 @@
 #include "WaterLabScene.h"
 #include "OpenWaterDomain.h"
+#include "OpenWaterRayMesh.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
@@ -49,8 +50,25 @@ UMaterialInstanceDynamic* FWaterLabScene::AddOffshore()
     auto* Surface=UMaterialInstanceDynamic::Create(Material(TEXT("Offshore")),Domain);
     Surface->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
     Surface->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
-    Sea->CreateMeshSection(0,Vertices,Indices,Normals,UV,{},{},false);
-    Sea->SetMaterial(0,Surface);
+    if (Domain->GetWaterStats().bRayTracingSurface)
+    {
+        const double Start=FPlatformTime::Seconds();
+        // The same hardware displacement mode on both sides of the seam.
+        auto* Rays=OpenWater::CreateRaySurface(*Domain,*Surface,Vertices,UV,Indices,Grid.width*Pitch);
+        if (Rays)
+        {
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Displaced offshore mesh created in %.3f ms"),1000*(FPlatformTime::Seconds()-Start));
+        }
+        else
+        {
+            UE_LOG(LogTemp,Error,TEXT("Could not build the offshore ray mesh"));
+        }
+    }
+    else
+    {
+        Sea->CreateMeshSection(0,Vertices,Indices,Normals,UV,{},{},false);
+        Sea->SetMaterial(0,Surface);
+    }
     // A receding seabed gives Single Layer Water an opaque transmission depth.
     for (int32 V=0;V<Vertices.Num();++V)
     {

@@ -112,6 +112,17 @@ void AWaterLabHUD::BuildShowcase()
         Domain->SetWaterCaustics(Lighting.SunTravel(),.82f);
     if (!bPortable && !Domain->AdvanceResident(0))
         UE_LOG(LogTemp,Error,TEXT("The showcase needs the resident water surface and a compute-capable GPU"));
+    if (FParse::Param(FCommandLine::Get(),TEXT("WaterRays")))
+    {
+        const double Start=FPlatformTime::Seconds();
+        if (!Domain->SetRayTracingSurface(true))
+        {
+            UE_LOG(LogTemp,Error,TEXT("D3D12 hardware ray tracing with static mesh WPO is required for this view"));
+            FPlatformMisc::RequestExit(false);
+            return;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Displaced ray mesh created in %.3f ms"),1000*(FPlatformTime::Seconds()-Start));
+    }
     if (Domain->SurfaceHistory)
     {
         if (IsCoast()) Offshore=Scene.AddOffshore();
@@ -382,6 +393,7 @@ bool AWaterLabHUD::ReadyForCapture()
 
 void AWaterLabHUD::TickShowcase()
 {
+    if (PathSamples && Frames>=CaptureFrame) { TraceStill(); return; }
     if (Frames==0 && Playback!=ERun::Play && Playback!=ERun::Profile && !ReadyForCapture()) return;
     auto Notify=[](const TCHAR* Message)
     {

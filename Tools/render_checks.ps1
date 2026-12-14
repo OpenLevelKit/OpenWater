@@ -5,8 +5,13 @@ function Get-WaterLabVulkanArguments {
 }
 
 function Get-WaterLabRayArguments {
-    # Apply the three startup settings to this one D3D12 process.
-    @('-d3d12','-sm6','-ini:Engine:[/Script/Engine.RendererSettings]:r.SkinCache.CompileShaders=True,[/Script/Engine.RendererSettings]:r.RayTracing=True,[/Script/Engine.RendererSettings]:r.PathTracing=True')
+    param([switch]$HardwareLumen)
+    # Apply startup settings to this D3D12 process only.
+    $Overrides='-ini:Engine:[/Script/Engine.RendererSettings]:r.SkinCache.CompileShaders=True,[/Script/Engine.RendererSettings]:r.RayTracing=True,[/Script/Engine.RendererSettings]:r.PathTracing=True'
+    if ($PSBoundParameters.ContainsKey('HardwareLumen')) {
+        $Overrides+=",[SystemSettings]:r.Lumen.HardwareRayTracing=$([int]$HardwareLumen.IsPresent)"
+    }
+    @('-d3d12','-sm6',$Overrides)
 }
 
 function Assert-WaterLabBackend {
@@ -37,6 +42,9 @@ function Assert-WaterLabRender {
         [switch]$MobilePreview,
         [int]$CaptureFrame=135,
         [switch]$FixedView,
+        [switch]$RayTracing,
+        [int]$PathSamples,
+        [switch]$FlatControl,
         [switch]$Sunset,
         [switch]$Reel,
         [double]$DiveHeight,
@@ -85,6 +93,25 @@ function Assert-WaterLabRender {
         $Checks+=@("r.Shadow.Virtual.Enable=1","r.Shadow.Virtual.NonNanite.UseHZB=0")
         $Checks+=@("r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
             "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1")
+    }
+    if ($RayTracing) {
+        if (!$Trace.Contains('LogRendererCore: Ray tracing is enabled.')) { throw "No hardware ray tracing in $Log" }
+        $Checks+="r.Lumen.HardwareRayTracing=$([int](!$PathSamples))"
+        if (!$FlatControl) {
+            $Checks+='Displaced ray mesh created in'
+            if ($Scene -in 'Shore','Inlet','Survey') { $Checks+='Displaced offshore mesh created in' }
+        }
+        if ($PathSamples) {
+            $Checks+='r.RayTracing.NonBlockingPipelineCreation=0'
+            if (!$Trace.Contains('Set new viewmode: PathTracing') -or
+                $Trace -match '(?s)Set new viewmode: PathTracing.*Ray Tracing PSO is not ready' -or
+                $Trace -notmatch 'WaterLab: Path traced frame=(\d+) samples=(\d+) seconds=([\d.]+) displaced=([01])' -or
+                [int]$Matches[2] -ne $PathSamples -or [int]$Matches[4] -ne [int](!$FlatControl) -or
+                [math]::Abs([double]$Matches[3]-[int]$Matches[1]/30.0) -gt .001 -or
+                ($CaptureFrame -and [int]$Matches[1] -ne $CaptureFrame)) {
+                throw "Missing or incomplete path-traced frame in $Log"
+            }
+        }
     }
     if ($Caustics) { $Checks+='Caustics projected=1 strength=0.820' }
     elseif ($Trace -like '*WaterLab: Caustics projected=1*') { throw "Unexpected projected caustics in $Log" }

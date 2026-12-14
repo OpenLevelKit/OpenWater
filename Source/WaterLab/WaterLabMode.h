@@ -37,6 +37,10 @@ private:
     const TCHAR* ShowcaseName() const;
     void SelectPlayback();
     void RecordShowcase();
+    uint32 PathSamples=0;
+    double PathTime=0;
+    bool bPathSaved=false;
+    void TraceStill();
     bool bPortable=false;
     bool bNoLoad=false;
     int32 Passage=-1;

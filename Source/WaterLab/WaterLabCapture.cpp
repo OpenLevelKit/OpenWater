@@ -51,7 +51,12 @@ void AWaterLabHUD::SelectPlayback()
         }
     }
     else if (FParse::Param(Args,TEXT("WaterProfile"))) Playback=ERun::Profile;
-    else if (FParse::Param(Args,TEXT("WaterCapture"))) Playback=ERun::Capture;
+    else if (FParse::Param(Args,TEXT("WaterCapture")))
+    {
+        Playback=ERun::Capture;
+        if (FParse::Value(Args,TEXT("WaterPathSamples="),PathSamples))
+            PathSamples=FMath::Clamp(PathSamples,1u,4096u);
+    }
 }
 
 void AWaterLabHUD::RecordShowcase()
@@ -67,6 +72,7 @@ void AWaterLabHUD::RecordShowcase()
             ShowcaseName(),SizeX,SizeY,Shot,Optics);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Caustics projected=%d strength=%.3f"),Domain->CausticField ? 1 : 0,Domain->CausticStrength);
         for (const TCHAR* CVar : {TEXT("r.ScreenPercentage"),TEXT("r.DynamicRes.OperationMode"),TEXT("r.DynamicGlobalIlluminationMethod"),TEXT("r.ReflectionMethod"),
+            TEXT("r.RayTracing.NonBlockingPipelineCreation"),TEXT("r.Lumen.HardwareRayTracing"),
             TEXT("r.Lumen.Reflections.Allow"),TEXT("r.Lumen.DiffuseIndirect.Allow"),TEXT("r.Water.SingleLayer.Reflection"),TEXT("r.Nanite"),
             TEXT("r.AntiAliasingMethod"),TEXT("r.TSR.History.ScreenPercentage"),
             TEXT("r.Water.SingleLayer.Reflection.Denoising"),TEXT("r.Water.SingleLayer.Reflection.DownsampleFactor"),
@@ -129,6 +135,7 @@ void AWaterLabHUD::RecordShowcase()
     {
         if (Frames==CaptureFrame)
         {
+            if (PathSamples) { TraceStill(); return; }
             if (Domain->bBreakingWaves)
             {
                 // Read back once for this still. Never performed during live playback.

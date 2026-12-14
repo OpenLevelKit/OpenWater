@@ -90,6 +90,9 @@ def metadata(path):
                     scheduled_seconds=scheduled,completed_seconds=completed)
     if "WaterLab: Breaker spray=" in text:
         settings["breaker_spray"] = bool(int(match(r"WaterLab: Breaker spray=([01])")[0]))
+    if "WaterLab: Displaced ray mesh created" in text:
+        settings["ray_surface"] = True
+        settings["hardware_lumen"] = bool(int(match(r"WaterLab: r\.Lumen\.HardwareRayTracing=([01])")[0]))
     if "WaterLab: r.AntiAliasingMethod=" in text:
         keys = ("r.AntiAliasingMethod","r.TSR.History.ScreenPercentage",
                 "r.Water.SingleLayer.Reflection.Denoising","r.Water.SingleLayer.Reflection.DownsampleFactor",
