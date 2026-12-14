@@ -5,6 +5,8 @@
 #include "PixelFormat.h"
 #include "Engine/World.h"
 #include "OpenWaterSurfaceComponent.h"
+#include "OpenWaterMobileSurface.h"
+#include "RenderUtils.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -781,6 +783,12 @@ void AOpenWaterDomain::CreateResidentSection()
     Mesh->SetMaterial(1,WaterMID);
 }
 
+FOpenWaterPortableSurface AOpenWaterDomain::GetPortableSurface() const
+{
+    if (!PortableMID || Vertices.Num()!=Grid.width*Grid.height) return {};
+    return {Vertices,Normals,UVs,Colors,PortableMID.Get()};
+}
+
 void AOpenWaterDomain::Refresh(bool Rebuild)
 {
     const int32 W = Grid.width, H = Grid.height, N = W*H;
@@ -803,6 +811,11 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
         {
             PortableMID=nullptr;
             FoamHistory={};
+        }
+        if (MobileSurface)
+        {
+            MobileSurface->DestroyComponent();
+            MobileSurface=nullptr;
         }
         Mesh->ClearAllMeshSections();
         Vertices.SetNum(N);
@@ -897,7 +910,27 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             Color.A = 1;
             Colors[I]=Color.ToFColor(false);
         }
-        if (Rebuild)
+        // Only the simplified mobile path blends the surface without depth.
+        if (bPacked && Rebuild && FApp::CanEverRender() && GetWorld())
+        {
+            const auto Platform=GetFeatureLevelShaderPlatform(GetWorld()->GetFeatureLevel());
+            if (IsMobilePlatform(Platform) && IsUsingSingleLayerWaterFallback(Platform))
+            {
+                MobileSurface=NewObject<UOpenWaterMobileSurface>(this);
+                MobileSurface->SetupAttachment(Mesh);
+                MobileSurface->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+                MobileSurface->SetCanEverAffectNavigation(false);
+                MobileSurface->SetCastShadow(false);
+                MobileSurface->SetMaterial(0,PortableMID);
+            }
+        }
+        if (Layer && MobileSurface)
+        {
+            CSV_SCOPED_TIMING_STAT(OpenWater,CPUUpload);
+            MobileSurface->UpdateGrid(GetPortableSurface());
+            if (Rebuild) MobileSurface->RegisterComponent();
+        }
+        else if (Rebuild)
         {
             if (!Layer && BedMaterial)
             {

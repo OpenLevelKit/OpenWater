@@ -11,6 +11,15 @@
 class UOpenWaterSurfaceComponent;
 struct FWaterOutput;
 
+/** Read-only CPU water mesh. Valid on the game thread until the next grid update. */
+struct FOpenWaterPortableSurface
+{
+    TConstArrayView<FVector> Positions,Normals;
+    TConstArrayView<FVector2D> UV;
+    TConstArrayView<FColor> Colors;
+    UMaterialInterface* Material=nullptr;
+};
+
 UENUM(BlueprintType)
 enum class EOpenWaterPreset : uint8 { Sink, Drain, Breach, Beach, River, Lake, Dam, Custom };
 
@@ -388,6 +397,8 @@ public:
     UFUNCTION(BlueprintPure, Category="OpenWater")
     FOpenWaterStats GetWaterStats() const;
 
+    /** Empty if the portable surface is inactive. Local positions are in cm. */
+    FOpenWaterPortableSurface GetPortableSurface() const;
     const OpenWater::Grid& GetGrid() const { return Grid; }
     void RestoreFlowRates(const std::vector<float>& Rates);
 private:
@@ -427,6 +438,8 @@ private:
     bool RebuildWaterSides();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> PortableMaterial;
+    UPROPERTY(Transient,DuplicateTransient)
+    TObjectPtr<class UOpenWaterMobileSurface> MobileSurface;
     UPROPERTY(Transient)
     TObjectPtr<class UMaterialInstanceDynamic> PortableMID;
     UPROPERTY()

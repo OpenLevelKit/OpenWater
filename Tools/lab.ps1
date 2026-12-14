@@ -110,7 +110,7 @@ try {
         'OpenWater.Editor.Buoyancy', 'OpenWater.Editor.Layers', 'OpenWater.Editor.Checkpoints',
         'OpenWater.Editor.SubmergedMeshes', 'OpenWater.Editor.RaySurface',
         'OpenWater.Simulation.Conservation', 'OpenWater.Simulation.SprayAnchors', 'OpenWater.Simulation.TankSides',
-        'OpenWater.Simulation.PortableBreakerFrame'
+        'OpenWater.Simulation.MobileGridOrder', 'OpenWater.Simulation.PortableBreakerFrame'
     )
     foreach ($Required in $RequiredTests) {
         if (!($Results.tests | Where-Object { $_.fullTestPath -eq $Required -and $_.state -eq 'Success' })) {

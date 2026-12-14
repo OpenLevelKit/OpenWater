@@ -126,8 +126,7 @@ void AWaterLabHUD::BuildPortableSea()
 {
     // Reuse the surface material, including time, optics and wind. The
     // nearest ten spans follow the live grid. The far section stays static.
-    auto* TankMesh=Cast<UProceduralMeshComponent>(Domain->GetRootComponent());
-    auto* Surface=TankMesh ? TankMesh->GetMaterial(1) : nullptr;
+    auto* Surface=Domain->GetPortableSurface().Material;
     if (!Surface || !Domain->IsPortableSurfaceActive())
     {
         UE_LOG(LogTemp,Error,TEXT("Portable sea requires the CPU water mesh"));
@@ -169,22 +168,23 @@ void AWaterLabHUD::UpdatePortableSea()
 {
     CSV_SCOPED_TIMING_STAT(WaterLab,Coast);
     const auto& Grid=Domain->GetGrid();
-    const auto* Water=CastChecked<UProceduralMeshComponent>(Domain->GetRootComponent())->GetProcMeshSection(1);
+    const auto Water=Domain->GetPortableSurface();
     const int32 Stride=Grid.height+2*PortableSide;
-    if (!Water || Water->ProcVertexBuffer.Num()!=Grid.width*Grid.height || SeaStrip.Num()!=(JoinRow+1)*Stride) return;
+    if (Water.Positions.Num()!=Grid.width*Grid.height || SeaStrip.Num()!=(JoinRow+1)*Stride) return;
     for (int32 I=0;I<JoinRow;++I)
     {
         const float Mix=FMath::SmoothStep(0.f,float(JoinRow),float(I));
         for (int32 J=-JoinRow+1;J<Grid.height+JoinRow-1;++J)
         {
             const int32 K=FMath::Clamp(J,0,Grid.height-1);
-            const auto& V=Water->ProcVertexBuffer[K*Grid.width];
+            const int32 V=K*Grid.width;
+            const auto Color=Water.Colors[V];
             const int32 Index=I*Stride+J+PortableSide;
             const float Weight=(1-Mix)*(1-FMath::SmoothStep(0.f,float(JoinRow),float(FMath::Abs(J-K))));
-            SeaStrip[Index].Z=V.Position.Z*Weight;
-            SeaNormals[Index]=FMath::Lerp(FVector::UpVector,V.Normal,Weight).GetSafeNormal();
+            SeaStrip[Index].Z=Water.Positions[V].Z*Weight;
+            SeaNormals[Index]=FMath::Lerp(FVector::UpVector,Water.Normals[V],Weight).GetSafeNormal();
             auto Blend=[Weight](int32 A,int32 B){return uint8(FMath::RoundToInt(A+Weight*(B-A)));};
-            SeaColors[Index]=FColor(Blend(255,V.Color.R),Blend(128,V.Color.G),Blend(128,V.Color.B),Blend(DeepWater.A,V.Color.A));
+            SeaColors[Index]=FColor(Blend(255,Color.R),Blend(128,Color.G),Blend(128,Color.B),Blend(DeepWater.A,Color.A));
         }
     }
     PortableSea->UpdateMeshSection(0,SeaStrip,SeaNormals,{},SeaColors,{});
@@ -195,17 +195,17 @@ void AWaterLabHUD::ReportPortableSea() const
 {
     if (!PortableSea) return;
     const auto& Grid=Domain->GetGrid();
-    const auto* Water=CastChecked<UProceduralMeshComponent>(Domain->GetRootComponent())->GetProcMeshSection(1);
+    const auto Water=Domain->GetPortableSurface();
     const auto* Strip=PortableSea->GetProcMeshSection(0);
     int32 Matched=0;
-    if (Water && Strip)
+    if (Water.Material && Strip)
     {
         for (int32 J=0;J<Grid.height;++J)
         {
-            const auto& A=Water->ProcVertexBuffer[J*Grid.width];
+            const int32 A=J*Grid.width;
             const auto& B=Strip->ProcVertexBuffer[J+PortableSide];
-            Matched+=A.Position.Equals(B.Position,.00001) && A.Normal.Equals(B.Normal,.00001) &&
-                A.UV0.Equals(B.UV0,.00001) && A.Color==B.Color;
+            Matched+=Water.Positions[A].Equals(B.Position,.00001) && Water.Normals[A].Equals(B.Normal,.00001) &&
+                Water.UV[A].Equals(B.UV0,.00001) && Water.Colors[A]==B.Color;
         }
     }
     if (PortableBed)

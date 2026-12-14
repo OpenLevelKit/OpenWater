@@ -46,6 +46,15 @@ bool FWaterPortableTest::RunTest(const FString&)
     TestTrue(TEXT("All six GPU steps complete"),FMath::Abs(CPU.Seconds-.2)<.0001 && CPU.RemovedLitres>0);
     auto* Surface=Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(1));
     if (!TestNotNull(TEXT("Dynamic water material"),Surface)) return false;
+    {
+        const auto Data=Pool->GetPortableSurface();
+        const int32 Count=64*48;
+        if (!TestTrue(TEXT("Accessible portable grid"),Data.Material==Surface && Data.Positions.Num()==Count &&
+            Data.Normals.Num()==Count && Data.UV.Num()==Count && Data.Colors.Num()==Count)) return false;
+        const auto& C=Pool->GetGrid().cells[0];
+        TestTrue(TEXT("First vertex at cell centre"),Data.UV[0].Equals(FVector2D(.5/64,.5/48),1.e-6) &&
+            FMath::IsNearlyEqual(Data.Positions[0].Z,100.*(C.bed+(C.h>OpenWater::SurfaceDepth ? C.h : -.001f)),.001));
+    }
     TestFalse(TEXT("Desktop portable water already refracts"),Pool->IsMobileDistortionActive());
     Pool->SetMobileDistortion(false);
     TestTrue(TEXT("Optical change preserves simulation and mesh"),!Pool->bMobileDistortion &&
@@ -83,6 +92,7 @@ bool FWaterPortableTest::RunTest(const FString&)
         Last>0 && Pool->PollWaterProbes(Last,Probes,Time)==EOpenWaterProbeState::Unavailable);
     const auto Back=Pool->GetWaterStats();
     TestTrue(TEXT("Portable released"),Back.bResident && !Pool->IsPortableSurfaceActive());
+    TestTrue(TEXT("Resident has no CPU mesh view"),Pool->GetPortableSurface().Positions.IsEmpty());
     TestTrue(TEXT("Clock and ledger unchanged"),FMath::Abs(After.Seconds-Back.Seconds)<.00001 &&
         FMath::Abs(After.RemovedLitres-Back.RemovedLitres)<.001 && FMath::Abs(After.Litres-Back.Litres)<.001);
     const auto& Cells=Pool->GetGrid().cells;
