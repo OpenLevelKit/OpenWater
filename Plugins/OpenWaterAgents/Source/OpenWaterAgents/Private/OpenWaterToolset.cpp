@@ -522,6 +522,17 @@ FWaterReport UOpenWaterToolset::SetWaveMaker(const FString& Id,float PeakAcceler
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::DrainWaterTo(const FString& Id,const FString& ReceiverId,FVector2D InletUV,FVector2D ExitUV,
+    float Seconds,float SillMetres,float DiameterMetres,float DischargeCoefficient)
+{
+    auto* Source=FindWater(Id);
+    auto* Target=FindWater(ReceiverId);
+    if (!Source || !Target || Source==Target) return Failure(TEXT("Choose two distinct domains from ListWater."));
+    if (!Source->DrainWaterTo(Target,InletUV,ExitUV,Seconds,SillMetres,DiameterMetres,DischargeCoefficient))
+        return Failure(TEXT("Check matching CPU or resident modes, UVs, 0 < seconds and coefficient <= 1, and a positive diameter up to 16 cells on both grids."));
+    return Report(Source,float(InletUV.X),float(InletUV.Y));
+}
+
 FWaterReport UOpenWaterToolset::PaintFlow(const FString& Id,float U,float V,float Radius,float MetresPerSecond)
 {
     auto* Actor=FindWater(Id);

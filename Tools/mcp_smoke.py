@@ -430,6 +430,33 @@ try:
     print(f"MCP checkpoint {len(changed)} bytes, restored wake {cpu['stats']['wakeProgress']:.3f}")
 finally:
     packet.unlink(missing_ok=True)
+# A dry receiver gets exactly what the raised drain takes from the sink.
+upper = water("CreateWater",scenario="sink",width=64,z=450)
+lower = water("CreateWater",scenario="dam",width=67,z=50)
+outlet = dict(inletUV=dict(x=.36,y=.5),exitUV=dict(x=.75,y=.5),seconds=.02,
+              sillMetres=.1,diameterMetres=.06)
+first, second = upper["id"],lower["id"]
+water("ControlWater",id=first,action="resident")
+for other,reason in ((first,"distinct"),(second,"matching")):
+    try:
+        water("DrainWaterTo",id=first,receiverId=other,**outlet)
+    except RuntimeError as error:
+        assert reason in str(error)
+    else:
+        raise AssertionError("Invalid outlet pair")
+water("ControlWater",id=second,action="resident")
+for _ in range(3):
+    send = water("DrainWaterTo",id=first,receiverId=second,**outlet)
+assert send["stats"]["bSamplesStale"]
+source,dest = [water("ControlWater",id=i,action="sync")["stats"] for i in (first,second)]
+assert source["removedLitres"]>.05 and abs(source["removedLitres"]-dest["addedLitres"])<1.e-5
+assert source["seconds"]==dest["seconds"]==0
+assert water("InspectWater",id=second,u=.75,v=.5)["depthMetres"]>0
+for i in (first,second):
+    water("ControlWater",id=i,action="portable")
+portable = water("DrainWaterTo",id=first,receiverId=second,**outlet)
+assert portable["stats"]["removedLitres"]>source["removedLitres"]
+print(f"MCP outlet {source['removedLitres']:.6f} L delivered {dest['addedLitres']:.6f} L")
 print(json.dumps(dict(spill=spill,layer=below,source=result,resident=gpu,probe=probe,traces=measured,delivery=delivery,tide=tide,wake=wake),indent=2))
 closed = call("call_tool",toolset_name="EditorToolset.EditorAppToolset",tool_name="ExitEditor",
               arguments={"bDiscardUnsavedChanges":True})
