@@ -75,6 +75,28 @@ In a 1920 × 1080 frame, take the median brightness of the sunlit floor at (342,
 
 The test requires a fraction between 0.18 and 0.49, variation in the darker area and a visible rock face at (1270, 534). Removing the main rock alone put coverage at 0.273 but failed the face check. This threshold is specific to the daylight shot. Keep shadows enabled.
 
+## Sunlight beside the launch
+
+[Play the matched clips](../Tools/compare.html#glare). Look below the hull at frame 90. Drag the divider across the glare. At 184 the boat has turned away and the wake has cleared the brightest water. The [old](glare-original.png) and [new](glare-revised.png) crops start at (316, 390) in native 1920 × 1080 renders. Each shows 832 × 468 pixels from Survey Launch, camera 0, frames 90–209 at 30 fps.
+
+Turning off hull pressure left the grid in the highlights. Turning off sunlight on the bed did too. Several short waves in the [portable normals](../Tools/PortableRipples.hlsl) were travelling in nearly the same directions. The revised expression groups the same twelve waves into three bands. Each band covers four directions about 45° apart, turns relative to its neighbors and bends the crests independently. The 32 s loop, simulation and grid resolution are unchanged.
+
+```powershell
+./Tools/creek.ps1 Capture -Scene Survey -MobilePreview -SkipBuild -Frame 166 -ClipFrames 30
+python Tools/check_portable.py --mobile --glare
+./Tools/creek.ps1 Capture -Scene Survey -Portable -SkipBuild -Frame 166 -ClipFrames 30
+python Tools/check_portable.py --glare
+```
+
+The [test](../Tools/check_portable.py) follows one second as the boat clears the sun. It also checks frame 90 with and without pressure in the coastal suite. The crop is 264 × 202 pixels at (590, 570). A Gaussian filter with σ = 1.7 pixels suppresses pixel shimmer for measurement only. For each pixel, form the pair (Ixx − Iyy, 2 Ixy) from second differences of luminance. Treat this as a complex number and square it. Ridges at right angles now reinforce one another, even on a diagonal. Divide the magnitude of the weighted sum by the sum of the weighted magnitudes. The weights taper to zero at the crop edges. The resulting score approaches one for a grid or a single strong direction.
+
+| CPU grid, frames 166–195 | Mean score, old → new | Worst frame, old → new | Mean contrast, old → new |
+| --- | ---: | ---: | ---: |
+| Windows D3D11 ES3.1 | 0.326 → 0.075 | 0.372 → 0.121 | 38.29 → 37.53 |
+| Windows D3D12 SM6 | 0.283 → 0.106 | 0.356 → 0.151 | 51.25 → 50.94 |
+
+WaterLab used UE 5.9.0, desktop GPU, the 96 × 72 CPU grid and revisions `62c2263` and `f854be0`. Contrast is the standard deviation of the filtered 8-bit luminance. The mean score must stay at or below 0.17 and each frame at or below 0.24. Separate limits on contrast, curvature and frame-to-frame change reject blur, a frozen highlight or added noise. Find the per-frame values in `build/Survey/<mode>/Frame166/Clip30/glare.json`. This is a test for this camera. Long parallel crests can be physically appropriate in a different shot.
+
 ## Straight cuts through foam
 
 Choose **Fern Falls · foam** in the [offline comparison](../Tools/compare.html#foam). Look at the right edge and the middle of the foam raft. The [original](foam-original.png), [first correction](foam-early.png) and [detailed surface](foam-revised.png) show the same 640 × 360 pixels at (1272, 654) of frame 421. We changed only the pool surface material between shots. These are native crops of our own UE 5.9 renders.
