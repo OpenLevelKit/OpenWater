@@ -38,6 +38,16 @@ On UE 5.9, the full pass needs [mobile deferred shading](https://dev.epicgames.c
 
 Run `python Tools/check_mobile_water.py` after all three captures or include them in `python Tools/validate.py --suite mobile`. The check writes [the measurements](../Tools/check_mobile_water.py) to `build/Shore/MobilePreview/water.json`. Near the center rock it looks for a two-pixel luminance step that persists in one direction over at least 52 of 64 rows. It tries 33 slopes in a 350 × 96 crop. Separate checks require water contrast, a visible reflection below the distant island, unchanged dry sand and rock, and identical water accounting. Blurring the shot or moving the camera should fail.
 
+[Watch four seconds at the rock](../Tools/compare.html) by choosing **Tidepool Cove · mobile**. At frame 211 the strongest straight step was 10 levels on forward and deferred fallback and 2 with the full pass. The two deferred runs differed by 4.17 levels on average at the submerged rock and 0.001 or less in the dry controls. Each reported 18 hidden parcels carrying 6.59 litres. Turning off `r.SSR.Quality` in a separate test removed the island reflection and left the submerged edge at 2. The distant screen-space reflection still has visible grain.
+
+WaterLab on Windows, UE 5.9.0 build 61469031, D3D11 ES3.1, desktop GPU, 1920 × 1080 native. The Shore camera above used the 96 × 72 CPU grid with limited reconstruction. Repeat with `Profile -Widths 96` in place of `Capture` and omit `-Frame 211`. We rotated the order across three launches per path, skipped the first 100 frames and measured 240 per launch. Cells show the median of run medians and the median of run p95s in milliseconds.
+
+| Mobile path | CPU integration | GPU time, whole frame | Frame time |
+| --- | ---: | ---: | ---: |
+| Forward | 0.520 / 0.657 | 1.178 / 2.839 | 2.437 / 3.138 |
+| DeferredFallback | 0.519 / 0.630 | 1.140 / 2.774 | 2.250 / 2.927 |
+| Deferred | 0.522 / 0.653 | 1.289 / 2.835 | 2.434 / 3.095 |
+
 ## Fern Falls
 
 Run `./Tools/creek.ps1 Play -Scene Falls -MobilePreview -SkipBuild` to watch the 3.42 m drop hit a 96 × 72 pool. For a controlled release, use `./Tools/creek.ps1 Delivery -MobilePreview -SkipBuild`. [The delivery check](Falls.md) follows a known supply through the air into the pool and compares six frames against the empty lip. Use `-Portable` for D3D12 desktop lighting.

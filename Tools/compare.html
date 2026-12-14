@@ -96,6 +96,12 @@ const data=raw.startsWith('__') ? {
     label:'Revised foam', focus:'64% 48%',
     modes:{'../Docs/foam-original':'Original foam','../Docs/foam-early':'First fix, coarse foam'},
     description:'Look for straight cuts across the foam at frame 421. Choose the first fix to isolate the effect of the small bubbles.'
+  },{
+    title:'Tidepool Cove · mobile', file:'../Docs/mobile-full',
+    clip:{file:'../Docs/mobile-pair.mp4',first:151,key:211,count:120},
+    label:'Full water', focus:'46% 67%',
+    modes:{'../Docs/mobile-fallback':'Simplified water'},
+    description:'At frame 211 follow the right edge of the submerged rock, then the island reflection. Both use mobile deferred shading on Windows.'
   }]
 } : JSON.parse(raw);
 const views=data.views||[data];
