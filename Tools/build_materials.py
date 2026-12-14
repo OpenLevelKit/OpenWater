@@ -502,8 +502,15 @@ return crest*lerp(.76,1.35,up)*lerp(.62,1.14,Info.x);
 
 def spray(wake=False):
     begin("M_OpenWaterWakeSpray" if wake else "M_OpenWaterSpray",plugin)
-    mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
-        shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True))
+    # The mist carries diffuse skylight and samples the translucency lighting
+    # volume. Keep the existing wake material independent of the waterfall.
+    if wake:
+        mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+            shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True))
+    else:
+        mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+            shading_model=u.MaterialShadingModel.MSM_DEFAULT_LIT,two_sided=True,
+            translucency_lighting_mode=u.TranslucencyLightingMode.TLM_VOLUMETRIC_PER_VERTEX_NON_DIRECTIONAL))
     seed=node("VertexColor")
     coord=node("TextureCoordinate")
     if wake:
@@ -524,15 +531,24 @@ def spray(wake=False):
     link(node("WorldPosition"),eye,"B")
     # Keep splashes from filling the view with large round cards in the
     # last few metres of the approach. Mist spans a wider angle.
-    radius="F.w" if wake else "min(F.w,length(Eye-Travel)*lerp(.0036,.19,step(.5,Seed.b)))"
+    radius="F.w" if wake else "min(F.w,length(Eye-Travel)*lerp(.0028,.106,step(.5,Seed.b)))"
+    aspect="1.57" if wake else "1.1+.61*Seed.g"
     offset=custom("Face the view",f"""
 float3 ray=normalize(Eye-Travel);
 float3 right=normalize(cross(ray,abs(ray.z)>.99 ? float3(0,1,0) : float3(0,0,1)));
 float3 up=cross(right,ray);
 float2 p=2*UV-1;
-return Travel+{radius}*(p.x*right+p.y*up*lerp(1.57,1,step(.5,Seed.b)));
+return Travel+{radius}*(p.x*right+p.y*up*lerp({aspect},1,step(.5,Seed.b)));
 """,Eye=eye,Travel=drift,F=flight,UV=coord,Seed=seed)
     link(offset,mp.MP_WORLD_POSITION_OFFSET)
+    if not wake:
+        spray=custom("Mist and glints",shader("SprayLight"),4,UV=coord,Seed=seed,Impact=(seed,"A"))
+        link(custom("Optical density","return S.a;",1,S=spray),mp.MP_OPACITY)
+        link(custom("Scattered light","return S.rgb;",S=spray),mp.MP_BASE_COLOR)
+        link(custom("Environment","return .39*S.rgb;",S=spray),mp.MP_EMISSIVE_COLOR)
+        link(constant(.52),mp.MP_ROUGHNESS)
+        finish()
+        return
     link(custom("Soft droplets","""
 float2 p=UV*2-1;
 float r=saturate(1-dot(p,p));
