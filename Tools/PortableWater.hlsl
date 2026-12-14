@@ -55,7 +55,12 @@ float2 current=flow*rsqrt(1+.42*dot(flow,flow));
 foam=lerp(foam,.73*amount,smoothstep(.04,.14,pixel));
 // A thin film can still carry a raft of bubbles. Estimate coverage
 // of a second overlapping layer where the bottom approaches the surface.
-float shallow=1-smoothstep(.06,.26,depth);
+float overlap=1-smoothstep(.06,.26,depth);
+#if SHADING_PATH_MOBILE
+// At mobile resolution a pixel can span several millimetres of foam.
+// Preserve the area of overlapping bubbles as the gaps shrink below a pixel.
+overlap=max(overlap,smoothstep(.006,.021,pixel));
+#endif
 float cover=foam*smoothstep(.017,.28,amount);
-cover+=shallow*cover*(1-cover);
+cover+=overlap*cover*(1-cover);
 return float4(normal,cover*smoothstep(.002,.021,depth));
