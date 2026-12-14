@@ -7,6 +7,8 @@ namespace OpenWater
 // exported water state or volume ledger. Advance once per mesh upload.
 class PortableFoam
 {
+    struct Velocity { float x,y; };
+    std::vector<Velocity> flow;
     std::vector<float> values, next;
     double last = 0;
 
@@ -24,11 +26,11 @@ class PortableFoam
         const int i=row*g.width+col;
         const int r=col+1<g.width ? 1:0;
         const int b=row+1<g.height ? g.width:0;
-        return std::lerp(std::lerp(values[i],values[i+r],x-col),
-                         std::lerp(values[i+b],values[i+b+r],x-col),y-row);
+        // Fractions and concentrations are bounded in [0,1].
+        const auto Mix=[](float a,float b,float t){return a+(b-a)*t;};
+        return Mix(Mix(values[i],values[i+r],x-col),Mix(values[i+b],values[i+b+r],x-col),y-row);
     }
 
-    struct Velocity { float x,y; };
     static Velocity Flow(const Cell& c)
     {
         const float inv=c.h>.001f ? 1.f/c.h : 0;
@@ -37,14 +39,14 @@ class PortableFoam
 
     // Each term needs a change in current. Constant-speed sheets of
     // water stay clear until they swirl, converge or hit shallower water.
-    static float Emission(const Grid& g,int i,int x,Velocity v)
+    float Emission(const Grid& g,int i,int x,Velocity v) const
     {
         const auto& cells=g.cells;
         const float depth=cells[i].h;
-        const auto l=Flow(cells[x>0 ? i-1:i]);
-        const auto r=Flow(cells[x+1<g.width ? i+1:i]);
-        const auto b=Flow(cells[i>=g.width ? i-g.width:i]);
-        const auto t=Flow(cells[i+g.width<int(cells.size()) ? i+g.width:i]);
+        const auto l=flow[x>0 ? i-1:i];
+        const auto r=flow[x+1<g.width ? i+1:i];
+        const auto b=flow[i>=g.width ? i-g.width:i];
+        const auto t=flow[i+g.width<int(cells.size()) ? i+g.width:i];
         const float compression=(l.x-r.x+b.y-t.y)*(.5f/g.dx);
         const float rotation=std::abs((r.y-l.y)-(t.x-b.x))*(.5f/g.dx);
         const float churn=std::max(compression,0.f)+.18f*rotation;
@@ -63,6 +65,7 @@ public:
     {
         values.assign(g.cells.size(),0.f);
         next.resize(values.size());
+        flow.resize(values.size());
         last=g.time;
     }
 
@@ -76,13 +79,15 @@ public:
         const auto& pour=g.pour;
         const double contact=std::min(g.time,pour.LastImpact())-std::max(last,pour.FirstImpact());
         const float impact=contact>0 ? float(contact)*5*pour.signal*std::min(1.f,pour.depthRate) : 0;
+        // Share each velocity among the five overlapping stencils.
+        for (int i=0;i<int(flow.size());++i) flow[i]=Flow(g.cells[i]);
         for (int y=0;y<g.height;++y)
         for (int x=0;x<g.width;++x)
         {
             const int i=y*g.width+x;
             const auto& cell=g.cells[i];
             if (cell.h<=.001f) { next[i]=0; continue; }
-            const auto v=Flow(cell);
+            const auto v=flow[i];
             const float prior=Sample(g,x-back*v.x,y-back*v.y)*decay;
             float dose=dt*Emission(g,i,x,v);
             if (impact>0)

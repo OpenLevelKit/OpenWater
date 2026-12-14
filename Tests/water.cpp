@@ -963,6 +963,36 @@ static void portableFoam()
     std::printf("foam   crest %.3f  transported %.3f  impact dose %.3f\n",crest,carried,dose);
 }
 
+static void foamBench(Scene scene,int width)
+{
+    using Clock=std::chrono::steady_clock;
+    using Ms=std::chrono::duration<double,std::milli>;
+    Grid g;
+    g.Reset(scene,width);
+    PortableFoam foam;
+    foam.Reset(g);
+    std::array<double,240> solve,shade;
+    double total=0;
+    constexpr int warmup=60;
+    for (int frame=-warmup;frame<int(solve.size());++frame)
+    {
+        const auto start=Clock::now();
+        g.Advance(1./30.);
+        const auto advanced=Clock::now();
+        foam.Update(g);
+        const auto finish=Clock::now();
+        if (frame<0) continue;
+        for (int i=0;i<int(g.cells.size());++i) total+=foam[i];
+        solve[frame]=Ms(advanced-start).count();
+        shade[frame]=Ms(finish-advanced).count();
+    }
+    check(total>0 && std::abs(g.time-10)<1.e-5,"foam benchmark coverage");
+    std::sort(solve.begin(),solve.end());
+    std::sort(shade.begin(),shade.end());
+    std::printf("%s %d x %d  solve %.4f / %.4f ms  foam %.4f / %.4f ms (median / p95)  sum %.5f\n",
+        Names[int(scene)],width,g.height,solve[119],solve[227],shade[119],shade[227],total);
+}
+
 static void checkpointBench(int width)
 {
     using namespace Checkpoint;
@@ -993,6 +1023,12 @@ static void checkpointBench(int width)
 
 int main(int argc, char** argv)
 {
+    if (argc==2 && std::string(argv[1])=="--bench-foam")
+    {
+        foamBench(Scene::River,64);
+        foamBench(Scene::Beach,96);
+        return 0;
+    }
     if (argc==2 && std::string(argv[1])=="--bench-checkpoints")
     {
         for (int width : {64,192,384,512}) checkpointBench(width);
@@ -1031,6 +1067,6 @@ int main(int argc, char** argv)
                 return 0;
             }
     }
-    std::fprintf(stderr, "usage: water [--bench-checkpoints | scene width frame_count [output.f32]]\n");
+    std::fprintf(stderr, "usage: water [--bench-checkpoints | --bench-foam | scene width frame_count [output.f32]]\n");
     return 2;
 }
