@@ -252,7 +252,7 @@ def portable_refraction(normal,depth):
     amount=refraction_strength()
     offset=custom("Depth weighted refraction",
         "float slopeFade=rsqrt(1+100*dot(N.xy,N.xy)); "
-        "return 1+saturate(Amount)*smoothstep(.016,.28,Depth)*slopeFade*(1920/max(Size.x,1));",
+        "return 1+saturate(Amount)*smoothstep(.016,.28,Depth)*slopeFade*(1920*View.ViewResolutionFraction/max(Size.x,1));",
         1,N=normal,Depth=depth,Amount=amount,Size=node("ViewSize"))
     link(offset,mp.MP_REFRACTION)
 

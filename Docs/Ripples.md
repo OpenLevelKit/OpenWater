@@ -62,18 +62,40 @@ On a Windows test system with D3D12 SM6, UE 5.9.0 build 61469031 and the same 38
 | Revised surface and TSR, western ledge | 0.280 | 2.095 |
 | Both ledges, revised directions and curved highlights | 0.261 | 2.304 |
 | Projected refraction and grazing reflections | 0.215 | 2.371 |
+| Resolution-corrected projection | 0.219 | 2.370 |
 | Acceptance range | ≤ 0.38 | 1.95–6.00 |
 
 Two more tests use the same fixed camera and frame. All coordinates are pixels from the upper left at 1920 × 1080.
 
-- In a 336 × 76 area at (1496, 526), compare each reflection pixel with its four direct neighbors. The standard deviation of this difference fell from 6.83 to 2.17 levels. Reject residuals outside 1.2–4.2, contrast below 8.5 or average brightness below 55. Disabling reflections gave a deceptively low residual of 0.76 and a mean of 33.
-- In a 544 × 92 area at (835, 982), apply a 1.65 px Gaussian filter and compare luminance changes across five pixels vertically and horizontally. Excessive downward refraction stretched the sand into vertical streaks. The ratio of vertical to horizontal variation fell to 0.557 in one rejected trial. The current material gave 0.935. Require 0.80–1.65 and a luminance standard deviation of 2.4–5.5.
+- In a 336 × 76 area at (1496, 526), compare each reflection pixel with its four direct neighbors. The standard deviation of this difference fell from 6.83 to 2.15 levels. Reject residuals outside 1.2–4.2, contrast below 8.5 or average brightness below 55. Disabling reflections gave a deceptively low residual of 0.76 and a mean of 33.
+- In a 544 × 92 area at (835, 982), apply a 1.65 px Gaussian filter and compare luminance changes across five pixels vertically and horizontally. Excessive downward refraction stretched the sand into vertical streaks. The ratio of vertical to horizontal variation fell to 0.557 in one rejected trial. The current material gave 0.934. Require 0.80–1.65 and a luminance standard deviation of 2.4–5.5.
 
 The left edge of the image also showed a nearly straight wall below the water. Moving the nearest rock alone moved that edge. The [sample reef](../Source/WaterLab/WaterLabShore.cpp) now uses a less stretched profile with smaller sloping stones at its base. The crest height parameter, flow obstacles and rise of the solver bed stay fixed. [Reef materials](../Tools/build_materials.py) add world-scale rock grain and reduce specular reflection under the water. The stones are visual details, so small ones do not block flow.
 
 These are local measurements of repetition and retained contrast. They cannot determine whether a moving scene looks realistic. The [appearance suite](Automation.md#regression-suites) also checks the response to reflections, sunlight, optical changes and pressure or wave impulses. Keep corresponding shots and GPU profiles together.
 
 The [creek check](../Tools/check_render.py) counts isolated peaks in a 390 × 218 reflection patch at (770, 652). A sample more than 20 levels above or below the mean of its four nearest neighbors counts as a peak. The fraction dropped from 4.49% to 0.60% and the luminance standard deviation went from 28.3 to 24.6. The check rejects more than 2.5% isolated peaks or a standard deviation below 15. This also catches a loss of contrast from indiscriminate smoothing.
+
+## Keep the reef in place when resolution changes
+
+UE 5.9 scales a surface distortion by the output dimensions. The material's view size follows the internal resolution, which can be smaller when using an upscaler. Dividing by the latter alone made the refraction grow as the input resolution fell. [The projection](../Tools/WaterProjection.hlsl) produces a view angle. [The screen offset](../Tools/Refraction.hlsl) accounts for the current render fraction. The portable normal offset now applies the same size conversion.
+
+```powershell
+./Tools/creek.ps1 Capture -Underwater -Frame 343 -InputPercent 50 -SkipBuild
+./Tools/creek.ps1 Capture -Underwater -Frame 343 -InputPercent 100 -SkipBuild
+python Tools/check_ripples.py --scale
+```
+
+Both captures produce 1920 × 1080 PNGs. The option fixes the input percentage for desktop Play or Capture and disables dynamic resolution. The log check verifies both settings. Keep this separate from `-TsrHistory`, which controls the history buffer. The other visual checks use the project's automatic input setting by default.
+
+In the waterline shot, look for the smaller blue stone just to the right of the submerged ledge. After area filtering to 320 × 180, we locate its lower edge by the drop in blue relative to green across twelve columns starting at x = 109. Require three rows at or above an eight-level difference followed by three below it. Both edges must lie in rows 127–133 and agree to within one row. One row covers six output pixels.
+
+| Input | Earlier row | Corrected row | Corrected repetition | Corrected sand gradient ratio |
+| --- | ---: | ---: | ---: | ---: |
+| 50% | 119 | 130 | 0.220 | 0.957 |
+| 100% | 135 | 130 | 0.217 | 0.929 |
+
+These paired renders used the same camera, frame, Windows GPU and UE version as the cost comparison below. They check two fixed fractions. A changing resolution during play, stereo rendering and physical mobile hardware require their own checks.
 
 ## Cost of projected refraction
 

@@ -23,7 +23,7 @@ from check_pick import picked
 from check_portable import check as check_portable
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
-from check_ripples import SUNSET_FRAMES, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
+from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from compare_runs import CAMERAS, page as review_page, snapshot
@@ -45,6 +45,9 @@ class ValidationTests(unittest.TestCase):
         self.assertNotIn("--vulkan", commands["appearance-survey"])
         self.assertIn(",".join(map(str,SUNSET_FRAMES)), commands["sunset-frames"][-1])
         self.assertIn("--sunset", commands["sunset-ripples"])
+        for pct in (50, 100):
+            self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
+        self.assertIn("--scale", commands["waterline-scale"])
 
     def test_dxr_is_optional(self):
         self.assertNotIn("dxr-tests",dict(plan(SUITES)))
@@ -200,6 +203,16 @@ class CaptureTests(unittest.TestCase):
                 check_film(shot(broken))
         with self.assertRaises(ValueError):
             shot(data[:-1])
+
+    def test_reef_alignment(self):
+        def stone(edge):
+            return b"".join(bytes((69, 105, 117 if edge-10 <= y < edge else 103))*320 for y in range(180))
+        self.assertEqual(check_scale(stone(130), stone(129)), dict(half=130, full=129, row_pixels=6))
+        for a, b in ((119, 135), (119, 119), (128, 132)):
+            with self.assertRaisesRegex(ValueError, "moved"):
+                check_scale(stone(a), stone(b))
+        with self.assertRaisesRegex(ValueError, "find"):
+            check_scale(bytes(320*180*3), stone(130))
 
     def test_ripple_contrast_and_repetition(self):
         flat = [bytes([128] * 256)] * 192

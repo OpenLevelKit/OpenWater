@@ -56,8 +56,12 @@ def plan(suites, skip_build=False):
             check = python + ["Tools/check_render.py", "--scene", scene]
             yield name, check + (["--vulkan"] if vk else [])
     if "appearance" in suites:
-        yield "waterline-frame", creek + ["Capture", "-Scene", "Shore", "-Underwater", "-Frame", "343", "-SkipBuild"]
+        waterline = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-Frame", "343", "-SkipBuild"]
+        yield "waterline-frame", waterline
         yield "waterline-ripples", python + ["Tools/check_ripples.py"]
+        for pct in (50, 100):
+            yield f"waterline-{pct}", waterline + ["-InputPercent", str(pct)]
+        yield "waterline-scale", python + ["Tools/check_ripples.py", "--scale"]
         frames = ",".join(map(str,SUNSET_FRAMES))
         yield "sunset-frames", ps[:-1] + ["-Command",
                 f"./Tools/creek.ps1 Reel -Scene Shore -Breakers -SkipBuild -SampleFrames {frames}"]

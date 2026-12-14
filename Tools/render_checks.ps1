@@ -56,6 +56,7 @@ function Assert-WaterLabRender {
         [switch]$NoView,
         [switch]$NoBed,
         [int]$TsrHistory,
+        [int]$InputPercent,
         [switch]$Buoy,
         [switch]$NoLoad,
         [switch]$NoSpray,
@@ -138,6 +139,8 @@ function Assert-WaterLabRender {
     }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }
     if ($Scene -eq 'Inlet') { $Checks+='Inlet supply=' }
+    if ($InputPercent -and ($Trace -notmatch "WaterLab: r\.ScreenPercentage=$InputPercent(\.0+)?\s" -or
+        $Trace -notmatch 'WaterLab: r\.DynamicRes\.OperationMode=0\s')) { throw "Expected fixed $InputPercent% input in $Log" }
     if ($TsrHistory -and ($Trace -notmatch "WaterLab: r\.TSR\.History\.ScreenPercentage=$TsrHistory(\.0+)?\s" -or
         $Trace -notmatch 'WaterLab: r\.AntiAliasingMethod=4\s')) { throw "Expected TSR with history $TsrHistory in $Log" }
     if ($Scene -eq 'Survey') {

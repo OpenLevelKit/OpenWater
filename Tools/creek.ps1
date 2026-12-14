@@ -23,6 +23,7 @@ param(
     [switch]$Portable,
     [switch]$MobilePreview,
     [ValidateSet(100,200)][int]$TsrHistory,
+    [ValidateRange(25,100)][int]$InputPercent,
     [ValidateSet(1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
     [ValidateRange(0,479)][int[]]$SampleFrames,
@@ -52,6 +53,9 @@ try {
     if ($Portable -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Effects' -or $Vulkan -or
         $Caustics -or $Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves'))) {
         throw 'Portable and MobilePreview use Creek with Play, Capture or Effects. Omit Vulkan and Caustics.'
+    }
+    if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
+        throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
     }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
@@ -147,6 +151,7 @@ try {
     if ($Breakers -or $Action -eq 'Breakers') { $Options+='-WaterBreakers' }
     if ($HideBreakers) { $Options+='-WaterHideBreakers' }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
+    if ($InputPercent) { $Options+="-ExecCmds=r.ScreenPercentage $InputPercent,r.DynamicRes.OperationMode 0" }
     if ($Action -eq 'Play') {
         & "$Bin\UnrealEditor.exe" @Options
         return
@@ -182,6 +187,7 @@ try {
         if ($Optics) { $OutputDir+="/Optics$Optics" }
         if ($Frame -and $Action -eq 'Capture') { $OutputDir+="/Frame$Frame" }
     }
+    if ($InputPercent) { $OutputDir+="/Input$InputPercent" }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
     if ($RayTracing) {
@@ -196,6 +202,7 @@ try {
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView; $Settings.NoBed=$NoBed }
     if ($TsrHistory) { $Settings.TsrHistory=$TsrHistory }
+    if ($InputPercent) { $Settings.InputPercent=$InputPercent }
     if ($Buoy) { $Settings.Buoy=$true }
     if ($Action -eq 'Buoyancy') {
         $Check=@()

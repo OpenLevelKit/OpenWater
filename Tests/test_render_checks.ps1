@@ -75,6 +75,17 @@ WaterLab: r.PathTracing.EnableReferenceAtmosphere=1
 WaterLab: r.RayTracing.NonBlockingPipelineCreation=0
 WaterLab: r.Lumen.HardwareRayTracing=0
 "@
+    function Test-InputScaleLog([int]$InputScale,[int]$Dynamic,[bool]$Expected) {
+        $ScaleLog="$RayTrace`nWaterLab: r.ScreenPercentage=$InputScale`nWaterLab: r.DynamicRes.OperationMode=$Dynamic`n"
+        Set-Content -LiteralPath $LogFile.FullName -Value $ScaleLog -Encoding utf8
+        $Passed=$true
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -InputPercent 50 }
+        catch { $Passed=$false }
+        if ($Passed -ne $Expected) { throw "Incorrect input scale result for $InputScale, dynamic mode $Dynamic" }
+    }
+    Test-InputScaleLog 50 0 $true
+    Test-InputScaleLog 100 0 $false
+    Test-InputScaleLog 50 2 $false
     $Mesh=@"
 WaterLab: Displaced ray mesh created in 236 ms
 WaterLab: Displaced offshore mesh created in 190 ms

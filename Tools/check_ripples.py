@@ -4,8 +4,9 @@ import json
 import math
 from pathlib import Path
 import statistics
+import struct
 
-from check_render import ROOT, luma, reflection_detail, require_native_frame
+from check_render import ROOT, luma, patch, read_frame, reflection_detail, require_native_frame
 
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
 WIDTH, HEIGHT = 256, 192
@@ -98,12 +99,40 @@ def check_sunset(frames):
     return dict(correlation=round(peak,3), frames=result)
 
 
+def reef_edge(frame):
+    """Locate the blue lower edge of the small stone against the greener sand."""
+    # The test image has been area filtered from 1920 x 1080 to 320 x 180.
+    values = []
+    for y in range(108, 146):
+        row = patch(frame, 109, y, 12, 1)
+        values.append(statistics.mean(b-g for _,g,b in struct.iter_unpack("BBB",row)))
+    edges = [i for i in range(3,len(values)-2)
+             if min(values[i-3:i]) >= 8 and max(values[i:i+3]) < 8]
+    if not edges:
+        raise ValueError("Cannot find the submerged stone")
+    return 108+edges[-1]
+
+
+def check_scale(half, full):
+    a, b = reef_edge(half), reef_edge(full)
+    if abs(a-b) > 1 or not all(127 <= row <= 133 for row in (a,b)):
+        raise ValueError(f"Refraction moved the submerged stone to rows {a} and {b}")
+    return dict(half=a, full=b, row_pixels=6)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or sunset sample directory")
-    parser.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
+    mode.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
     args = parser.parse_args()
-    if args.sunset:
+    if args.scale:
+        folder = args.source or ROOT / "Shore" / "Dive" / "Eye0" / "Frame343"
+        out = check_scale(*(read_frame(folder / f"Input{p}" / "Lumen.png") for p in (50, 100)))
+        path = folder / "scale.json"
+        print("Submerged stone passed", out)
+    elif args.sunset:
         folder = args.source or ROOT / "Shore" / "Breakers" / "Samples"
         frames = {i:sample(folder / f"Frame{i:04d}.png",552,872) for i in SUNSET_FRAMES}
         print("Sunset patches", frames)
