@@ -46,11 +46,11 @@ UMaterialInstanceDynamic* FWaterLabScene::AddOffshore()
     Sea->SetupAttachment(Domain->GetRootComponent());
     Sea->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Sea->SetCastShadow(false);
-    Sea->RegisterComponent();
+    const bool bTrace=Domain->GetWaterStats().bRayTracingSurface;
     auto* Surface=UMaterialInstanceDynamic::Create(Material(TEXT("Offshore")),Domain);
     Surface->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
     Surface->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
-    if (Domain->GetWaterStats().bRayTracingSurface)
+    if (bTrace)
     {
         const double Start=FPlatformTime::Seconds();
         // The same hardware displacement mode on both sides of the seam.
@@ -80,5 +80,11 @@ UMaterialInstanceDynamic* FWaterLabScene::AddOffshore()
     }
     Sea->CreateMeshSection(1,Vertices,Indices,Normals,UV,{},{},false);
     Sea->SetMaterial(1,Domain->BedMaterial);
+    if (bTrace)
+    {
+        if (!OpenWater::CreateRaySection(*Sea,1))
+            UE_LOG(LogTemp,Error,TEXT("Could not build the offshore bed mesh"));
+    }
+    else Sea->RegisterComponent();
     return Surface;
 }

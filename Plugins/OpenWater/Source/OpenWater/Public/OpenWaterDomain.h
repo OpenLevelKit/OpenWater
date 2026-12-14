@@ -6,7 +6,7 @@
 #include "OpenWaterGrid.h"
 #include "OpenWaterDomain.generated.h"
 
-class UProceduralMeshComponent;
+class UOpenWaterSurfaceComponent;
 struct FWaterOutput;
 
 UENUM(BlueprintType)
@@ -327,10 +327,14 @@ public:
     void RestoreFlowRates(const std::vector<float>& Rates);
 private:
     UPROPERTY(VisibleAnywhere, Category="OpenWater")
-    TObjectPtr<UProceduralMeshComponent> Mesh;
+    TObjectPtr<UOpenWaterSurfaceComponent> Mesh;
     UPROPERTY(Transient,DuplicateTransient)
     TObjectPtr<class UStaticMeshComponent> RaySurface;
+    UPROPERTY(Transient,DuplicateTransient)
+    TArray<TObjectPtr<UStaticMeshComponent>> RaySections;
     void ReleaseRaySurface();
+    bool RefreshRaySection(int32 Index);
+    void ShowSection(int32 Index,bool bVisible);
     void CreateResidentSection();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> PreviewMaterial;

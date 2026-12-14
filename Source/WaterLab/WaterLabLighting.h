@@ -15,7 +15,7 @@ private:
     TWeakObjectPtr<class USkyLightComponent> Sky;
     TWeakObjectPtr<class UDirectionalLightComponent> Sun;
     TWeakObjectPtr<class UExponentialHeightFogComponent> Fog;
-    TWeakObjectPtr<class UProceduralMeshComponent> SkyBox;
+    TWeakObjectPtr<class UMeshComponent> SkyBox;
 
     void AddSunsetSky(UWorld* World);
 };

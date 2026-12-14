@@ -45,7 +45,7 @@ private:
     bool bNoLoad=false;
     int32 Passage=-1;
     double Departure=1;
-    UPROPERTY() TObjectPtr<class UProceduralMeshComponent> Launch;
+    UPROPERTY() TObjectPtr<class UMeshComponent> Launch;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> LaunchMID;
     static FBox2D SurveyClearance();
     void BuildLaunch();

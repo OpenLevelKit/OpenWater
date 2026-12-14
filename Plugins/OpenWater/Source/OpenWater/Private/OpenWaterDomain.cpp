@@ -3,7 +3,7 @@
 #include "OpenWaterGPU.h"
 #include "PixelFormat.h"
 #include "Engine/World.h"
-#include "ProceduralMeshComponent.h"
+#include "OpenWaterSurfaceComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -13,7 +13,7 @@ AOpenWaterDomain::AOpenWaterDomain()
 {
     PrimaryActorTick.bCanEverTick = true;
     Buoyancy = CreateDefaultSubobject<UOpenWaterBuoyancyComponent>(TEXT("Buoyancy"));
-    Mesh = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Surface"));
+    Mesh = CreateDefaultSubobject<UOpenWaterSurfaceComponent>(TEXT("Surface"));
     SetRootComponent(Mesh);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Mesh->SetCastShadow(false);
@@ -778,7 +778,11 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             UMaterialInterface* Material=Layer ? SurfaceMaterial.Get() : BedMaterial.Get();
             if (Layer && PortableMID) Material=PortableMID;
             Mesh->SetMaterial(Layer,Material ? Material : PreviewMaterial.Get());
-            if (!Layer) Mesh->SetMeshSectionVisible(0,bShowBed);
+            if (!Layer)
+            {
+                Mesh->SetMeshSectionVisible(0,bShowBed);
+                RefreshRaySection(0);
+            }
         }
         else Mesh->UpdateMeshSection(Layer,Vertices,Normals,UVs,Colors,{});
     }

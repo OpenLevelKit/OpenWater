@@ -2,7 +2,7 @@
 #include "OpenWaterGPU.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
-#include "ProceduralMeshComponent.h"
+#include "OpenWaterSurfaceComponent.h"
 
 namespace
 {
@@ -116,7 +116,12 @@ void AOpenWaterDomain::RebuildPourMesh()
     }
     const auto& Pour=Grid.pour;
     const auto& S=Pour.source;
-    if (S.flow<=0 || !SheetMaterial || !SprayMaterial || !CanUseGPU()) return;
+    if (S.flow<=0 || !SheetMaterial || !SprayMaterial || !CanUseGPU())
+    {
+        RefreshRaySection(SheetSection);
+        RefreshRaySection(SpraySection);
+        return;
+    }
     const FVector Lip((S.u-.5)*Grid.width*Grid.dx,(S.v-.5)*Grid.height*Grid.dx,PourPlaneMetres+S.drop);
     const FVector Landing=Lip+FVector(Pour.flight*S.speed,0,-S.drop);
     SheetMID=UMaterialInstanceDynamic::Create(SheetMaterial,this);
@@ -136,6 +141,8 @@ void AOpenWaterDomain::RebuildPourMesh()
     CreateSheet(*Mesh,SheetMID,Grid,Lip);
     const int32 Count=FMath::Clamp(FMath::RoundToInt(1500*FMath::Sqrt(S.flow)),32,3600);
     CreateSpray(*Mesh,SprayMID,Grid,SpraySection,Count,Landing+FVector(0,0,.01),FVector2D((Pour.x1-Pour.x0)*Grid.dx,S.width));
+    RefreshRaySection(SheetSection);
+    RefreshRaySection(SpraySection);
     UpdatePourMesh(Resident ? Resident->Scheduled : Grid.time);
 }
 
@@ -148,8 +155,8 @@ void AOpenWaterDomain::UpdatePourMesh(double Clock)
     const double Completed=Resident ? Latest.Seconds : Grid.time;
     if (Completed>Grid.pour.LastImpact()+1.)
     {
-        Mesh->SetMeshSectionVisible(SheetSection,false);
-        Mesh->SetMeshSectionVisible(SpraySection,false);
+        ShowSection(SheetSection,false);
+        ShowSection(SpraySection,false);
         Mesh->SetMaterial(SheetSection,nullptr);
         Mesh->SetMaterial(SpraySection,nullptr);
         SheetMID=nullptr;
@@ -167,22 +174,24 @@ void AOpenWaterDomain::UpdateWakeSpray(bool bNewTrack)
     {
         Mesh->SetMaterial(WakeSection,nullptr);
         WakeSprayMID=nullptr;
+        RefreshRaySection(WakeSection);
     }
     if (!Resident || !WakeSprayMaterial || !bWakeSpray || S.head<=0 || Latest.Seconds>Wake.End()+.65)
     {
         if (WakeSprayMID && Mesh->IsMeshSectionVisible(WakeSection))
-            Mesh->SetMeshSectionVisible(WakeSection,false);
+            ShowSection(WakeSection,false);
         return;
     }
     if (!WakeSprayMID)
     {
         WakeSprayMID=UMaterialInstanceDynamic::Create(WakeSprayMaterial,this);
         CreateSpray(*Mesh,WakeSprayMID,Grid,WakeSection,2048,FVector::ZeroVector,FVector2D::ZeroVector);
+        RefreshRaySection(WakeSection);
         bNewTrack=true;
     }
     if (!Mesh->IsMeshSectionVisible(WakeSection))
     {
-        Mesh->SetMeshSectionVisible(WakeSection,true);
+        ShowSection(WakeSection,true);
         bNewTrack=true;
     }
     if (bNewTrack)
@@ -206,6 +215,7 @@ void AOpenWaterDomain::RebuildBreakerMesh()
             Mesh->ClearMeshSection(BreakerSection);
             Mesh->SetMaterial(BreakerSection,nullptr);
         }
+        RefreshRaySection(BreakerSection);
         BreakField=nullptr;
         BreakerMID=nullptr;
         return;
@@ -227,4 +237,5 @@ void AOpenWaterDomain::RebuildBreakerMesh()
         Particles.Billboard(FVector::ZeroVector,FColor::White,Record);
     }
     Particles.Commit(*Mesh,BreakerSection,BreakerMID);
+    RefreshRaySection(BreakerSection);
 }

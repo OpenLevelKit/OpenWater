@@ -10,6 +10,8 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+#include "OpenWaterRayMesh.h"
+#include "Components/StaticMeshComponent.h"
 
 namespace
 {
@@ -95,19 +97,30 @@ void FWaterLabLighting::AddSunsetSky(UWorld* World)
     }
     // Keep the large sky bounds separate from the offshore water mesh.
     auto* Owner=World->SpawnActor<AActor>();
-    SkyBox=NewObject<UProceduralMeshComponent>(Owner);
-    Owner->SetRootComponent(SkyBox.Get());
-    SkyBox->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    SkyBox->SetCastShadow(false);
-    SkyBox->RegisterComponent();
+    auto* Source=NewObject<UProceduralMeshComponent>(Owner);
+    Source->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Source->SetCastShadow(false);
     constexpr double D=610000.;
     TArray<FVector> Box={{-D,-D,-D},{D,-D,-D},{D,D,-D},{-D,D,-D},
                          {-D,-D,D},{D,-D,D},{D,D,D},{-D,D,D}};
     TArray<int32> Sides={0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,
                          1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7};
-    SkyBox->CreateMeshSection(0,Box,Sides,{},{},{},{},false);
+    Source->CreateMeshSection(0,Box,Sides,{},{},{},{},false);
     auto* SkyMaterial=UMaterialInstanceDynamic::Create(Material,Owner);
     SkyMaterial->SetScalarParameterValue(TEXT("Rotation"),153.f);
     SkyMaterial->SetScalarParameterValue(TEXT("SkyGain"),.09f);
-    SkyBox->SetMaterial(0,SkyMaterial);
+    Source->SetMaterial(0,SkyMaterial);
+    if (OpenWater::CanTraceWaves())
+    {
+        auto* Root=NewObject<USceneComponent>(Owner);
+        Owner->SetRootComponent(Root);
+        Root->RegisterComponent();
+        SkyBox=OpenWater::CreateRaySection(*Source,0);
+        if (SkyBox.IsValid()) return;
+        UE_LOG(LogTemp,Error,TEXT("Could not build the sunset ray mesh"));
+        Source->SetupAttachment(Root);
+    }
+    else Owner->SetRootComponent(Source);
+    Source->RegisterComponent();
+    SkyBox=Source;
 }

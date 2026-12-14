@@ -4,6 +4,8 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+#include "OpenWaterRayMesh.h"
+#include "Components/StaticMeshComponent.h"
 #include "Misc/Paths.h"
 #include "Misc/Crc.h"
 #include "UnrealClient.h"
@@ -77,7 +79,7 @@ struct FMarineMesh
         }
     }
 
-    UProceduralMeshComponent* Attach(AActor* Owner,UMaterialInterface* Material) const
+    UMeshComponent* Attach(AActor* Owner,UMaterialInterface* Material,bool bTrace,double Margin=0) const
     {
         auto* Mesh=NewObject<UProceduralMeshComponent>(Owner);
         Mesh->SetupAttachment(Owner->GetRootComponent());
@@ -85,6 +87,11 @@ struct FMarineMesh
         Mesh->SetCanEverAffectNavigation(false);
         Mesh->CreateMeshSection_LinearColor(0,Points,Indices,Normals,UV,Colors,{},false);
         Mesh->SetMaterial(0,Material);
+        if (bTrace)
+        {
+            if (auto* Part=OpenWater::CreateRaySection(*Mesh,0,FVector(Margin))) return Part;
+            UE_LOG(LogTemp,Error,TEXT("Could not build a ray mesh for the launch or buoy"));
+        }
         Mesh->RegisterComponent();
         return Mesh;
     }
@@ -279,7 +286,7 @@ void AWaterLabHUD::BuildLaunch()
     LaunchMID->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
     FLaunchMesh Hull;
     Hull.Build();
-    Launch=Hull.Attach(Domain,LaunchMID);
+    Launch=Hull.Attach(Domain,LaunchMID,Domain->GetWaterStats().bRayTracingSurface,100);
     Launch->SetBoundsScale(1.5f);
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Launch load=%d length=%.3f beam=%.3f head=%.3f speed=%.3f spray=%d"),
         !bNoLoad,HullLength,HullBeam,PressureHead,2*HalfRun/TripSeconds,int32(Domain->bWakeSpray && !bNoLoad));
@@ -304,7 +311,7 @@ void AWaterLabHUD::BuildBuoy()
     if (!SpawnFloat(FVector(100*ChannelX+116,25,0),FVector(23,23,18),Supports)) return;
     FBuoyMesh Marker;
     Marker.Build();
-    Marker.Attach(FloatingBody,Paint);
+    Marker.Attach(FloatingBody,Paint,Domain->GetWaterStats().bRayTracingSurface);
 }
 
 void AWaterLabHUD::UpdateLaunch()
