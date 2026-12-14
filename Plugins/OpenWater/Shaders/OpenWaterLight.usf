@@ -21,12 +21,12 @@ float3 ShortWaves(float2 p,float depth)
 
 float2 FineSlope(float2 p,float2 flow,float depth)
 {
-    float speed=length(flow);
+    float waterDepth=depth;
     // Filter between the ray spacing and receiver spacing. Each receiver
     // integrates four subpixel rays before material filtering.
-    float footprint=Pitch*.32;
+    float2 pixelDx=float2(Pitch*.32,0),pixelDy=pixelDx.yx;
     #include "/Plugin/OpenWater/OpenWaterRipples.ush"
-    return ripple*(.48+min(speed,1.6))*smoothstep(.002,.14,depth);
+    return ripple;
 }
 
 float Elevation(float2 uv)

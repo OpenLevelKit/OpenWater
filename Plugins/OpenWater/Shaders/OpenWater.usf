@@ -366,9 +366,11 @@ float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v)
 #endif
     float foam=1-(1-carried*exp2(-dt*decay))*exp2(-dose);
     foam*=smoothstep(.001,.008,c.x);
-    float wet=c.x>.003 ? 1 : max(0,prior.g-.14*dt);
+    // Partial wetting near the contact line keeps a millimetre of film
+    // from stamping a full square of moisture into a receding shoreline.
+    float wet=max(smoothstep(.0003,.009,c.x),prior.g-.14*dt);
     float waterMark=prior.g>0 ? prior.b-.018*dt : c.w+c.x;
-    if (c.x>.003) waterMark=max(waterMark,c.w+c.x);
+    if (c.x>.0003) waterMark=max(waterMark,c.w+c.x);
     return float4(saturate(foam),wet,waterMark,clamp(debt,-65504,0));
 }
 [numthreads(128,1,1)]

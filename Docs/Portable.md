@@ -31,7 +31,7 @@ Through [Unreal MCP](Automation.md) call ControlWater with action `portable`. Ve
 
 The [domain](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterDomain.cpp) updates one mesh section during an ordinary CPU step. The water vertices follow bed height plus depth. Vertex colors carry four normalized bytes. Red stores depth up to 0.5 m, green and blue store the two velocity components up to approximately ±4 m/s and alpha hides dry fragments. Quantization only affects shading. Samples, flow and volume calculations use the full simulation state.
 
-The [ripple expression](../Tools/PortableWater.hlsl) uses six dispersive waves, fades unresolved detail and drifts smaller ripples with the current. It repeats on a 32 s visual clock. The expression needs no texture samples. Single Layer Water and other parts of the scene still have rendering costs. Wind changes normals on this path. Foam follows local speed. The resident path adds field history, vertex displacement from the GPU, [projected sunlight](Caustics.md) and [underwater optics](Underwater.md).
+The [ripple expression](../Tools/PortableWater.hlsl) uses three directions in each of four dispersive wave bands, fades unresolved detail and drifts smaller ripples with the current. It repeats on a 32 s visual clock. The expression needs no texture samples. Single Layer Water and other parts of the scene still have rendering costs. Wind changes normals on this path. Foam follows local speed. The resident path adds field history, vertex displacement from the GPU, [projected sunlight](Caustics.md) and [underwater optics](Underwater.md).
 
 ## Reproduce the checks
 

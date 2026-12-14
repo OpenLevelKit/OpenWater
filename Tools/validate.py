@@ -53,6 +53,9 @@ def plan(suites, skip_build=False):
                 yield f"{name}-{mode.lower()}", args + (["-Vulkan"] if vk else [])
             check = python + ["Tools/check_render.py", "--scene", scene]
             yield name, check + (["--vulkan"] if vk else [])
+    if "appearance" in suites:
+        yield "waterline-frame", creek + ["Capture", "-Scene", "Shore", "-Underwater", "-Frame", "343", "-SkipBuild"]
+        yield "waterline-ripples", python + ["Tools/check_ripples.py"]
     if "mobile" in suites:
         for i in range(7):
             yield f"preview-{i}", lab + ["Capture", "-MobilePreview", "-GPU", "-SkipBuild", "-Scene", str(i)]

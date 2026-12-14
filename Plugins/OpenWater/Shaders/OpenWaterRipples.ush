@@ -1,23 +1,55 @@
+// Gravity-capillary slopes in local metres. Distribute energy over angles
+// within each octave so filtering at a grazing view cannot leave just a
+// pair of crossing plane waves. Return unresolved variance for the BRDF.
+float speed=length(flow);
+float span=max(length(pixelDx),length(pixelDy));
+float lostVariance=0;
 float2 ripple=0;
-float k=9.2;
-float2 dir=normalize(float2(.37,.91));
-float warp=.9*sin(dot(p,float2(1.6,3.4))-.68*Clock);
-[unroll] for(int i=0;i<12;i++)
+float k=7.4;
+[unroll] for(int i=0;i<6;++i)
 {
-    float omega=sqrt(9.81*k+0.000073*k*k*k);
-    float fade=1-smoothstep(.65,3.6,k*footprint);
-    float phase=dot(p,dir)*k-Clock*omega+warp+float(i)*11.97;
-    ripple+=dir*(fade*cos(phase)*(.018+.002*i));
-    dir=mul(float2x2(-.738,-.675,.675,-.738),dir);
-    k*=1.455;
+    // Change the curvature and direction of the wave fronts at each scale.
+    float2 axis=float2(cos(i*1.941+.35),sin(i*1.941+.35));
+    float2 region=float2(dot(p,axis),dot(p,float2(-axis.y,axis.x)));
+    float2 bend=sin(region*(k*float2(.14,.19))+float2(1.1,-.81)*Clock+i*2.8);
+    float amplitude=.010+.00175*i;
+    [unroll] for(int j=0;j<8;++j)
+    {
+        float index=i*8+j;
+        float q=k*exp2((j+.5+.29*sin(11.3*index))/8);
+        float theta=.73+index*2.39996+.36*sin(index*4.37);
+        float2 dir=float2(cos(theta),sin(theta));
+        float omega=sqrt(9.81*q+.000073*q*q*q);
+        float phase=dot(p,dir)*q-Clock*omega+index*11.97;
+        phase+=1.95*dot(bend,float2(cos(index*5.25),sin(index*5.25)));
+
+        // Project the pixel onto this wave, retaining detail along crests.
+        float reach=max(abs(dot(pixelDx,dir)),abs(dot(pixelDy,dir)));
+        float weight=(1-smoothstep(.72,3.12,q*max(reach,.23*span)))*(1-smoothstep(74,128,omega));
+        ripple+=dir*(weight*cos(phase)*amplitude);
+        lostVariance+=.5*amplitude*amplitude*(1-weight*weight);
+    }
+    k*=2;
 }
-// Advect fine ripples with both velocity components. Cross-fade the
-// coordinates before their gradients have time to distort the surface.
-[unroll] for(int j=0;j<2;j++)
+
+// Carry short waves downstream. Reset the displaced coordinates only
+// when their contribution is zero so nearby currents can shear smoothly.
+[unroll] for(int j=0;j<2;++j)
 {
     float t=frac(Clock*.9+float(j)*.5);
-    float2 warped=p-flow*(t-.5)/.9;
-    float2 phase=warped*float2(18,31)+sin(warped.yx*7+Clock)+float(j)*1.7;
-    float2 bend=.72*sin(phase*.65+phase.yx+Clock);
-    ripple+=.049*float2(sin(phase.x+bend.x-Clock*1.2),cos(phase.y+bend.y+Clock*.9))*saturate(speed)*(1-abs(t*2-1));
+    float2 q=p-flow*(t-.5)/.9;
+    float2 bend=sin(q.yx*float2(6.33,8.7)+Clock*float2(1.21,-1.54));
+    float2 eddy=0;
+    [unroll] for(int h=0;h<4;++h)
+    {
+        float theta=h*2.4+.7*j;
+        float2 dir=float2(cos(theta),sin(theta));
+        float kFlow=17+8*h;
+        float phase=dot(q*kFlow+2.5*bend,dir)+h*4.57-Clock*1.74;
+        eddy+=dir*(cos(phase)*(1-smoothstep(.8,3.2,span*kFlow)));
+    }
+    ripple+=.033*eddy*saturate(speed)*(1-abs(t*2-1));
 }
+float strength=(.55+.54*min(speed,1.6))*smoothstep(.002,.14,waterDepth);
+ripple*=strength;
+lostVariance*=strength*strength;

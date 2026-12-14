@@ -7,9 +7,10 @@ float4 edge=Texture2DSampleLevel(Field,FieldSampler,float2(0,Coord.y),0);
 float blend=smoothstep(0,5.5,distanceOut);
 float2 slope=0;
 float height=0;
+// Leave capillary detail to the shared surface spectrum.
 float k=.46;
 float amplitude=.18;
-[unroll] for (int i=0;i<15;++i)
+[unroll] for (int i=0;i<8;++i)
 {
     float theta=.95*sin(float(i)*4.337+.15);
     float2 dir=float2(cos(theta),sin(theta));
@@ -25,6 +26,6 @@ float amplitude=.18;
 }
 float z=edge.x+edge.w;
 float t=saturate(distanceOut/5.5);
-slope.x=lerp(.6,1.,blend)*slope.x-(height-z)*6*t*(1-t)/5.5;
-slope.y*=lerp(.6,1.,blend);
+slope*=blend;
+slope.x-=(height-z)*6*t*(1-t)/5.5;
 return float3(slope,lerp(z,height,blend));

@@ -13,8 +13,7 @@ float2 slope=float2((b.x+b.w)-(a.x+a.w),(d.x+d.w)-(c.x+c.w))/(2*Pitch);
 slope=slope*rsqrt(1+dot(slope,slope)) + Wind.xy;
 float2 p=Coord/texel*Pitch;
 float2 flow=s.yz;
-float speed=length(flow);
-float footprint=max(length(ddx(p)),length(ddy(p)));
+float waterDepth=s.x;
+float2 pixelDx=ddx(p),pixelDy=ddy(p);
 #include "OpenWaterRipples.ush"
-slope+=ripple*(.48+min(speed,1.6))*smoothstep(.002,.14,s.x);
-return normalize(float3(-slope,1));
+return float4(normalize(float3(-slope-ripple,1)),lostVariance);

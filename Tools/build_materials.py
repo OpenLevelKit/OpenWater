@@ -27,7 +27,7 @@ def begin(name,d=host):
     global mat,pos
     mat=asset(d,name,u.Material,u.MaterialFactoryNew())
     if name in ("M_OpenWater","M_OpenWaterPortable","M_Offshore"):
-        mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_DEFAULT_LIT)
+        mat.set_editor_properties(dict(shading_model=u.MaterialShadingModel.MSM_DEFAULT_LIT,has_pixel_animation=True))
     m.delete_all_material_expressions(mat)
     pos=0
     print("OW_MAT",name)
@@ -186,6 +186,27 @@ def caustics():
                     texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR),
                 Strength=node("ScalarParameter",parameter_name="CausticStrength",default_value=0.))
 
+def interface(detail,depth,foam=None):
+    normal=custom("Ripple normal","return D.xyz;",D=detail)
+    link(normal,mp.MP_NORMAL)
+    refraction(normal,depth)
+    # The material roughness is the square root of the GGX width. Transfer
+    # a fraction of lost slope variance into the squared width.
+    rough=custom("Filtered microsurface",
+        "return sqrt(sqrt(.000019+.28*D.w))+.42*F;",1,D=detail,F=foam or constant(0))
+    link(rough,mp.MP_ROUGHNESS)
+
+def refraction(normal,depth):
+    # Match the same screen fraction at different resolutions. Single Layer
+    # Water also tests depth against the opaque geometry behind the surface.
+    mat.set_editor_property("refraction_method",u.RefractionMode.RM_PIXEL_NORMAL_OFFSET)
+    amount=node("ScalarParameter",parameter_name="RippleRefraction",default_value=.069)
+    offset=custom("Depth weighted refraction",
+        "float slopeFade=rsqrt(1+100*dot(N.xy,N.xy)); "
+        "return 1+saturate(Amount)*smoothstep(.016,.28,Depth)*slopeFade*(1920/max(Size.x,1));",
+        1,N=normal,Depth=depth,Amount=amount,Size=node("ViewSize"))
+    link(offset,mp.MP_REFRACTION)
+
 def finish_water(scatter,absorb,transmission):
     # Build the inputs first. The editor compiles intermediate graphs and
     # rejects an empty Single Layer Water output even under Default Lit.
@@ -209,7 +230,9 @@ def portable():
         Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0),
         WindHeight=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0))
     link(state,mp.MP_OPACITY_MASK,output="A")
-    link(custom("Ripple normal","return D.xyz;",D=detail),mp.MP_NORMAL)
+    normal=custom("Ripple normal","return D.xyz;",D=detail)
+    link(normal,mp.MP_NORMAL)
+    refraction(normal,custom("Water depth","return .5*S.r;",1,S=state))
     link(custom("Foam tint","return D.w*float3(.34,.408,.423);",D=detail),mp.MP_BASE_COLOR)
     link(custom("Surface opacity","return .022+.71*D.w;",1,D=detail),mp.MP_OPACITY)
     link(custom("Surface roughness","return .085+.39*D.w;",1,D=detail),mp.MP_ROUGHNESS)
@@ -234,13 +257,13 @@ def water():
     link(lift,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
     code=shader("WaterNormal")
-    link(custom("Flow-driven wave slopes",code,Wind=wind,**params),mp.MP_NORMAL)
+    detail=custom("Flow-driven wave slopes",code,4,Wind=wind,**params)
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     code=shader("Foam")
     foam=custom("Advected whitewater",code,1,S=state,History=history,Coord=uv,Pitch=pitch,Clock=clock)
     link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)
     link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
-    link(custom("Microsurface","return .066+.42*F;",1,F=foam),mp.MP_ROUGHNESS)
+    interface(detail,custom("Water depth","return S.x;",1,S=state),foam)
     link(constant(0.255),mp.MP_SPECULAR)
     color=node("VectorParameter",parameter_name="ColorScaleBehindWater",default_value=u.LinearColor(1,1,1,1))
     axis=node("VectorParameter",parameter_name="DomainX",default_value=u.LinearColor(1,0,0,1))
@@ -348,11 +371,7 @@ float2 uv=P.xy/float2(2400,1800)+.5;
 float depth=Texture2DSampleLevel(Field,FieldSampler,saturate(uv),0).r;
 return smoothstep(.004,.105,depth);
 """,1,P=p,Field=field)
-    wet=custom("Draining beach","""
-float2 uv=P.xy/float2(2400,1800)+.5;
-float4 H=Texture2DSampleLevel(History,HistorySampler,uv,0);
-return smoothstep(.03,.98,H.g);
-""",1,P=p,History=history)
+    wet=custom("Draining beach",shader("WetSand"),1,P=p,History=history,N=normal)
     link(custom("Damp grain","""
 float3 base=lerp(D,B,.18)*float3(1.58,1.43,1.28);
 return base*lerp(1,.42,W);
@@ -425,9 +444,9 @@ def offshore():
     link(custom("Wave height in cm","return float3(0,0,100*(S.z+Wind.z));",S=swell,Wind=wind),mp.MP_WORLD_POSITION_OFFSET)
     footprint=custom("Pixel span","float2 p=UV*float2(24,18); return max(length(ddx(p)),length(ddy(p)));",1,UV=params["Coord"])
     detail=custom("Filtered swell",code,Footprint=footprint,**params)
-    link(custom("Offshore normals","return normalize(float3(-S.xy-Wind.xy,1));",S=detail,Wind=wind),mp.MP_NORMAL)
+    surface=custom("Offshore normals",shader("OffshoreNormal"),4,S=detail,Wind=wind,**params)
+    interface(surface,constant(2))
     link(constant(.018),mp.MP_OPACITY)
-    link(constant(.078),mp.MP_ROUGHNESS)
     link(constant(.255),mp.MP_SPECULAR)
     link(constant((0.,0.,0.)),mp.MP_BASE_COLOR)
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))

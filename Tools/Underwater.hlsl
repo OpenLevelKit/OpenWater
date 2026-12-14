@@ -76,12 +76,16 @@ if (exitSurface)
     float4 north=Texture2DSampleLevel(Field,FieldSampler,sampleUV+float2(0,texel.y),0);
     float2 slope=float2(east.x+east.w-west.x-west.w,north.x+north.w-south.x-south.w)/max(2*Pitch,.001);
     float2 p=Pitch*sampleUV/texel;
-    slope+=waves.Sample(Field,FieldSampler,sampleUV,Pitch,Clock,WindHeight).xy;
-    slope+=.052*sin(p*14.6+p.yx*3.2+Clock*float2(4,-6))+
-        .034*cos(p*36.1-p.yx*9.8+Clock*float2(-7,10));
-    // The view from just below a crest magnifies centimetre-scale ripples.
-    float2 fine=p*float2(120,158)+sin(p.yx*31+Clock*2.7);
-    slope+=.024*(1-smoothstep(.12,.58,path))*sin(fine+fine.yx*.63-Clock*float2(32,39));
+    slope=slope*rsqrt(1+dot(slope,slope))+waves.Sample(Field,FieldSampler,sampleUV,Pitch,Clock,WindHeight).xy;
+    float4 cell=Texture2DSampleLevel(Field,FieldSampler,sampleUV,0);
+    float2 flow=cell.yz;
+    float waterDepth=cell.x;
+    // Derivatives inside the hit branch are unreliable at the silhouette.
+    // Use the projected cone of the ray to filter the same waves from below.
+    float footprint=max(.0002,path*2*ResolvedView.ViewSizeAndInvSize.z/max(.16,abs(dir.z)));
+    float2 pixelDx=float2(footprint,0),pixelDy=pixelDx.yx;
+    #include "OpenWaterRipples.ush"
+    slope+=ripple;
     float3 normal=normalize(float3(-slope,1));
     float mu=saturate(dot(normal,dir));
     float window=smoothstep(.624,.695,mu);
@@ -90,7 +94,7 @@ if (exitSurface)
     // in-scattering when the reflected point lies outside the viewport.
     float3 normalWS=float3(normal.x*Axis.xy+normal.y*float2(-Axis.y,Axis.x),normal.z);
     float3 bounce=reflect(ray,normalWS);
-    float h=Texture2DSampleLevel(Field,FieldSampler,sampleUV,0).x;
+    float h=waterDepth;
     float lengthToBed=min(12.,h/max(.06,-bounce.z));
     float nearDistance=ResolvedView.NearPlane*.01/max(.001,dot(ray,ResolvedView.ViewForward));
     float3 receiver=ray*(path+nearDistance)+bounce*lengthToBed;

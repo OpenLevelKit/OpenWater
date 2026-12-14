@@ -1,0 +1,41 @@
+# Keeping the solver grid out of reflections
+
+## Reproduce the waterline
+
+Use WaterLab on Windows with UE 5.9, a D3D12 SM6 GPU and FFmpeg. This view uses the moving wave preset with the camera at zero centimetres above mean level.
+
+```powershell
+./Tools/creek.ps1 Capture -Scene Shore -Underwater -Frame 343 -SkipBuild
+python Tools/check_ripples.py
+```
+
+Open `build/Shore/Dive/Eye0/Frame343/Lumen.png` at 100%. Watch the reflected sky to the right of the near rock. Look for repeating diamonds, bright steps in the reflection and an unnaturally straight underwater silhouette. Repeat at frame 250 and play the waterline reel to check a different part of the wave. The numerical gate is specific to frame 343.
+
+## What was happening
+
+We reproduced a diagonal quilt across the reflection with wind displacement disabled and again with the underwater post-process disabled. Disabling reflections hid the pattern. Keeping reflections and removing just the old fine ripple slopes also removed it. The coarse solver was identical in these controls. A few regular waves with a common phase distortion remained conspicuous when the camera filtered the other frequencies. The submerged rock also remained perfectly sharp because the material had no refraction input.
+
+## Surface treatment
+
+- The [shared slope calculation](../Plugins/OpenWater/Shaders/OpenWaterRipples.ush) distributes 48 gravity-capillary waves across six octaves. Each octave has a different curvature and eight directions. The angular frequency obeys ω² = 9.81 k + 0.000073 k³, with wave number k in radians per metre. A separate pair of windows carries fine eddies with the local current.
+- Each wave is filtered using the pixel extent in its direction. Variance removed from the normals increases the material roughness. This is an approximation inspired by [Bruneton, Neyret and Holzschuch on ocean lighting](https://onlinelibrary.wiley.com/doi/full/10.1111/j.1467-8659.2009.01618.x). A steep view can preserve short waves along the image plane while filtering similar waves running into the distance.
+- The [surface](../Tools/WaterNormal.hlsl), [offshore continuation](../Tools/OffshoreNormal.hlsl), [underwater crossings](../Tools/Underwater.hlsl) and [projected sunlight](../Plugins/OpenWater/Shaders/OpenWaterLight.usf) use the same spectrum with different footprints. A [smaller expression](../Tools/PortableWater.hlsl) uses 12 waves and the CPU mesh.
+- [Pixel normal offset](https://dev.epicgames.com/documentation/en-us/unreal-engine/refraction-using-pixel-normal-offset-in-unreal-engine) bends the scene behind the surface. `RippleRefraction` defaults to 0.069. Set it to zero in a material instance to disable the offset. Shallow water and steep slopes limit the displacement. Screen edges, occlusion and translucent objects remain constraints of the screen-space approximation.
+- [Damp sand](../Tools/WetSand.hlsl) integrates a small neighborhood of the wetness history. Water only fractions of a centimetre deep leaves a partial mark. These changes do not feed back into the conserved state.
+
+WaterLab uses [Temporal Super Resolution](https://dev.epicgames.com/documentation/unreal-engine/temporal-super-resolution-in-unreal-engine) on desktop. The surface materials flag pixel animation so Unreal can treat highlights that move independently of geometry. The [sample host](../Config/DefaultEngine.ini) enables Single Layer Water reflection denoising, the depth prepass and filtered virtual shadow maps. Rebuilding the shader permutations can take time after changing the settings. The plugin leaves the renderer configuration of other projects alone.
+
+## Regression
+
+[The image test](../Tools/check_ripples.py) takes three adjacent 256 × 192 crops from a native 1920 × 1080 PNG. It subtracts two Gaussian-filtered luminance images to isolate ripple detail. It measures how well the interior of each patch matches itself at nonzero shifts larger than 16 pixels. A repeated lattice gives a high normalized correlation. A perfectly flat surface has little contrast.
+
+On a Windows test system with D3D12 SM6, UE 5.9.0 build 61469031 and the same 384 × 288 solver, the fixed view gave these results.
+
+| Waterline at frame 343 | Mean peak correlation | RMS contrast in 8-bit levels |
+| --- | ---: | ---: |
+| Original surface and TAA | 0.459 | 3.041 |
+| Reflections on, fine ripples removed | 0.096 | 1.515 |
+| Revised surface and TSR | 0.276 | 2.123 |
+| Acceptance range | ≤ 0.38 | 1.95–6.00 |
+
+These are local measurements of repetition and retained contrast. They cannot determine whether a moving scene looks realistic. The [appearance suite](Automation.md#regression-suites) also checks the response to reflections, sunlight, optical changes and pressure or wave impulses. Keep corresponding shots and GPU profiles together.

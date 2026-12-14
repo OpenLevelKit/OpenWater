@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import math
+import random
 from pathlib import Path
 import sys
 import tempfile
@@ -17,6 +18,7 @@ from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_portable import check as check_portable
 from check_render import check_deck, check_water
+from check_ripples import check as check_ripples, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from profile import combine, compare, profile
@@ -64,6 +66,18 @@ class CaptureTests(unittest.TestCase):
                 check_film(shot(broken))
         with self.assertRaises(ValueError):
             shot(data[:-1])
+
+    def test_ripple_contrast_and_repetition(self):
+        flat = [bytes([128] * 256)] * 192
+        grid = [bytes(128 + round(3 * math.cos(.35*x-.27*y) + 3 * math.sin(.29*x+.43*y))
+                      for x in range(256)) for y in range(192)]
+        rng = random.Random(241)
+        varied = [bytes(128 + rng.randrange(-5,6) for _ in range(256)) for _ in range(192)]
+        with self.assertRaisesRegex(ValueError, "contrast"):
+            check_ripples([ripple_stats(flat,0)])
+        with self.assertRaisesRegex(ValueError, "Repeated"):
+            check_ripples([ripple_stats(grid,0)])
+        self.assertLess(check_ripples([ripple_stats(varied,0)])["correlation"], .15)
 
     def test_missing_water(self):
         sand = bytes([150, 118, 78]) * 100
