@@ -26,7 +26,7 @@ def plan(suites, skip_build=False):
     creek = ps + ["Tools/creek.ps1"]
     python = [sys.executable]
 
-    def cove_capture(view, frames, mode, height=1080):
+    def capture_frames(view, frames, mode, height=1080):
         host="-Packaged" if mode=="Packaged" else "-SkipBuild"
         capture=f"./Tools/creek.ps1 Reel {view} {host} -SampleFrames {frames}"
         if mode and mode!="Packaged":
@@ -50,7 +50,7 @@ def plan(suites, skip_build=False):
             raise ValueError(f"Unknown opening renderer {mode}")
         if height!=1080:
             check+=["--height",str(height)]
-        yield name+"-frames", cove_capture("-Underwater",frames,mode,height)
+        yield name+"-frames", capture_frames("-Underwater",frames,mode,height)
         yield name+"-ledge", check
         if descent:
             yield name+"-descent", python+["Tools/check_ripples.py","--descent"]+source
@@ -58,11 +58,18 @@ def plan(suites, skip_build=False):
     def sunset_reel(name, mode=""):
         frames=",".join(map(str,(*CREST_FRAMES,*SUNSET_FRAMES)))
         source=[f"build/Shore/{mode}/Breakers/Samples"] if mode else []
-        yield name+"-frames", cove_capture("-Scene Shore -Breakers",frames,mode)
+        yield name+"-frames", capture_frames("-Scene Shore -Breakers",frames,mode)
         yield name+"-crest", python+["Tools/check_ripples.py","--crest"]+source
         yield name+"-ripples", python+["Tools/check_ripples.py","--sunset"]+source
 
-    def cove_controls(name, mode):
+    def creek_reel(name, mode=""):
+        frames = f"({CREEK_FRAMES.start}..{CREEK_FRAMES[-1]})"
+        source = [f"build/Creek/{mode}/Samples"] if mode else []
+        yield name+"-frames", capture_frames("-Scene Creek",frames,mode)
+        yield name+"-stone", python+["Tools/check_ripples.py","--creek"]+source
+
+    def motion_controls(name, mode):
+        yield from creek_reel(name+"-creek",mode)
         yield from opening(name+"-opening",mode=mode,descent=True)
         yield from sunset_reel(name+"-sunset",mode)
 
@@ -110,7 +117,7 @@ def plan(suites, skip_build=False):
         vk = suite == "vulkan"
         if vk:
             yield "vulkan-sm6", lab + ["Test", "-Vulkan", "-SkipBuild"]
-            yield from cove_controls("vulkan","Vulkan")
+            yield from motion_controls("vulkan","Vulkan")
         for scene in ("Survey",) if vk else SCENES:
             name = f"{suite}-{scene.lower()}"
             for mode in ("Compare", "Effects"):
@@ -121,10 +128,7 @@ def plan(suites, skip_build=False):
     falls = f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})"
     if "appearance" in suites:
         yield "comparison-clips", python + ["Tools/gallery.py","--check-pairs"]
-        creek_frames = f"({CREEK_FRAMES.start}..{CREEK_FRAMES[-1]})"
-        yield "creek-frames", ps[:-1]+["-Command",
-                f"./Tools/creek.ps1 Reel -Scene Creek -SkipBuild -SampleFrames {creek_frames}"]
-        yield "creek-stone", python+["Tools/check_ripples.py","--creek"]
+        yield from creek_reel("creek")
         yield "falls-frames", ps[:-1]+["-Command",
                 f"./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames {falls}"]
         yield "falls-foam", python+["Tools/check_falls.py","--foam-motion","build/Falls/Samples"]
@@ -202,7 +206,7 @@ def plan(suites, skip_build=False):
     if "rays" in suites:
         yield "dxr-tests", lab + ["Test", "-RayTracing", "-SkipBuild"]
         yield "dxr-mcp", lab + ["MCP", "-RayTracing", "-SkipBuild"]
-        yield from cove_controls("dxr","RayTracing")
+        yield from motion_controls("dxr","RayTracing")
         still = creek + ["Capture", "-Scene", "Shore", "-SkipBuild"]
         path = ["-PathSamples", "96"]
         for title, shot in RAY_CAMERAS.items():
@@ -222,7 +226,7 @@ def plan(suites, skip_build=False):
         yield "cooked-daylight", python + ["Tools/check_render.py", "--packaged"]
         for case in ("tank","outlet"):
             yield "cooked-"+case, python + [f"Tools/check_{case}.py", "--packaged"]
-        yield from cove_controls("cooked","Packaged")
+        yield from motion_controls("cooked","Packaged")
 
 
 def run(steps, folder):

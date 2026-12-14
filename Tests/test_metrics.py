@@ -318,10 +318,12 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(commands["cooked-daylight"][1:],["Tools/check_render.py","--packaged"])
         self.assertLess(list(commands).index("cooked"),list(commands).index("cooked-daylight"))
 
-    def test_cove_sequences_match_the_desktop_control(self):
+    def test_motion_sequences_match_the_desktop_control(self):
         commands = dict(plan([*SUITES,"rays"]))
         for prefix,mode in (("dxr","RayTracing"),("vulkan","Vulkan"),("cooked","Packaged")):
-            for scene,folder,checks in (("opening","Dive",("ledge","descent")),("sunset","Breakers",("crest","ripples"))):
+            for scene,folder,checks in (("opening","Shore/{}/Dive",("ledge","descent")),
+                                        ("sunset","Shore/{}/Breakers",("crest","ripples")),
+                                        ("creek","Creek/{}",("stone",))):
                 job=f"{prefix}-{scene}-frames"
                 capture=commands[job][-1]
                 base=commands[f"{scene}-frames"][-1]
@@ -331,7 +333,7 @@ class ValidationTests(unittest.TestCase):
                     self.assertLess(list(commands).index("cooked"),list(commands).index(job))
                 for step in checks:
                     self.assertEqual(commands[f"{prefix}-{scene}-{step}"],
-                                     commands[f"{scene}-{step}"]+[f"build/Shore/{mode}/{folder}/Samples"])
+                                     commands[f"{scene}-{step}"]+[f"build/{folder.format(mode)}/Samples"])
 
     def test_dxr_is_optional(self):
         self.assertNotIn("dxr-tests",dict(plan(SUITES)))
