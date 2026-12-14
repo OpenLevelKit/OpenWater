@@ -1,5 +1,6 @@
 #include "OpenWaterGrid.h"
 #include "OpenWaterFoam.h"
+#include "OpenWaterDischarge.h"
 #include "OpenWaterOutlet.h"
 #include "OpenWaterCheckpoint.h"
 #include "OpenWaterBuoyancy.h"
@@ -1001,6 +1002,49 @@ static void wakeFoam()
     check(foam[band]<.06f,"foam clears after the boat leaves");
 }
 
+static void discharge()
+{
+    constexpr double pi=3.141592653589793;
+    check(std::abs(Discharge::Disk{0,0,1}.Coverage(0,0)-pi/4)<1.e-12,"quarter disk");
+    check(std::abs(Discharge::Disk{.5,.5,.4}.Coverage(0,0)-.16*pi)<1.e-12,"cell contains disk");
+    check(Discharge::Disk{1,1,1}.Coverage(2,1)==0,"tangent cell stays untouched");
+    for (int n : {32,65,96,288,512})
+    {
+        Grid g;
+        g.Reset(Scene::Lake,n);
+        for (const auto& p : {std::pair{.5f,.5f},std::pair{.945f,.5f},std::pair{.123f,.654f},
+                              std::pair{0.f,0.f},std::pair{1.f,.5f}})
+        {
+            for (const double q : {1.755556,-.31,0.})
+            {
+                check(PaintDischarge(g,p.first,p.second,1.2f,q),"valid discharge");
+                double total=0;
+                for (float r : g.rates) total+=r;
+                check(std::abs(total*g.dx*g.dx-q)<1.e-7,"discharge matches across widths and clipped edges");
+            }
+        }
+        const double flow=.01*double(g.dx)*g.dx;
+        check(PaintDischarge(g,.5f,.5f,g.dx*.01f,flow),"narrow source");
+        const double start=g.Volume();
+        g.Advance(.01);
+        check(std::abs(g.added-.01*flow)<1.e-9 && std::abs(g.Volume()-start-g.added)<1.e-5,
+              "subcell supply and volume");
+        const auto prior=g.rates;
+        const float bad=std::numeric_limits<float>::quiet_NaN();
+        check(!PaintDischarge(g,.4f,.5f,.7f,30.) &&
+              !PaintDischarge(g,.5f,.5f,0,1.) && !PaintDischarge(g,.5f,.5f,bad,1.) &&
+              !PaintDischarge(g,-.01f,.5f,1,0.) && !PaintDischarge(g,.5f,1.2f,1,0.) &&
+              !PaintDischarge(g,.5f,.5f,1,bad) && g.rates==prior,"invalid source is atomic");
+        check(PaintDischarge(g,.21f,.5f,.3f,0.) && g.rates==prior,"clearing a disjoint disk leaves other rates");
+    }
+    Grid dry;
+    dry.Reset(Scene::Custom,64);
+    check(PaintDischarge(dry,.6f,.3f,1.2f,-.15),"dry drain request");
+    dry.Advance(.05);
+    check(dry.Volume()==0 && dry.removed==0,"dry drain cannot borrow");
+    std::puts("discharge: clipped circles, subcell edits and total supply passed");
+}
+
 static void foamBench(Scene scene,int width)
 {
     using Clock=std::chrono::steady_clock;
@@ -1077,6 +1121,7 @@ int main(int argc, char** argv)
         for (int n : {32,65,96}) containerMotion(n);
         spill(1.8);
         spill(1.5);
+        discharge();
         portableFoam();
         wakeFoam();
         surfaceTraces();

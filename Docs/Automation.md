@@ -95,6 +95,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | SetBreakingWaves | Set enabled to launch water from [breaking crests](Breakers.md). Use drawSpray to control display on resident surfaces. Disabling launches keeps water in flight until contact |
 | SetWaveMaker | Supply peakAcceleration in [0,8] m/s², periodSeconds in [0.5,30], bandMetres from two cells to half the grid width, and phaseLag in [−2π,2π] radians across Y. Zero acceleration stops the forcing |
 | PaintFlow | Set u,v,radius and metresPerSecond for a temporary source or drain |
+| SetWaterDischarge | Supply u, v, radiusMetres and litresPerSecond for a [fixed total flow](Numerics.md#total-discharge-across-grid-sizes). Negative drains, zero clears. Intersected cells are overwritten |
 | SetWaterPreview | Set useGPU and linear red, green, blue in [0,1] |
 | BakeWaterTerrain | Supply spacing, level and optional halfRange in local metres |
 | BakeWaterLayer | Supply spacing, level, bottomMetres, topMetres and ignoredActors |

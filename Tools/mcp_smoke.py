@@ -217,6 +217,20 @@ assert water("SetWaveMaker",id=key,peakAcceleration=0)["waveAcceleration"]==0
 water("PaintFlow",id=key,u=0.2,v=0.5,radius=0.05,metresPerSecond=0.1)
 result = water("ControlWater",id=key,action="step",seconds=0.05)
 assert result["stats"]["addedLitres"] > 0
+# One physical brush on both grids. Edit after the resident upload too.
+for width in (64,96):
+    water("ConfigureWater",id=key,scenario="lake",width=width)
+    water("SetWaterDischarge",id=key,u=.35,v=.51,radiusMetres=.4,litresPerSecond=100)
+    fill=water("ControlWater",id=key,action="step",seconds=.05)["stats"]
+    assert abs(fill["addedLitres"]-5)<.001
+    water("ControlWater",id=key,action="resident")
+    water("SetWaterDischarge",id=key,u=.35,v=.51,radiusMetres=.4,litresPerSecond=-75)
+    water("ControlWater",id=key,action="gpu_step",seconds=.04)
+    drain=water("ControlWater",id=key,action="sync")["stats"]
+    assert abs(drain["addedLitres"]-5)<.002 and abs(drain["removedLitres"]-3)<.002
+    assert abs(drain["errorLitres"])<.1
+    water("ControlWater",id=key,action="diagnostic")
+    print("discharge",width,fill["addedLitres"],drain["removedLitres"],flush=True)
 water("ConfigureWater",id=key,scenario="drain",width=64)
 preference = water("SetUnderwaterView",id=key,enabled=True)
 assert preference["underwaterEnabled"] and not preference["underwaterActive"]

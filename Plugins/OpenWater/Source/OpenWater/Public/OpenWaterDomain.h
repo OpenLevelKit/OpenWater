@@ -353,6 +353,11 @@ public:
     /** Set a disk source in normalized XY. Negative metres per second drain the disk. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetFlow(float U, float V, float Radius, float MetresPerSecond);
+    /** Overwrite a disk with a total signed flow in L/s. UV is normalized.
+     *  Radius is in metres. Negative drains, zero clears intersected cells.
+     *  Fails without changes if any depth rate would exceed 2 m/s. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater")
+    bool SetWaterDischarge(float U, float V, float RadiusMetres, float LitresPerSecond);
     /** Apply a one-way outlet for one interval. By default neither clock advances.
      *  The sill uses local Z in the sending domain. Both domains must be CPU or both resident.
      *  For resident pairs only, 1..16 AdvanceSlices interleave transfer and solver steps on both
@@ -386,6 +391,7 @@ private:
     OpenWater::PortableFoam FoamHistory;
     TSharedPtr<struct FWaterGPUJob,ESPMode::ThreadSafe> Pending;
     bool CollectPendingBatch();
+    void CommitFlowEdit();
     friend class UOpenWaterBuoyancyComponent;
     int32 ProbeCell(float U,float V) const;
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> QueueWaterProbes(const TArray<FVector2D>& Points);

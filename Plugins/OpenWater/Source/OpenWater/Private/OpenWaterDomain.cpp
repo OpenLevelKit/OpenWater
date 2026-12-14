@@ -1,4 +1,5 @@
 #include "OpenWaterDomain.h"
+#include "OpenWaterDischarge.h"
 #include "OpenWaterBuoyancyComponent.h"
 #include "OpenWaterGPU.h"
 #include "PixelFormat.h"
@@ -671,17 +672,28 @@ bool AOpenWaterDomain::SetFlow(float U, float V, float Radius, float MetresPerSe
             Applied = true;
         }
     }
-    if (Applied) Pending.Reset();
-    if (Applied && Resident) Resident->bDirty=true;
+    if (Applied) CommitFlowEdit();
     return Applied;
+}
+
+bool AOpenWaterDomain::SetWaterDischarge(float U,float V,float RadiusMetres,float LitresPerSecond)
+{
+    if (!OpenWater::PaintDischarge(Grid,U,V,RadiusMetres,.001*LitresPerSecond)) return false;
+    CommitFlowEdit();
+    return true;
 }
 
 void AOpenWaterDomain::RestoreFlowRates(const std::vector<float>& Rates)
 {
     if (Rates.size()!=Grid.rates.size()) return;
     for (float Rate : Rates) if (!(FMath::Abs(Rate)<=2.f)) return;
-    Pending.Reset();
     Grid.rates=Rates;
+    CommitFlowEdit();
+}
+
+void AOpenWaterDomain::CommitFlowEdit()
+{
+    Pending.Reset();
     if (Resident) Resident->bDirty=true;
 }
 

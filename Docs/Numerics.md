@@ -14,6 +14,16 @@ The mass residual is current volume + drained − initial − added. We compute 
 
 The formulation draws on [Audusse et al., hydrostatic reconstruction](https://www.math.ntnu.no/conservation/2003/044.html) and the dry-bed analytical solution described by [Delestre et al., SWASHES](https://arxiv.org/abs/1110.0288). The numerical and shader code was written for this project.
 
+## Total discharge across grid sizes
+
+Choose `SetWaterDischarge` for a pump with a known total rate. It takes a normalized center, a radius in metres and a signed rate in litres per second. Positive values add water, negative values request withdrawal and zero clears the cells touched by that disk. A later stroke replaces all rates in intersected cells, including rates from other sources. It cannot remove water that is absent. For an outlet controlled by water level, see [connected grids](#connected-grids).
+
+[The brush](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterDischarge.h) intersects each square with a disk in physical space. For boundary cells, reflect into the first quadrant of a unit disk and integrate the smaller of y and √(1 − x²) across x. Subtract the signed areas at four cell corners. Fully covered cells receive a weight of one. Tangent and disjoint cells keep their existing rates. Normalize over the part of the disk inside the grid.
+
+For overlap fractions wᵢ, cell area A and signed Q in m³/s, the painted vertical rate in cell i is Qwᵢ / (A Σwⱼ). Check the maximum absolute rate against 2 m/s before writing any cells. A clipped disk near a corner may need a larger radius. Once painted, the existing CPU and GPU solvers consume the same rates. Edits to a resident field update its inputs without reading back all cells. Checkpoints already include the resulting rate grid.
+
+The standalone tests cover widths 32, 65, 96, 288 and 512, a subcell jet, a clipped disk, an empty drain, atomic rejection and independent clearing. [Fern Falls](Falls.md) uses a fixed discharge at both the lip and outlet. The older `SetFlow` is still useful for a depth rate such as rainfall. Its brush uses a normalized radius and selects cell centers, so its total volume per second changes with grid spacing and location.
+
 ## Connected grids
 
 An [outlet](Outlets.md#discharge-and-conservation) withdraws according to the head above a lip and deposits the measured volume on a second grid. Cell areas may differ. Include the receiver's outlet reserve in stored volume once. Compare combined volume before and after when the connection is the only source. This test catches a withdrawal and a deposit that agree in the ledgers even if rounding loses the incoming water in the cells.

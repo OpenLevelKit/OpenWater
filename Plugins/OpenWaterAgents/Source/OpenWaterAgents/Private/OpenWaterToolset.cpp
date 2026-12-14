@@ -540,6 +540,14 @@ FWaterReport UOpenWaterToolset::PaintFlow(const FString& Id,float U,float V,floa
     return Report(Actor,U,V);
 }
 
+FWaterReport UOpenWaterToolset::SetWaterDischarge(const FString& Id,float U,float V,float RadiusMetres,float LitresPerSecond)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->SetWaterDischarge(U,V,RadiusMetres,LitresPerSecond))
+        return Failure(TEXT("Check Id, UV, positive radius in metres and finite L/s. Widen the disk if a depth rate exceeds 2 m/s."));
+    return Report(Actor,U,V);
+}
+
 FWaterReport UOpenWaterToolset::SetWaterPreview(const FString& Id,bool UseGPU,float Red,float Green,float Blue)
 {
     auto* Actor=FindWater(Id);
@@ -626,6 +634,13 @@ bool FWaterToolTest::RunTest(const FString&)
     TestFalse(TEXT("Reject wrong size"),Actor->LoadTerrain(64,0.1f,0.5f,Bed));
     TestTrue(TEXT("Custom terrain"),Actor->LoadTerrain(32,0.1f,0.5f,Bed));
     TestTrue(TEXT("Custom litres"),FMath::Abs(Actor->GetWaterStats().Litres-1920)<0.01);
+    TestTrue(TEXT("Paint 20 L/s"),T::SetWaterDischarge(R.Id,.5f,.5f,.26f,20).Error.IsEmpty());
+    TestFalse(TEXT("Reject excess flow"),T::SetWaterDischarge(R.Id,.5f,.5f,.26f,-2000).Error.IsEmpty());
+    TestTrue(TEXT("Source intact after rejection"),
+        FMath::Abs(T::ControlWater(R.Id,TEXT("step"),.05f).Stats.AddedLitres-1)<.001);
+    TestTrue(TEXT("Clear total flow"),T::SetWaterDischarge(R.Id,.5f,.5f,.26f,0).Error.IsEmpty());
+    TestTrue(TEXT("Stopped source"),
+        FMath::Abs(T::ControlWater(R.Id,TEXT("step"),.05f).Stats.AddedLitres-1)<.001);
     Actor->ResetWater();
     TestTrue(TEXT("Custom reset"),Actor->SampleWater(0,0).X==0.25);
     FActorSpawnParameters Params;

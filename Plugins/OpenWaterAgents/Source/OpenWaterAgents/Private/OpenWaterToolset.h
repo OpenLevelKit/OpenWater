@@ -229,6 +229,11 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport PaintFlow(const FString& Id, float U, float V, float Radius, float MetresPerSecond);
 
+    /** Paint total flow in litres/s over a disk in metres. Normalized UV. Negative drains,
+     *  zero clears. Rejects edits above 2 m/s in any cell. Overwrites intersected cells. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWaterDischarge(const FString& Id, float U, float V, float RadiusMetres, float LitresPerSecond);
+
     /** Drain from Id into ReceiverId for one interval on two CPU or two resident fields.
      *  Leave AdvanceSlices at 0 for transfer only. Set 1..16 to step both resident solvers in equal slices.
      *  Use paused actors for manual stepping. Zero coefficient closes the valve in this mode.
