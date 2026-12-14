@@ -21,6 +21,7 @@ from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
 from check_portable import check as check_portable
+from check_rays import compare as ray_compare, film_edge
 from check_render import check_deck, check_water, glints
 from check_ripples import SUNSET_FRAMES, check as check_ripples, check_sunset, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -45,6 +46,16 @@ class ValidationTests(unittest.TestCase):
         self.assertIn(",".join(map(str,SUNSET_FRAMES)), commands["sunset-frames"][-1])
         self.assertIn("--sunset", commands["sunset-ripples"])
 
+    def test_dxr_is_optional(self):
+        self.assertNotIn("dxr-tests",dict(plan(SUITES)))
+        optional = dict(plan(["rays"]))
+        self.assertIn("-RayTracing",optional["dxr-tests"])
+        self.assertIn("-RayTracing",optional["dxr-mcp"])
+        self.assertIn("-FlatControl",optional["dxr-flat"])
+        self.assertIn("-Underwater",optional["dxr-waterline-path"])
+        self.assertIn("-PathSamples",optional["dxr-beach-path"])
+        self.assertNotIn("-RayTracing",optional["dxr-beach-lumen"])
+
     def test_failed_job_stops_suite(self):
         steps = [("ok", [sys.executable, "-c", "print(5)"]),
                  ("failed", [sys.executable, "-c", "raise SystemExit(7)"]),
@@ -61,6 +72,31 @@ class ValidationTests(unittest.TestCase):
 
 
 class CaptureTests(unittest.TestCase):
+    def test_thin_film(self):
+        self.assertEqual(film_edge(bytes(range(64))*64),4)
+        with self.assertRaisesRegex(ValueError,"Hard transition"):
+            film_edge(bytes([130]*27+[150]*37)*64)
+
+    def test_path_tracing_controls(self):
+        def rgb(*pixel):
+            return bytes(pixel)*20
+        example = dict(water=rgb(10,90,120), offshore=rgb(20,90,105),
+                       bank=rgb(80,65,50), sky=rgb(150,170,220),
+                       foam=bytes([218]*6+[130]*54))
+        flat = dict(example, water=rgb(30,110,140), offshore=rgb(30,100,115))
+        old = dict(example, water=rgb(25,110,120), offshore=rgb(10,80,75))
+        self.assertEqual(ray_compare(example,flat,old)["bright_foam_fraction"],.1)
+        for bad in (example, dict(old,offshore=example["offshore"]),
+                    dict(flat,sky=rgb(0,0,0)), dict(flat,bank=rgb(0,0,0))):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ray_compare(example,bad,old)
+        with self.assertRaises(ValueError):
+            ray_compare(example,flat,example)
+        for bad in (dict(example,water=rgb(95,95,95)),
+                    dict(example,foam=rgb(190,190,190)), dict(example,foam=rgb(205,205,205))):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ray_compare(bad,flat,old)
+
     def test_float_drop(self):
         def trace():
             yield "WaterLab: Flotation mass=16.75516 litres=33.510322 points=1 gravity=9.8 resident=1"

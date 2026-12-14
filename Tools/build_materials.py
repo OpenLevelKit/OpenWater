@@ -240,6 +240,12 @@ def refraction(normal,depth):
         1,N=normal,Depth=depth,Amount=amount,Size=node("ViewSize"))
     link(offset,mp.MP_REFRACTION)
 
+def path_variant(normal,path):
+    switch=node("PathTracingQualitySwitch")
+    link(normal,switch,"Normal")
+    link(path,switch,"PathTraced")
+    return switch
+
 def finish_water(scatter,absorb,transmission,foam=None):
     # Build the inputs first. The editor compiles intermediate graphs and
     # rejects an empty Single Layer Water output even under Default Lit.
@@ -254,10 +260,7 @@ def finish_water(scatter,absorb,transmission,foam=None):
         base=inputs["ScatteringCoefficients"]
         gain=node("ScalarParameter",parameter_name="PathFoamScatter",default_value=.045)
         air=custom("Aerated water","return S+saturate(Gain)*F*F;",S=base,F=foam,Gain=gain)
-        switch=node("PathTracingQualitySwitch")
-        link(base,switch,"Normal")
-        link(air,switch,"PathTraced")
-        inputs["ScatteringCoefficients"]=switch
+        inputs["ScatteringCoefficients"]=path_variant(base,air)
     output=node("SingleLayerWaterMaterialOutput")
     for pin,source in inputs.items():
         link(source,output,pin)
@@ -307,7 +310,11 @@ def water():
     link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)
     link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
     interface(detail,custom("Water depth","return S.x;",1,S=state),foam)
-    link(constant(0.255),mp.MP_SPECULAR)
+    # Fade the path tracer's abrupt air-water boundary into wet sand over
+    # the last 5 mm. Keep the real-time water's interface unchanged.
+    specular=constant(.255)
+    film=custom("Shallow reflection","return F0*smoothstep(0,.005,S.x);",1,F0=specular,S=state)
+    link(path_variant(specular,film),mp.MP_SPECULAR)
     color=node("VectorParameter",parameter_name="ColorScaleBehindWater",default_value=u.LinearColor(1,1,1,1))
     axis=node("VectorParameter",parameter_name="DomainX",default_value=u.LinearColor(1,0,0,1))
     transmission=custom("Ripple focusing",shader("Caustic"),Base=color,S=state,Axis=axis,

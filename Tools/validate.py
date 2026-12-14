@@ -67,6 +67,19 @@ def plan(suites, skip_build=False):
         for name,mode in (("portable-creek", "-Portable"), ("mobile-creek", "-MobilePreview")):
             yield name, creek + ["Effects", mode, "-SkipBuild"]
             yield name+"-check", python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
+    if "rays" in suites:
+        yield "dxr-tests", lab + ["Test", "-RayTracing", "-SkipBuild"]
+        yield "dxr-mcp", lab + ["MCP", "-RayTracing", "-SkipBuild"]
+        still = creek + ["Capture", "-Scene", "Shore", "-SkipBuild"]
+        path = ["-PathSamples", "96"]
+        for title, camera in (("beach", []),("waterline", ["-Underwater"])):
+            view = still + ["-Frame", "343"] + camera
+            yield f"dxr-{title}-lumen", view
+            yield f"dxr-{title}-hardware", view + ["-RayTracing"]
+            yield f"dxr-{title}-path", view + path
+        yield "dxr-flat", still + ["-Frame", "343", "-FlatControl"] + path
+        yield "dxr-earlier", still + ["-Frame", "247"] + path
+        yield "dxr-images", python + ["Tools/check_rays.py"]
     if "distribution" in suites:
         yield "isolated", ps + ["Tools/verify_plugin.ps1"]
         yield "cooked", ps + ["Tools/standalone.ps1", "-SkipBuild"]
@@ -114,11 +127,14 @@ def run(steps, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", nargs="+", choices=(*SUITES, "all"), default=["portable"])
+    parser.add_argument("--suite", nargs="+", choices=(*SUITES, "rays", "all"), default=["portable"])
     parser.add_argument("--skip-build", action="store_true", help="Reuse current editor and game targets")
     parser.add_argument("--plan", action="store_true", help="Print the job list as JSON without running anything")
     args = parser.parse_args()
-    cases = SUITES if "all" in args.suite else args.suite
+    # Keep DXR optional on machines that can only run software Lumen.
+    cases = list(SUITES) if "all" in args.suite else args.suite
+    if "rays" in args.suite and "rays" not in cases:
+        cases.append("rays")
     steps = list(plan(cases, args.skip_build))
     if args.plan:
         print(json.dumps(dict(steps), indent=2))
