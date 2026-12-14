@@ -25,7 +25,7 @@ from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, la
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
-from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge
+from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
 from check_ripples import CROSSING_FRAMES, check_crossing
@@ -169,6 +169,7 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
         self.assertIn(",".join(map(str,LANDING_FRAMES)),commands["mobile-falls-frames"][-1])
         self.assertIn("--reel",commands["mobile-falls-contact"])
+        self.assertEqual(commands["mobile-film-control"],commands["mobile-film"]+["-Solver","FirstOrder"])
         self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["falls-frames"][-1])
         self.assertIn("--foam-motion",commands["falls-foam"])
         self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])
@@ -564,6 +565,19 @@ class CaptureTests(unittest.TestCase):
         for bad in (bytes([135])*4000, bytes([100,154])*2000, smooth[:-1]):
             with self.assertRaises(ValueError):
                 wet_edge(bad,80)
+
+    def test_sunset_wave_coverage(self):
+        def bank(top,bottom):
+            return bytes(round(top+(bottom-top)*y/127) for y in range(128) for x in range(80))
+        first = bank(176,110)
+        runup = bank(213,96)
+        result = wet_pair(first,runup,80)
+        self.assertGreater(result["reflection_gain"],20)
+        for bad in (first, bank(195,94),bank(238,124),bytes([98,168])*5120,runup[:-80]):
+            with self.assertRaises(ValueError):
+                wet_pair(first,bad,80)
+        with self.assertRaises(ValueError):
+            wet_pair(runup,first,80)
 
     def test_portable_coast(self):
         def frame():

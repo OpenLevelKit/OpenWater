@@ -26,22 +26,41 @@ def check(report):
         raise ValueError("Unexpected water colors")
 
 
-def wet_edge(pixels, width):
+def wet_edge(pixels, width, runup=False):
     """Count sharp transitions along the grazing sunset shoreline."""
     if width < 4 or len(pixels)%width or len(pixels)//width < 4:
         raise ValueError("Invalid shoreline crop")
     sharp = sum(max(abs(value-pixels[i+3]), abs(value-pixels[i+3*width])) >= 22
                 for i,value in enumerate(pixels[:-3*width]) if i%width < width-3)
     mean,contrast = statistics.mean(pixels),statistics.pstdev(pixels)
-    if sharp > .021*len(pixels) or not 10 <= contrast <= 30 or not 100 <= mean <= 170:
+    low,high,limit = (25,42,.012) if runup else (10,30,.021)
+    if sharp > limit*len(pixels) or not low <= contrast <= high or not 100 <= mean <= 170:
         raise ValueError(f"Missing wet sand or polygonal edge ({sharp} sharp samples, contrast {contrast:.2f})")
     return dict(sharp=sharp,mean=round(mean,2),contrast=round(contrast,2))
 
 
-def check_wet_edge(path):
-    require_native_frame(path)
-    pixels = luma(path,"crop=240:256:16:794,gblur=sigma=1.5:steps=3",240*256)
-    return wet_edge(pixels,240)
+def wet_pair(first, limited, width):
+    if len(first)!=len(limited):
+        raise ValueError("Expected matched shoreline crops")
+    report = dict(first_order=wet_edge(first,width),limited=wet_edge(limited,width,runup=True))
+    # The advancing sheet reflects the sky across the upper right of this
+    # patch. The sand closer to the camera must not brighten with it.
+    half = len(first)//width//2
+    def gain(ys,xs):
+        return statistics.mean(limited[y*width+x]-first[y*width+x] for y in ys for x in xs)
+    light = gain(range(half),range(width//2,width))
+    sand = gain(range(half,2*half),range(width//2))
+    if not 20<light<65 or not -30<sand<10:
+        raise ValueError(f"Missing or misplaced sunset run-up ({light:.2f} reflection, {sand:.2f} sand)")
+    return dict(**report,reflection_gain=round(light,2),sand_change=round(sand,2))
+
+
+def check_wet_edge(shore):
+    def crop(folder):
+        path = folder/"Samples"/"Frame0340.png"
+        require_native_frame(path)
+        return luma(path,"crop=240:256:16:794,gblur=sigma=1.5:steps=3",240*256)
+    return wet_pair(crop(shore/"FirstOrder"),crop(shore),240)
 
 
 def white_fraction(frame,rect,threshold):
@@ -106,7 +125,7 @@ def check_coast(mode):
     report["launch"]=check_launch(read_frame(base),read_frame(survey/"NoLoad"/"Base.png"))
     if mode=="MobilePreview":
         report["shallows"]=check_shallows(sample(base,966,788),sample(survey/"NoShallows"/"Base.png",966,788))
-        report["shoreline"]=check_wet_edge(shore/"Samples"/"Frame0340.png")
+        report["shoreline"]=check_wet_edge(shore)
     out=shore/"coast.json"
     out.write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     print("Portable coasts verified",out)

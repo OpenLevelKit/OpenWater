@@ -68,7 +68,7 @@ python Tools/validate.py --suite mobile --skip-build
 ./Tools/creek.ps1 Compare -SkipBuild
 ```
 
-The mobile suite runs seven Windows ES3.1 diagnostics. Both renderers then run four creek controls, a finite waterfall, three coast views, the shoreline and tidal motion tests, the unloaded launch and a separate float. The mobile preview also checks the sunset shoreline at frame 340 and switches off the light pattern for a second look at the launch. The comparison page in `build/Creek/compare.html` offers both CPU renders when their Clear.png files exist. Use [the image checker](../Tools/check_portable.py) on matching 1920 × 1080 views. It checks contrast, the position of a pulse and the relative colors and brightness of the liquids. For the coast it writes a second report under `build/Shore/<mode>/coast.json`. Use the indicated cameras and frame numbers.
+The mobile suite runs seven Windows ES3.1 diagnostics. Both renderers then run four creek controls, a finite waterfall, three coast views, the shoreline and tidal motion tests, the unloaded launch and a separate float. The mobile preview also checks both [solver settings](Shore.md#wave-detail-and-cost) on the sunset shoreline at frame 340 and switches off the light pattern for a second look at the launch. The comparison page in `build/Creek/compare.html` offers both CPU renders when their Clear.png files exist. Use [the image checker](../Tools/check_portable.py) on matching 1920 × 1080 views. It checks contrast, the position of a pulse and the relative colors and brightness of the liquids. For the coast it writes a second report under `build/Shore/<mode>/coast.json`. Use the indicated cameras and frame numbers.
 
 For a visual regression, save a snapshot after each successful mobile suite. Use `--mobile` for Windows ES3.1 or `--portable` for the CPU grid with D3D12. Use the same switch both times. Open the second folder's `index.html` to drag between runs at the same camera. This covers five scenes, including the waterfall at two seconds. The ES3.1 comparison adds the sunset frame. Retain the logs to check matching settings.
 
@@ -93,6 +93,15 @@ On Windows UE 5.9.0 build 61469031, desktop GPU, at 1920 × 1080, the D3D11 ES3.
 | Survey, sand correlation starting at (966,788) | 0.472 with straight wave fronts | 0.134 |
 | Survey, RMS contrast on the bed | 0.88 with light disabled | 3.42 |
 | Survey, share of bright pixels behind the launch | 0% without pressure | 24.45% |
+
+The sunset row above used first-order waves. To compare today's default beach with that control, run both captures, keeping the cut and lighting fixed.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Shore -MobilePreview -SampleFrames 340 -SkipBuild
+./Tools/creek.ps1 Reel -Scene Shore -MobilePreview -SampleFrames 340 -Solver FirstOrder -SkipBuild
+```
+
+With limited reconstruction a sheet of water enters more of this crop and reflects the sky. The [coast check](../Tools/check_portable.py) keeps the old limits for the first-order view and counts sharp edges in both. On the setup above the first-order patch had 570 sharp samples and contrast 18.80. The new default had 130 and 34.16. Its upper right quarter brightened by 41.54 luminance levels relative to first order. The nearer lower left quarter darkened by 13.21. The paired check rejects a change in both quadrants that looks like brighter exposure alone.
 
 Lighting changes alone can trigger a pattern. The beach test counts luminance jumps of at least 22 levels over three pixels after a light Gaussian blur. The wake test uses area-filtered 320 × 180 views. Pressure changed the RGB channels by a mean 27.91 levels behind the stern and 0.025 levels offshore. The hull pitched 3.29° at 3 s. Removing pressure left it level. The D3D12 CPU scene gave a 25.61% wake, also zero with pressure disabled.
 

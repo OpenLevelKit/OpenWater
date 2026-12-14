@@ -103,7 +103,9 @@ def plan(suites, skip_build=False):
                 yield "mobile-falls-frames", ps[:-1]+["-Command",
                         f"./Tools/creek.ps1 Reel -Scene Falls -MobilePreview -SkipBuild -SampleFrames {falls}"]
                 yield "mobile-falls-contact", python+["Tools/check_falls.py","--reel","build/Falls/MobilePreview/Samples"]
-                yield "mobile-film", creek + ["Reel",mode,"-Scene","Shore","-SkipBuild","-SampleFrames","340"]
+                sunset = creek + ["Reel",mode,"-Scene","Shore","-SkipBuild","-SampleFrames","340"]
+                yield "mobile-film", sunset
+                yield "mobile-film-control", sunset+["-Solver","FirstOrder"]
             yield name+"-coast-check", check + ["--coast"]
             yield name+"-profile", creek+["Profile",mode,"-Scene","Survey","-SkipBuild"]
     if "rays" in suites:
