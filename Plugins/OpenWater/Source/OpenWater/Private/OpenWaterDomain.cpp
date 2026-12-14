@@ -135,6 +135,8 @@ void AOpenWaterDomain::BindOptics(UMaterialInstanceDynamic* Instance) const
 {
     Instance->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Absorption);
     Instance->SetVectorParameterValue(TEXT("ScatteringCoefficients"),Scattering);
+    if (Instance!=PortableMID && Instance!=UnderwaterMID && Instance!=SideMID)
+        Instance->SetScalarParameterValue(TEXT("TankEdges"),bWaterSides ? 1.f : 0.f);
 }
 
 bool AOpenWaterDomain::SetWindWaves(float MaxHeightMetres)
@@ -450,13 +452,15 @@ bool AOpenWaterDomain::SetWaterPose(FVector WorldCm,double YawDegrees)
 {
     if (WorldCm.ContainsNaN() || !FMath::IsFinite(YawDegrees) ||
         !GetActorScale3D().Equals(FVector::OneVector)) return false;
+    const FQuat Previous=GetActorQuat();
     const FRotator Pose(0,FRotator::NormalizeAxis(YawDegrees),0);
     if (!SetActorLocationAndRotation(WorldCm,Pose,false,nullptr,ETeleportType::TeleportPhysics)) return false;
 
-    // The solver stays in local metres. Reproject the world light even
-    // on a paused domain, without moving the fluid or reading it back.
+    // The solver and projected light stay in local metres. Only a turn
+    // changes the local sun direction. Update paused views as well.
     if (UnderwaterMID || SubmergedDepth) UpdateViewTransform();
-    if (Resident && CausticField) Resident->Advance(Grid,0,0,GetWaterOutput());
+    if (Resident && CausticField && !GetActorQuat().Equals(Previous,1.e-8))
+        Resident->Advance(Grid,0,0,GetWaterOutput());
     return true;
 }
 

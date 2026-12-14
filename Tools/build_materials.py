@@ -229,6 +229,9 @@ def caustics():
 def refraction_strength():
     return node("ScalarParameter",parameter_name="RippleRefraction",default_value=.069)
 
+def tank_edges():
+    return node("ScalarParameter",parameter_name="TankEdges",default_value=0.)
+
 def interface(title,source,foam=None,**inputs):
     angle=custom("Grazing view",
         "return 1-smoothstep(.01,.13,abs(dot(Parameters.TangentToWorld[2],Eye)));",
@@ -244,6 +247,8 @@ def interface(title,source,foam=None,**inputs):
     mat.set_editor_property("refraction_method",u.RefractionMode.RM_2D_OFFSET)
     offset=custom("Bed projection",shader("Refraction"),2,Bend=(detail,"WaterBend"),
                   ToEye=node("CameraVectorWS"),Z=node("PixelDepth"),
+                  TankEdges=tank_edges() if source=="WaterNormal" else constant(0),
+                  Field=inputs["Field"],Coord=inputs["Coord"],Pitch=inputs["Pitch"],
                   Amount=refraction_strength(),Size=node("ViewSize"))
     link(offset,mp.MP_REFRACTION)
     # The material roughness is the square root of the GGX width. Transfer
@@ -547,7 +552,7 @@ def submerged():
         OriginLow=water_vector("DomainOriginLow",(0,0,0)),
         Absorb=water_vector("AbsorptionCoefficients",(.008,.0037,.0047)),
         Scatter=water_vector("ScatteringCoefficients",(.00028,.00082,.00072)),
-        Amount=refraction_strength(),Z=node("PixelDepth"),Surface=node("SceneDepth"),
+        TankEdges=tank_edges(),Amount=refraction_strength(),Z=node("PixelDepth"),Surface=node("SceneDepth"),
         WindHeight=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.),
         Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.),
         ToEye=node("CameraVectorWS"),UV=node("TextureCoordinate"),

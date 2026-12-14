@@ -68,7 +68,8 @@ bool visible=Z<=Surface+.1;
     float3 up=TransformWorldVectorToView(float3(0,0,1));
     float3 N=TransformWorldVectorToView(normal);
     float2 lens=float2(abs(ResolvedView.ViewToClip[0][0]),-abs(ResolvedView.ViewToClip[1][1]));
-    float2 shift=.5*lens*projection.BendRay(I,up,N,Surface,cell.x,Amount,lens,uv);
+    float column=TankEdges>0 ? projection.Column(cell.x,coord,float2(width,height),Pitch) : cell.x;
+    float2 shift=.5*lens*projection.BendRay(I,up,N,Surface,column,Amount,lens,uv);
     shift*=saturate((z0-Surface)/30);
 
     // Interpolate (u/w, v/w, 1/w) through the bend. Both the image and

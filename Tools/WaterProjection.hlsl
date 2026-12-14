@@ -1,6 +1,17 @@
 // Shared by the water surface and by opt-in submerged layers. All vectors
 // are in view space. SurfaceZ is clip W in cm. Depth is water depth in m.
 // Lens maps view slopes to screen coordinates. UV is viewport relative.
+// Near an exposed tank wall, the opaque sample behind a full-depth
+// projection can come from outside the water. Shorten only this ray,
+// approaching zero offset continuously at the shared edge vertices.
+float Column(float Depth,float2 Coord,float2 Cells,float Pitch)
+{
+    float2 edges=(min(Coord,1-Coord)*Cells-.5)*Pitch;
+    float wall=max(0,min(edges.x,edges.y));
+    float reach=1.35*Depth;
+    return Depth*wall*rsqrt(max(1.e-8,wall*wall+reach*reach));
+}
+
 float2 BendRay(float3 I,float3 Up,float3 N,float SurfaceZ,float Depth,float Amount,
                float2 Lens,float2 UV)
 {

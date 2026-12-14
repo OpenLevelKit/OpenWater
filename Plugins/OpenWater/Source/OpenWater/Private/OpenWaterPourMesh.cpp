@@ -260,6 +260,9 @@ bool AOpenWaterDomain::SetWaterSides(bool Enabled)
     if (Enabled && !SideMaterial) return false;
     if (Enabled==bWaterSides && bool(SideMID)==(Enabled && Resident)) return true;
     bWaterSides=Enabled;
+    if (WaterMID) BindOptics(WaterMID);
+    for (auto& Binding : SubmergedMeshes)
+        if (Binding.Layer) BindOptics(Binding.Layer);
     return RebuildWaterSides();
 }
 
