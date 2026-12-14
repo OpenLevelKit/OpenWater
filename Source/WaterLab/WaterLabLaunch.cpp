@@ -1,5 +1,6 @@
 #include "WaterLabMode.h"
 #include "OpenWaterDomain.h"
+#include "OpenWaterTrace.h"
 #include "OpenWaterBuoyancyComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -14,6 +15,26 @@ using namespace WaterLab;
 
 constexpr float ChannelX=-7.3f, HalfRun=5.5f, TripSeconds=2.75f, TripInterval=5.f;
 constexpr float HullLength=2.44f, HullBeam=1.f, PressureHead=.235f;
+
+// The portable mesh already contains the completed surface. Intersect
+// the four hull supports with its wet triangles in domain-local metres.
+FTransform PortableHull(const OpenWater::Grid& Grid,FVector Centre,FVector Forward)
+{
+    const FVector Side(-Forward.Y,Forward.X,0);
+    auto Level=[&](double X,double Y)
+    {
+        const FVector P=Centre+Forward*X+Side*Y;
+        auto Ray=OpenWater::ClipSurfacePath(Grid,{P.X,P.Y,4},{P.X,P.Y,-4});
+        auto Hit=OpenWater::TraceSurface(Grid,Ray);
+        return Hit.fraction>=0 ? Hit.height : 0.;
+    };
+    constexpr double Bow=.79,Beam=.49;
+    const double FR=Level(Bow,Beam),FL=Level(Bow,-Beam),BR=Level(-Bow,Beam),BL=Level(-Bow,-Beam);
+    Centre.Z=.25*(FR+FL+BR+BL);
+    Forward.Z=(FR+FL-BR-BL)/(4*Bow);
+    const FVector Right(Side.X,Side.Y,(FR+BR-FL-BL)/(4*Beam));
+    return FTransform(FRotationMatrix::MakeFromXY(Forward,Right).ToQuat(),100*Centre);
+}
 
 struct FBuoyMesh : FPaintedMesh
 {
@@ -193,18 +214,23 @@ FBox2D AWaterLabHUD::SurveyClearance()
 
 void AWaterLabHUD::BuildLaunch()
 {
-    auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/WaterLab/Materials/M_Launch"));
-    if (!Paint || !Domain->WaterField || !Domain->SurfaceHistory)
+    auto* Paint=LoadObject<UMaterialInterface>(nullptr,bPortable ?
+        TEXT("/Game/WaterLab/Materials/M_Buoy") : TEXT("/Game/WaterLab/Materials/M_Launch"));
+    if (!Paint || (!bPortable && (!Domain->WaterField || !Domain->SurfaceHistory)))
     {
-        UE_LOG(LogTemp,Error,TEXT("WaterLab: Survey requires the launch material and resident textures"));
+        UE_LOG(LogTemp,Error,TEXT("WaterLab: Missing survey material or water textures"));
         return;
     }
-    LaunchMID=UMaterialInstanceDynamic::Create(Paint,this);
-    LaunchMID->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
-    LaunchMID->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
+    if (!bPortable)
+    {
+        LaunchMID=UMaterialInstanceDynamic::Create(Paint,this);
+        LaunchMID->SetTextureParameterValue(TEXT("WaterField"),Domain->WaterField);
+        LaunchMID->SetTextureParameterValue(TEXT("SurfaceHistory"),Domain->SurfaceHistory);
+        Paint=LaunchMID;
+    }
     FLaunchMesh Hull;
     Hull.Build();
-    Launch=Hull.Attach(Domain,LaunchMID,Domain->GetWaterStats().bRayTracingSurface,100);
+    Launch=Hull.Attach(Domain,Paint,Domain->GetWaterStats().bRayTracingSurface,100);
     Launch->SetBoundsScale(1.5f);
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Launch load=%d length=%.3f beam=%.3f head=%.3f speed=%.3f spray=%d"),
         !bNoLoad,HullLength,HullBeam,PressureHead,2*HalfRun/TripSeconds,int32(Domain->bWakeSpray && !bNoLoad));
@@ -252,6 +278,11 @@ void AWaterLabHUD::UpdateLaunch()
     const float Turn=FMath::SmoothStep(TripSeconds+.1f,TripInterval-.1f,Age);
     const FRotator Rot(0,90*Sign+180*Turn,0);
     const FVector Direction=Rot.Vector();
+    if (bPortable)
+    {
+        Launch->SetRelativeTransform(PortableHull(Domain->GetGrid(),FVector(ChannelX,Y,0),Direction));
+        return;
+    }
     Launch->SetRelativeLocationAndRotation(FVector(100*ChannelX,100*Y,0),Rot);
     LaunchMID->SetVectorParameterValue(TEXT("Pose"),FLinearColor(100*ChannelX,100*Y,Direction.X,Direction.Y));
     LaunchMID->SetVectorParameterValue(TEXT("Track"),FLinearColor(Age,TripSeconds,2*HalfRun/TripSeconds,0));

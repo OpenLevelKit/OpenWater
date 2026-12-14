@@ -174,7 +174,7 @@ void AWaterLabHUD::BuildShowcase()
     if (Showcase==EShowcase::Survey)
     {
         bNoLoad=FParse::Param(FCommandLine::Get(),TEXT("WaterNoLoad"));
-        Domain->bWakeSpray=!FParse::Param(FCommandLine::Get(),TEXT("WaterNoSpray"));
+        Domain->bWakeSpray=!bPortable && !FParse::Param(FCommandLine::Get(),TEXT("WaterNoSpray"));
         BuildLaunch();
         if (FParse::Param(FCommandLine::Get(),TEXT("WaterBuoy"))) BuildBuoy();
         UpdateLaunch();
@@ -459,7 +459,7 @@ void AWaterLabHUD::TickShowcase()
     }
     if (IsCoast() && PlayerOwner->WasInputKeyJustPressed(EKeys::M))
         Notify(*FString::Printf(TEXT("Wave maker  /  %s"),SelectWaves(WaveIndex+1)));
-    if (Showcase==EShowcase::Survey && !bNoLoad && PlayerOwner->WasInputKeyJustPressed(EKeys::S))
+    if (!bPortable && Showcase==EShowcase::Survey && !bNoLoad && PlayerOwner->WasInputKeyJustPressed(EKeys::S))
     {
         Domain->bWakeSpray=!Domain->bWakeSpray;
         Notify(Domain->bWakeSpray ? TEXT("Wake spray on") : TEXT("Wake spray off"));

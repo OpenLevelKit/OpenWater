@@ -31,7 +31,8 @@ try {
     function Test-PortableLog([string]$Body,[bool]$Expected,[string]$Scene='Creek') {
         Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
         $Passed=$true
-        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene $Scene -Portable -MobilePreview -FixedView }
+        $Waves=if ($Scene -eq 'Survey') { 'Off' } else { 'Rolling' }
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene $Scene -Waves $Waves -Portable -MobilePreview -FixedView }
         catch { $Passed=$false }
         if ($Passed -ne $Expected) { throw "Incorrect portable renderer result for $Body" }
     }
@@ -66,6 +67,13 @@ WaterLab: Portable horizon matched=72/72 vertices=1760
     Test-PortableLog ($ShoreTrace.Replace('wet=5122','wet=0')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('damp=33','damp=2100')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('6912 seconds=4.5','6912 seconds=4.4')) $false Shore
+    $LaunchTrace=$ShoreTrace.Replace('View Shore','View Survey').Replace('Waves Rolling','Waves Off').Replace('tick 64','tick 320').Replace('tick 192','tick 448')+@"
+`nWaterLab: Launch load=1 length=2.440 beam=1.000 head=0.235 speed=4.000 spray=0
+WaterLab: Portable hull y=2.5000 z=-0.01260 pitch=3.2934 roll=-0.1729
+"@
+    Test-PortableLog $LaunchTrace $true Survey
+    Test-PortableLog ($LaunchTrace.Replace('spray=0','spray=1')) $false Survey
+    Test-PortableLog ($LaunchTrace.Replace('z=-0.01260','z=-4')) $false Survey
     $RayTrace=@"
 $D3D
 LogRendererCore: Ray tracing is enabled.

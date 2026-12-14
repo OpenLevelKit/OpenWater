@@ -98,6 +98,13 @@ void AWaterLabHUD::RecordShowcase()
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite pines %d/%d"),Trees.X,Trees.Y);
         const auto Info=Domain->GetWaterStats();
         if (PortableSea) ReportPortableSea();
+        if (bPortable && Launch)
+        {
+            const auto Pose=Launch->GetRelativeRotation();
+            const FVector Centre=Launch->GetRelativeLocation();
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable hull y=%.4f z=%.5f pitch=%.4f roll=%.4f"),
+                .01*Centre.Y,.01*Centre.Z,Pose.Pitch,Pose.Roll);
+        }
         if (bPortable)
             UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable active=%d gpu=%d resident=%d seconds=%.6f litres=%.6f error=%.8f"),
                 Domain->IsPortableSurfaceActive(),Info.bGPUActive,Info.bResident,Info.Seconds,Info.Litres,Info.ErrorLitres);

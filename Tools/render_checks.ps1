@@ -165,9 +165,16 @@ function Assert-WaterLabRender {
     if ($TsrHistory -and ($Trace -notmatch "WaterLab: r\.TSR\.History\.ScreenPercentage=$TsrHistory(\.0+)?\s" -or
         $Trace -notmatch 'WaterLab: r\.AntiAliasingMethod=4\s')) { throw "Expected TSR with history $TsrHistory in $Log" }
     if ($Scene -eq 'Survey') {
-        if ($Buoy) { $Checks+='Flotation mass=* points=4 * resident=1' }
+        if ($Buoy) { $Checks+="Flotation mass=* points=4 * resident=$([int](!$Portable))" }
         $Checks+="Launch load=$([int](!$NoLoad))"
-        $Spray=[int](!$NoLoad -and !$NoSpray)
+        if ($Portable) {
+            if ($Trace -notmatch 'WaterLab: Portable hull y=([-\d.]+) z=([-\d.]+) pitch=([-\d.]+) roll=([-\d.]+)' -or
+                [math]::Abs([double]$Matches[1]) -gt 5.51 -or [math]::Abs([double]$Matches[2]) -gt 1 -or
+                [math]::Abs([double]$Matches[3]) -gt 45 -or [math]::Abs([double]$Matches[4]) -gt 45) {
+                throw "Missing or invalid portable hull transform in $Log"
+            }
+        }
+        $Spray=[int](!$NoLoad -and !$NoSpray -and !$Portable)
         if ($Trace -notmatch "WaterLab: Launch load=[01] .* spray=$Spray") { throw "Check survey spray in $Log" }
     }
     if ($Scene -in 'Shore','Inlet','Survey') {

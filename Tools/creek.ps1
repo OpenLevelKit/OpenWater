@@ -108,7 +108,7 @@ try {
     if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
     $NeedsBeach=$Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves')
     if (!$Regression -and !$PSBoundParameters.ContainsKey('Scene') -and $NeedsBeach) { $Scene='Shore' }
-    if ($Portable -and $Scene -notin 'Creek','Shore','Inlet') { throw 'Choose Creek, Shore or Inlet for the portable renderer.' }
+    if ($Portable -and $Scene -eq 'Falls') { throw 'Choose Creek, Shore, Survey or Inlet for the portable renderer.' }
     $Coast=$Scene -in 'Shore','Inlet','Survey'
     if (!$Coast -and $NeedsBeach) { throw 'Sunset, Underwater and Waves require a coast.' }
     $DefaultWaves=if ($Scene -eq 'Inlet') { 'Gentle' } elseif ($Scene -eq 'Survey') { 'Off' } else { 'Rolling' }
@@ -239,7 +239,7 @@ try {
     }
     if ($Portable) {
         $Settings.CaptureFrame=if ($Action -eq 'Reel') { 90 } elseif ($Frame) { $Frame }
-            else { @{Creek=135; Shore=343; Inlet=486}[$Scene] }
+            else { @{Creek=135; Shore=343; Inlet=486; Survey=90}[$Scene] }
     }
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
