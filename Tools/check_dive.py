@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import statistics
 
-from check_render import ROOT, patch, read_frame
+from check_render import ROOT, luma, patch, read_frame, require_native_frame
 
 
 def difference(control, treated):
@@ -120,38 +120,131 @@ def check_reel(bottom, surfacing, submerged):
     return dict(leak_samples=leaks, sand_contrast=sand_contrast, wave_contrast=wave_contrast)
 
 
+# The simplified mobile pass can blend a second, distant crest over the
+# foreground. A thin bright line survives along the distant silhouette.
+# Inspect the native image, since the 320 px film checks lose that line.
+CREST_ROWS = {298:577, 306:603}
+PORTABLE_EXIT = {418:(73,85),419:(108,121),420:(141,158)}
+DIVE_FRAMES = (82,150,306,345,419,420)
+PORTABLE_FRAMES = tuple(sorted(set(DIVE_FRAMES).union(CREST_ROWS,PORTABLE_EXIT)))
+
+
+def check_grazing(pixels):
+    """Count thin reflected bands at the lower edge of the wave on entry."""
+    w,h = 930,96
+    if len(pixels)!=w*h:
+        raise ValueError("Expected a native underside crop")
+    step = 5*w
+    # The boundary between water and bed can have high contrast. A
+    # single step is fine. A bright line falls away on both sides.
+    def spike(i):
+        return pixels[i] > max(pixels[i-step],pixels[i+step])+24
+    spikes = sum(any(spike(x+y*w) for y in range(5,h-5)) for x in range(w))
+    if spikes > 200:
+        raise ValueError(f"Bright band in grazing reflection ({spikes}/{w} columns)")
+    return spikes
+
+
+def check_crest(pixels):
+    w,h = 770,84
+    if len(pixels)!=w*h:
+        raise ValueError("Expected a native crest crop")
+    spikes = 0
+    for x in range(w):
+        y = 11+round(.078*x)
+        # A narrow peak must be brighter than both sides. Count a
+        # column only once, including the temporal filter's fringe.
+        offsets = (x+(y+d)*w for d in range(-4,5))
+        spikes += any(pixels[i]>max(pixels[i-4*w],pixels[i+4*w])+25 for i in offsets)
+    if spikes > 100:
+        raise ValueError(f"Distant wave over near crest ({spikes}/{w} columns)")
+    return spikes
+
+
+def crest_frame(file,row):
+    require_native_frame(file)
+    return check_crest(luma(file,f"crop=770:84:1140:{row-11}",770*84))
+
+
+def check_portable_exit(frame, number):
+    # The CPU crest passes the eye earlier than on the resident grid.
+    # Follow the top of the connected blue region from the bottom up.
+    first = 180
+    for y in reversed(range(70,180)):
+        band = patch(frame,12,y,138,1)
+        if sum(b>r+50 for r,b in zip(band[::3],band[2::3])) < 118:
+            break
+        first = y
+    lo,hi = PORTABLE_EXIT[number]
+    if not lo<=first<=hi:
+        raise ValueError(f"Waterline at row {first} on portable frame {number}")
+    green = patch(frame,12,162,138,16)[1::3]
+    if not 55<statistics.mean(green)<125 or statistics.stdev(green)<3 or max(green)>152:
+        raise ValueError("Missing absorption or bright seam under the portable wave")
+    return first
+
+
+def film_checks(frames,portable):
+    def file(n):
+        return frames/f"Frame{n:04d}.png"
+    result = check_reel(*(read_frame(file(f)) for f in (150,306,345)))
+    result["sky_in_rock"] = check_entry(read_frame(file(82)))
+    if portable:
+        require_native_frame(file(82))
+        result["grazing_spikes"] = check_grazing(luma(file(82),"crop=930:96:945:718",930*96))
+        result["crest_spikes"] = {f:crest_frame(file(f),row) for f,row in CREST_ROWS.items()}
+        result["exit_rows"] = {f:check_portable_exit(read_frame(file(f)),f) for f in PORTABLE_EXIT}
+    else:
+        result["exit_seam"] = {f:check_exit(read_frame(file(f))) for f in (419,420)}
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--precision",action="store_true")
     mode.add_argument("--reel",action="store_true")
+    mode.add_argument("--samples",action="store_true",help="Check selected gallery frames under Samples/")
     mode.add_argument("--reflection",action="store_true")
+    parser.add_argument("--portable",action="store_true")
+    parser.add_argument("--folder",type=Path,help="Directory with the selected waterline controls")
     args = parser.parse_args()
     dive = ROOT / "Shore" / "Dive"
+    if args.portable and not args.folder:
+        parser.error("--portable requires a --folder for the selected renderer")
     if args.precision:
-        folder = dive / "Off" / "Precision"
+        folder = args.folder or dive / "Off" / "Precision"
         result = precision(folder)
         (folder/"precision.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
         print("Waterline precision passed",result)
         return
     if args.reflection:
+        dive = args.folder or dive
         frame = Path("Samples/Frame0082.png")
         result = check_reflection(read_frame(dive/"NoBed"/frame),read_frame(dive/frame))
         (dive/"bed.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
         reflection_page(dive)
         print("Bed reflection passed",result)
         return
-    if args.reel:
-        frames = ROOT.parent / "Saved" / "DiveFilm"
-        result = check_reel(*(read_frame(frames/f"Frame{f:04d}.png") for f in (150,306,345)))
-        result["sky_in_rock"] = check_entry(read_frame(frames/"Frame0082.png"))
-        result["exit_seam"] = {f:check_exit(read_frame(frames/f"Frame{f:04d}.png")) for f in (419,420)}
+    if args.reel or args.samples:
+        dive = args.folder or dive
+        frames = dive/"Samples" if args.samples else ROOT.parent/"Saved"/"DiveFilm"
+        result = film_checks(frames,args.portable)
         (dive/"motion.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
         print("Waterline film passed",result)
         return
-    folder = dive / "Off"
+    folder = args.folder or dive / "Off"
     views = {z: compare(read_frame(folder/f"Eye{z}-Control.png"), read_frame(folder/f"Eye{z}.png"))
              for z in (54,0,-65)}
+    if args.portable:
+        check(views)
+        bed = compare(read_frame(folder/"Eye-65-NoBed.png"),read_frame(folder/"Eye-65.png"))
+        if bed["top"] < .05 or bed["bottom"] > 1:
+            raise ValueError(f"Expected a reflection on the underside only {bed}")
+        views["bed"] = bed
+        (folder/"waterline.json").write_text(json.dumps(views,indent=2)+"\n",encoding="utf-8")
+        print("Portable underwater controls passed", views)
+        return
     views["caustics"] = compare(read_frame(folder/"Eye-65.png"), read_frame(folder/"Eye-65-Caustics.png"))
     (folder/"waterline.json").write_text(json.dumps(views,indent=2)+"\n",encoding="utf-8")
     check(views)

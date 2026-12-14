@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+from check_dive import DIVE_FRAMES, PORTABLE_FRAMES
 from check_falls import FOAM_SEQUENCE, LANDING_FRAMES
 from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_rays import CAMERAS as RAY_CAMERAS
@@ -23,6 +24,19 @@ def plan(suites, skip_build=False):
     lab = ps + ["Tools/lab.ps1"]
     creek = ps + ["Tools/creek.ps1"]
     python = [sys.executable]
+
+    def crossing(name,options="",folder=None,reflection=False):
+        samples = PORTABLE_FRAMES if folder else DIVE_FRAMES
+        ids = ",".join(map(str,samples))
+        yield name+"-frames", ps[:-1]+["-Command",
+                f"./Tools/creek.ps1 Reel -Underwater -SkipBuild {options} -SampleFrames {ids}"]
+        flag = ["--portable","--folder","build/Shore/"+folder+"/Dive"] if folder else []
+        yield name+"-crossing", python+["Tools/check_dive.py","--samples"]+flag
+        if reflection:
+            yield name+"-ambient", ps[:-1]+["-Command",
+                f"./Tools/creek.ps1 Reel -Underwater -SkipBuild {options} -NoBed -SampleFrames 82"]
+            yield name+"-reflection", python+["Tools/check_dive.py","--reflection"]+flag
+
     if "portable" in suites:
         yield "solver", ps + ["Tools/test.ps1"]
         yield "render-logs", ps + ["Tests/test_render_checks.ps1"]
@@ -41,12 +55,7 @@ def plan(suites, skip_build=False):
         yield "outlet-frame", ps[:-1] + ["-Command",
                 "./Tools/creek.ps1 Reel -Outlet -SkipBuild -SampleFrames 232"]
         yield "outlet-grate", python + ["Tools/check_outlet.py","--reel","build/Creek/Outlet/Samples/Frame0232.png"]
-        yield "dive-frames", ps[:-1] + ["-Command",
-                "./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345,419,420"]
-        yield "dive-crossing", python + ["Tools/check_dive.py", "--reel"]
-        yield "dive-ambient", ps[:-1] + ["-Command",
-                "./Tools/creek.ps1 Reel -Underwater -SkipBuild -NoBed -SampleFrames 82"]
-        yield "dive-reflection", python + ["Tools/check_dive.py", "--reflection"]
+        yield from crossing("dive",reflection=True)
     for suite in ("appearance", "vulkan"):
         if suite not in suites:
             continue
@@ -105,7 +114,9 @@ def plan(suites, skip_build=False):
             check = python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
             yield name+"-creek", creek + ["Effects", mode, "-SkipBuild"]
             yield name+"-creek-check", check
-            for action in ("Delivery","Swash","Exchange","Breakers"):
+            yield from crossing(name+"-dive",mode,"Portable" if mode=="-Portable" else "MobilePreview",
+                                reflection=mode=="-MobilePreview")
+            for action in ("Delivery","Swash","Exchange","Breakers","Dive","Precision"):
                 yield name+"-"+action.lower(), creek + [action,mode,"-SkipBuild"]
             for scene in ("Shore","Inlet","Survey"):
                 yield name+"-"+scene.lower(), creek + ["Capture", mode, "-Scene", scene, "-SkipBuild"]
@@ -113,6 +124,9 @@ def plan(suites, skip_build=False):
             yield name+"-survey-unloaded", survey+["-NoLoad"]
             yield name+"-survey-buoy", survey+["-Buoy"]
             if mode=="-MobilePreview":
+                for path in ("Forward","Deferred"):
+                    yield from crossing("mobile-dive-"+path.lower(),"-MobilePath "+path,"MobilePreview/"+path)
+                yield from crossing("mobile-dive-bend","-MobileDistortion","MobilePreview/Distortion")
                 yield "mobile-survey-shade", survey+["-NoShallows"]
                 falls=",".join(map(str,LANDING_FRAMES))
                 yield "mobile-falls-frames", ps[:-1]+["-Command",

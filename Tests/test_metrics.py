@@ -12,7 +12,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
-from check_dive import check_precision, waterline_row
+from check_dive import check_precision, waterline_row, check_portable_exit, check_crest, check_grazing, PORTABLE_FRAMES
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
 from gallery import DOCS, check_clip, previews, scenes
@@ -182,6 +182,20 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual(commands["mobile-wave-distortion"],commands["mobile-wave-deferredfallback"]+["-MobileDistortion"])
         self.assertEqual(commands["mobile-wave-deferred"][-6:],["-Frame","151","-ClipFrames","120","-MobilePath","Deferred"])
         self.assertIn("--motion",commands["mobile-wave-check"])
+        for group in ("portable","mobile"):
+            self.assertIn("Dive",commands[group+"-dive"])
+            self.assertIn("Precision",commands[group+"-precision"])
+        for group,folder in (("portable-dive","Portable"),("mobile-dive","MobilePreview"),
+                             ("mobile-dive-forward","MobilePreview/Forward"),
+                             ("mobile-dive-deferred","MobilePreview/Deferred"),
+                             ("mobile-dive-bend","MobilePreview/Distortion")):
+            self.assertIn(",".join(map(str,PORTABLE_FRAMES)),commands[group+"-frames"][-1])
+            args=commands[group+"-crossing"]
+            self.assertEqual(args[-4:],["--samples","--portable","--folder",f"build/Shore/{folder}/Dive"])
+        self.assertIn("-NoBed",commands["mobile-dive-ambient"][-1])
+        self.assertIn("-MobilePreview",commands["mobile-dive-ambient"][-1])
+        self.assertEqual(commands["mobile-dive-reflection"][-4:],
+                         ["--reflection","--portable","--folder","build/Shore/MobilePreview/Dive"])
         self.assertEqual(commands["mobile-film-control"],commands["mobile-film"]+["-Solver","FirstOrder"])
         self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["falls-frames"][-1])
         self.assertIn("--foam-motion",commands["falls-foam"])
@@ -582,6 +596,17 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             capture((*names,distortion))
             data=profile(path,96,portable=True,mobile=True,distortion=True)
             self.assertEqual(data["milliseconds"][distortion]["median"],.08)
+            underwater="OpenWater/GameThread/CPUUnderwater"
+            with self.assertRaisesRegex(RuntimeError,"CPUUnderwater"):
+                profile(path,96,portable=True,mobile=True,underwater=True)
+            capture((*names,distortion,underwater))
+            both=profile(path,96,portable=True,mobile=True,distortion=True,underwater=True)["milliseconds"]
+            self.assertIn(underwater,both)
+            self.assertIn(distortion,both)
+            capture((*names,underwater))
+            view=profile(path,96,portable=True,mobile=True,underwater=True)
+            self.assertEqual(view["milliseconds"][underwater]["median"],.08)
+            self.assertNotIn(distortion,view["milliseconds"])
             capture(names[1:])
             with self.assertRaisesRegex(RuntimeError,"CPUIntegration"):
                 profile(path,64,portable=True,mobile=True)
@@ -817,6 +842,43 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         image[start:start+3*9] = bytes([184,212,226])*9
         with self.assertRaisesRegex(ValueError, "rock"):
             check_entry(image)
+
+    def test_underwater_band(self):
+        w=930
+        # A naturally sharp boundary should pass, even with a few glints.
+        frame=bytearray([52])*(w*58)+bytearray([139])*(w*38)
+        frame[25*w:25*w+52]=bytes([97])*52
+        self.assertEqual(check_grazing(frame),52)
+        for x in range(420):
+            frame[x+w*(43-x//24)]=93
+        with self.assertRaisesRegex(ValueError,"grazing"):
+            check_grazing(frame)
+        with self.assertRaisesRegex(ValueError,"native"):
+            check_grazing(frame[:-1])
+
+    def test_distant_mobile_crest(self):
+        frame=bytearray([105])*(770*84)
+        self.assertEqual(check_crest(frame),0)
+        for x in range(130):
+            frame[x+770*(12+round(.078*x))]=211
+        with self.assertRaisesRegex(ValueError,"Distant wave"):
+            check_crest(frame)
+        with self.assertRaisesRegex(ValueError,"native"):
+            check_crest(frame[:-1])
+
+    def test_portable_surfacing(self):
+        def split(y):
+            return bytes([172,155,146])*(320*y)+bytes([20,82,96,22,96,112])*(160*(180-y))
+        for i,y in ((418,79),(419,115),(420,152)):
+            self.assertEqual(check_portable_exit(split(y),i),y)
+            with self.assertRaisesRegex(ValueError,"row"):
+                check_portable_exit(split(y-22),i)
+        with self.assertRaisesRegex(ValueError,"row"):
+            check_portable_exit(split(180),418)
+        bad=bytearray(split(115))
+        bad[3*(165*320+40)+1]=221
+        with self.assertRaisesRegex(ValueError,"seam"):
+            check_portable_exit(bad,419)
 
     def test_wave_crossing_from_below(self):
         field = bytearray([18,88,110,32,112,125])*(320*90)

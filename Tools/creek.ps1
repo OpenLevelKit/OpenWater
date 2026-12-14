@@ -90,9 +90,9 @@ try {
         throw 'ClipFrames needs a real-time Capture and a starting Frame.'
     }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
-    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery','Swash','Exchange','Breakers' -or $Vulkan -or
-        $Caustics -or $Underwater -or $LayerMode)) {
-        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery, Swash, Exchange, Breakers and Profile, without Vulkan, Caustics, LayerMode or Underwater.'
+    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery','Swash','Exchange','Breakers','Dive','Precision' -or $Vulkan -or
+        $Caustics -or $LayerMode)) {
+        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery, Swash, Exchange, Breakers, Dive, Precision and Profile, without Vulkan, Caustics or LayerMode.'
     }
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
@@ -415,7 +415,9 @@ try {
             if ($LASTEXITCODE) { throw 'Outlet grate film regression failed' }
         }
         if ($Underwater -and $Scene -eq 'Shore' -and !$Sunset -and $Waves -eq 'Rolling' -and !$Optics) {
-            python Tools/check_dive.py --reel
+            $Check=@('--folder',$OutputDir,'--reel')
+            if ($Portable) { $Check+='--portable' }
+            python Tools/check_dive.py @Check
             if ($LASTEXITCODE) { throw 'Underwater film regression failed' }
         }
         ffmpeg -v error -y -framerate 30 -i Saved/$Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
@@ -521,7 +523,8 @@ try {
             $Cases["Eye$Z"]=@("-WaterDiveZ=$Z")
             $Cases["Eye$Z-Control"]=@("-WaterDiveZ=$Z",'-WaterNoView')
         }
-        $Cases["Eye-65-Caustics"]=@("-WaterDiveZ=-65",'-WaterCaustics')
+        if ($Portable) { $Cases["Eye-65-NoBed"]=@("-WaterDiveZ=-65",'-WaterNoBed') }
+        else { $Cases["Eye-65-Caustics"]=@("-WaterDiveZ=-65",'-WaterCaustics') }
     }
     if ($Action -eq 'Effects') {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterOptics=*'})
@@ -555,6 +558,7 @@ try {
             $Settings.DiveHeight=if ($Action -eq 'Precision') { 0.375 } else { [int]($Extra[0].Split('=')[1]) }
             $Settings.Far=$Extra -contains '-WaterFar'
             $Settings.NoView=$Extra -contains '-WaterNoView'
+            $Settings.NoBed=$Extra -contains '-WaterNoBed'
         }
         if ($Scene -eq 'Survey') {
             $Settings.NoLoad=$Extra -contains '-WaterNoLoad' -or $NoLoad
@@ -597,7 +601,8 @@ try {
         if ($LASTEXITCODE) { throw 'Check surface picking' }
     }
     if ($Action -in 'Dive','Precision') {
-        $Check=@()
+        $Check=@('--folder',$OutputDir)
+        if ($Portable) { $Check+='--portable' }
         if ($Action -eq 'Precision') { $Check+='--precision' }
         python Tools/check_dive.py @Check
         if ($LASTEXITCODE) { throw "Check the underwater controls in $OutputDir" }

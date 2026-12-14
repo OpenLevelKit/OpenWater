@@ -11,7 +11,7 @@ import sys
 from unreal_log import read_log
 
 def profile(path, width, projected=False, buoy=False, breakers=False, layer=False, outlet=False,
-            portable=False, coast=False, mobile=False, distortion=False):
+            portable=False, coast=False, mobile=False, distortion=False, underwater=False):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
@@ -29,14 +29,18 @@ def profile(path, width, projected=False, buoy=False, breakers=False, layer=Fals
         # These two intervals are included in CPURefresh.
         names+=tuple(key for key in ("OpenWater/GameThread/CPUFoam","OpenWater/GameThread/CPUUpload")
                      if key in rows[0])
+        if "GPU/Postprocessing" in rows[0]:
+            names+=("GPU/Postprocessing",)
         if coast:
             names+=("WaterLab/GameThread/Coast",)
         if mobile:
             names+=("GPU/MobileSceneRender",)
-            if distortion:
-                names+=("OpenWater/GameThread/CPUDistortion",)
         else:
             names+=("GPU/SingleLayerWater","GPU/SingleLayerWaterDepthPrepass")
+        if distortion:
+            names+=("OpenWater/GameThread/CPUDistortion",)
+        if underwater:
+            names+=("OpenWater/GameThread/CPUUnderwater",)
     # A masked waterfall and its translucent spray touch different passes.
     # Include the available whole-scene timings for matched comparisons.
     optional = ("GPU/Prepass", "GPU/Basepass", "GPU/Translucency", "GPU/TranslucentLighting")
@@ -260,6 +264,7 @@ if __name__ == "__main__":
                           portable=settings.get("portable",False), coast="shallow_receivers" in settings,
                           mobile=settings.get("rhi",("", ""))[1]=="ES3_1",
                           distortion=settings.get("mobile",{}).get("distortion",False),
+                          underwater=settings.get("underwater",False),
                           projected=any(k in settings for k in ("caustic_strength","tank","paired")),
                           outlet="paired" in settings and not settings["paired"]["closed"],
                           buoy="buoy" in settings, breakers=(settings.get("breaker_spray",False)
