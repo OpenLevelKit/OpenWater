@@ -127,4 +127,51 @@ bool FWaterTraceTest::RunTest(const FString&)
     ADD_LATENT_AUTOMATION_COMMAND(FWaterTraceSequence(this));
     return true;
 }
+
+// A surface interaction can consume the trace on the GPU. No CPU hit or
+// field snapshot is supplied to the impulse pass. Compare the entire field
+// only after the command sequence has finished.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterTouchTest,"OpenWater.GPU.SurfaceImpulse",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FWaterTouchTest::RunTest(const FString&)
+{
+    if (!FWaterGPUJob::Supported()) return false;
+    OpenWater::Grid Grid;
+    Grid.Reset(OpenWater::Scene::Dam,67);
+    auto Stream=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+    Stream->Advance(Grid,.08f,12);
+    auto Expected=Grid;
+    Expected.Advance(.08,12);
+    auto Touch=[&](OpenWater::TracePoint A,OpenWater::TracePoint B,float Speed,bool Wet)
+    {
+        auto Path=OpenWater::ClipSurfacePath(Grid,A,B);
+        TestTrue(TEXT("Trace spans the grid"),Path.IntersectsGrid());
+        Stream->Advance(Grid,0,0,{},FVector4f(0,0,1.1f,Speed),Path);
+        auto Hit=OpenWater::TraceSurface(Expected,Path);
+        TestTrue(TEXT("Expected wet crossing"),(Hit.fraction>=0)==Wet);
+        if (Hit.fraction<0) return;
+        const float U=float(.5+std::lerp(A.x,B.x,Hit.fraction)/(Expected.dx*Expected.width));
+        const float V=float(.5+std::lerp(A.y,B.y,Hit.fraction)/(Expected.dx*Expected.height));
+        TestTrue(TEXT("CPU impulse"),Expected.Impulse(U,V,1.1f,Speed));
+    };
+    Touch({-16,1,3},{16,1,-3},1.5f,true);
+    Touch({6,.5,2},{6,.5,-1},1.f,false); // dry
+    Touch({-4,-1,-1},{-4,-1,3},-1.6f,true);
+    Touch({-5,0,3},{-5,0,1.5},-1.f,false); // miss over wet cells
+    Touch({9,-3,.45},{-9,-3,.45},.8f,true); // through moving front
+    if (!Stream->Snapshot(Grid)) return false;
+    double MaxDelta=0;
+    for (int32 I=0;I<Grid.width*Grid.height;++I)
+    {
+        const auto A=Grid.cells[I], B=Expected.cells[I];
+        const double Difference=std::abs(A.qx-B.qx)+std::abs(A.qy-B.qy)+std::abs(A.h-B.h);
+        if (!FMath::IsFinite(Difference)) return false;
+        MaxDelta=FMath::Max(MaxDelta,Difference);
+    }
+    UE_LOG(LogTemp,Display,TEXT("Water touch max cell difference %.9f"),MaxDelta);
+    TestTrue(TEXT("Trace-driven velocity changes"),MaxDelta<.0001);
+    TestTrue(TEXT("Surface impulses preserve mass"),FMath::Abs(Grid.Volume()-Grid.initial)<.0001);
+    TestTrue(TEXT("No clock change"),FMath::Abs(Grid.time-.08)<1.e-5);
+    return true;
+}
 #endif

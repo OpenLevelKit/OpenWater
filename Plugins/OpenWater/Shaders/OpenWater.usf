@@ -277,6 +277,13 @@ StructuredBuffer<float2> Edits;
 uint ApplyEdits;
 float FrameSeconds;
 float4 Impulse; // u, v, radius in metres, peak radial speed
+#ifndef OPENWATER_TRACED_IMPULSE
+#define OPENWATER_TRACED_IMPULSE 0
+#endif
+#if OPENWATER_TRACED_IMPULSE
+StructuredBuffer<float4> TraceResult;
+float4 TraceUV; // normalized endpoints after clipping to the domain
+#endif
 // Local clock is relative to the end of this frame. Negative time is work
 // carried from the previous frame. This keeps small timesteps precise.
 float4 PrepareCell(uint i)
@@ -291,12 +298,18 @@ float4 PrepareCell(uint i)
         // must preserve the bed that the GPU has already opened.
         if (ApplyEdits==2) c.State.w=edit.y;
     }
-    if (Impulse.z>0 && c.State.x>1.e-6)
+    float4 push=Impulse;
+#if OPENWATER_TRACED_IMPULSE
+    float t=TraceResult[1].x;
+    push.xy=lerp(TraceUV.xy,TraceUV.zw,t);
+    if (t<0) push.z=0;
+#endif
+    if (push.z>0 && c.State.x>1.e-6)
     {
         float2 p=float2(i%Width,i/Width)+.5;
-        float2 d=(p-Impulse.xy*float2(Width,Count/Width))*Pitch/Impulse.z;
+        float2 d=(p-push.xy*float2(Width,Count/Width))*Pitch/push.z;
         float w=saturate(1-dot(d,d));
-        c.State.yz+=d*(3.4938562*c.State.x*Impulse.w*w*w);
+        c.State.yz+=d*(3.4938562*c.State.x*push.w*w*w);
     }
     OutputCells[i]=c;
     return c.State;

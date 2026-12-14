@@ -145,6 +145,11 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport ImpulseWater(const FString& Id, float U, float V, float RadiusMetres, float SpeedMetresPerSecond);
 
+    /** Apply a radial velocity pulse to the first wet crossing of a world segment in centimetres. A miss is a no-op. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport ImpulseWaterAlongSegment(const FString& Id,const FOpenWaterSegment& Segment,
+        float RadiusMetres,float SpeedMetresPerSecond);
+
     /** Move a pressure footprint in a straight line from StartUV to EndUV. Length and beam are full axes in metres, beam >= 4 cells. Head sets peak pressure in metres of water. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport StartWaterWake(const FString& Id, float StartU, float StartV, float EndU, float EndV,

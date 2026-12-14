@@ -64,10 +64,13 @@ class FWaterStepCS : public FGlobalShader
     }
 };
 
+class FWaterTracedImpulse : SHADER_PERMUTATION_BOOL("OPENWATER_TRACED_IMPULSE");
+
 class FWaterPrepareCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterPrepareCS);
     SHADER_USE_PARAMETER_STRUCT(FWaterPrepareCS,FGlobalShader);
+    using FPermutationDomain=TShaderPermutationDomain<FWaterTracedImpulse>;
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
         SHADER_PARAMETER(uint32,Count)
         SHADER_PARAMETER(uint32,ApplyEdits)
@@ -77,6 +80,8 @@ class FWaterPrepareCS : public FGlobalShader
         SHADER_PARAMETER(uint32,Width)
         SHADER_PARAMETER(float,Pitch)
         SHADER_PARAMETER(FVector4f,Impulse)
+        SHADER_PARAMETER(FVector4f,TraceUV)
+        SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float4>,TraceResult)
         SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<float2>,Edits)
         SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<WaterCell>,OutputCells)
     END_SHADER_PARAMETER_STRUCT()
@@ -198,6 +203,31 @@ FRDGBufferRef CreateCopySource(FRDGBuilder& Graph,const TCHAR* Name,uint32 Count
     return Buffer;
 }
 
+void PackSegment(const OpenWater::SurfacePath& Path,FVector4f* Out)
+{
+    const float Mode=!Path.IntersectsGrid() ? 0.f : Path.first==Path.last ? 2.f : 1.f;
+    Out[0]=FVector4f(float(Path.a.x),float(Path.a.y),float(Path.a.z),Mode);
+    Out[1]=FVector4f(float(Path.b.x),float(Path.b.y),float(Path.b.z),0.f);
+}
+
+FRDGBufferRef TraceSegments(FRDGBuilder& Graph,FRDGBufferRef State,TConstArrayView<FVector4f> Endpoints,
+    FIntPoint GridSize,float Pitch)
+{
+    RDG_EVENT_SCOPE_STAT(Graph,OpenWaterTraces,"OpenWater.Traces %d segments",Endpoints.Num()/2);
+    auto* Values=CreateCopySource<FVector4f>(Graph,TEXT("OpenWater.TraceOutput"),Endpoints.Num()+1);
+    auto* P=Graph.AllocParameters<FWaterTraceCS::FParameters>();
+    P->ProbeCount=Endpoints.Num()/2;
+    P->GridSize=GridSize;
+    P->Pitch=Pitch;
+    P->MinDepth=OpenWater::SurfaceDepth;
+    P->InputCells=Graph.CreateSRV(State);
+    P->Endpoints=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("OpenWater.Endpoints"),Endpoints));
+    P->ProbeValues=Graph.CreateUAV(Values);
+    FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Traces"),
+        TShaderMapRef<FWaterTraceCS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)),P,FIntVector(1,1,1));
+    return Values;
+}
+
 // Diagnostic clocks start at zero. Resident clocks end at zero and can
 // carry negative debt. Wrap the reference time in double before upload.
 FVector4f WaveParams(const OpenWater::Grid& Grid,double ReferenceTime)
@@ -219,6 +249,7 @@ struct FWaterBatch
     float FrameSeconds=0;
     float BreakAt=1.f;
     FVector4f Impulse{0,0,0,0};
+    OpenWater::SurfacePath Path;
     bool bWaiting=false;
 
     FWaterStepCS::FPermutationDomain StepPermutation;
@@ -296,7 +327,21 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
     P->OutputCells=Graph.CreateUAV(Input);
     P->StepCount=Batch.Steps;
     P->MaxSignal=Signals;
-    FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Prepare"),TShaderMapRef<FWaterPrepareCS>(Map),P,Groups);
+    const bool bTrace=Batch.Path.IntersectsGrid();
+    if (bTrace)
+    {
+        // The trace reads the old state. The dependency on its result orders
+        // this impulse before the solver without a round trip to the CPU.
+        const int32 Height=N/Width;
+        FVector4f Ends[2];
+        PackSegment(Batch.Path,Ends);
+        P->TraceResult=Graph.CreateSRV(TraceSegments(Graph,Input,Ends,FIntPoint(Width,Height),Pitch));
+        P->TraceUV=FVector4f((Ends[0].X+.5f)/Width,(Ends[0].Y+.5f)/Height,
+            (Ends[1].X+.5f)/Width,(Ends[1].Y+.5f)/Height);
+    }
+    FWaterPrepareCS::FPermutationDomain Prepare;
+    Prepare.Set<FWaterTracedImpulse>(bTrace);
+    FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Prepare"),TShaderMapRef<FWaterPrepareCS>(Map,Prepare),P,Groups);
     if (!Batch.Steps) return Input;
 
     auto* Output=CreateCopySource<FPacket>(Graph,TEXT("OpenWater.B"),N);
@@ -414,7 +459,8 @@ bool FWaterResident::CollectMeter()
     return true;
 }
 
-void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Steps,FWaterOutput Output,FVector4f Impulse)
+void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Steps,FWaterOutput Output,FVector4f Impulse,
+    const OpenWater::SurfacePath& Path)
 {
     if (!bInitialized || bDirty || Steps>0 || Impulse.Z>0) ++Revision;
     const uint32 N=uint32(Grid.cells.size());
@@ -439,6 +485,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
     FWaterBatch Batch(Grid,Scheduled,0,Steps,Confirmed);
     Batch.FrameSeconds=Seconds;
     Batch.Impulse=Impulse;
+    Batch.Path=Path;
     Batch.bWaiting=Grid.scene==OpenWater::Scene::Breach && !Grid.broken;
     Batch.BreakAt=Batch.bWaiting && Scheduled>=.5 ? float(.5-Scheduled) : 1.f;
     const bool bRead=Scheduled>=NextMeter || Batch.BreakAt<=0;
@@ -580,34 +627,16 @@ void FWaterProbeJob::DispatchTraces(TSharedPtr<FWaterResident,ESPMode::ThreadSaf
 {
     check(Paths.Num()>0 && Paths.Num()<=64);
     TArray<FVector4f> Endpoints;
-    Endpoints.Reserve(2*Paths.Num());
-    for (const auto& Path : Paths)
-    {
-        const float Mode=!Path.IntersectsGrid() ? 0.f : Path.first==Path.last ? 2.f : 1.f;
-        Endpoints.Emplace(float(Path.a.x),float(Path.a.y),float(Path.a.z),Mode);
-        Endpoints.Emplace(float(Path.b.x),float(Path.b.y),float(Path.b.z),0.f);
-    }
+    Endpoints.SetNumUninitialized(2*Paths.Num());
+    for (int32 I=0;I<Paths.Num();++I) PackSegment(Paths[I],Endpoints.GetData()+2*I);
     Count=Endpoints.Num();
     Seconds=Owner->Scheduled;
     ENQUEUE_RENDER_COMMAND(OpenWaterTraces)(
         [Job=AsShared(),Owner,Endpoints=MoveTemp(Endpoints),GridSize,Pitch](FRHICommandListImmediate& Cmd)
         {
             FRDGBuilder Graph(Cmd);
-            {
-                RDG_EVENT_SCOPE_STAT(Graph,OpenWaterTraces,"OpenWater.Traces %d segments",Job->Count/2);
-                auto* Values=CreateCopySource<FVector4f>(Graph,TEXT("OpenWater.TraceOutput"),Job->Count+1);
-                auto* P=Graph.AllocParameters<FWaterTraceCS::FParameters>();
-                P->ProbeCount=Job->Count/2;
-                P->GridSize=GridSize;
-                P->Pitch=Pitch;
-                P->MinDepth=OpenWater::SurfaceDepth;
-                P->InputCells=Graph.CreateSRV(Graph.RegisterExternalBuffer(Owner->State));
-                P->Endpoints=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("OpenWater.Endpoints"),Endpoints));
-                P->ProbeValues=Graph.CreateUAV(Values);
-                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Traces"),
-                    TShaderMapRef<FWaterTraceCS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)),P,FIntVector(1,1,1));
-                AddEnqueueCopyPass(Graph,&Job->Readback,Values,(Job->Count+1)*sizeof(FVector4f));
-            }
+            auto* Values=TraceSegments(Graph,Graph.RegisterExternalBuffer(Owner->State),Endpoints,GridSize,Pitch);
+            AddEnqueueCopyPass(Graph,&Job->Readback,Values,(Job->Count+1)*sizeof(FVector4f));
             Graph.Execute();
         });
 }

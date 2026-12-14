@@ -61,6 +61,13 @@ bool FWaterTraceEditorTest::RunTest(const FString&)
     const auto CPU=T::TraceWater(Id,{Current});
     TestTrue(TEXT("Immediate CPU MCP result"),CPU.Ready && CPU.Seconds>.09 &&
         CPU.Hits.Num()==1 && CPU.Hits[0].bHit && CPU.Hits[0].Fraction==.75);
+    TestFalse(TEXT("Empty touch"),Water->AddWaterImpulseAlongSegment({},1,1));
+    TestFalse(TEXT("Zero speed"),Water->AddWaterImpulseAlongSegment(Current,1,0));
+    TestFalse(TEXT("Undersized impulse"),Water->AddWaterImpulseAlongSegment(Current,.1f,1));
+    const auto BeforeTouch=Water->GetWaterStats().Litres;
+    TestTrue(TEXT("CPU touch"),Water->AddWaterImpulseAlongSegment(Current,1,1));
+    TestTrue(TEXT("Outward velocity"),Water->SampleWater(.56f,.5f).Y>.1);
+    TestEqual(TEXT("Touch conserves mass"),Water->GetWaterStats().Litres,BeforeTouch);
     const int32 Reset=Water->RequestWaterTraces({Current});
     Water->ResetWater();
     TestTrue(TEXT("Reset expires ticket"),Reset>0 && Water->PollWaterTraces(Reset,Hits,Time)==E::Unavailable);
@@ -78,6 +85,7 @@ bool FWaterTraceEditorTest::RunTest(const FString&)
         const auto GPU=T::TraceWater(Id,{Current});
         TestTrue(TEXT("Queued"),GPU.Ticket>0 && !GPU.Ready && GPU.Error.IsEmpty());
         TestTrue(TEXT("Independent point probe"),Water->RequestWaterProbes({FVector2D(.5,.5)})>0);
+        TestTrue(TEXT("Touch while reporting"),Water->AddWaterImpulseAlongSegment(Current,1,1));
         TestFalse(TEXT("Busy trace"),T::TraceWater(Id,{Current}).Error.IsEmpty());
         TestFalse(TEXT("Ambiguous poll"),T::TraceWater(Id,{Current},GPU.Ticket).Error.IsEmpty());
         T::ControlWater(Id,TEXT("cancel_trace"));

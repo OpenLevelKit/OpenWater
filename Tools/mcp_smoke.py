@@ -251,6 +251,11 @@ wave = water("ControlWater",id=key,action="sync")
 assert abs(wave["stats"]["litres"]-gpu["stats"]["litres"])<1.e-6
 after = water("InspectWater",id=key,u=.42,v=.5)
 assert after["velocityX"]>.1
+touched = water("ImpulseWaterAlongSegment",id=key,segment=stream[0],radiusMetres=.2,speedMetresPerSecond=-.35)
+assert touched["stats"]["bSamplesStale"] and touched["stats"]["bResident"]
+contact = water("ControlWater",id=key,action="sync")
+assert abs(contact["stats"]["litres"]-wave["stats"]["litres"])<1.e-6
+assert water("InspectWater",id=key,u=.42,v=.5)["velocityX"]<after["velocityX"]-.1
 portable = water("ControlWater",id=key,action="portable")
 assert portable["portableActive"] and not portable["stats"]["bResident"] and not portable["stats"]["bGPUActive"]
 assert abs(portable["stats"]["litres"]-wave["stats"]["litres"])<.001

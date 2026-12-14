@@ -266,6 +266,9 @@ public:
     /** Push wet cells outwards (negative inwards) without adding liquid. Speed in [-4,4] m/s. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool AddWaterImpulse(float U, float V, float RadiusMetres, float SpeedMetresPerSecond);
+    /** Push at the first wet crossing, directly on the active backend. True means accepted. A miss changes no water. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Traces")
+    bool AddWaterImpulseAlongSegment(const FOpenWaterSegment& Segment,float RadiusMetres,float SpeedMetresPerSecond);
     /** Replace the negative X wall by a reservoir. Level is local Z. Amplitude is half the tidal range. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Ocean")
     bool SetOceanEdge(bool Open, float MeanMetres=0, float AmplitudeMetres=0, float PeriodSeconds=12);

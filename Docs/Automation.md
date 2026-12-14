@@ -75,6 +75,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
 | PourWater | Release a finite sheet from the lip at u,v along local +X. Supply dropMetres, speedMetresPerSecond, widthMetres, litresPerSecond and durationSeconds. Set receivingPlaneMetres for a raised surface |
 | ImpulseWater | Apply a single pulse at u,v with radiusMetres and speedMetresPerSecond. A valid pulse over dry ground has no effect |
+| ImpulseWaterAlongSegment | [Push at the first wet crossing](Queries.md) with segment, radiusMetres and speedMetresPerSecond. A miss leaves the water alone |
 | StartWaterWake | Move a pressure field from (startU,startV) to (endU,endV). Supply durationSeconds, lengthMetres, beamMetres and headMetres. One track at a time. See [wake controls](Wakes.md) |
 | SetWaterCaustics | Give sunlight a downward world direction of travel with sunX, sunY and sunZ. Strength from 0 to 1 controls projected sunlight. Zero releases the projection |
 | SetWaterBuoyancy | Bind a scene actor to supports with offsetCm and radiusMetres. Pass an empty array to remove the binding. See the example below |

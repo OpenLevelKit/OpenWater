@@ -326,6 +326,15 @@ FWaterReport UOpenWaterToolset::ImpulseWater(const FString& Id,float U,float V,f
     return Report(Actor,U,V);
 }
 
+FWaterReport UOpenWaterToolset::ImpulseWaterAlongSegment(const FString& Id,const FOpenWaterSegment& Segment,
+    float RadiusMetres,float SpeedMetresPerSecond)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->AddWaterImpulseAlongSegment(Segment,RadiusMetres,SpeedMetresPerSecond))
+        return Failure(TEXT("Check domain, pose, segment, radius and nonzero speed up to 4 m/s."));
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::StartWaterWake(const FString& Id,float StartU,float StartV,float EndU,float EndV,
     float DurationSeconds,float LengthMetres,float BeamMetres,float HeadMetres)
 {
