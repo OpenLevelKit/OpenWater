@@ -26,7 +26,7 @@ def asset(d,name,cls,factory):
 def begin(name,d=host):
     global mat,pos
     mat=asset(d,name,u.Material,u.MaterialFactoryNew())
-    if name in ("M_OpenWater","M_OpenWaterPortable","M_Offshore"):
+    if name in ("M_OpenWater","M_OpenWaterSides","M_OpenWaterPortable","M_Offshore"):
         mat.set_editor_properties(dict(shading_model=u.MaterialShadingModel.MSM_DEFAULT_LIT,has_pixel_animation=True))
     m.delete_all_material_expressions(mat)
     pos=0
@@ -301,6 +301,33 @@ def portable():
     link(constant(.255),mp.MP_SPECULAR)
     finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1.,1.,1.)))
 
+def water_field(placeholder,uv):
+    field=node('TextureObjectParameter',parameter_name="WaterField",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=0.1)
+    clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.0)
+    params=dict(Field=field,Coord=uv,Pitch=pitch,Clock=clock)
+    wind=wind_waves(params)
+    state=custom("Depth and current","return Texture2DSampleLevel(Field,FieldSampler,Coord,0);",4,Field=field,Coord=uv)
+    return params,wind,state
+
+def sides():
+    begin("M_OpenWaterSides",plugin)
+    mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
+    profile=node("TextureCoordinate")
+    uv=node("TextureCoordinate",coordinate_index=1)
+    _,wind,state=water_field(lib.load_asset(plugin+"/RT_Field"),uv)
+    # The upper row uses exactly the surface displacement, including wind.
+    # The lower row tracks edits to the bed even between mesh rebuilds.
+    offset=custom("Wetted perimeter in cm","return float3(0,0,100*((S.x+S.w+Wind.z)*P.x+S.w*(1-P.x)-P.y));",
+                  S=state,Wind=wind,P=profile)
+    link(offset,mp.MP_WORLD_POSITION_OFFSET)
+    link(custom("Wet edge","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
+    link(constant((0,0,0)),mp.MP_BASE_COLOR)
+    link(constant(.018),mp.MP_OPACITY)
+    link(constant(.095),mp.MP_ROUGHNESS)
+    link(constant(.255),mp.MP_SPECULAR)
+    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1,1,1)))
+
 def water():
     begin("M_OpenWater",plugin)
     mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
@@ -308,13 +335,9 @@ def water():
     if placeholder.get_editor_property("render_target_format") != u.TextureRenderTargetFormat.RTF_RGBA32F or placeholder.get_editor_property("size_x") != 8 or placeholder.get_editor_property("size_y") != 8:
         placeholder.set_editor_properties(dict(size_x=8,size_y=8,render_target_format=u.TextureRenderTargetFormat.RTF_RGBA32F))
         lib.save_loaded_asset(placeholder,False)
-    field=node('TextureObjectParameter',parameter_name="WaterField",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-    uv=node('TextureCoordinate')
-    pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=0.1)
-    clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.0)
-    params=dict(Field=field,Coord=uv,Pitch=pitch,Clock=clock)
-    wind=wind_waves(params)
-    state=custom("Depth and current","return Texture2DSampleLevel(Field,FieldSampler,Coord,0);",4,Field=field,Coord=uv)
+    uv=node("TextureCoordinate")
+    params,wind,state=water_field(placeholder,uv)
+    pitch,clock=params["Pitch"],params["Clock"]
     lift=custom("Free surface in cm","return float3(0,0,100*(S.x+S.w+Wind.z));",S=state,Wind=wind)
     link(lift,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
@@ -600,7 +623,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"portable":portable,"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

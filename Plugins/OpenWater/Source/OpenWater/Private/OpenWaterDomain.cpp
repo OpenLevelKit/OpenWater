@@ -25,6 +25,9 @@ AOpenWaterDomain::AOpenWaterDomain()
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Water(
             TEXT("/OpenWater/Materials/M_OpenWater.M_OpenWater"));
         WaterMaterial = Water.Object;
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sides(
+            TEXT("/OpenWater/Materials/M_OpenWaterSides.M_OpenWaterSides"));
+        SideMaterial=Sides.Object;
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Portable(
             TEXT("/OpenWater/Materials/M_OpenWaterPortable.M_OpenWaterPortable"));
         PortableMaterial=Portable.Object;
@@ -121,7 +124,7 @@ bool AOpenWaterDomain::SetWaterOptics(FLinearColor InAbsorption,FLinearColor InS
     Absorption=InAbsorption;
     Scattering=InScattering;
     UpdatePourTint();
-    for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
+    for (auto* Instance : {WaterMID.Get(),SideMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
         if (Instance) BindOptics(Instance);
     for (auto& Binding : SubmergedMeshes)
         if (Binding.Layer) BindOptics(Binding.Layer);
@@ -140,7 +143,7 @@ bool AOpenWaterDomain::SetWindWaves(float MaxHeightMetres)
     WindHeightMetres=MaxHeightMetres;
     for (auto& Binding : SubmergedMeshes)
         if (Binding.Layer) Binding.Layer->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
-    for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
+    for (auto* Instance : {WaterMID.Get(),SideMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
         if (Instance) Instance->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
     return true;
 }
@@ -305,6 +308,7 @@ void AOpenWaterDomain::ReleaseSurface()
     CancelWaterTraces();
     Buoyancy->InvalidateSamples();
     Resident.Reset();
+    if (SideMID) RebuildWaterSides();
     ReleaseSubmergedMeshes();
     ReleaseView();
     WaterMID=nullptr;
@@ -384,6 +388,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     Latest.bSamplesStale|=Seconds>0;
     Latest.SubstepSlots=Steps;
     WaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
+    if (SideMID) SideMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     if (UnderwaterMID) UnderwaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     for (auto& Binding : SubmergedMeshes)
         if (Binding.Layer) Binding.Layer->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
@@ -661,6 +666,7 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
         Info.bGPUActive=bUseGPU && CanUseGPU();
     }
     Info.bRayTracingSurface=RaySurface!=nullptr;
+    Info.bWaterSidesActive=SideMID!=nullptr;
     Info.bBreakingWaves=Grid.breakers.emitting;
     Info.bBreakerSprayActive=BreakField!=nullptr;
     Info.bBroken=Grid.broken;
@@ -816,6 +822,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
         RebuildPourMesh();
         UpdateWakeSpray(true);
         RebuildBreakerMesh();
+        if (bWaterSides) RebuildWaterSides();
     }
     else UpdatePourMesh(Grid.time);
 }

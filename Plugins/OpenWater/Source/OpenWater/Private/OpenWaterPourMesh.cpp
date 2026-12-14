@@ -6,7 +6,7 @@
 
 namespace
 {
-constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5;
+constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5, SideSection=6;
 
 struct FWaterGeometry
 {
@@ -25,10 +25,15 @@ struct FWaterGeometry
 
     void Add(FVector Position,FVector Normal,FVector2D UV,FProcMeshTangent Tangent,FColor Color=FColor::White)
     {
-        Positions.Add(Position*100);
+        AddCm(Position*100,Normal,UV,FieldUV(Position),Tangent,Color);
+    }
+
+    void AddCm(FVector Position,FVector Normal,FVector2D UV,FVector2D Field,FProcMeshTangent Tangent,FColor Color=FColor::White)
+    {
+        Positions.Add(Position);
         Normals.Add(Normal);
         UVs.Add(UV);
-        FieldUVs.Add(FieldUV(Position));
+        FieldUVs.Add(Field);
         Tangents.Add(Tangent);
         Colors.Add(Color);
     }
@@ -52,6 +57,37 @@ struct FWaterGeometry
         Mesh.SetMaterial(Section,Material);
     }
 };
+
+void CreateWaterSides(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Material,
+    const OpenWater::Grid& Grid,TConstArrayView<FVector> Vertices,TConstArrayView<FVector2D> UVs)
+{
+    // Share the surface's exact texel centres and horizontal coordinates.
+    // Each corner gets two normals. UV0 stores (top fraction, rest height)
+    // and UV1 addresses the resident field. No per-frame mesh upload.
+    const int32 W=Grid.width,H=Grid.height;
+    FWaterGeometry Wall(Grid);
+    auto Edge=[&](int32 First,int32 Stride,int32 Count,FVector Tangent)
+    {
+        const FVector Normal(Tangent.Y,-Tangent.X,0);
+        for (int32 J=0;J<Count;++J)
+        {
+            const int32 I=First+J*Stride;
+            const int32 K=Wall.Positions.Num();
+            for (int32 Top : {0,1})
+            {
+                const float Z=Top ? 0.f : FMath::Min(-.01f,Grid.cells[I].bed);
+                Wall.AddCm(FVector(Vertices[I].X,Vertices[I].Y,100.*Z),Normal,
+                    FVector2D(Top,Z),UVs[I],FProcMeshTangent(Tangent,false));
+            }
+            if (J) Wall.Triangles.Append({K-2,K+1,K,K-2,K-1,K+1});
+        }
+    };
+    Edge(0,1,W,FVector::ForwardVector);
+    Edge(W-1,W,H,FVector::RightVector);
+    Edge(W*H-1,-1,W,-FVector::ForwardVector);
+    Edge(W*(H-1),-W,H,-FVector::RightVector);
+    Wall.Commit(Mesh,SideSection,Material);
+}
 
 void CreateSheet(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Material,
     const OpenWater::Grid& Grid,FVector Lip)
@@ -219,6 +255,37 @@ void AOpenWaterDomain::UpdateWakeSpray(bool bNewTrack)
     WakeSprayMID->SetScalarParameterValue(TEXT("WakeAge"),float(Resident->Scheduled-Wake.start));
 }
 
+bool AOpenWaterDomain::SetWaterSides(bool Enabled)
+{
+    if (Enabled && !SideMaterial) return false;
+    if (Enabled==bWaterSides && bool(SideMID)==(Enabled && Resident)) return true;
+    bWaterSides=Enabled;
+    return RebuildWaterSides();
+}
+
+bool AOpenWaterDomain::RebuildWaterSides()
+{
+    if (!Resident || !bWaterSides || !SideMaterial)
+    {
+        if (!SideMID) return true;
+        SideMID=nullptr;
+        Mesh->ClearMeshSection(SideSection);
+        Mesh->SetMaterial(SideSection,nullptr);
+        return RefreshRaySection(SideSection);
+    }
+
+    SideMID=UMaterialInstanceDynamic::Create(SideMaterial,this);
+    SideMID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
+    SideMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
+    SideMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
+    SideMID->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
+    BindOptics(SideMID);
+    CreateWaterSides(*Mesh,SideMID,Grid,Vertices,UVs);
+    if (RefreshRaySection(SideSection)) return true;
+    SetWaterSides(false);
+    return false;
+}
+
 void AOpenWaterDomain::RebuildBreakerMesh()
 {
     if (!Resident || !BreakerMaterial || !bShowBreakerSpray || Grid.breakers.slots.empty())
@@ -255,6 +322,47 @@ void AOpenWaterDomain::RebuildBreakerMesh()
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSidesTest,"OpenWater.Simulation.TankSides",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWaterSidesTest::RunTest(const FString&)
+{
+    OpenWater::Grid Grid;
+    Grid.Reset(OpenWater::Scene::Custom,65);
+    const int32 W=Grid.width,H=Grid.height;
+    TArray<FVector> Surface;
+    TArray<FVector2D> UVs;
+    for (int32 I=0;I<W*H;++I)
+    {
+        Surface.Emplace(I%W,I/W,0);
+        UVs.Emplace((I%W+.5)/W,(I/W+.5)/H);
+        Grid.cells[I].bed=(I%7-4)*.1f;
+    }
+    auto* Mesh=NewObject<UProceduralMeshComponent>();
+    CreateWaterSides(*Mesh,nullptr,Grid,Surface,UVs);
+    const auto* Section=Mesh->GetProcMeshSection(SideSection);
+    if (!TestNotNull(TEXT("Wetted geometry"),Section)) return false;
+    const auto& V=Section->ProcVertexBuffer;
+    const auto& T=Section->ProcIndexBuffer;
+    if (!TestEqual(TEXT("Distinct corner normals"),V.Num(),4*(W+H)) ||
+        !TestEqual(TEXT("Two triangles per cell interval"),T.Num(),12*(W+H-2))) return false;
+    for (int32 I=0;I<V.Num();++I)
+    {
+        const auto& P=V[I];
+        const int32 X=int32(P.Position.X),Y=int32(P.Position.Y);
+        if (!(X==0 || Y==0 || X==W-1 || Y==H-1) || !UVs.IsValidIndex(Y*W+X)) return false;
+        if (!TestTrue(TEXT("Same top texel and matched height offset"),P.UV1==UVs[Y*W+X] &&
+            P.UV0.X==I%2 && FMath::IsNearlyEqual(P.Position.Z,100.*P.UV0.Y,1.e-5))) return false;
+    }
+    for (int32 I=0;I<T.Num();I+=3)
+    {
+        const auto& A=V[T[I]];
+        const FVector Face=FVector::CrossProduct(V[T[I+2]].Position-A.Position,V[T[I+1]].Position-A.Position);
+        if (!TestTrue(TEXT("Outward winding on all four walls"),Face.GetSafeNormal().Equals(A.Normal,1.e-5) &&
+            FVector::DotProduct(A.Position-FVector(W*.5,H*.5,0),A.Normal)>0)) return false;
+    }
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSprayTest,"OpenWater.Simulation.SprayAnchors",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FWaterSprayTest::RunTest(const FString&)

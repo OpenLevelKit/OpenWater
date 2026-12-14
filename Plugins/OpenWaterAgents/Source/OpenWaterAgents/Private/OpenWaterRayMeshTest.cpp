@@ -56,6 +56,9 @@ bool FWaterRayMeshTest::RunTest(const FString&)
         Bounds.X>0 && Bounds.Y>0 && Bounds.Z>=Bounds.X);
     TestEqual(TEXT("No added collision"),Surface->GetCollisionEnabled(),ECollisionEnabled::NoCollision);
     auto Parts=[&](){return TInlineComponentArray<UStaticMeshComponent*>(Pool);};
+    TestTrue(TEXT("Add tank faces while tracing"),Pool->SetWaterSides(true) && Pool->GetWaterStats().bWaterSidesActive);
+    TestTrue(TEXT("Idempotent sides"),Pool->SetWaterSides(true) && Parts().Num()==3);
+    TestTrue(TEXT("Remove from the ray scene"),Pool->SetWaterSides(false) && Parts().Num()==2);
     TestTrue(TEXT("Attach airborne waves"),Pool->SetBreakingWaves(true));
     TestEqual(TEXT("One particle section"),Parts().Num(),3);
     TestTrue(TEXT("Hide spray"),Pool->SetBreakingWaves(true,false));

@@ -109,6 +109,8 @@ struct OPENWATER_API FOpenWaterStats
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     bool bRayTracingSurface = false;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    bool bWaterSidesActive = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     bool bSamplesStale = false;
 };
 
@@ -144,6 +146,11 @@ public:
     /** Keep solver buffers on the GPU and displace a fixed mesh with Single Layer Water. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
     bool bResidentSurface = false;
+    /** Render the depth at the outer grid edges on the resident path, for open-sided tanks. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
+    bool bWaterSides = false;
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool SetWaterSides(bool Enabled);
     /** Shade CPU vertices with the lightweight water material. A custom surface material takes precedence. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater")
     bool bPortableSurface = false;
@@ -368,6 +375,11 @@ private:
     TObjectPtr<class UMaterialInstanceDynamic> WaterMID;
     UPROPERTY()
     TObjectPtr<UMaterialInterface> WaterMaterial;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> SideMaterial;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> SideMID;
+    bool RebuildWaterSides();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> PortableMaterial;
     UPROPERTY(Transient)

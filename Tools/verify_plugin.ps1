@@ -22,7 +22,7 @@ try {
                       'Source/OpenWater/Public/OpenWaterWake.h','Source/OpenWater/Public/OpenWaterTypes.h',
                       'Content/Materials/M_OpenWaterWakeSpray.uasset','Content/Materials/M_OpenWaterUnderwater.uasset',
                       'Content/Materials/M_OpenWaterSubmerged.uasset','Shaders/OpenWaterDepth.usf',
-                      'Content/Materials/M_OpenWaterBreakers.uasset','Shaders/OpenWaterBreakers.usf',
+                      'Content/Materials/M_OpenWaterSides.uasset', 'Content/Materials/M_OpenWaterBreakers.uasset','Shaders/OpenWaterBreakers.usf',
                       'Source/OpenWater/Public/OpenWaterBreakers.h','Source/OpenWater/Public/OpenWaterTrace.h',
                       'Shaders/OpenWaterTrace.usf','Shaders/OpenWaterCell.ush',
                       'Content/Materials/M_OpenWaterPortable.uasset',
