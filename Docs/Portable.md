@@ -38,7 +38,7 @@ foreach ($path in 'Forward','DeferredFallback','Deferred') {
 
 On UE 5.9, the full pass needs [mobile deferred shading](https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine) with multiple passes on a non-OpenGL platform. With `r.Mobile.ShadingPath=1` and `r.Mobile.AllowFramebufferFetch=0`, the last two runs differ by `r.Water.SingleLayer.MobileFallback` (1 or 0). The full pass can refract scene color behind the water and show screen-space reflections. Extra color and depth copies cost bandwidth. Measure on the target device before switching a shipping project. These commands exercise D3D11 on Windows.
 
-On either simplified path, add `-MobileDistortion` to bend the image behind the ripples. In a game, call `SetMobileDistortion(true)` on the domain or turn on **Mobile Distortion**. The option starts off. Check `IsMobileDistortionActive()` for the actual draw. It needs mobile HDR, refraction quality above zero, distortion enabled and the normal post-translucency pass order. It skips desktop and full mobile water. The option adds a translucent mesh section for the simulation grid and a distortion pass. It uses the same clock and slopes as portable water. It can also bend visible reflections and overlapping translucency. It cannot generate new reflections.
+On either simplified path, add `-MobileDistortion` to bend the image behind the ripples. In a game, call `SetMobileDistortion(true)` on the domain or turn on **Mobile Distortion**. The option starts off. Check `IsMobileDistortionActive()` for the actual draw. It needs mobile HDR, refraction quality above zero, distortion enabled and the normal post-translucency pass order. It skips desktop and full mobile water. The option adds a translucent mesh section for the simulation grid and a distortion pass. It uses the same clock, currents and wave bands as portable water. It can also bend visible reflections and overlapping translucency. It cannot generate new reflections.
 
 Run `python Tools/check_mobile_water.py` after all five captures or include them in `python Tools/validate.py --suite mobile`. The check writes [the measurements](../Tools/check_mobile_water.py) to `build/Shore/MobilePreview/water.json`. Near the center rock it looks for a two-pixel luminance step that persists in one direction over at least 52 of 64 rows. It tries 33 slopes in a 350 × 96 crop. Separate checks require water contrast, a visible reflection below the distant island, unchanged dry sand and rock, and identical water accounting. Blurring the shot or moving the camera should fail.
 
@@ -51,6 +51,19 @@ WaterLab on Windows, UE 5.9.0 build 61469031, D3D11 ES3.1, desktop GPU, 1920 × 
 | Forward | 0.520 / 0.657 | 1.178 / 2.839 | 2.437 / 3.138 |
 | DeferredFallback | 0.519 / 0.630 | 1.140 / 2.774 | 2.250 / 2.927 |
 | Deferred | 0.522 / 0.653 | 1.289 / 2.835 | 2.434 / 3.095 |
+
+The distortion layer moves a static grid with one point sample per vertex. One RGBA32F texel holds the same normalized depth and two current bytes as the lit mesh, plus vertical displacement in centimetres. The reference height is local to the grid. A 96 × 72 frame sends 108 KiB. Turning the layer off releases the texture. The GPU needs vertex texture fetch and the RGBA32F texture format. The original procedural mesh still provides moving bounds. With distortion enabled the straight edge measured 2 on both simplified paths, with less than 0.02 levels of average change on dry land. A separate trial dropping two ripple bands and three wind waves measured 6, so both passes keep the full spectrum.
+
+We repeated the test with distortion on, on the same machine and shot. The old code uploaded a second procedural mesh every frame. The numbers below include the CPU preparation and upload request for the extra pass, then the whole frame. Each cell gives median / p95 in milliseconds across three launches with the same warm-up and sample count.
+
+| Path and upload | CPU distortion | GPU time, whole frame | Frame time |
+| --- | ---: | ---: | ---: |
+| Forward, second mesh | 0.121 / 0.207 | 1.680 / 3.448 | 2.942 / 3.731 |
+| Forward, texture | 0.024 / 0.048 | 1.375 / 3.538 | 2.776 / 3.822 |
+| DeferredFallback, second mesh | 0.133 / 0.220 | 1.740 / 3.577 | 3.042 / 3.766 |
+| DeferredFallback, texture | 0.020 / 0.038 | 1.192 / 2.779 | 2.402 / 3.139 |
+
+The CPU upload took less time on both paths. The p95 frame time on forward increased by 0.09 ms and timings varied between launches. Measure the full pass cost with the effect on and off on your device.
 
 ## Fern Falls
 

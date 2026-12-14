@@ -165,7 +165,7 @@ public:
     bool SetPortableSurface(bool Enabled);
     UFUNCTION(BlueprintPure, Category="OpenWater")
     bool IsPortableSurfaceActive() const { return PortableMID!=nullptr; }
-    /** Add ripple distortion when mobile HDR uses simplified water. Requires a second mesh upload and a screen pass. */
+    /** Add ripple distortion when mobile HDR uses simplified water. Uses one texture upload and a screen pass. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
     bool bMobileDistortion = false;
     UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
@@ -433,6 +433,9 @@ private:
     TObjectPtr<UMaterialInterface> BendMaterial;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> BendMID;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> BendField;
+    float BendOriginCM=0;
     void UpdateMobileDistortion(bool Rebuild);
     UPROPERTY()
     TObjectPtr<UMaterialInterface> UnderwaterMaterial;

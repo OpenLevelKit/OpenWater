@@ -305,16 +305,25 @@ def portable(distortion=False):
     begin("M_OpenWaterBend" if distortion else "M_OpenWaterPortable",plugin)
     if distortion:
         # The fallback cannot refract opaque scene color itself. Contribute
-        # the same slopes to mobile distortion without shading the water twice.
+        # the same ripple spectrum to distortion without shading the water twice.
         mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
             shading_model=u.MaterialShadingModel.MSM_UNLIT,
             translucency_pass=u.MaterialTranslucencyPass.MTP_BEFORE_DOF,
             refraction_coverage_mode=u.RefractionCoverageMode.RCM_COVERAGE_IGNORED))
     else:
         mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
-    state=node("VertexColor")
+    uv=node("TextureCoordinate")
+    if distortion:
+        field=node("TextureObjectParameter",parameter_name="BendField",
+            texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+        surface=custom("Surface per vertex","return Texture2DSampleLevel(Field,FieldSampler,UV,0);",
+            4,Field=field,UV=uv)
+        link(custom("Water height in cm","return float3(0,0,S.w);",S=surface),mp.MP_WORLD_POSITION_OFFSET)
+        state=link(custom("Depth and flow","return S.rgb;",S=surface),node("VertexInterpolator"))
+    else:
+        state=node("VertexColor")
     detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,
-        Memory=constant(0) if distortion else (state,"A"),UV=node("TextureCoordinate"),
+        Memory=constant(0) if distortion else (state,"A"),UV=uv,
         Extent=node("VectorParameter",parameter_name="ExtentMetres",default_value=u.LinearColor(16,12,0,1)),
         Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0),
         WindHeight=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0))
