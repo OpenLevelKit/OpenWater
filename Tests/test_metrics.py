@@ -13,6 +13,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import check_precision, waterline_row, check_portable_exit, check_crest, check_grazing, PORTABLE_FRAMES
+from check_dive import check_window, WINDOW_FRAMES
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
 from gallery import DOCS, check_clip, previews, scenes
@@ -192,12 +193,16 @@ class ValidationTests(unittest.TestCase):
         for group in ("portable","mobile"):
             self.assertIn("Dive",commands[group+"-dive"])
             self.assertIn("Precision",commands[group+"-precision"])
+        self.assertIn(",".join(map(str,WINDOW_FRAMES)),commands["dive-frames"][-1])
+        self.assertTrue(set(WINDOW_FRAMES).issubset(PORTABLE_FRAMES))
         for group,folder in (("portable-dive","Portable"),("mobile-dive","MobilePreview"),
                              ("mobile-dive-forward","MobilePreview/Forward"),
                              ("mobile-dive-deferred","MobilePreview/Deferred"),
                              ("mobile-dive-bend","MobilePreview/Distortion"),
                              ("mobile-dive-forward-bend","MobilePreview/Forward/Distortion")):
             self.assertIn(",".join(map(str,(*OPENING_FRAMES,*PORTABLE_FRAMES))),commands[group+"-frames"][-1])
+            controls=commands[group+"-window-control"][-1]
+            self.assertIn("-NoView -SampleFrames 82,"+",".join(map(str,WINDOW_FRAMES)),controls)
             opening=commands[group+"-opening"]
             self.assertIn("--opening",opening)
             self.assertIn(f"build/Shore/{folder}/Dive/Samples",opening)
@@ -927,6 +932,22 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         image[start:start+3*9] = bytes([184,212,226])*9
         with self.assertRaisesRegex(ValueError, "rock"):
             check_entry(image)
+
+    def test_rock_in_snell_window(self):
+        def ridge(sky,rock,height):
+            return bytes(sky if y<height+x//17 else rock for y in range(142) for x in range(268))
+        dry=ridge(190,77,48)
+        for portable,sky,rock in ((False,168,129),(True,126,91)):
+            bent=ridge(sky,rock,84)
+            self.assertEqual(check_window(dry,bent,portable)["second_edge"],0)
+            with self.assertRaisesRegex(ValueError,"Second"):
+                check_window(dry,ridge(sky,rock,48),portable)
+            with self.assertRaisesRegex(ValueError,"Missing dry"):
+                check_window(bytes(len(dry)),bent,portable)
+            with self.assertRaisesRegex(ValueError,"Missing rock"):
+                check_window(dry,ridge(sky,sky,84),portable)
+            with self.assertRaises(ValueError):
+                check_window(dry,bent[:-1],portable)
 
     def test_underwater_band(self):
         w=930

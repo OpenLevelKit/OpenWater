@@ -64,6 +64,52 @@ def check_entry(entering):
     return sky
 
 
+def check_window(control,frame,portable=False):
+    """Detect a copy of the unrefracted skyline on the underside of the crest."""
+    w,h=268,142
+    if len(control)!=w*h or len(frame)!=w*h:
+        raise ValueError("Expected two matching native rock crops")
+    aligned=columns=0
+    for x in range(w):
+        ref=control[x::w]
+        sky=statistics.fmean(ref[:3])
+        y=next((j for j,p in enumerate(ref) if sky-p>21),0)
+        if not 11<y<h-11:
+            continue
+        columns+=1
+        # Compare the two-pixel step at the dry silhouette with nearby
+        # steps above and below it. A reflected sun pattern can have high
+        # contrast too, but rarely follows this contour for long.
+        pixels=frame[x::w]
+        def edge(j):
+            return abs(pixels[j+1]-pixels[j-1])
+        center=max(edge(j) for j in range(y-2,y+3))
+        outside=max(max(edge(y-k),edge(y+k)) for k in range(4,9))
+        aligned+=center>outside+12
+    if columns<200:
+        raise ValueError(f"Missing dry rock control ({columns} columns)")
+    if aligned>22:
+        raise ValueError(f"Second rock outline under the crest ({aligned}/{columns} columns)")
+    # The lower-resolution CPU wave reflects more of the bed here.
+    low,high=(74,145) if portable else (132,179)
+    level=statistics.fmean(frame)
+    contrast=statistics.pstdev(frame)
+    if not low<level<high or not 6<contrast<40:
+        raise ValueError(f"Missing rock or sky under the crest (level {level:.2f}, contrast {contrast:.2f})")
+    return dict(second_edge=aligned,columns=columns,level=round(level,2),contrast=round(contrast,2))
+
+
+def window_samples(folder,portable):
+    def rock(path):
+        require_native_frame(path)
+        return luma(path,"crop=268:142:484:378",268*142)
+    samples={}
+    for n in WINDOW_FRAMES:
+        file=Path("Samples")/f"Frame{n:04d}.png"
+        samples[n]=check_window(rock(folder/"NoView"/file),rock(folder/file),portable)
+    return samples
+
+
 def check_exit(frame):
     # In the sunset ascent the next wave is visible through a thin sheet
     # of air. Sampling it as an opaque bed used to leave a bright stripe.
@@ -125,7 +171,8 @@ def check_reel(bottom, surfacing, submerged):
 # Inspect the native image, since the 320 px film checks lose that line.
 CREST_ROWS = {298:577, 306:603}
 PORTABLE_EXIT = {418:(73,85),419:(108,121),420:(141,158)}
-DIVE_FRAMES = (82,150,306,345,419,420)
+WINDOW_FRAMES = (95,97,99,100,103,105)
+DIVE_FRAMES = (82,*WINDOW_FRAMES,150,306,345,419,420)
 PORTABLE_FRAMES = tuple(sorted(set(DIVE_FRAMES).union(CREST_ROWS,PORTABLE_EXIT)))
 
 
@@ -230,6 +277,8 @@ def main():
         dive = args.folder or dive
         frames = dive/"Samples" if args.samples else ROOT.parent/"Saved"/"DiveFilm"
         result = film_checks(frames,args.portable)
+        if args.samples:
+            result["window"]=window_samples(dive,args.portable)
         (dive/"motion.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
         print("Waterline film passed",result)
         return

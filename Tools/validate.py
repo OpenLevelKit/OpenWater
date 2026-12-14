@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from check_dive import DIVE_FRAMES, PORTABLE_FRAMES
+from check_dive import DIVE_FRAMES, PORTABLE_FRAMES, WINDOW_FRAMES
 from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_portable import GLARE_FRAMES
@@ -31,6 +31,9 @@ def plan(suites, skip_build=False):
         ids = ",".join(map(str,samples))
         yield name+"-frames", ps[:-1]+["-Command",
                 f"./Tools/creek.ps1 Reel -Underwater -SkipBuild {options} -SampleFrames {ids}"]
+        control = ",".join(map(str,(82,*WINDOW_FRAMES)))
+        yield name+"-window-control", ps[:-1]+["-Command",
+                f"./Tools/creek.ps1 Reel -Underwater -SkipBuild {options} -NoView -SampleFrames {control}"]
         flag = ["--portable","--folder","build/Shore/"+folder+"/Dive"] if folder else []
         yield name+"-crossing", python+["Tools/check_dive.py","--samples"]+flag
         if folder:

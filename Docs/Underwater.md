@@ -41,7 +41,7 @@ Use an upright actor with unit scale. Translation and yaw are supported. Call **
 
 The [camera ray](../Tools/ViewRay.hlsl) begins at each pixel on the near plane. A crest can therefore cover part of the screen. The [underwater shader](../Tools/Underwater.hlsl) rejects dry points, views outside the grid and points above the maximum wind displacement. The remaining pixels use the simulated height plus the same short wind waves as the surface. No game-thread camera sample or full-field transfer is required.
 
-For a submerged pixel the resident shader estimates how far the ray travels before it reaches visible geometry, leaves the grid or crosses the surface. Up to eight samples search the first 24 m for a crossing. Increasing the sample density near the eye on long rays resolves short exits through steep crests. A linear interpolation refines the first detected crossing. Transmittance in each channel is exp(−100 × path in metres × the sum of absorption and scattering per centimetre). An approximate ambient term supplies light scattered into the view.
+For a submerged pixel the resident shader estimates how far the ray travels before it reaches visible geometry, leaves the grid or crosses the surface. Up to eight steps search the first 24 m. A [closer search](#the-second-outline-under-the-crest) then refines the first detected crossing. Transmittance in each channel is exp(−100 × path in metres × the sum of absorption and scattering per centimetre). An approximate ambient term supplies light scattered into the view.
 
 At an upward crossing, the surface slope and wind detail determine the normal. A soft transition near the [critical angle](https://openstax.org/books/college-physics/pages/25-4-total-internal-reflection) of about 48.6° from the normal for water to air approximates Snell's window. The view blends a bent scene lookup with a reflected lookup towards the bottom. By default the reflection fades to ambient light at the edge of the image.
 
@@ -95,7 +95,8 @@ On a desktop deferred renderer, when the search misses and the scene depth lies 
 Run the moving checks separately with FFmpeg after building WaterLab.
 
 ```powershell
-./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345,419,420
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,95,97,99,100,103,105,150,306,345,419,420
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -NoView -SampleFrames 82,95,97,99,100,103,105
 python Tools/check_dive.py --samples
 ```
 
@@ -110,6 +111,26 @@ For this change we profiled the rolling cove on Windows, D3D12 SM6, UE 5.9.0 bui
 
 These post-processing numbers include the engine's other effects. The larger change in submerged whole-frame p95 cannot be attributed solely to this shader.
 
+### The second outline under the crest
+
+[Follow the rock through the wave](../Tools/compare.html#dive). In the original, a dark outline of the rock remains at the edge of the sky even as a second, refracted view moves across it. The earlier search scaled its sample positions by the distance to the scene behind the water. Neighboring rays marched through the same wave at different intervals depending on whether they ended on a rock or in the sky.
+
+The [new search](../Tools/ViewTravel.hlsl) doubles its step length from the eye and clips the last step to the visible distance. The first pair of wet and dry samples brackets an exit. Up to four midpoint tests narrow this interval, stopping early below 0.32 cell widths. Linear interpolation gives the crossing. The portable shader first visits the six nearest triangle boundaries, then uses six growing steps and the same refinement.
+
+To check the search against finer spacing we rendered 20 frames with a 4.5 cm reference step over the first 24 m. At 480 × 270 after area filtering, the full-frame mean absolute error in 8-bit luminance fell from 3.57 to 0.33 on the resident grid and from 1.36 to 0.10 on the desktop CPU grid. The portable pair kept the same earlier small waves to isolate the search change. The reference uses the same surface and optics. It estimates sampling error only.
+
+The automated check compares frames 95, 97, 99, 100, 103 and 105 with their own `-NoView` controls. In the 268 × 142 patch at (484, 378), it locates the first drop of more than 21 luminance levels from the sky in each column. At least 200 columns must locate the rock. In the submerged view, measure the largest two-pixel step within two rows of that outline. Count the column if this exceeds every step four to eight rows away on either side by over 12 levels. Allow up to 22 columns. Check brightness and contrast separately to reject a missing view.
+
+| WaterLab at 1920 × 1080 | 95 | 97 | 99 | 100 | 103 | 105 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Resident, earlier search | 187 | 136 | 54 | 44 | 118 | 223 |
+| Resident, revised search | 0 | 0 | 0 | 0 | 0 | 0 |
+| Desktop CPU, revised | 1 | 0 | 1 | 0 | 0 | 0 |
+| Mobile deferred, all three paths | 3 | 7 | 1 | 11 | 13 | 5 |
+| Mobile forward, with or without distortion | 3 | 8 | 1 | 12 | 14 | 5 |
+
+We used Windows, UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6 on desktop and D3D11 ES3.1 mobile preview. The resident grid has 384 × 288 cells. All CPU paths use 96 × 72. See `window` in the corresponding `Dive/motion.json` after running the sampled checks above or below. This test follows one rock during a dive. The [opening comparison](Ripples.md#the-straight-edge-below-the-near-rock) measures a separate edge in the reef itself.
+
 ## Crossing on a CPU grid
 
 For a desktop view with a CPU simulation use `-Portable`. For the Windows D3D11 ES3.1 preview use `-MobilePreview`. Both support **U**, **C**, **Space** and the fixed camera controls. The following commands use the 96 × 72 coast, including the same wave in the active view and the ambient reference.
@@ -118,13 +139,14 @@ For a desktop view with a CPU simulation use `-Portable`. For the Windows D3D11 
 ./Tools/creek.ps1 Play -Scene Shore -MobilePreview -Underwater -EyeCM -65 -SkipBuild
 ./Tools/creek.ps1 Dive -MobilePreview -SkipBuild
 ./Tools/creek.ps1 Precision -MobilePreview -SkipBuild
-./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -SampleFrames 82,150,298,306,345,418,419,420
+./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -SampleFrames 82,95,97,99,100,103,105,150,298,306,345,418,419,420
+./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -NoView -SampleFrames 82,95,97,99,100,103,105
 ./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -NoBed -SampleFrames 82
 python Tools/check_dive.py --portable --folder build/Shore/MobilePreview/Dive --samples
 python Tools/check_dive.py --portable --folder build/Shore/MobilePreview/Dive --reflection
 ```
 
-Open `build/Shore/MobilePreview/Dive/compare.html`. Look along the underside of the incoming crest. `Dive` includes a separate pair with and without the sand reflection at a camera depth of 65 cm. `Precision` compares a camera near the world origin with one 125 km higher. The [mobile suite](../Tools/validate.py) also samples the moving crossing on desktop CPU water, mobile forward, full mobile deferred and simplified deferred with optional refraction.
+Open `build/Shore/MobilePreview/Dive/compare.html`. Look along the underside of the incoming crest. `Dive` includes a separate pair with and without the sand reflection at a camera depth of 65 cm. `Precision` compares a camera near the world origin with one 125 km higher. The [mobile suite](../Tools/validate.py) also samples the moving crossing on desktop CPU water and five mobile paths. Forward and simplified deferred each run with and without optional distortion. Full mobile deferred includes refraction.
 
 The [portable view](../Tools/PortableUnderwater.hlsl) uses a single filtered texture for depth, two current components and surface height. The plugin allocates it on demand and releases it when the view is disabled. On mobile the view requires HDR and prefers RGBA16F. On desktop it prefers RGBA32F. Either format can serve as a fallback if the device can filter it. For a 96 × 72 grid these formats cost 54 and 108 KiB per update. Both leave the simulation in full precision. [Camera binding](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterView.cpp) shifts the vertical origin to the center cell's initial surface before packing height. This keeps a small wave on a high lake visible. Half precision still loses detail far from that local level.
 
@@ -141,12 +163,13 @@ On Windows with UE 5.9.0 build 61469031, desktop GPU, 1920 × 1080, 96 × 72 Lim
 | View | Bright columns at entry | Crest columns | Exit rows |
 | --- | ---: | ---: | ---: |
 | Desktop CPU, D3D12 SM6 | 0 | 0 / 0 | 79 / 115 / 152 |
-| Mobile forward | 87 | 0 / 0 | 79 / 115 / 153 |
-| Mobile deferred fallback | 88 | 0 / 0 | 79 / 115 / 153 |
-| Mobile deferred fallback with distortion | 88 | 1 / 0 | 79 / 115 / 153 |
-| Full mobile deferred | 96 | 5 / 0 | 79 / 114 / 153 |
+| Mobile forward | 48 | 0 / 0 | 79 / 115 / 153 |
+| Mobile forward with distortion | 46 | 2 / 0 | 79 / 115 / 153 |
+| Mobile deferred fallback | 49 | 0 / 0 | 79 / 115 / 153 |
+| Mobile deferred fallback with distortion | 48 | 2 / 0 | 79 / 115 / 153 |
+| Full mobile deferred | 59 | 18 / 0 | 79 / 114 / 153 |
 
-All five paths had zero sky samples through the rock and zero cyan leaks in the sunset test. The fallback reflection changed the underside by 3.50 levels and the open sky by zero. With forcing off, the resident, desktop CPU and mobile fallback views each changed 0, 87 and 180 rows at the three camera heights. All three found the transition at row 102 near the origin and 125 km higher. The mobile results use the Windows D3D11 ES3.1 preview.
+All six paths had zero sky samples through the rock and zero cyan leaks in the sunset test. The fallback reflection changed the underside by 3.50 levels and the open sky by zero. With forcing off, the resident, desktop CPU and mobile fallback views each changed 0, 87 and 180 rows at the three camera heights. All three found the transition at row 102 near the origin and 125 km higher. The mobile results use the Windows D3D11 ES3.1 preview.
 
 ### Measure the upload and camera pass
 
