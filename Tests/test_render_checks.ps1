@@ -49,10 +49,12 @@ WaterLab: Grid 64 x 48, cell 0.375000 m
 WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 error=-0.025
 "@
     Test-PortableLog $PortableTrace $true
-    $Draw='WaterLab: Initial map draw completed'
+    $Draw='WaterLab: Scene start on game tick running=1'
     $Worker="LogModuleManager: InternalLoadLibrary: 'AutomationWorker'"
-    Test-PortableLog "$Draw`n$Worker`n$PortableTrace" $true
-    Test-PortableLog "$Worker`n$Draw`n$PortableTrace" $false
+    Test-PortableLog "$Draw`n$Worker`n$PortableTrace" $false
+    Test-PortableLog "$Worker`n$Draw`n$PortableTrace" $true
+    Test-PortableLog "$Worker`n$($Draw.Replace('running=1','running=0'))`n$PortableTrace" $false
+    Test-PortableLog "$Worker`n$Draw`n$PortableTrace`nLogOutputDevice: Error: Ensure condition failed" $false
     Test-PortableLog "$Worker`n$PortableTrace" $false
     Test-PortableLog ($PortableTrace.Replace('supply=1.750000020','supply=1.9125')) $false
     Test-PortableLog ($PortableTrace.Replace('demand=1.749999998','demand=0.0')) $false

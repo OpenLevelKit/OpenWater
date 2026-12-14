@@ -22,6 +22,7 @@ public:
     virtual void BeginPlay() override;
     virtual void DrawHUD() override;
 private:
+    void StartWaterLab();
     UPROPERTY() TObjectPtr<class AOpenWaterDomain> Domain;
     UPROPERTY() TObjectPtr<class ACameraActor> View;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Offshore;

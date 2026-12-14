@@ -10,7 +10,7 @@
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
-#include "RenderingThread.h"
+#include "TimerManager.h"
 #include "UnrealClient.h"
 
 AWaterLabMode::AWaterLabMode()
@@ -23,18 +23,24 @@ void AWaterLabHUD::BeginPlay()
 {
     Super::BeginPlay();
 #if WITH_EDITOR
-    // In UnrealEditor-Cmd -game, LoadMap submits an initial view before
-    // startup modules finish registering their delegates. Complete that
-    // one draw before control returns to the engine's startup sequence.
+    // The editor can submit another viewport draw after StartGameInstance
+    // while startup delegates are still being registered. Keep the procedural
+    // meshes out of those views. DrawHUD already waits for a valid domain.
     if (!GIsRunning && FApp::IsUnattended())
     {
-        FWorldDelegates::OnStartGameInstance.AddWeakLambda(this,[](UGameInstance*)
+        GetWorldTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(this,[this]
         {
-            FlushRenderingCommands();
-            UE_LOG(LogTemp,Display,TEXT("WaterLab: Initial map draw completed"));
-        });
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Scene start on game tick running=%d"),int32(GIsRunning));
+            StartWaterLab();
+        }));
+        return;
     }
 #endif
+    StartWaterLab();
+}
+
+void AWaterLabHUD::StartWaterLab()
+{
     for (TActorIterator<AOpenWaterDomain> It(GetWorld());It;++It) { Domain=*It; break; }
     if (!Domain)
     {
