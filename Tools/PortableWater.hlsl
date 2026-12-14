@@ -31,6 +31,15 @@ struct FBubbles
         float bubbles=.52*broad+.32*band+.16*grain;
         float f=smoothstep(.41,.71,bubbles+.26*(amount-.55)+.16*ridge);
         float gaps=smoothstep(.58,.92,grain+.29*(band-.5));
+        // Advect the small gaps with the larger folds, then filter at distance.
+        float weight=1-smoothstep(.0016,.009,pixel);
+        [branch] if (weight>0)
+        {
+            float2 s=mul(float2x2(.28,-.96,.96,.28),r)+.013*float2(band,grain);
+            float air=Noise(s*175.8)-.5;
+            f=saturate(f+weight*(.72*air+.17*(grain-.5)));
+            gaps=max(gaps,weight*smoothstep(.16,.48,air+.24*(band-.5)));
+        }
         return (.12*amount+.86*f)*(1-.82*gaps);
     }
 };

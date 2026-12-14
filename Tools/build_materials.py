@@ -317,6 +317,8 @@ def portable(distortion=False):
             refraction_coverage_mode=u.RefractionCoverageMode.RCM_COVERAGE_IGNORED))
     else:
         mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
+    # Preserve UVs through the sub-centimetre noise and the 32 s wind loop.
+    mat.set_editor_property("float_precision_mode",u.MaterialFloatPrecisionMode.MFPM_FULL)
     uv=node("TextureCoordinate")
     state=node("VertexColor")
     detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,
@@ -337,8 +339,17 @@ def portable(distortion=False):
         return
     portable_refraction(normal,depth)
     film=custom("Continuous film","return smoothstep(.0002,.034,Depth);",1,Depth=depth)
-    link(custom("Foam tint","return D.w*float3(.34,.408,.423);",D=detail),mp.MP_BASE_COLOR)
-    link(custom("Surface opacity","return .022*F+.71*D.w;",1,D=detail,F=film),mp.MP_OPACITY)
+    # Bubbles under a raft still scatter light between surface patches.
+    cloud=custom("Entrained air","""
+#if SHADING_PATH_MOBILE
+float amount=saturate((Memory*255-127)/128);
+return smoothstep(.35,.76,amount)*F;
+#else
+return 0;
+#endif
+""",1,F=film,Memory=(state,"A"))
+    link(custom("Foam tint","return lerp(float3(.025,.054,.063)*Air,float3(.34,.408,.423),D.w);",D=detail,Air=cloud),mp.MP_BASE_COLOR)
+    link(custom("Surface opacity","return lerp(.022*F+.71*D.w,.958+.032*D.w,Air);",1,D=detail,F=film,Air=cloud),mp.MP_OPACITY)
     link(custom("Surface roughness","return lerp(.92,.085+.39*D.w,F);",1,D=detail,F=film),mp.MP_ROUGHNESS)
     link(custom("Wet reflection","return .255*F;",1,F=film),mp.MP_SPECULAR)
     finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1.,1.,1.)))
@@ -450,6 +461,9 @@ return lerp(Mid.rgb,side<0 ? Left.rgb : Right.rgb,abs(side));
 def sheet():
     begin("M_OpenWaterSheet",plugin)
     mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_MASKED,two_sided=True))
+    mat.set_editor_property("has_pixel_animation",True)
+    # The release time can exceed the range of a half-precision noise lookup.
+    mat.set_editor_property("float_precision_mode",u.MaterialFloatPrecisionMode.MFPM_FULL)
     inputs=pour_inputs()
     coord=node("TextureCoordinate")
     film=custom("Falling strands",shader("Pour"),4,Coord=coord,**inputs)
@@ -459,8 +473,8 @@ def sheet():
     tint=node("VectorParameter",parameter_name="SheetTint",default_value=u.LinearColor(.04,.18,.19,1))
     link(custom("Aerated sheet","return lerp(.37*Tint,float3(.33,.37,.39),F.x);",F=film,Tint=tint),mp.MP_BASE_COLOR)
     link(custom("Internal scattering","return .033*Tint+.037*F.x;",F=film,Tint=tint),mp.MP_EMISSIVE_COLOR)
-    link(custom("Strand roughness","return .126+.225*F.x;",1,F=film),mp.MP_ROUGHNESS)
-    link(custom("Strand coverage","return F.y;",1,F=film),mp.MP_OPACITY_MASK)
+    link(custom("Strand roughness","return .126+.225*F.x+.42*saturate(F.y);",1,F=film),mp.MP_ROUGHNESS)
+    link(custom("Strand coverage","return step(0.,F.y);",1,F=film),mp.MP_OPACITY_MASK)
     link(custom("Strand slopes","return normalize(float3(F.zw,1));",F=film),mp.MP_NORMAL)
     link(constant(.28),mp.MP_SPECULAR)
     finish()

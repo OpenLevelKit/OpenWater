@@ -10,7 +10,7 @@ float billow=sin(13.3*x+6.55*born+1.32*slow);
 float chop=sin(26.4*x-16.5*born+.82*billow);
 float vary=.084*slow+.042*billow+.016*chop;
 float advance=min(speed*t,.94*Dims.x)*.95*vary;
-float spread=(Coord.x-.5)*.095+.025*sin(7.8*x+2.53*born)+.014*sin(14.4*x-8.25*born+.62*slow);
+float spread=(Coord.x-.5)*.095+.017*sin(7.8*x+2.53*born)+.009*sin(14.4*x-8.25*born+.62*slow);
 float sideways=min(.85*Dims.x,speed*t)*.95*spread;
 float2 basis=normalize(float2(speed,9.81*t));
 // Small variations in lip height taper away before contact.
