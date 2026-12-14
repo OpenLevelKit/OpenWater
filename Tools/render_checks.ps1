@@ -45,7 +45,7 @@ function Assert-WaterLabRender {
     Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan -MobilePreview:$MobilePreview
     $Trace=Get-Content -LiteralPath $Log -Raw
     $Width=[int]($Height*16/9)
-    $Instances=@{Shore=379; Survey=379; Falls=454; Creek=369; Inlet=442}[$Scene]
+    $Instances=@{Shore=385; Survey=385; Falls=454; Creek=369; Inlet=442}[$Scene]
     $Pines=@{Shore=30; Survey=30; Falls=92; Creek=92; Inlet=94}[$Scene]
     $ExpectedPines=if ($Portable -or $Variant -eq 'Fallback') {0} else {$Pines}
     $Expected=if ($Portable -or $Variant -eq 'Fallback') {0} else {$Instances}

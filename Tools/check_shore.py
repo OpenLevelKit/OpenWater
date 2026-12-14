@@ -57,7 +57,7 @@ def appearance():
 
 def main():
     log = read_log(OUT / "Swash.log")
-    if ("WaterLab: Nanite wet instances 379/379, resident=1" not in log or
+    if ("WaterLab: Nanite wet instances 385/385, resident=1" not in log or
         "WaterLab: Nanite pines 30/30" not in log or "WaterLab: Grid 384 x 288" not in log or
         re.search(r"LogTemp: Error:|Failed to compile Material|Assertion failed|Ensure condition failed",log)):
         raise RuntimeError("Check the shore render log and GPU configuration")
