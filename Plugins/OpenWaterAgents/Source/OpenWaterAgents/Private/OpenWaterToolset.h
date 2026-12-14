@@ -36,6 +36,7 @@ struct FWaterReport
     UPROPERTY() FString Id;
     UPROPERTY() FString Scenario;
     UPROPERTY() int32 Width = 0;
+    UPROPERTY() int32 Height = 0;
     UPROPERTY() bool Running = false;
     UPROPERTY() FVector WorldCm=FVector::ZeroVector;
     UPROPERTY() double YawDegrees=0;
@@ -112,9 +113,9 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
     static TArray<FWaterReport> ListWater();
 
-    /** Create a paused domain at world centimetres. Scenario is sink, drain, breach, beach, river, lake or dam. */
+    /** Create a paused sink, drain, breach, beach, river, lake or dam at world centimetres. Width 32–1024, Rows 24–1024 or 0 for 4:3. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
-    static FWaterReport CreateWater(const FString& Scenario, int32 Width=64, float X=0, float Y=0, float Z=0);
+    static FWaterReport CreateWater(const FString& Scenario, int32 Width=64, float X=0, float Y=0, float Z=0, int32 Rows=0);
 
     /** Carry a unit-scale domain to world centimetres with an upright yaw. Retains water, bed, clock and local sources. Enable Continuous during animation. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
@@ -129,9 +130,9 @@ public:
     static FWaterReport SetContainerMotion(const FString& Id,float AccelerationX=0.f,float AccelerationY=0.f,
         float YawRateRadians=0.f,float YawAccelerationRadians=0.f);
 
-    /** Reset an existing domain to a preset and width (32 to 512). Clears runtime edits. */
+    /** Reset to a preset with Width 32–1024 and Rows 24–1024 or 0 for 4:3. Clears runtime edits. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
-    static FWaterReport ConfigureWater(const FString& Id, const FString& Scenario, int32 Width=64);
+    static FWaterReport ConfigureWater(const FString& Id, const FString& Scenario, int32 Width=64, int32 Rows=0);
 
     /** Inspect litres, mass error and one point at normalized coordinates. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
@@ -256,7 +257,12 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterPreview(const FString& Id, bool UseGPU, float Red, float Green, float Blue);
 
-    /** Bake complete visibility collision below the grid into a custom preset. Units are local metres. */
+    /** Reset to row-major bed elevations, indexed y*Width+x. Spacing, Level and Elevations are local metres. Rows=0 uses floor(3*Width/4). */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport LoadWaterTerrain(const FString& Id, int32 Width, float Spacing, float Level,
+        const TArray<float>& Elevations, int32 Rows=0);
+
+    /** Bake complete visibility collision for up to 49152 cells into a custom preset. Units are local metres. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport BakeWaterTerrain(const FString& Id, float Spacing, float Level, float HalfRange=20);
 

@@ -102,8 +102,30 @@ def water(name, **args):
     return value
 
 water("ListWater")
-actor = water("CreateWater",scenario="sink",width=64)
+actor = water("CreateWater",scenario="river",width=96,rows=24)
 key = actor["id"]
+assert (actor["width"],actor["height"])==(96,24)
+
+def rejected(tool,reason,**args):
+    try:
+        water(tool,id=key,**args)
+    except RuntimeError as error:
+        assert reason in str(error), error
+    else:
+        raise AssertionError(f"{tool} accepted {args}")
+
+
+# A non-square, odd-sized bed with a step in the last row catches x/y swaps.
+elevations=[-.25]*(35*29)
+elevations[-1]=-.125
+terrain=dict(width=35,rows=29,spacing=.125,level=0)
+custom=water("LoadWaterTerrain",id=key,**terrain,elevations=elevations)
+assert (custom["width"],custom["height"],custom["depthMetres"])==(35,29,.25)
+rejected("LoadWaterTerrain","elevation count",**terrain,elevations=elevations[:-1])
+for rows in (23,1025):
+    rejected("ConfigureWater","dimensions",scenario="river",width=35,rows=rows)
+assert water("InspectWater",id=key,u=1,v=1)["depthMetres"]==.125
+assert water("ConfigureWater",id=key,scenario="sink",width=64)["height"]==48
 # Use ordinary scene objects created through the editor's native toolset.
 def place(shape,name,position,scale,yaw=0):
     created = call("call_tool",toolset_name="EditorToolset.LevelToolset",tool_name="AddToSceneFromAsset",
@@ -165,6 +187,10 @@ def slab(name,top):
 slab("Floor",-125)
 bridge = slab("Bridge",90)
 layer = dict(id=key,spacing=.1,level=0,bottomMetres=-2,topMetres=2)
+water("ConfigureWater",id=key,scenario="lake",width=73,rows=27)
+narrow=water("BakeWaterLayer",**layer,ignoredActors=[dict(refPath=bridge)])
+assert (narrow["width"],narrow["height"])==(73,27) and abs(narrow["depthMetres"]-1.25)<.001
+water("ConfigureWater",id=key,scenario="lake",width=64)
 above = water("BakeWaterLayer",**layer,ignoredActors=[])
 assert abs(above["bedMetres"]-.9)<.001 and above["depthMetres"]==0
 below = water("BakeWaterLayer",**layer,ignoredActors=[dict(refPath=bridge)])
@@ -424,15 +450,6 @@ assert wake["addedLitres"]==wake["removedLitres"]==0
 slot = "wake-"+uuid.uuid4().hex
 packet = Path(project).parent/"Saved"/"OpenWater"/"Checkpoints"/f"ow-{slot}.owcp"
 assert not packet.exists()
-def rejected(tool,reason,**args):
-    try:
-        water(tool,id=key,**args)
-    except RuntimeError as error:
-        assert reason in str(error), error
-    else:
-        raise AssertionError(f"{tool} accepted {args}")
-
-
 for invalid in ("../wake", "Upper", "a"*49):
     rejected("SaveWaterCheckpoint","lowercase",slot=invalid)
 rejected("LoadWaterCheckpoint","Missing",slot=slot)
@@ -462,7 +479,7 @@ try:
     packet.write_bytes(changed[:-1])
     rejected("LoadWaterCheckpoint","Invalid",slot=slot)
     with packet.open("wb") as stream:
-        stream.truncate(512*384*24+192+4+1)  # One byte beyond a full grid, jets and drain reserve.
+        stream.truncate(1024*1024*24+192+8+1)  # One byte beyond a full square, jets, row count and drain reserve.
     rejected("LoadWaterCheckpoint","oversized",slot=slot)
     assert water("InspectWater",id=key,u=.5,v=.5)["width"]==32
     packet.write_bytes(changed)

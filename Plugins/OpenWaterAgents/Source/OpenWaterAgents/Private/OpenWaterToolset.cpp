@@ -65,7 +65,9 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     if (!(U>=0 && U<=1 && V>=0 && V<=1)) return Failure(TEXT("U and V must be in [0,1]."));
     FWaterReport R;
     R.Id=Actor->GetName();
-    R.Width=Actor->Resolution;
+    const FIntPoint Size=Actor->GetWaterResolution();
+    R.Width=Size.X;
+    R.Height=Size.Y;
     R.Scenario=UTF8_TO_TCHAR(OpenWater::Names[int(Actor->Preset)]);
     R.Running=Actor->bRunning;
     R.WorldCm=Actor->GetActorLocation();
@@ -146,18 +148,18 @@ TArray<FWaterReport> UOpenWaterToolset::ListWater()
     return Result;
 }
 
-FWaterReport UOpenWaterToolset::CreateWater(const FString& Scenario,int32 Width,float X,float Y,float Z)
+FWaterReport UOpenWaterToolset::CreateWater(const FString& Scenario,int32 Width,float X,float Y,float Z,int32 Rows)
 {
     UWorld* World=WaterWorld();
     const int32 Index=PresetIndex(Scenario);
-    if (!World || Index<0 || !AOpenWaterDomain::IsValidResolution(Width) || FVector(X,Y,Z).ContainsNaN())
-        return Failure(TEXT("Invalid world, position, scenario or width."));
+    if (!World || Index<0 || !AOpenWaterDomain::IsValidResolution(Width,Rows) || FVector(X,Y,Z).ContainsNaN())
+        return Failure(TEXT("Invalid world, position, scenario or dimensions. Use width 32-1024 and rows 24-1024 or 0."));
     const FScopedTransaction Edit(NSLOCTEXT("OpenWater","Create","Create OpenWater domain"), !World->IsGameWorld());
     if (!World->IsGameWorld()) World->GetCurrentLevel()->Modify();
     auto* Actor=World->SpawnActor<AOpenWaterDomain>(FVector(X,Y,Z),FRotator::ZeroRotator);
     if (!Actor) return Failure(TEXT("Cannot spawn domain."));
     Actor->bRunning=false;
-    Actor->Configure(EOpenWaterPreset(Index),Width);
+    Actor->Configure(EOpenWaterPreset(Index),Width,Rows);
     return Report(Actor);
 }
 
@@ -176,14 +178,15 @@ FWaterReport UOpenWaterToolset::MoveWaterDomain(const FString& Id,FVector WorldC
     return Report(Actor);
 }
 
-FWaterReport UOpenWaterToolset::ConfigureWater(const FString& Id,const FString& Scenario,int32 Width)
+FWaterReport UOpenWaterToolset::ConfigureWater(const FString& Id,const FString& Scenario,int32 Width,int32 Rows)
 {
     auto* Actor=FindWater(Id);
     const int32 Index=PresetIndex(Scenario);
-    if (!Actor || Index<0 || !AOpenWaterDomain::IsValidResolution(Width)) return Failure(TEXT("Invalid Id, scenario or width."));
+    if (!Actor || Index<0 || !AOpenWaterDomain::IsValidResolution(Width,Rows))
+        return Failure(TEXT("Invalid Id, scenario or dimensions. Use width 32-1024 and rows 24-1024 or 0."));
     const FScopedTransaction Edit(NSLOCTEXT("OpenWater","Configure","Configure OpenWater"), !Actor->GetWorld()->IsGameWorld());
     Actor->Modify();
-    Actor->Configure(EOpenWaterPreset(Index),Width);
+    Actor->Configure(EOpenWaterPreset(Index),Width,Rows);
     return Report(Actor);
 }
 
@@ -581,6 +584,21 @@ FWaterReport UOpenWaterToolset::SetWaterPreview(const FString& Id,bool UseGPU,fl
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::LoadWaterTerrain(const FString& Id,int32 Width,float Spacing,float Level,
+    const TArray<float>& Elevations,int32 Rows)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Failure(TEXT("Unknown domain. Call ListWater."));
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","LoadTerrain","Load water terrain"), !Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    if (!Actor->LoadTerrain(Width,Spacing,Level,Elevations,Rows))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Check grid dimensions, elevation count, spacing (0.01-10 m), level and elevations (within 10000 m)."));
+    }
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::BakeWaterTerrain(const FString& Id,float Spacing,float Level,float HalfRange)
 {
     return BakeWaterLayer(Id,Spacing,Level,-HalfRange,HalfRange,{});
@@ -603,7 +621,7 @@ FWaterReport UOpenWaterToolset::BakeWaterLayer(const FString& Id,float Spacing,f
         Actor->CellMetres=OldSpacing;
         Actor->WaterLevelMetres=OldLevel;
         Edit.Cancel();
-        return Failure(TEXT("Check collision coverage, ignored actors, unit scale, upright Z and width up to 256. Start traces above the floor."));
+        return Failure(TEXT("Check collision coverage, ignored actors, unit scale, upright Z and at most 49152 cells. Start traces above the floor."));
     }
     return Report(Actor);
 }
