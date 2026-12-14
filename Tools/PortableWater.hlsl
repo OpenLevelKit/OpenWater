@@ -4,7 +4,11 @@ float2 p=(UV-.5)*Extent.xy;
 float2 flow=(State.gb*255-128)/31.75;
 float speed=length(flow);
 float depth=State.r*.5;
-float pixel=max(length(ddx(p)),length(ddy(p)));
+float2 ax=ddx(p),ay=ddy(p);
+float pixel=max(length(ax),length(ay));
+float range=max(abs(p.x),abs(p.y));
+// The optical sea reaches well beyond the region with resolved waves.
+[branch] if(range>284 || pixel>4.2) return float4(0,0,1,0);
 float angle=Clock*(6.2831853/32);
 
 // Three directions in each of four bands. Integer temporal harmonics
@@ -22,7 +26,8 @@ float k=8.2;
         float2 dir=float2(cos(theta),sin(theta));
         float q=k*(1+.31*j);
         float harmonic=round(sqrt(9.81*q+.000073*q*q*q)*(32/6.2831853));
-        float fade=1-smoothstep(.65,3.3,q*pixel);
+        float span=max(abs(dot(ax,dir)),abs(dot(ay,dir)));
+        float fade=1-smoothstep(.65,3.3,q*max(.26*pixel,span));
         float phase=dot(p,dir)*q+dot(bend.yx,dir)*1.94+n*7.21-angle*harmonic;
         fine+=dir*(fade*cos(phase)*(.57+.078*i));
     }
@@ -36,8 +41,33 @@ float2 phase=float2(dot(offset,float2(27,15)),dot(offset,float2(-28,37)));
 float2 drift=sin(phase+fine*1.6-angle*float2(8,12));
 drift*=(1-abs(t*2-1))*saturate(speed)*(1-smoothstep(.015,.075,pixel));
 fine+=.82*drift;
-float2 wind=sin(float2(dot(p,float2(3.6,1.7)),dot(p,float2(4.9,-2.2)))+fine.yx*.32-angle*float2(31,37));
-float2 slope=fine*(.021+.025*min(speed,1.6))+WindHeight*.72*wind;
+// Longer wind waves use staggered headings and frequencies. A pair
+// of straight unfiltered waves makes a checkerboard on the open water.
+float2 wind=0;
+[branch] if (WindHeight>0)
+{
+    float2 u=float2(.57,.82);
+    float2 v=float2(-u.y,u.x);
+    float2 phase0=float2(dot(p,u),dot(p,v))*float2(.83,1.41)-angle*float2(8,-10);
+    float2 curl=sin(phase0);
+    float2 slope0=cos(phase0)*float2(.83,1.41);
+    [unroll] for (int n=0;n<8;++n)
+    {
+        float heading=.24+n*1.963495+.112*sin(n*4.63);
+        float2 d=float2(cos(heading),sin(heading));
+        float2 bend=1.85*float2(cos(4.39*n+.39),sin(4.39*n+.39));
+        float q=3.18*exp2(n*.189);
+        float rate=round(sqrt(9.81*q)*(32/6.2831853));
+        float phase=q*dot(p,d)+dot(curl,bend)+n*9.37-rate*angle;
+        float2 turn=slope0*bend/q;
+        d+=turn.x*u+turn.y*v;
+        float span=max(abs(dot(ax,d)),abs(dot(ay,d)));
+        float weight=1-smoothstep(.62,2.9,q*max(.3*pixel,span));
+        wind+=d*(.35*weight*cos(phase));
+    }
+}
+float2 slope=fine*(.021+.025*min(speed,1.6))+WindHeight*wind;
+slope*=(1-smoothstep(135,284,range))*(1-smoothstep(1.9,4.2,pixel));
 float3 normal=normalize(float3(-slope*smoothstep(.004,.13,depth),1));
 float foam=smoothstep(.46,1.55,speed)*smoothstep(-.55,1.18,fine.x+fine.y);
 return float4(normal,foam*smoothstep(.003,.035,depth));
