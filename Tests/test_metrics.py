@@ -41,7 +41,7 @@ from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
-from compare_runs import CAMERAS, page as review_page, snapshot
+from compare_runs import CAMERAS, page as review_page, snapshot, snapshot_paths
 from profile import combine, compare, grid_height, metadata, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
@@ -496,14 +496,38 @@ class CaptureTests(unittest.TestCase):
             snapshot(first,root)
             with self.assertRaises(FileExistsError):
                 snapshot(first,root)
+            opening = root/"Shore"/"Dive"/"Samples"
+            opening.mkdir(parents=True)
+            (opening/"Frame0000.png").write_bytes(header+b"original")
+            (opening/"reel.log").write_text(
+                "LogInit: Command Line: private-machine\n"
+                "WaterLab: View Shore 1920 x 1080, camera=0, optics=0\n"
+                "WaterLab: Grid 384 x 288, cell 0.062500 m\n"
+                "LogRHI: RHI D3D12 with Feature Level SM6 is supported and will be used.",
+                encoding="utf-8")
             snapshot(second,root)
+            manifest=(second/"inputs.json").read_text(encoding="utf-8")
+            self.assertNotIn("private-machine",manifest)
+            self.assertNotIn(str(root),manifest)
+            entry=json.loads(manifest)["Opening.png"]
+            self.assertEqual(entry["source"],"Shore/Dive/Samples/Frame0000.png")
+            self.assertEqual(entry["grid"],"384 x 288, cell 0.062500 m")
+            self.assertIn("SM6",entry["rhi"])
+            self.assertIn("camera=0",entry["view"])
             page = second/"index.html"
-            review_page(page, {k:first/(k+".png") for k in CAMERAS},
-                        {k:second/(k+".png") for k in CAMERAS})
+            review_page(page,snapshot_paths(first),snapshot_paths(second))
             text = page.read_text(encoding="utf-8")
             self.assertIn("../v1%20%231/Eye343",text)
             self.assertNotIn("__CONFIG__",text)
             self.assertNotIn(str(root),text)
+            self.assertNotIn('"key": "opening"',text)
+            review_page(page,snapshot_paths(second),snapshot_paths(second))
+            self.assertIn('"key": "opening"',page.read_text(encoding="utf-8"))
+            (second/"Opening.png").write_bytes(header+b"wrong still")
+            with self.assertRaisesRegex(ValueError,"Snapshot was changed"):
+                snapshot_paths(second)
+            (first/"inputs.json").unlink()
+            self.assertEqual(set(snapshot_paths(first)),set(CAMERAS))
             for invalid in (b"bad", header[:-1], header.replace(b"IHDR", b"IDAT")):
                 path.write_bytes(invalid)
                 with self.assertRaises(ValueError):
@@ -526,7 +550,7 @@ class CaptureTests(unittest.TestCase):
                     path.write_bytes(header+frame.encode())
                 out = root/mode
                 snapshot(out,root,mode)
-                photos = {p.stem[len(mode):]:p for p in out.glob(mode+"*.png")}
+                photos = snapshot_paths(out,mode)
                 self.assertEqual(len(photos),len(src))
                 self.assertTrue(photos["Falls"].read_bytes().endswith(b"0060"))
                 review_page(out/"index.html",photos,photos,mode)

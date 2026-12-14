@@ -300,7 +300,7 @@ Each number is the median of the corresponding per-launch statistic. One origina
 
 ## Compare changes across all five scenes
 
-After the [appearance suite](Automation.md#regression-suites) passes, save its five daylight frames and the frame 343 waterline in a new directory. Rerun the suite with the next build, then save a second snapshot with the first as a reference.
+After the [appearance suite](Automation.md#regression-suites) passes, save its five daylight frames and the waterline cameras at frames 0 and 343 in a new directory. Rerun the suite with the next build, then save a second snapshot with the first as a reference.
 
 ```powershell
 python Tools/validate.py --suite appearance
@@ -310,7 +310,9 @@ python Tools/validate.py --suite appearance
 python Tools/compare_runs.py build/review/second --before build/review/first
 ```
 
-Open `build/review/second/index.html`. Select a camera, press **Detail** for a closer look and drag to compare. The labels link to native PNGs. Keep the two folders together. The [snapshot tool](../Tools/compare_runs.py) checks each PNG's dimensions and refuses to replace a saved directory. It cannot verify whether you changed the camera, settings or timing between builds. Use the associated Unreal logs to establish that the scenes are comparable.
+Open `build/review/second/index.html#opening`. Select a camera, press **Detail** for a closer look and drag to compare. The labels link to native PNGs. Use `#eye343`, `#creek`, `#shore`, `#inlet`, `#falls` or `#survey` to link to another shot. The opening appears when both snapshots contain it. Keep the two folders together.
+
+The [snapshot tool](../Tools/compare_runs.py) checks the native dimensions and refuses to replace a saved directory. Each snapshot includes `inputs.json` with relative source paths, SHA-256 file hashes and whatever view, grid and graphics backend the associated launch logs recorded. The tool verifies saved hashes before making a comparison. Older snapshots without a manifest get dimension checks only. A matching hash establishes that the saved file is unchanged. Check the logs separately to confirm that both captures used the intended camera, settings and simulation time.
 
 ## What was happening
 
