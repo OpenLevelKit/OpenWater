@@ -38,7 +38,7 @@ In [Fern Falls](Docs/Falls.md), watch a 3.42 m waterfall feed a pool. The same p
 
 In [Survey Launch](Docs/Wakes.md), a 2.44 m survey boat crosses the cove at 4 m/s. Press **C** for the tracking and overhead shots and **S** to toggle droplets. Run `./Tools/creek.ps1 Play -Scene Survey -NoLoad -SkipBuild` to see the identical route with the hull pressure switched off. Add `-Buoy` to follow a [free-floating marker](Docs/Buoyancy.md). Run `./Tools/creek.ps1 Buoyancy -Record -SkipBuild` for matched recordings with measured immersion and tilt.
 
-In every showcase, **click** the water to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks, wood and pines between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **K** toggles [GPU-projected sunlight](Docs/Caustics.md) on the bed. **Space** pauses the simulation.
+In every showcase, [**click** the simulated surface](Docs/Queries.md) to make a wave or press **P** for a repeatable pulse. **C** cycles four cameras. **L** switches water reflections between Lumen, screen space and off. **N** switches the rocks, wood and pines between Nanite and fallback meshes. **O** changes the optics from clear water to tannin-stained water and coffee. **W** switches short wind waves on or off. **K** toggles [GPU-projected sunlight](Docs/Caustics.md) on the bed. **Space** pauses the simulation.
 
 The launcher prefers an existing cooked game in Saved/StagedBuilds/Windows. After code changes, use the PowerShell command above to build and run the latest source or `./Tools/standalone.ps1` to cook, stage and test a fresh Win64 Development package.
 
@@ -82,7 +82,7 @@ On Windows, run `python Tools/validate.py` for the portable checks or `python To
 | Command | What it does |
 | --- | --- |
 | `./Tools/test.ps1` | Compile the independent C++ test runner and run 21 scenario checks, six finite pours, a radial impulse, three [wake tests](Docs/Wakes.md), repeated beach run-up and analytical refinement at four resolutions |
-| `./Tools/lab.ps1 Test` | Build Win64 game and editor, run Unreal automation with RHI validation including GPU parity, a 150 s mass balance, resident simulation, asynchronous probes and terrain tests |
+| `./Tools/lab.ps1 Test` | Build Win64 game and editor, run Unreal automation with RHI validation including GPU parity, a 150 s mass balance, resident simulation, asynchronous probes, water traces and terrain tests |
 | `./Tools/lab.ps1 Test -SkipBuild -SM5` | Repeat the simulation, history and editor tests on D3D11 SM5 |
 | `./Tools/lab.ps1 Test -SkipBuild -Vulkan` | Run the same suite on Windows Vulkan SM6. Allow extra time for the first shader compile |
 | `./Tools/lab.ps1 Capture -MobilePreview -GPU -SkipBuild` | Request GPU simulation in a Windows D3D11 ES3.1 preview, verify the CPU fallback, water balance and rendered view |
@@ -91,6 +91,7 @@ On Windows, run `python Tools/validate.py` for the portable checks or `python To
 | `./Tools/creek.ps1 Exchange -SkipBuild` | Verify river discharge, tidal reversal, the simulation clock, volume and images over three cycles |
 | `./Tools/creek.ps1 Dive -SkipBuild` | Compare the same camera above, below and at the surface with and without underwater optics |
 | `./Tools/creek.ps1 Delivery -SkipBuild` | Start and stop Fern Falls, verify six frames and compare measured pool volume to the released supply |
+| `./Tools/creek.ps1 Pick -SkipBuild` | Check that clicks from above and below a wave return to the selected pixel and produce a visible response |
 | `./Tools/creek.ps1 Swash -SkipBuild` | Track the shore with 64 GPU probes, check repeated run-up and retreat, visible foam changes, volume and simulation time |
 | `./Tools/creek.ps1 Effects -SkipBuild` | Render the reference creek, a wave, tannins and coffee. After Compare, run `python Tools/check_render.py` with FFmpeg |
 | `./Tools/creek.ps1 Profile -SkipBuild` | Record 240 GPU timing samples at each of five grid widths using UE's CSV profiler and Python 3. Add `-Runs 3` to summarize three matched runs |

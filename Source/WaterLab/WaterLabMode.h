@@ -83,6 +83,10 @@ private:
     void BuildShowcase();
     void FrameShowcase();
     bool ReadyForCapture();
+    void PickWater();
+    int32 PickTicket=0, PickFrame=0;
+    FVector2D PickPixel=FVector2D::ZeroVector;
+    float PickY=0;
     void TickShowcase();
     bool bCapture=false;
     bool bFilm=false;

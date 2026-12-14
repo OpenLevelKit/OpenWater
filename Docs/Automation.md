@@ -144,7 +144,7 @@ python Tools/validate.py --suite all
 | --- | --- |
 | `portable` (default) | MSVC solver, graphics log checks, Python report tests and source archives |
 | `engine` | D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
-| `dynamics` | Shoreline probes, waterfall delivery, tidal exchange, launch controls and waterline crossings |
+| `dynamics` | Shoreline probes, waterfall delivery, tidal exchange, launch controls, waterline crossings and [cursor traces](Queries.md) |
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
 | `mobile` | Seven Windows ES3.1 diagnostics and the [CPU creek](Portable.md) with desktop and mobile lighting, a pulse and three liquids |

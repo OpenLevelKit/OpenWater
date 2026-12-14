@@ -18,6 +18,7 @@ from check_float import drop, response
 from check_falls import FRAMES, ledger
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
+from check_pick import picked
 from check_portable import check as check_portable
 from check_render import check_deck, check_water, glints
 from check_ripples import check as check_ripples, measure as ripple_stats
@@ -336,6 +337,16 @@ class CaptureTests(unittest.TestCase):
             check_reflection(dark,dark)
         with self.assertRaisesRegex(ValueError,"sky"):
             check_reflection(dark,light)
+
+    def test_water_pick(self):
+        log = "WaterLab pick age=3 time=10.90 z=-7.6 depth=1.1 uv=0.4,0.52 error=0.013"
+        ok = bytes([4])*(320*180*3)
+        self.assertEqual(picked(log,ok,.25)["height_cm"],-7.6)
+        for broken in ("", log*2, log.replace("0.013","2"), log.replace("1.1","0"), log.replace("age=3","age=16")):
+            with self.assertRaises(ValueError):
+                picked(broken,ok,.25)
+        with self.assertRaises(ValueError):
+            picked(log,bytes(320*180*3),.72)
 
     def test_waterline_controls(self):
         row = 320*3

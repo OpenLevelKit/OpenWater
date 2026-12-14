@@ -154,6 +154,7 @@ void AWaterLabHUD::BuildShowcase()
     SelectOptics(Optics);
     FParse::Value(FCommandLine::Get(),TEXT("WaterCamera="),Shot);
     bRipple=FParse::Param(FCommandLine::Get(),TEXT("WaterRipple"));
+    if (Playback==ERun::Capture) FParse::Value(FCommandLine::Get(),TEXT("WaterPickY="),PickY);
     if (Playback==ERun::Play)
     {
         PlayerOwner->bShowMouseCursor=true;
@@ -255,6 +256,50 @@ void AWaterLabHUD::SelectOptics(int32 Index)
     {
         Offshore->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Domain->Absorption);
         Offshore->SetVectorParameterValue(TEXT("ScatteringCoefficients"),Domain->Scattering);
+    }
+}
+
+void AWaterLabHUD::PickWater()
+{
+    const bool bTest=PickY>0;
+    if (!PickTicket)
+    {
+        if (bTest ? Frames!=CaptureFrame-16 : !PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton)) return;
+        float X=0,Y=0;
+        if (bTest)
+        {
+            int32 W=0,H=0;
+            PlayerOwner->GetViewportSize(W,H);
+            X=.5f*W;
+            // Deprojection works in integer pixels. Record the same sample.
+            Y=FMath::TruncToFloat(PickY*H);
+        }
+        else if (!PlayerOwner->GetMousePosition(X,Y)) return;
+        FOpenWaterSegment Segment;
+        FVector Direction;
+        if (!PlayerOwner->DeprojectScreenPositionToWorld(X,Y,Segment.StartCm,Direction)) return;
+        Segment.EndCm=Segment.StartCm+Direction*10000.;
+        PickTicket=Domain->RequestWaterTraces({Segment});
+        if (!PickTicket) return;
+        PickFrame=Frames;
+        PickPixel=FVector2D(X,Y);
+    }
+
+    TArray<FOpenWaterHit> Hits;
+    double Seconds=0;
+    const auto State=Domain->PollWaterTraces(PickTicket,Hits,Seconds);
+    if (State==EOpenWaterProbeState::Pending) return;
+    PickTicket=0;
+    if (State!=EOpenWaterProbeState::Ready || Hits.Num()!=1 || !Hits[0].bHit) return;
+    const auto& Hit=Hits[0];
+    if (!Domain->AddWaterImpulse(float(Hit.SurfaceUV.X),float(Hit.SurfaceUV.Y),.86f,1.5f)) return;
+    if (bTest)
+    {
+        FVector2D Pixel;
+        if (!PlayerOwner->ProjectWorldLocationToScreen(Hit.PositionCm,Pixel)) return;
+        UE_LOG(LogTemp,Display,TEXT("WaterLab pick age=%d time=%.6f z=%.6f depth=%.6f uv=%.6f,%.6f error=%.6f"),
+            Frames-PickFrame,Seconds,Hit.PositionCm.Z-Domain->GetActorLocation().Z,Hit.DepthMetres,
+            Hit.SurfaceUV.X,Hit.SurfaceUV.Y,(Pixel-PickPixel).Size());
     }
 }
 
@@ -374,22 +419,7 @@ void AWaterLabHUD::TickShowcase()
         Shot=Sequence[FMath::Clamp((Frames-PrerollFrames())/150,0,3)];
         if (Showcase!=EShowcase::Survey) FrameShowcase();
     }
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton))
-    {
-        FVector Origin,Direction;
-        if (PlayerOwner->DeprojectMousePositionToWorld(Origin,Direction))
-        {
-            const FTransform& Transform=Domain->GetActorTransform();
-            const FVector A=Transform.InverseTransformPosition(Origin);
-            const FVector D=Transform.InverseTransformVector(Direction);
-            if (D.Z<-.001 && A.Z>=0)
-            {
-                // Intersect the initial level, with no readback or physics collision.
-                const FVector P=A-D*(A.Z/D.Z);
-                Domain->AddWaterImpulse(.5f+P.X/2400,.5f+P.Y/1800,.86f,1.5f);
-            }
-        }
-    }
+    if (Playback==ERun::Play || PickY>0) PickWater();
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(IsReel() ? 71 : CaptureFrame-8)))
         Domain->AddWaterImpulse(PulseU,.48f,1.02f,2.45f);
     if (bRipple && IsReel() && Frames==217)

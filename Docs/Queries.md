@@ -51,3 +51,13 @@ A trace intersects the solver surface at one instant. Short visual wind waves, s
 - `./Tools/lab.ps1 MCP -SkipBuild` compares a trace with a simultaneous resident probe through the editor bridge. The domain moves after submission.
 
 On Windows with UE 5.9.0 build 61469031 and a high-end desktop GPU, the three trace batches returned 1/1, 58/64 and 63/64 hits under D3D12 SM6, D3D11 SM5 and Vulkan SM6. Across those tests the largest height difference from the CPU reference was 0.00001666 m. The largest difference in segment fraction was 0.00000588. These figures compare numerical implementations on the test inputs. Mesh resolution, the shallow-water model and the age of a sample also affect how closely a contact matches a real object.
+
+## Try it in WaterLab
+
+Click the simulated water in any showcase. The [sample cursor](../Source/WaterLab/WaterLabShowcase.cpp) deprojects the clicked pixel and checks the first crossing over 100 m, in either direction. It applies a radial velocity impulse at the hit UV. The offshore extension, boat and scenery do not take part in this test.
+
+```powershell
+./Tools/creek.ps1 Pick -SkipBuild
+```
+
+The regression casts down toward a wave and up from beneath it at 10.9 seconds of water time. Open `build/Shore/Dive/Pick/index.html` to compare both views with matching controls. The [check](../Tools/check_pick.py) requires a wet crossing, an error under 0.1 pixel when projecting back to the camera, visible motion around the selected pixel and a surface at least 1 cm from its initial level in one of the two views. At 1080p on the Windows test system and UE 5.9.0 D3D12 build, the two hits were 16.36 cm and 16.84 cm above the initial level. Both returned four frames after submission.

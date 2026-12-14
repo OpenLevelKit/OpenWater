@@ -14,7 +14,7 @@ From the project root on Windows with UE 5.9 and a D3D12 SM6 GPU, run `./Tools/c
 | L | Cycle water reflections through the project default, screen space and disabled |
 | N | Toggle Nanite and fallback proxies for the rocks, timber and pines |
 | O or `-Optics 0` through `-Optics 2` | Clear, tannin-stained or coffee optics |
-| Left mouse button | Push the water outward under the cursor. The ray intersects the starting water plane. A dry patch has no response |
+| Left mouse button | Push the water outward under the cursor. The [cursor](Queries.md#try-it-in-waterlab) intersects the live solver surface from above or below |
 | P | Trigger a fixed impulse visible in the first view |
 | W | Toggle short wind waves |
 | Space | Freeze the simulation and material wave clock |
