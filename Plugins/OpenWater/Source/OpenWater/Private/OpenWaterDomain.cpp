@@ -290,6 +290,7 @@ FWaterOutput AOpenWaterDomain::GetWaterOutput()
 
 void AOpenWaterDomain::ReleaseSurface()
 {
+    ReleaseRaySurface();
     CancelWaterProbes();
     CancelWaterTraces();
     Buoyancy->InvalidateSamples();
@@ -634,6 +635,7 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
         Info.RemovedLitres=1000*Grid.removed;
         Info.bGPUActive=bUseGPU && CanUseGPU();
     }
+    Info.bRayTracingSurface=RaySurface!=nullptr;
     Info.bBreakingWaves=Grid.breakers.emitting;
     Info.bBreakerSprayActive=BreakField!=nullptr;
     Info.bBroken=Grid.broken;
@@ -657,6 +659,12 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
         Info.PourImpactUV=FVector2D((Pour.x0+Pour.x1)*.5/Grid.width,(Pour.y0+Pour.y1)*.5/Grid.height);
     }
     return Info;
+}
+
+void AOpenWaterDomain::CreateResidentSection()
+{
+    Mesh->CreateMeshSection(1,Vertices,Indices,Normals,UVs,{},{},false);
+    Mesh->SetMaterial(1,WaterMID);
 }
 
 void AOpenWaterDomain::Refresh(bool Rebuild)
@@ -702,8 +710,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
                 Vertices[I].Z=0;
                 Normals[I]=FVector::UpVector;
             }
-            Mesh->CreateMeshSection(1,Vertices,Indices,Normals,UVs,{}, {},false);
-            Mesh->SetMaterial(1,WaterMID);
+            if (!RaySurface) CreateResidentSection();
             continue;
         }
         for (int32 I=0; I<N; ++I)

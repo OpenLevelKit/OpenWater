@@ -106,6 +106,8 @@ struct OPENWATER_API FOpenWaterStats
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     bool bResident = false;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
+    bool bRayTracingSurface = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     bool bSamplesStale = false;
 };
 
@@ -198,6 +200,10 @@ public:
     /** Enabling starts the resident field. Disabling synchronizes the CPU copy once. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetResidentSurface(bool Enabled);
+    /** Opt in after the resident surface starts. Builds a displaced static mesh once.
+     *  Disable to restore procedural geometry. Resetting or leaving resident mode clears it. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Rendering")
+    bool SetRayTracingSurface(bool Enabled);
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater",meta=(ClampMin="1",ClampMax="64"))
     int32 MaxResidentSteps = 16;
     /** RGBA = depth, velocity X, velocity Y, bed. SI units. */
@@ -322,6 +328,10 @@ public:
 private:
     UPROPERTY(VisibleAnywhere, Category="OpenWater")
     TObjectPtr<UProceduralMeshComponent> Mesh;
+    UPROPERTY(Transient,DuplicateTransient)
+    TObjectPtr<class UStaticMeshComponent> RaySurface;
+    void ReleaseRaySurface();
+    void CreateResidentSection();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> PreviewMaterial;
     OpenWater::Grid Grid;
