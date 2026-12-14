@@ -73,7 +73,7 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 
 ## A lighter creek
 
-[Portable water](Docs/Portable.md) carries depth, current and foam in its vertices. Try `./Tools/creek.ps1 Play -Portable` for the creek under desktop lighting or `./Tools/creek.ps1 Play -MobilePreview -Scene Shore` for the beach in the Windows ES3.1 preview. Use `-Scene Inlet` for river flow into the sea and `-Scene Survey` for the boat wake. The [preview image](Docs/portable-creek.jpg) was rendered on Windows. Physical phone and console testing is still outstanding.
+[Portable water](Docs/Portable.md) carries depth, current and foam in its vertices. Try `./Tools/creek.ps1 Play -Portable` for the creek under desktop lighting or `./Tools/creek.ps1 Play -MobilePreview -Scene Shore` for the beach in the Windows ES3.1 preview. Use `-Scene Falls` for a waterfall, `-Scene Inlet` for river flow into the sea and `-Scene Survey` for the boat wake. The [preview image](Docs/portable-creek.jpg) was rendered on Windows. Physical phone and console testing is still outstanding.
 
 ## Use the plugin in your project
 

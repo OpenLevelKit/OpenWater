@@ -100,9 +100,12 @@ void FWaterLabScene::BuildCreek(bool bFalls)
     }
     Domain->BedMaterial=Material(TEXT("river_small_rocks"));
     Domain->LoadTerrain(W,Dx,0,Bed);
-    Domain->SetFlow(.945f,.50f,.057f,-.40f);
     if (bFalls) AddFalls();
-    else Domain->SetFlow(.055f,.50f,.057f,.40f);
+    else
+    {
+        Domain->SetFlow(.945f,.50f,.057f,-.40f);
+        Domain->SetFlow(.055f,.50f,.057f,.40f);
+    }
 }
 
 void FWaterLabScene::AddFalls()
@@ -165,14 +168,14 @@ void FWaterLabScene::AddFalls()
         }
     }
 
-    // Match the prescribed supply to the nominal discharge of the exit brush.
-    // Actual outflow is still limited by the local depth and measured on the GPU.
-    const auto& Grid=Domain->GetGrid();
-    double Litres=0;
-    for (float Rate : Grid.rates) Litres-=1000.*Rate*Grid.dx*Grid.dx;
+    // Keep the original 288-cell discharge when changing grid resolution.
+    // Actual outflow still depends on available water at the downstream end.
+    constexpr float Litres=1755.556f;
+    if (!Domain->SetWaterDischarge(.945f,.50f,1.2f,-Litres))
+        UE_LOG(LogTemp,Error,TEXT("Could not configure the waterfall drain"));
     float Duration=1800;
     FParse::Value(FCommandLine::Get(),TEXT("WaterPourSeconds="),Duration);
-    if (!Domain->StartWaterPour(.1875f,.505f,3.42f,2.45f,2.14f,float(Litres),Duration))
+    if (!Domain->StartWaterPour(.1875f,.505f,3.42f,2.45f,2.14f,Litres,Duration))
         UE_LOG(LogTemp,Error,TEXT("Could not configure the waterfall source"));
     const auto Stats=Domain->GetWaterStats();
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Falls flow=%.5f duration=%.4f first=%.7f impact=%.6f,%.6f"),

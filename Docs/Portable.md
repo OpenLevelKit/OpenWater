@@ -16,6 +16,10 @@ Run these commands from the repository root on a Windows UE 5.9 development mach
 
 Press P or click the water to disturb it. C changes the camera and O cycles clear water, tannins and coffee. W adds wind detail. The Windows D3D12 path keeps desktop lighting. The Windows D3D11 ES3.1 path uses the mobile renderer and a separate clear-stream optical preset. Both paths use conventional geometry for the trees, logs and rocks. A change of backend affects lighting and materials as well as simulation resolution.
 
+## Fern Falls
+
+Run `./Tools/creek.ps1 Play -Scene Falls -MobilePreview -SkipBuild` to watch the 3.42 m drop hit a 96 × 72 pool. For a controlled release, use `./Tools/creek.ps1 Delivery -MobilePreview -SkipBuild`. [The delivery check](Falls.md) follows a known supply through the air into the pool and compares six frames against the empty lip. Use `-Portable` for D3D12 desktop lighting.
+
 ## WaterLab on the coast
 
 Run these after building WaterLab. Substitute `-Portable` for `-MobilePreview` to keep the desktop renderer. Close the game between interactive runs.
@@ -62,7 +66,7 @@ python Tools/validate.py --suite mobile --skip-build
 ./Tools/creek.ps1 Compare -SkipBuild
 ```
 
-The mobile suite runs seven Windows ES3.1 diagnostics. Both renderers then run four creek controls, three coast views, the unloaded launch and a separate float. The mobile preview also checks the sunset shoreline at frame 340 and switches off the light pattern for a second look at the launch. The comparison page in `build/Creek/compare.html` offers both CPU renders when their Clear.png files exist. Use [the image checker](../Tools/check_portable.py) on matching 1920 × 1080 views. It checks contrast, the position of a pulse and the relative colors and brightness of the liquids. For the coast it writes a second report under `build/Shore/<mode>/coast.json`. Use the indicated cameras and frame numbers.
+The mobile suite runs seven Windows ES3.1 diagnostics. Both renderers then run four creek controls, a finite waterfall, three coast views, the unloaded launch and a separate float. The mobile preview also checks the sunset shoreline at frame 340 and switches off the light pattern for a second look at the launch. The comparison page in `build/Creek/compare.html` offers both CPU renders when their Clear.png files exist. Use [the image checker](../Tools/check_portable.py) on matching 1920 × 1080 views. It checks contrast, the position of a pulse and the relative colors and brightness of the liquids. For the coast it writes a second report under `build/Shore/<mode>/coast.json`. Use the indicated cameras and frame numbers.
 
 On Windows UE 5.9.0 with a high-end desktop GPU, the two CPU paths agreed at 3.000000 s on a 64 × 48 grid over 24 × 18 m. The Windows ES3.1 image at frame 135 recorded 4.500000 s, 49,967.932604 L and a ledger residual of −0.00479768 L. The editor test `OpenWater.Editor.Portable` also checks queued GPU work during a mode switch, a CPU drain step and preservation of every cell on returning to the GPU.
 

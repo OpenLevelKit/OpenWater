@@ -746,7 +746,9 @@ class CaptureTests(unittest.TestCase):
             lines.append(f"WaterLab: Delivery frame={frame} seconds={t} pool={pool} stored={300-sent} "
                          f"airborne={sent-landed} landed={landed} added={landed} drained={10*t} error=0")
         log = "\n".join(lines)
-        self.assertEqual(ledger(log)["supply_litres"], 300)
+        self.assertEqual(ledger(log, expected_rate=120)["supply_litres"], 300)
+        with self.assertRaisesRegex(ValueError, "every resolution"):
+            ledger(log, expected_rate=123)
         with self.assertRaisesRegex(ValueError, "duration"):
             ledger(log.replace("duration=2.50", "duration=2.00"))
         with self.assertRaisesRegex(ValueError, "added"):

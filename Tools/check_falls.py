@@ -15,13 +15,15 @@ FRAMES = [12, 45, 60, 90, 105, 150]
 FIELDS = "frame seconds pool stored airborne landed added drained error".split()
 
 
-def ledger(log):
+def ledger(log, expected_rate=None):
     settings = re.search(r"WaterLab: Falls flow=([\d.]+) duration=([\d.]+) first=([\d.]+)", log)
     if not settings:
         raise ValueError("Missing waterfall settings")
     rate, duration, flight = map(float, settings.groups())
     if not (rate > 0 and duration == 2.5 and abs(flight-math.sqrt(2*3.42/9.81)) < 1.e-5):
         raise ValueError("Wrong discharge, duration or drop")
+    if expected_rate is not None and abs(rate-expected_rate)>.01:
+        raise ValueError(f"Expected {expected_rate:.3f} L/s at every resolution, measured {rate:.3f} L/s")
     rows = list(telemetry(log, "Delivery", FIELDS))
     if [row["frame"] for row in rows] != FRAMES:
         raise ValueError("Missing or duplicate delivery sample")
@@ -98,7 +100,7 @@ if __name__ == "__main__":
     parser.add_argument("output",nargs="?",type=Path,default=OUT)
     output=parser.parse_args().output
     folder=output/"Delivery"
-    report = ledger(read_log(output/"Delivery.log"))
+    report = ledger(read_log(output/"Delivery.log"),expected_rate=1755.556)
     if "1920 x 1080, camera=2, optics=0" not in read_log(output/"Shelf.log"):
         raise SystemExit("Expected high waterfall camera")
     report["shelf_dark_fraction"] = shelf_occlusion(read_frame(output/"Shelf.png"))
