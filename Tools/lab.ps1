@@ -7,12 +7,16 @@ param(
     [switch]$GPU,
     [switch]$SM5,
     [switch]$Vulkan,
+    [switch]$RayTracing,
     [switch]$MobilePreview,
     [switch]$SkipBuild
 )
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
+    if ($RayTracing -and ($SM5 -or $MobilePreview -or $Vulkan -or $Action -notin 'Editor','Test','MCP')) {
+        throw 'RayTracing uses D3D12 SM6 in Editor, Test or MCP.'
+    }
     if ($Vulkan -and ($SM5 -or $MobilePreview -or $Action -ne 'Test')) {
         throw 'Vulkan uses SM6 in Test. Omit SM5 and MobilePreview.'
     }
@@ -34,6 +38,12 @@ try {
     }
     $Options=@($Project,'-NoSplash','-NoP4','-NoLiveCoding')
     . "$PSScriptRoot/render_checks.ps1"
+    $RayArgs=@()
+    if ($RayTracing) {
+        $RayArgs=Get-WaterLabRayArguments
+        $Options+=$RayArgs
+        if ($Action -eq 'Test') { $Options+='-WaterRequireRays' }
+    }
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     if ($SM5) { $Options+=@('-d3d11','-sm5') }
     if ($MobilePreview) { $Options+=@('-d3d11','-FeatureLevelES31') }
@@ -48,7 +58,7 @@ try {
     $Options+=@('-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False','-unattended','-NoCrashDialog','-RenderOffscreen','-nosound','-stdout','-FullStdOutLogOutput')
     if ($Action -eq 'MCP') {
         if ($SM5) { throw 'The MCP smoke test uses the project default RHI.' }
-        python Tools/mcp_smoke.py $Editor $Project
+        python Tools/mcp_smoke.py $Editor $Project @RayArgs
         if ($LASTEXITCODE) { throw 'MCP integration failed' }
         return
     }
@@ -89,7 +99,7 @@ try {
     Assert-WaterLabBackend -Log build/automation.log -Vulkan:$Vulkan -SM5:$SM5
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
-    foreach ($Required in 'OpenWater.GPU.Caustics','OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Breakers','OpenWater.GPU.BreakerDraw','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.GPU.Traces','OpenWater.GPU.SurfaceImpulse','OpenWater.Editor.Traces','OpenWater.Editor.Tools','OpenWater.Editor.Portable','OpenWater.Editor.Buoyancy','OpenWater.Editor.Layers','OpenWater.Simulation.Conservation') {
+    foreach ($Required in 'OpenWater.GPU.Caustics','OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Breakers','OpenWater.GPU.BreakerDraw','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.GPU.Traces','OpenWater.GPU.SurfaceImpulse','OpenWater.Editor.Traces','OpenWater.Editor.Tools','OpenWater.Editor.Portable','OpenWater.Editor.Buoyancy','OpenWater.Editor.Layers','OpenWater.Editor.RaySurface','OpenWater.Simulation.Conservation') {
         if (!($Results.tests | Where-Object { $_.fullTestPath -eq $Required -and $_.state -eq 'Success' })) {
             throw "Missing or failed $Required in $Report"
         }

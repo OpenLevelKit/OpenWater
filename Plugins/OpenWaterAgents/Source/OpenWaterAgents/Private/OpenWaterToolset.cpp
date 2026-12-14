@@ -297,6 +297,11 @@ FWaterReport UOpenWaterToolset::ControlWater(const FString& Id,const FString& Ac
         if (!Actor->SetResidentSurface(Action==TEXT("resident"))) return Failure(TEXT("Surface backend unavailable."));
         if (Action==TEXT("diagnostic") && Actor->bPortableSurface) Actor->SetPortableSurface(false);
     }
+    else if (Action==TEXT("ray_mesh") || Action==TEXT("procedural"))
+    {
+        if (!Actor->SetRayTracingSurface(Action==TEXT("ray_mesh")))
+            return Failure(TEXT("Start the resident surface and enable hardware ray tracing with static mesh WPO."));
+    }
     else if (Action==TEXT("portable"))
     {
         if (!Actor->SetPortableSurface(true)) return Failure(TEXT("Check the portable material and remove any custom water override."));

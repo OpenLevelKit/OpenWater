@@ -11,9 +11,9 @@ from pathlib import Path
 
 from openwater_version import VERSION
 
-if len(sys.argv) != 3:
+if len(sys.argv) < 3:
     raise SystemExit("Use Tools/lab.ps1 MCP")
-editor, project = sys.argv[1:]
+editor, project, *ray_args = sys.argv[1:]
 with socket.socket() as sock:
     sock.bind(("127.0.0.1", 0))
     port = sock.getsockname()[1]
@@ -21,7 +21,7 @@ with socket.socket() as sock:
 log = Path("build/mcp.log")
 with log.open("wb") as output:
     process = subprocess.Popen(
-        [editor, project, "-unattended", "-NoCrashDialog", "-RenderOffscreen", "-nosound",
+        [editor, project, *ray_args, "-unattended", "-NoCrashDialog", "-RenderOffscreen", "-nosound",
          "-NoLiveCoding", "-ModelContextProtocolStartServer", "-stdout", "-FullStdOutLogOutput", f"-ModelContextProtocolPort={port}",
          "-ExecCmds=Automation RunTests OpenWater.Simulation.Conservation",
          "-TestExit=Automation Test Queue Empty"],
@@ -188,8 +188,15 @@ for texture, tile, reason in (("bad-path",1,"object path"), (sand_path,0,"tileMe
         raise AssertionError("Accepted invalid underwater bed")
 assert water("InspectWater",id=key)["underwaterBedPath"] == sand_path
 assert water("ControlWater",id=key,action="resident")["underwaterActive"]
+if ray_args:
+    assert water("ControlWater",id=key,action="ray_mesh")["stats"]["bRayTracingSurface"]
 for _ in range(10):
-    water("ControlWater",id=key,action="gpu_step",seconds=0.05)
+    moved = water("ControlWater",id=key,action="gpu_step",seconds=0.05)
+if ray_args:
+    assert moved["stats"]["bRayTracingSurface"]
+    resumed = water("ControlWater",id=key,action="procedural")["stats"]
+    assert resumed["bResident"] and not resumed["bRayTracingSurface"] and resumed["bSamplesStale"]
+    print("MCP ray surface toggle passed")
 optics = water("SetWaterOptics",id=key,absorbRed=.004,absorbGreen=.013,absorbBlue=.033,
                scatterRed=.002,scatterGreen=.001,scatterBlue=.0006)
 assert optics["stats"]["bSamplesStale"]

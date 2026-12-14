@@ -4,6 +4,11 @@ function Get-WaterLabVulkanArguments {
     @('-vulkan','-sm6','-ini:Engine:[/Script/WindowsTargetPlatform.WindowsTargetSettings]:VulkanTargetedShaderFormats=SF_VULKAN_SM6')
 }
 
+function Get-WaterLabRayArguments {
+    # Apply the three startup settings to this one D3D12 process.
+    @('-d3d12','-sm6','-ini:Engine:[/Script/Engine.RendererSettings]:r.SkinCache.CompileShaders=True,[/Script/Engine.RendererSettings]:r.RayTracing=True,[/Script/Engine.RendererSettings]:r.PathTracing=True')
+}
+
 function Assert-WaterLabBackend {
     param([string]$Log,[switch]$Vulkan,[switch]$SM5,[switch]$MobilePreview)
     $Backend=if ($Vulkan) { 'Vulkan' } elseif ($SM5 -or $MobilePreview) { 'D3D11' } else { 'D3D12' }

@@ -69,7 +69,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | MoveWaterDomain | Carry the local field to worldCm and yawDegrees |
 | ConfigureWater | Set scenario and width, resetting state |
 | InspectWater | Read stats and sample u,v in [0,1] |
-| ControlWater | Use step, reset, play, pause, break, resident, gpu_step, sync, portable, diagnostic, cancel_probe or cancel_trace. Play needs a ticking game world |
+| ControlWater | Use step, reset, play, pause, break, resident, ray_mesh, procedural, gpu_step, sync, portable, diagnostic, cancel_probe or cancel_trace. Play needs a ticking game world |
 | ProbeWater | Queue one live GPU sample with u,v and ticket=0. Poll with the same id and returned ticket until ready |
 | TraceWater | [Trace up to 64 world segments](Queries.md) in centimetres. If pending, poll the same id and ticket with an empty segments array |
 | SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
@@ -123,6 +123,8 @@ Issue twenty `gpu_step` calls of 0.05 seconds and one `sync` for a test. Expect 
 For a breaking crest, configure a paused lake at width 128, call `ControlWater` with `resident` and enable `SetBreakingWaves`. Apply `ImpulseWater` at (0.5, 0.5) with a 1.5 m radius and 4 m/s peak speed. Run four `gpu_step` calls of 0.05 s and `sync`. Read `stats.flyingParcels` and `stats.breakerLitres`. The water in flight already contributes to `stats.litres`. Disable the effect and continue stepping. After one second both airborne readings should be zero. The preference survives a reset. A reset clears all in-flight water and restores the initial condition.
 
 For a wave experiment, create a paused lake at width 64. Pass its ID to SetWaveMaker with peakAcceleration 2, periodSeconds 4, bandMetres 3 and phaseLag 0.5. Step 0.12 s and inspect u=0.09, v=0.5. Expect a positive X velocity and no volume source. A report includes waveAcceleration, wavePeriodSeconds, waveBandMetres and wavePhaseLag. When disabled, waveAcceleration is zero. To run on the GPU use the same controls below.
+
+For hardware ray tracing, start the editor with `./Tools/lab.ps1 Editor -RayTracing` on a compatible D3D12 machine. Send `ControlWater` with `resident`, then `ray_mesh`. The actor builds a static mesh once and evaluates world position offset from the live field. Check `stats.bRayTracingSurface`. Switching back with `procedural` keeps the field resident and avoids a readback. Resetting or leaving resident mode releases the ray mesh. Blueprint users can call **Set Ray Tracing Surface** after **Set Resident Surface**. This control selects geometry. The host still decides how to light the scene.
 
 To switch to [shaded CPU water](Portable.md), send `ControlWater` with action `portable`. A successful reply has `portableActive=true`, `stats.bResident=false` and `stats.bGPUActive=false`. It reads back any active resident field once. Clear a custom surface override before requesting this mode. The `diagnostic` action restores the diagnostic material. Blueprint uses Set Portable Surface and Is Portable Surface Active.
 

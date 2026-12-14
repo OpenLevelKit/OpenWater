@@ -137,7 +137,7 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterBuoyancy(const FString& Id,const FString& ActorPath,const TArray<FOpenWaterSphere>& Spheres);
 
-    /** Apply step (CPU), resident (enable compute surface), gpu_step, sync (blocking snapshot), portable (CPU with water material), diagnostic (preview colors), cancel_probe, cancel_trace, break, reset, pause or play. */
+    /** Apply step (CPU), resident (enable compute surface), ray_mesh (opt into hardware ray tracing), procedural (restore resident mesh), gpu_step, sync (blocking snapshot), portable (CPU with water material), diagnostic (preview colors), cancel_probe, cancel_trace, break, reset, pause or play. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport ControlWater(const FString& Id, const FString& Action, float Seconds=0.033333f);
 
