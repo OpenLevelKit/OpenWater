@@ -14,9 +14,9 @@ To catch a vertical wall anywhere under the rock, start at (92, 743) and measure
 | First 30 frames | Frame 0 | Mean rows | Most rows | Frames over 115 |
 | --- | ---: | ---: | ---: | ---: |
 | Original | 184 | 209.43 | 222 | 30 |
-| Revised | 49 | 54.93 | 81 | 0 |
+| Revised | 49 | 54.80 | 81 | 0 |
 
-All 30 counts decreased. The original strongest edge at frame 0 ran through column 340. This measurement is specific to the framing and daylight exposure. It does not classify real rock shapes in other scenes. See `build/Shore/Dive/Samples/opening.json` for individual frames. The comparison used Windows UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1920 × 1080, Lumen, Nanite scenery and a 384 × 288 grid. The original used revision `8887374` with capture instrumentation. The revision also changes lighting on the stone, surface shading and temporal antialiasing.
+All 30 counts decreased. The original strongest edge at frame 0 ran through column 340. This measurement is specific to the framing and daylight exposure. It does not classify real rock shapes in other scenes. See `build/Shore/Dive/Samples/opening.json` for individual frames. The comparison used Windows UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1920 × 1080, Lumen, Nanite scenery and a 384 × 288 grid. The original used revision `8887374` with capture instrumentation. The revised view uses `5b51217` and includes changes to lighting on the stone, surface shading and temporal antialiasing. [Follow the same shot beneath the crest](../Tools/compare.html#dive).
 
 ## Beside the same rock at water level
 

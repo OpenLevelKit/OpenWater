@@ -120,6 +120,12 @@ const data=raw.startsWith('__') ? {
     label:'Revised ripples', focus:'49% 68%',
     modes:{'../Docs/glare-original':'Original ripples'},
     description:'Drag across the reflection below the boat. At frame 184 the wake has cleared the sun. Both Windows mobile previews use the same twelve short waves with different spacing and directions.'
+  },{
+    key:'dive', title:'Tidepool Cove · below the crest', file:'../Docs/dive-revised',
+    clip:{file:'../Docs/dive-pair.mp4',first:30,key:105,count:120},
+    label:'Refined crossing', focus:'49% 62%', split:31,
+    modes:{'../Docs/dive-original':'Original crossing'},
+    description:'Follow the top of the rock as the camera goes underwater. At frame 105 the original has a second outline in the sky. Drag the slider to see the same wave with the refined crossing.'
   }]
 } : JSON.parse(raw);
 const views=data.views||[data];
