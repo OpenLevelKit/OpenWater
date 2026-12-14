@@ -7,8 +7,10 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
+#include "RenderingThread.h"
 #include "UnrealClient.h"
 
 AWaterLabMode::AWaterLabMode()
@@ -20,6 +22,19 @@ AWaterLabMode::AWaterLabMode()
 void AWaterLabHUD::BeginPlay()
 {
     Super::BeginPlay();
+#if WITH_EDITOR
+    // In UnrealEditor-Cmd -game, LoadMap submits an initial view before
+    // startup modules finish registering their delegates. Complete that
+    // one draw before control returns to the engine's startup sequence.
+    if (!GIsRunning && FApp::IsUnattended())
+    {
+        FWorldDelegates::OnStartGameInstance.AddWeakLambda(this,[](UGameInstance*)
+        {
+            FlushRenderingCommands();
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Initial map draw completed"));
+        });
+    }
+#endif
     for (TActorIterator<AOpenWaterDomain> It(GetWorld());It;++It) { Domain=*It; break; }
     if (!Domain)
     {

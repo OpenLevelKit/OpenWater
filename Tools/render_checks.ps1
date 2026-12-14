@@ -71,6 +71,13 @@ function Assert-WaterLabRender {
     )
     Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan -MobilePreview:$MobilePreview
     $Trace=Get-Content -LiteralPath $Log -Raw
+    # Editor game captures can load the automation worker while a view
+    # submitted by LoadMap is still being drawn. Cooked games have no editor.
+    $Worker=$Trace.IndexOf("InternalLoadLibrary: 'AutomationWorker'")
+    if ($Worker -ge 0) {
+        $Draw=$Trace.IndexOf('WaterLab: Initial map draw completed')
+        if ($Draw -lt 0 -or $Draw -gt $Worker) { throw "Startup draw did not finish before AutomationWorker in $Log" }
+    }
     if ($FixedView) {
         $Reset=[regex]::Matches($Trace,'WaterLab reset view at tick (\d+)')
         $Start=[regex]::Match($Trace,'WaterLab first view ready at tick (\d+)')
