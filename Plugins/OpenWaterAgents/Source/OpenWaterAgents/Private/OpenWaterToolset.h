@@ -171,6 +171,19 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterBuoyancy(const FString& Id,const FString& ActorPath,const TArray<FOpenWaterSphere>& Spheres);
 
+    /** List local project checkpoint slot names. Loading validates the contents. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
+    static TArray<FString> ListWaterCheckpoints();
+
+    /** Save completed solver state to Saved/OpenWater/Checkpoints. Blocking. Slot takes 1-48 lowercase ASCII letters,
+     *  digits, hyphens or underscores. Only set Replace to overwrite this specific slot. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SaveWaterCheckpoint(const FString& Id,const FString& Slot,bool Replace=false);
+
+    /** Replace a domain's simulation from a trusted local slot. Keeps pose, appearance, backend and play state. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport LoadWaterCheckpoint(const FString& Id,const FString& Slot);
+
     /** Apply step (CPU), resident (enable compute surface), ray_mesh (opt into hardware ray tracing), procedural (restore resident mesh), gpu_step, sync (blocking snapshot), portable (CPU with water material), diagnostic (preview colors), cancel_probe, cancel_trace, break, reset, pause or play. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport ControlWater(const FString& Id, const FString& Action, float Seconds=0.033333f);

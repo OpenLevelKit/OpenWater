@@ -1,4 +1,5 @@
 #include "OpenWaterToolset.h"
+#include "OpenWaterCheckpointStore.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "ScopedTransaction.h"
@@ -343,6 +344,46 @@ FWaterReport UOpenWaterToolset::SetWaterBuoyancy(const FString& Id,const FString
             TEXT("Use a separate actor with a primitive root and radii of 0.01 to 10 m. Limit the domain to 64 spheres."));
     }
     return Report(Water);
+}
+
+TArray<FString> UOpenWaterToolset::ListWaterCheckpoints()
+{
+    return OpenWater::Slots::List();
+}
+
+FWaterReport UOpenWaterToolset::SaveWaterCheckpoint(const FString& Id,const FString& Slot,bool Replace)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    const FString File=OpenWater::Slots::File(Slot);
+    if (File.IsEmpty()) return Failure(TEXT("Use 1-48 lowercase ASCII letters, digits, '-' or '_' for the slot."));
+    if (!Replace && IFileManager::Get().FileExists(*File))
+        return Failure(TEXT("Slot exists. Choose a new slot or explicitly set Replace."));
+    TArray<uint8> Bytes;
+    if (!Actor->CaptureWaterCheckpoint(Bytes))
+        return Failure(TEXT("Cannot capture water. Pause and retry if a compute batch is pending."));
+    if (!OpenWater::Slots::Write(File,Bytes,Replace)) return Failure(TEXT("Cannot write the water checkpoint."));
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::LoadWaterCheckpoint(const FString& Id,const FString& Slot)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    const FString File=OpenWater::Slots::File(Slot);
+    if (File.IsEmpty()) return Failure(TEXT("Use 1-48 lowercase ASCII letters, digits, '-' or '_' for the slot."));
+    TArray<uint8> Bytes;
+    if (!OpenWater::Slots::Read(File,Bytes)) return Failure(TEXT("Missing, oversized or unreadable checkpoint."));
+    const bool bEditor=!Actor->GetWorld()->IsGameWorld();
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Load","Load OpenWater checkpoint"),bEditor);
+    if (bEditor) Actor->Modify(false);
+    if (!Actor->RestoreWaterCheckpoint(Bytes))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Invalid or incompatible water checkpoint. Domain unchanged."));
+    }
+    if (bEditor) Actor->MarkPackageDirty();
+    return Report(Actor);
 }
 
 FWaterReport UOpenWaterToolset::ControlWater(const FString& Id,const FString& Action,float Seconds)

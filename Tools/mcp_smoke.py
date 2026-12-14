@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 from pathlib import Path
 
 from openwater_version import VERSION
@@ -369,6 +370,53 @@ for _ in range(20):
 wake = water("ControlWater",id=key,action="sync")["stats"]
 assert abs(wake["wakeProgress"]-.5)<1.e-5 and abs(wake["errorLitres"])<.1
 assert wake["addedLitres"]==wake["removedLitres"]==0
+# Verify the slot store through Unreal's server. Use a new file for each run.
+slot = "wake-"+uuid.uuid4().hex
+packet = Path(project).parent/"Saved"/"OpenWater"/"Checkpoints"/f"ow-{slot}.owcp"
+assert not packet.exists()
+def rejected(tool,reason,**args):
+    try:
+        water(tool,id=key,**args)
+    except RuntimeError as error:
+        assert reason in str(error), error
+    else:
+        raise AssertionError(f"{tool} accepted {args}")
+
+
+for invalid in ("../wake", "Upper", "a"*49):
+    rejected("SaveWaterCheckpoint","lowercase",slot=invalid)
+rejected("LoadWaterCheckpoint","Missing",slot=slot)
+saved = water("SaveWaterCheckpoint",id=key,slot=slot)
+try:
+    assert saved["stats"]["seconds"]==wake["seconds"] and slot in water("ListWaterCheckpoints")
+    original = packet.read_bytes()
+    assert original.startswith(b"OWCP")
+    water("ControlWater",id=key,action="gpu_step",seconds=.05)
+    rejected("SaveWaterCheckpoint","Slot exists",slot=slot)
+    assert packet.read_bytes()==original
+    restored = water("LoadWaterCheckpoint",id=key,slot=slot)
+    assert restored["stats"]["bResident"] and restored["stats"]["wakeProgress"]==wake["wakeProgress"]
+    assert restored["stats"]["seconds"]==wake["seconds"]
+    water("ControlWater",id=key,action="gpu_step",seconds=.05)
+    updated = water("SaveWaterCheckpoint",id=key,slot=slot,replace=True)
+    assert updated["stats"]["seconds"]>wake["seconds"]
+    changed = packet.read_bytes()
+    assert changed!=original
+    water("ControlWater",id=key,action="portable")
+    water("ConfigureWater",id=key,scenario="drain",width=32)
+    packet.write_bytes(changed[:-1])
+    rejected("LoadWaterCheckpoint","Invalid",slot=slot)
+    with packet.open("wb") as stream:
+        stream.truncate(4718785)
+    rejected("LoadWaterCheckpoint","oversized",slot=slot)
+    assert water("InspectWater",id=key,u=.5,v=.5)["width"]==32
+    packet.write_bytes(changed)
+    cpu = water("LoadWaterCheckpoint",id=key,slot=slot)
+    assert cpu["width"]==64 and not cpu["stats"]["bResident"] and cpu["stats"]["bWakeActive"]
+    assert cpu["stats"]["seconds"]==updated["stats"]["seconds"]
+    print(f"MCP checkpoint {len(changed)} bytes, restored wake {cpu['stats']['wakeProgress']:.3f}")
+finally:
+    packet.unlink(missing_ok=True)
 print(json.dumps(dict(spill=spill,layer=below,source=result,resident=gpu,probe=probe,traces=measured,delivery=delivery,tide=tide,wake=wake),indent=2))
 if process.wait(timeout=90):
     raise RuntimeError("Unreal exited with an error, see build/mcp.log")
