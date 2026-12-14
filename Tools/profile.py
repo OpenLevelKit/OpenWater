@@ -1,4 +1,4 @@
-"""Summarize GPU timestamps from a WaterLab development capture, with no raw host metadata."""
+"""Summarize CPU and GPU timestamps from a WaterLab development capture, with no raw host metadata."""
 import csv
 from itertools import islice
 import json
@@ -10,7 +10,8 @@ import sys
 
 from unreal_log import read_log
 
-def profile(path, width, projected=False, buoy=False, breakers=False, layer=False, outlet=False):
+def profile(path, width, projected=False, buoy=False, breakers=False, layer=False, outlet=False,
+            portable=False, coast=False, mobile=False):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
@@ -22,6 +23,18 @@ def profile(path, width, projected=False, buoy=False, breakers=False, layer=Fals
                  "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/NaniteBasePass", "GPU/ShadowDepths",
                  "GPU/ShadowProjection", "GPU/Postprocessing", "GPUTime", "FrameTime",
                  "GameThreadTime", "RenderThreadTime", "RHIThreadTime")
+    if portable:
+        names=("OpenWater/GameThread/CPUIntegration", "OpenWater/GameThread/CPURefresh",
+               "FrameTime", "GameThreadTime", "RenderThreadTime", "GPUTime")
+        # These two intervals are included in CPURefresh.
+        names+=tuple(key for key in ("OpenWater/GameThread/CPUFoam","OpenWater/GameThread/CPUUpload")
+                     if key in rows[0])
+        if coast:
+            names+=("WaterLab/GameThread/Coast",)
+        if mobile:
+            names+=("GPU/MobileSceneRender",)
+        else:
+            names+=("GPU/SingleLayerWater","GPU/SingleLayerWaterDepthPrepass")
     # A masked waterfall and its translucent spray touch different passes.
     # Include the available whole-scene timings for matched comparisons.
     optional = ("GPU/Prepass", "GPU/Basepass", "GPU/Translucency", "GPU/TranslucentLighting")
@@ -47,7 +60,7 @@ def profile(path, width, projected=False, buoy=False, breakers=False, layer=Fals
     # Count actual dispatches of intermittent passes. Including idle
     # zeros would erase both the meter and the probe cost.
     periodic = ["OpenWaterMeter"] if "GPU/OpenWaterMeter" in rows[0] else []
-    if buoy:
+    if buoy and not portable:
         periodic.append("OpenWaterProbes")
     for counter in periodic:
         name = "GPU/"+counter
@@ -74,7 +87,12 @@ def metadata(path):
     scene,x,y,camera,optics = match(r"WaterLab: View (\w+) (\d+) x (\d+), camera=(\d), optics=(\d)")
     scheduled,completed,slots = match(r"WaterLab: Profile scheduled=([\d.]+) seconds=([\d.]+) slots=(\d+)")
     scheduled,completed = float(scheduled),float(completed)
-    if not 1 <= int(slots) <= 64:
+    portable = "WaterLab: Portable active=" in text
+    if portable:
+        match(r"WaterLab: Portable active=1 gpu=0 resident=0 ")
+        if int(slots) or abs(scheduled-365/30)>.001:
+            raise ValueError("Expected a CPU profile at the fixed final step")
+    elif not 1 <= int(slots) <= 64:
         raise ValueError("Invalid resident substep budget")
     scale = float(match(r"WaterLab: r.ScreenPercentage=([\d.]+)")[0])
     dynamic = int(match(r"WaterLab: r.DynamicRes.OperationMode=(\d+)")[0])
@@ -82,7 +100,7 @@ def metadata(path):
         raise ValueError("Profile requires native resolution and completed solver work")
     if re.search(r"Failed to compile Material|Ensure condition failed|LogTemp: Error:",text):
         raise ValueError("Check render errors in "+path.name)
-    if not all("WaterLab: "+setting+"=1" in text for setting in (
+    if not portable and not all("WaterLab: "+setting+"=1" in text for setting in (
         "r.Lumen.Reflections.Allow","r.Lumen.DiffuseIndirect.Allow","r.DynamicGlobalIlluminationMethod",
         "r.Water.SingleLayer.Reflection","r.ReflectionMethod","r.Nanite")):
         raise ValueError("Expected the default Lumen and Nanite settings")
@@ -93,6 +111,11 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    if portable:
+        settings["portable"]=True
+        if scene in ("Shore","Inlet","Survey"):
+            receivers=int(match(r"WaterLab: Portable bed [^\r\n]+ receivers=(\d+)")[0])
+            settings["shallow_receivers"]=receivers
     if "WaterLab: Paired basins " in text:
         from check_outlet import snapshot
         closed,ray=map(int,match(r"WaterLab: Paired basins 100 x 75 closed=([01]) sides=1 ray=([01])"))
@@ -215,6 +238,8 @@ if __name__ == "__main__":
         capture, width, output, *log = sys.argv[1:]
         settings = metadata(Path(log[0])) if log else {}
         summary = profile(Path(capture), int(width),
+                          portable=settings.get("portable",False), coast="shallow_receivers" in settings,
+                          mobile=settings.get("rhi",("", ""))[1]=="ES3_1",
                           projected=any(k in settings for k in ("caustic_strength","tank","paired")),
                           outlet="paired" in settings and not settings["paired"]["closed"],
                           buoy="buoy" in settings, breakers="breaker_spray" in settings,
@@ -222,8 +247,8 @@ if __name__ == "__main__":
         if log:
             summary["settings"] = settings
             summary["substep_slots"] = summary["settings"].pop("substep_slots")
-            if "GPU/OpenWaterMeter" not in summary["milliseconds"]:
+            if not settings.get("portable") and "GPU/OpenWaterMeter" not in summary["milliseconds"]:
                 raise ValueError("Missing OpenWater meter GPU timer")
     Path(output).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(summary["width"], "x", summary["height"], "solver median / p95 ms",
-          summary["milliseconds"]["GPU/OpenWaterSolver"])
+    solver="OpenWater/GameThread/CPUIntegration" if summary.get("settings",{}).get("portable") else "GPU/OpenWaterSolver"
+    print(summary["width"], "x", summary["height"], "solver median / p95 ms", summary["milliseconds"][solver])

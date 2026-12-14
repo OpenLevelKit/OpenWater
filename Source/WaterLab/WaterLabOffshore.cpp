@@ -8,6 +8,9 @@
 #include "RHITypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "ProceduralMeshComponent.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+
+CSV_DEFINE_CATEGORY(WaterLab,true);
 
 namespace
 {
@@ -164,6 +167,7 @@ void AWaterLabHUD::BuildPortableSea()
 
 void AWaterLabHUD::UpdatePortableSea()
 {
+    CSV_SCOPED_TIMING_STAT(WaterLab,Coast);
     const auto& Grid=Domain->GetGrid();
     const auto* Water=CastChecked<UProceduralMeshComponent>(Domain->GetRootComponent())->GetProcMeshSection(1);
     const int32 Stride=Grid.height+2*PortableSide;
@@ -212,8 +216,8 @@ void AWaterLabHUD::ReportPortableSea() const
             Wet+=Grid.cells[I].h>.009f;
             Damp+=Grid.cells[I].h<.0003f && BedMarks[I].X>.02f;
         }
-        UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable bed wet=%d damp=%d cells=%d seconds=%.6f"),
-            Wet,Damp,BedMarks.Num(),BedTime);
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable bed wet=%d damp=%d cells=%d seconds=%.6f receivers=%d"),
+            Wet,Damp,BedMarks.Num(),BedTime,ShallowReceivers.Num());
     }
     UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable horizon matched=%d/%d vertices=%d"),Matched,Grid.height,SeaStrip.Num());
 }

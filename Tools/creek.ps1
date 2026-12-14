@@ -72,9 +72,9 @@ try {
     }
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
-    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel' -or $Vulkan -or
+    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile' -or $Vulkan -or
         $Caustics -or $Underwater -or $LayerMode)) {
-        throw 'Portable and MobilePreview support Play, Capture, Effects and Reel, without Vulkan, Caustics, LayerMode or Underwater.'
+        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel and Profile, without Vulkan, Caustics, LayerMode or Underwater.'
     }
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
@@ -171,6 +171,9 @@ try {
         $Movie="OpenWaterFalls.mp4"
         if (!$PSBoundParameters.ContainsKey('Widths')) { $Widths=@(128,192,288,384,512) }
     }
+    if ($Portable -and !$PSBoundParameters.ContainsKey('Widths')) {
+        $Widths=if ($Scene -eq 'Creek') { @(64) } else { @(96) }
+    }
     if ($Scene -eq 'Survey') {
         if ($Action -eq 'Profile' -and ($Widths | Where-Object { $_ -lt 96 })) { throw 'Survey requires width 96 or higher for four cells across the beam.' }
         if ($Buoy) { $Options+='-WaterBuoy' }
@@ -242,7 +245,8 @@ try {
         $Settings.CaptureFrame=$Frame
     }
     if ($Portable) {
-        $Settings.CaptureFrame=if ($Action -eq 'Reel') { 90 } elseif ($Frame) { $Frame }
+        $Settings.NoShallows=$NoShallows
+        $Settings.CaptureFrame=if ($Action -in 'Reel','Profile') { 90 } elseif ($Frame) { $Frame }
             else { @{Creek=135; Shore=343; Inlet=486; Survey=90}[$Scene] }
     }
     $Options+='-ForceRes'
@@ -387,6 +391,7 @@ try {
     if ($Action -eq 'Profile') {
         $Options+='-ExecCmds=r.ScreenPercentage 100,r.DynamicRes.OperationMode 0'
         foreach ($Width in $Widths) {
+            if ($Portable) { $Settings.PortableWidth=$Width }
             $Records=@()
             $Base="$OutputDir/profile-$Width"
             foreach ($Run in 1..$Runs) {
@@ -404,7 +409,7 @@ try {
                 $File=$Matches[1].Trim()
                 if (![System.IO.Path]::IsPathRooted($File)) { $File=Join-Path $Bin $File }
                 python Tools/profile.py $File $Width "$Prefix.json" $Log
-                if ($LASTEXITCODE) { throw "Missing GPU stats for grid width $Width" }
+                if ($LASTEXITCODE) { throw "Missing profile data for grid width $Width" }
                 $Records+="$Prefix.json"
             }
             if ($Runs -gt 1) {

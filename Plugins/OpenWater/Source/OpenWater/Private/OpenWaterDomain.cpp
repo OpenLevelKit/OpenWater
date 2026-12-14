@@ -8,6 +8,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "UObject/ConstructorHelpers.h"
+#include "ProfilingDebugging/CsvProfiler.h"
+
+CSV_DECLARE_CATEGORY_EXTERN(OpenWater);
 
 AOpenWaterDomain::AOpenWaterDomain()
 {
@@ -558,9 +561,15 @@ double AOpenWaterDomain::AdvanceWater(double Seconds)
     if (Grid.cells.empty()) ResetWater();
     const double Start = Grid.time;
     const bool WasBroken = Grid.broken;
-    Grid.Advance(FMath::Min(Seconds,1.0), FMath::Clamp(262144 / int32(Grid.cells.size()), 4, 128));
-    RetireBreakers();
-    Refresh(WasBroken != Grid.broken);
+    {
+        CSV_SCOPED_TIMING_STAT(OpenWater,CPUIntegration);
+        Grid.Advance(FMath::Min(Seconds,1.0), FMath::Clamp(262144 / int32(Grid.cells.size()), 4, 128));
+        RetireBreakers();
+    }
+    {
+        CSV_SCOPED_TIMING_STAT(OpenWater,CPURefresh);
+        Refresh(WasBroken != Grid.broken);
+    }
     return Grid.time - Start;
 }
 
@@ -775,6 +784,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
     }
     if (PortableMID)
     {
+        CSV_SCOPED_TIMING_STAT(OpenWater,CPUFoam);
         FoamHistory.Update(Grid);
         PortableMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));
     }
@@ -863,7 +873,11 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
                 RefreshRaySection(0);
             }
         }
-        else Mesh->UpdateMeshSection(Layer,Vertices,Normals,UVs,Colors,{});
+        else
+        {
+            CSV_SCOPED_TIMING_STAT(OpenWater,CPUUpload);
+            Mesh->UpdateMeshSection(Layer,Vertices,Normals,UVs,Colors,{});
+        }
     }
     if (Rebuild)
     {

@@ -91,6 +91,7 @@ def plan(suites, skip_build=False):
                 yield "mobile-survey-shade", survey+["-NoShallows"]
                 yield "mobile-film", creek + ["Reel",mode,"-Scene","Shore","-SkipBuild","-SampleFrames","340"]
             yield name+"-coast-check", check + ["--coast"]
+            yield name+"-profile", creek+["Profile",mode,"-Scene","Survey","-SkipBuild"]
     if "rays" in suites:
         yield "dxr-tests", lab + ["Test", "-RayTracing", "-SkipBuild"]
         yield "dxr-mcp", lab + ["MCP", "-RayTracing", "-SkipBuild"]

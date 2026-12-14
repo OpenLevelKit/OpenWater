@@ -81,4 +81,29 @@ On Windows UE 5.9.0 build 61469031, desktop GPU, at 1920 × 1080, the D3D11 ES3.
 
 Lighting changes alone can trigger a pattern. The beach test counts luminance jumps of at least 22 levels over three pixels after a light Gaussian blur. The wake test uses area-filtered 320 × 180 views. Pressure changed the RGB channels by a mean 27.91 levels behind the stern and 0.025 levels offshore. The hull pitched 3.29° at 3 s. Removing pressure left it level. The D3D12 CPU scene gave a 25.61% wake, also zero with pressure disabled.
 
+## Profile the CPU and renderer separately
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Survey -MobilePreview -Runs 3 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Survey -MobilePreview -NoShallows -Runs 3 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Portable -Widths 64,96 -SkipBuild
+```
+
+Look under `build/Survey/MobilePreview` and its `NoShallows` subdirectory for the per-run JSON files. `CPUIntegration` and `CPURefresh` are separate game thread intervals. The latter includes `CPUFoam` and `CPUUpload`. Upload measures submission of the mesh update. It excludes the render thread and GPU transfer. `Coast` covers the host's near strip, sand and stone updates. D3D12 reports the Single Layer Water pass. The mobile preview reports broader engine passes. Zero resident substep slots are expected on CPU. A profile requires the simulation to reach 365/30 seconds at the final time check. Excessive grid sizes can exhaust the CPU step budget. Reduce the width or measure at a shorter fixed interval.
+
+On this desktop we alternated the light pattern on, off, off, on, on, off at the Survey camera, 96 × 72, 1920 × 1080 native input. Each launch measures frames 100–339. Each pair below gives the run medians and p95s in ms, in order of capture. This is UE 5.9.0 build 61469031, Windows D3D11 ES3.1 preview, desktop GPU.
+
+| Lighting | Base pass, median / p95 | GPU frame, median / p95 |
+| --- | --- | --- |
+| On | 0.065 / 0.071 | 1.373 / 3.157 |
+| Off | 0.058 / 0.064 | 1.614 / 3.384 |
+| Off | 0.060 / 0.070 | 2.494 / 3.533 |
+| On | 0.068 / 0.301 | 2.655 / 3.672 |
+| On | 0.068 / 0.884 | 2.618 / 4.074 |
+| Off | 0.058 / 0.067 | 2.415 / 3.775 |
+
+The base pass includes the rest of the scene. Its median rose by about 0.009 ms with the light enabled. The large variation in slower frames and whole-frame times limits what can be attributed to this shader. The logs record requested desktop quality settings even in the mobile preview. Verify the actual renderer in `settings.rhi`.
+
+For a separate CPU test, run `./Tools/test.ps1` then `./build/water.exe --bench-foam`. In three runs on the test CPU using MSVC /O2, the median extra time for foam was 0.024 ms on River 64 × 48 and 0.067 ms on Beach 96 × 72. The solver medians were 0.131 and 0.415 ms. This benchmark excludes the engine, mesh, rendering and any boat pressure. It advances 60 warm-up and 240 measured steps at 30 Hz per scene.
+
 [Unreal's mobile rendering paths](https://dev.epicgames.com/documentation/unreal-engine/rendering-features-reference) vary by platform and renderer. Windows ES3.1 emulation does not measure battery use, sustained frame time, hardware bandwidth or a phone's memory consumption. The full forest uses desktop-quality scans. Budget the environment independently when preparing a device build. Android, iOS and console builds remain untested.

@@ -188,6 +188,15 @@ void AWaterLabHUD::CheckDelivery()
 
 void AWaterLabHUD::SampleShowcase()
 {
+    if (bPortable)
+    {
+        // CPU steps have already completed. Compare against the requested
+        // wall clock, so a solver hitting the substep cap fails the profile.
+        if (Playback==ERun::Profile && Frames==365)
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Profile scheduled=%.6f seconds=%.6f slots=0"),
+                Frames/30.,Domain->GetGrid().time);
+        return;
+    }
     // Reuse the public nonblocking probes. Profiling takes one sample after
     // the measured frames. The shore test follows the 2 cm depth contour.
     constexpr int32 Count=64;

@@ -43,6 +43,8 @@ function Assert-WaterLabRender {
         [switch]$Caustics,
         [switch]$Portable,
         [switch]$MobilePreview,
+        [switch]$NoShallows,
+        [int]$PortableWidth,
         [int]$CaptureFrame=135,
         [switch]$FixedView,
         [switch]$RayTracing,
@@ -91,14 +93,17 @@ function Assert-WaterLabRender {
         "Nanite pines $ExpectedPines/$Pines"
     )
     if ($Portable) {
-        if ($Scene -eq 'Creek') { $Checks+='Grid 64 x 48' }
-        else {
-            $Checks+='Grid 96 x 72'
-            $Checks+='Portable horizon matched=72/72 vertices=1760'
-            if ($Trace -notmatch 'WaterLab: Portable bed wet=(\d+) damp=(\d+) cells=6912 seconds=([0-9.]+)' -or
-                [int]$Matches[1] -le 0 -or ([int]$Matches[1]+[int]$Matches[2]) -gt 6912 -or
-                [math]::Abs([double]$Matches[3]-$CaptureFrame/30.0) -gt .001) {
-                throw "Portable shore texture or clock check failed in $Log"
+        if (!$PortableWidth) { $PortableWidth=if ($Scene -eq 'Creek') {64} else {96} }
+        $Rows=[int][math]::Floor(3*$PortableWidth/4)
+        $Cells=$PortableWidth*$Rows
+        $Checks+="Grid $PortableWidth x $Rows,"
+        if ($Scene -in 'Shore','Inlet','Survey') {
+            $Checks+="Portable horizon matched=$Rows/$Rows vertices=$((88+$Rows)*11)"
+            if ($Trace -notmatch 'WaterLab: Portable bed wet=(\d+) damp=(\d+) cells=(\d+) seconds=([0-9.]+) receivers=(\d+)' -or
+                [int]$Matches[3] -ne $Cells -or [int]$Matches[1] -le 0 -or ([int]$Matches[1]+[int]$Matches[2]) -gt $Cells -or
+                [math]::Abs([double]$Matches[4]-$CaptureFrame/30.0) -gt .001 -or
+                ([int]$Matches[5] -gt 0) -ne ($MobilePreview -and !$NoShallows)) {
+                throw "Portable shore texture, lighting or clock check failed in $Log"
             }
         }
         if ($Trace -notmatch 'WaterLab: Portable active=1 gpu=0 resident=0 seconds=([0-9.]+) litres=([0-9.]+) error=([-0-9.]+)' -or

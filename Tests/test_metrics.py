@@ -157,6 +157,7 @@ class ValidationTests(unittest.TestCase):
         for backend in ("mobile","portable"):
             survey=commands[backend+"-survey"]
             self.assertIn("Survey",survey)
+            self.assertIn("Profile",commands[backend+"-profile"])
             self.assertEqual(commands[backend+"-survey-unloaded"],survey+["-NoLoad"])
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
         self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])
@@ -439,6 +440,38 @@ class CaptureTests(unittest.TestCase):
             self.assertEqual(times["GPU/TranslucentLighting"]["median"],.027)
             self.assertEqual(times["GPU/OpenWaterProbes"], {"median":.008,"p95":.008,"active_frames":80})
             self.assertEqual(times["OpenWater/GameThread/Buoyancy"]["median"],.012)
+
+    def test_cpu_profile(self):
+        integration="OpenWater/GameThread/CPUIntegration"
+        refresh="OpenWater/GameThread/CPURefresh"
+        coast="WaterLab/GameThread/Coast"
+        names=(integration,refresh,"FrameTime","GameThreadTime","RenderThreadTime","GPUTime","GPU/MobileSceneRender")
+        with tempfile.TemporaryDirectory() as folder:
+            path=Path(folder)/"mobile.csv"
+
+            def capture(columns):
+                with path.open("w",newline="") as stream:
+                    writer=csv.writer(stream)
+                    writer.writerow(columns)
+                    for i in range(340):
+                        writer.writerow([i/1000]+[.08]*(len(columns)-1))
+
+            capture(names)
+            with self.assertRaisesRegex(RuntimeError,"Coast"):
+                profile(path,96,portable=True,mobile=True,coast=True)
+            with self.assertRaisesRegex(RuntimeError,"SingleLayerWater"):
+                profile(path,64,portable=True)
+            capture((*names,coast,"OpenWater/GameThread/Buoyancy",
+                     "OpenWater/GameThread/CPUFoam","OpenWater/GameThread/CPUUpload"))
+            data=profile(path,96,portable=True,coast=True,mobile=True,buoy=True)
+            self.assertEqual(data["height"],72)
+            self.assertEqual(data["milliseconds"][integration],{"median":.2195,"p95":.327})
+            self.assertEqual(data["milliseconds"][coast]["median"],.08)
+            self.assertNotIn("GPU/OpenWaterProbes",data["milliseconds"])
+            self.assertEqual(data["milliseconds"]["OpenWater/GameThread/CPUUpload"]["median"],.08)
+            capture(names[1:])
+            with self.assertRaisesRegex(RuntimeError,"CPUIntegration"):
+                profile(path,64,portable=True,mobile=True)
 
     def test_matched_runs(self):
         normal = {"settings":{"scene":"Shore","output":[2560,1440]},
