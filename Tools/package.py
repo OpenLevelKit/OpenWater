@@ -107,6 +107,8 @@ def package(files, runtime):
                     "Content/Materials/M_OpenWaterPreview.uasset", "Content/Materials/RT_Field.uasset", "Shaders/OpenWater.usf",
                     "Content/Materials/M_OpenWaterSubmerged.uasset", "Shaders/OpenWaterDepth.usf",
                     "Content/Materials/M_OpenWaterSides.uasset", "Content/Materials/M_OpenWaterBreakers.uasset", "Shaders/OpenWaterBreakers.usf",
+                    "Shaders/OpenWaterWind.ush", "Shaders/OpenWaterWindTest.usf", "Shaders/OpenWaterLight.usf",
+                    "Content/Materials/M_OpenWaterUnderwater.uasset", "Source/OpenWater/Private/OpenWaterWindTest.cpp",
                     "Source/OpenWater/Public/OpenWaterBreakers.h", "Source/OpenWater/Public/OpenWaterDomain.h"]
         if bundle.testzip() or any(prefix + item not in names for item in required):
             raise RuntimeError(f"Invalid {name} archive")
