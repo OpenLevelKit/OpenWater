@@ -114,6 +114,12 @@ const data=raw.startsWith('__') ? {
     label:'Revised spray', focus:'61% 37%', split:53,
     modes:{'../Docs/spray-original':'Original spray'},
     description:'At frame 421, follow the water down past the fern. Watch the falling strands separate and the drops turn in the mist.'
+  },{
+    key:'glare', title:'Survey Launch · highlights', file:'../Docs/glare-revised',
+    clip:{file:'../Docs/glare-pair.mp4',first:90,key:90,count:120},
+    label:'Revised ripples', focus:'49% 68%',
+    modes:{'../Docs/glare-original':'Original ripples'},
+    description:'Drag across the reflection below the boat. At frame 184 the wake has cleared the sun. Both Windows mobile previews use the same twelve short waves with different spacing and directions.'
   }]
 } : JSON.parse(raw);
 const views=data.views||[data];
