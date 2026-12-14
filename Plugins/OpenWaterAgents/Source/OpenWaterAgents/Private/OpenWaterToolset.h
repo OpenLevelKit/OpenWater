@@ -56,6 +56,10 @@ struct FWaterReport
     UPROPERTY() float OceanMeanMetres = 0;
     UPROPERTY() float OceanAmplitudeMetres = 0;
     UPROPERTY() float OceanPeriodSeconds = 0;
+    UPROPERTY() float AccelerationX = 0;
+    UPROPERTY() float AccelerationY = 0;
+    UPROPERTY() float YawRateRadians = 0;
+    UPROPERTY() float YawAccelerationRadians = 0;
     UPROPERTY() float WaveAcceleration = 0;
     UPROPERTY() float WavePeriodSeconds = 0;
     UPROPERTY() float WaveBandMetres = 0;
@@ -113,6 +117,11 @@ public:
     /** Carry a unit-scale domain to world centimetres with an upright yaw. Retains water, bed, clock and local sources. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport MoveWaterDomain(const FString& Id,FVector WorldCm,double YawDegrees);
+
+    /** Hold local acceleration in m/s^2 and yaw derivatives (rad/s and rad/s^2) for the next steps. All zeros to release. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetContainerMotion(const FString& Id,float AccelerationX=0.f,float AccelerationY=0.f,
+        float YawRateRadians=0.f,float YawAccelerationRadians=0.f);
 
     /** Reset an existing domain to a preset and width (32 to 512). Clears runtime edits. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

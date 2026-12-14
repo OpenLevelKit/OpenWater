@@ -175,6 +175,19 @@ except RuntimeError as error:
     assert "nonzero" in str(error)
 else:
     raise AssertionError("Accepted a zero-length water segment")
+# An upright tank accelerating along local X tilts toward -X even at yaw 37.
+water("ControlWater",id=key,action="resident")
+tank = water("SetContainerMotion",id=key,accelerationX=1.5)
+assert tank["stats"]["bResident"] and tank["accelerationX"]==1.5
+for _ in range(8):
+    water("ControlWater",id=key,action="gpu_step",seconds=.05)
+stats = water("ControlWater",id=key,action="sync")["stats"]
+left,right = [water("InspectWater",id=key,u=u,v=.5)["depthMetres"] for u in (.06,.94)]
+assert left>1.32 and right<1.18 and abs(stats["errorLitres"])<.1
+rotating = water("SetContainerMotion",id=key,yawRateRadians=.75,yawAccelerationRadians=.2)
+assert rotating["yawRateRadians"]==.75 and rotating["accelerationX"]==0
+assert water("SetContainerMotion",id=key)["yawRateRadians"]==0
+print(f"MCP slosh {left:.3f} m versus {right:.3f} m")
 water("ConfigureWater",id=key,scenario="lake",width=64)
 breaking = water("SetBreakingWaves",id=key,enabled=True)["stats"]
 assert breaking["bBreakingWaves"] and breaking["breakerLitres"]==0 and breaking["flyingParcels"]==0

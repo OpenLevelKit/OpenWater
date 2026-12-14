@@ -97,6 +97,11 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.OceanMeanMetres=Sea.mean;
     R.OceanAmplitudeMetres=Sea.amplitude;
     R.OceanPeriodSeconds=Sea.period;
+    const auto& Motion=Actor->GetGrid().motion;
+    R.AccelerationX=Motion.ax;
+    R.AccelerationY=Motion.ay;
+    R.YawRateRadians=Motion.yawRate;
+    R.YawAccelerationRadians=Motion.yawAcceleration;
     const auto& Waves=Actor->GetGrid().waves;
     R.UnderwaterEnabled=Actor->bUnderwaterView;
     R.UnderwaterActive=Actor->IsUnderwaterViewActive();
@@ -443,6 +448,16 @@ FWaterReport UOpenWaterToolset::SetBreakingWaves(const FString& Id,bool Enabled,
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::SetContainerMotion(const FString& Id,float AccelerationX,float AccelerationY,
+    float YawRateRadians,float YawAccelerationRadians)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    if (!Actor->SetContainerMotion(FVector2D(AccelerationX,AccelerationY),YawRateRadians,YawAccelerationRadians))
+        return Failure(TEXT("The grid and finite local accelerations are required."));
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::SetWaveMaker(const FString& Id,float PeakAcceleration,float PeriodSeconds,
     float BandMetres,float PhaseLag)
 {
@@ -527,6 +542,9 @@ bool FWaterToolTest::RunTest(const FString&)
     TestTrue(TEXT("Accept track"),T::StartWaterWake(R.Id,.25f,.5f,.75f,.5f,2,2.4f,1,.24f).Stats.bWakeActive);
     TestFalse(TEXT("Reject simultaneous track"),T::StartWaterWake(R.Id,.25f,.5f,.75f,.5f,2,2.4f,1,.24f).Error.IsEmpty());
     TestFalse(TEXT("Clear wake"),T::ControlWater(R.Id,TEXT("reset")).Stats.bWakeActive);
+    TestEqual(TEXT("Rotating tank"),T::SetContainerMotion(R.Id,.8f,.2f,1.f,.6f).YawRateRadians,1.f);
+    TestEqual(TEXT("Local acceleration"),T::InspectWater(R.Id).AccelerationX,.8f);
+    TestEqual(TEXT("Release forcing"),T::SetContainerMotion(R.Id).YawRateRadians,0.f);
     TestFalse(TEXT("Reject narrow wave strip"),T::SetWaveMaker(R.Id,1,3,.1f).Error.IsEmpty());
     TestTrue(TEXT("Enable breakers"),T::SetBreakingWaves(R.Id,true).Stats.bBreakingWaves);
     TestFalse(TEXT("Disable breakers"),T::SetBreakingWaves(R.Id,false).Stats.bBreakingWaves);
