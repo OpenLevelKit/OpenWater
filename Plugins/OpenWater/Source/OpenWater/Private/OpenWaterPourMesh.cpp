@@ -18,17 +18,22 @@ struct FWaterGeometry
     TArray<FProcMeshTangent> Tangents;
     TArray<int32> Triangles;
 
+    FVector2D FieldUV(FVector Position) const
+    {
+        return FVector2D(Position)*InverseExtent+FVector2D(.5,.5);
+    }
+
     void Add(FVector Position,FVector Normal,FVector2D UV,FProcMeshTangent Tangent,FColor Color=FColor::White)
     {
         Positions.Add(Position*100);
         Normals.Add(Normal);
         UVs.Add(UV);
-        FieldUVs.Add(FVector2D(Position)*InverseExtent+FVector2D(.5,.5));
+        FieldUVs.Add(FieldUV(Position));
         Tangents.Add(Tangent);
         Colors.Add(Color);
     }
 
-    void Billboard(FVector Anchor,FColor Seed,FVector2D Record=FVector2D::ZeroVector)
+    void Billboard(FVector Anchor,FColor Seed,FVector2D Record)
     {
         const int32 I=Positions.Num();
         for (int32 Corner=0;Corner<4;++Corner)
@@ -90,7 +95,7 @@ void CreateSpray(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* Materi
         P.X+=Noise.FRandRange(-.5f,.5f)*Size.X;
         P.Y+=Noise.FRandRange(-.5f,.5f)*Size.Y;
         const FColor Seed(Noise.RandRange(0,255),Noise.RandRange(0,255),Index%7==0 ? 255 : 0);
-        Spray.Billboard(P,Seed);
+        Spray.Billboard(P,Seed,Spray.FieldUV(P));
     }
     Spray.Commit(Mesh,Section,Material);
 }
@@ -239,3 +244,31 @@ void AOpenWaterDomain::RebuildBreakerMesh()
     Particles.Commit(*Mesh,BreakerSection,BreakerMID);
     RefreshRaySection(BreakerSection);
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSprayTest,"OpenWater.Simulation.SprayAnchors",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FWaterSprayTest::RunTest(const FString&)
+{
+    OpenWater::Grid Grid;
+    Grid.Reset(OpenWater::Scene::Custom,64);
+    Grid.dx=.25f;
+    auto* Mesh=NewObject<UProceduralMeshComponent>();
+    CreateSpray(*Mesh,nullptr,Grid,SpraySection,32,FVector(3,-2,.1),FVector2D(1,2));
+    const auto* Section=Mesh->GetProcMeshSection(SpraySection);
+    if (!TestNotNull(TEXT("Spray geometry"),Section)) return false;
+    const auto& Vertices=Section->ProcVertexBuffer;
+    if (!TestEqual(TEXT("Four corners per drop"),Vertices.Num(),32*4)) return false;
+    for (int32 I=0;I<Vertices.Num();I+=4)
+    {
+        const auto& Corner=Vertices[I];
+        const FVector Center=(Corner.Position+Vertices[I+3].Position)*.5;
+        const FVector2D UV(.5+Center.X/1600,.5+Center.Y/1200);
+        for (int32 J=0;J<4;++J)
+            if (!TestTrue(TEXT("All corners sample the pool at the launch site"),
+                Vertices[I+J].UV1.Equals(UV,1.e-6))) return false;
+    }
+    return true;
+}
+#endif
