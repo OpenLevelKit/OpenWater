@@ -38,7 +38,9 @@ Pending probes, traces, delayed buoyancy samples and unsolved frame time are dis
 
 The [portable C++20 codec](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterCheckpoint.h) exposes `OpenWater::Checkpoint::Encode` and `Decode`. Version 1 uses little-endian words, a magic value `OWCP` and a CRC-32. Decode into scratch storage precedes any live change. The checksum catches accidental damage. Load trusted data only. A host should authenticate external data before it reaches the plugin. This format does not implement network transport or guarantee bitwise agreement between devices.
 
-Fixed data and checksum take 192 bytes. Each cell adds 20 bytes. When airborne slots exist, add 16 bytes per slot at floor(width/2) × floor(height/2). A positive outlet reserve sets flag 16 and adds four bytes, bringing the maximum for a 512 × 384 runtime grid to 4,718,788 bytes. Packets without a reserve keep the earlier layout. No mesh, texture or Unreal object is serialized.
+Fixed data and checksum take 192 bytes. Each cell adds 20 bytes. When airborne slots exist, add 16 bytes per slot at floor(width/2) × floor(height/2). A positive outlet reserve sets flag 16 and adds four bytes. If the height differs from floor(3 × width / 4), flag 64 adds a four-byte unsigned row count immediately after the flags. Older readers reject that flag. Both dimensions and the exact payload size are checked before allocation. The largest 1,024 × 1,024 packet with slots and a reserve takes 25,166,024 bytes. The default shape keeps the earlier layout. No mesh, texture or Unreal object is serialized.
+
+A Windows MSVC comparison against `ef4840a` produced byte-identical packets for all eight scenarios at widths 32, 65, 96, 192 and 512. The [reference tests](../Tests/water.cpp) also resume 96 × 24, 65 × 65 and 33 × 95 fields, reject out-of-range rows and verify that a failed load leaves the previous field intact.
 
 | River grid with slots | Bytes | Median encode | Median decode |
 | --- | ---: | ---: | ---: |

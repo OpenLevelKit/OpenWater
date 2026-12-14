@@ -113,6 +113,27 @@ For an optional [underwater view](Underwater.md), the plugin registers a post-pr
 
 For an image on a mesh that should remain visible below the water, use a [submerged layer](Transmission.md). The marker test checks alpha, refraction and solid occlusion independently.
 
+## Fitting the creek grid
+
+Forest Creek runs along local X. At 384 columns each square cell is 6.25 cm across. The default 288 rows cover 18 m across the creek. A centered strip of 160 rows still covers 10 m, with the same wet channel, 24 m length and 1.75 m³/s source and drain. This removes **44% of the cells** (110,592 down to 61,440) without coarsening a single ripple. Leave enough dry bank for the biggest flood or wake you plan to simulate. Cutting through water moves a boundary and can change the flow. See [Blueprint and MCP setup](Automation.md#fit-a-grid-to-a-river) for imported terrain.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Creek -Widths 384 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Creek -Widths 384 -GridRows 160 -SkipBuild
+```
+
+The second command writes under `build/Creek/Rows160`. Profiles check both dimensions against the running domain. For this comparison we alternated four runs of each size in ABBA BAAB order. These are medians of the per-run median and p95 times in milliseconds, 240 frames per run starting at frame 100. Windows UE 5.9.0 build 61469031, game mode, D3D12 SM6, desktop GPU, native 1920 × 1080, camera 0, Lumen, Nanite scenery, first-order solver.
+
+| Grid | Substep slots | GPU solver | Single Layer Water | GPU frame |
+| --- | ---: | ---: | ---: | ---: |
+| 384 × 288 | 8 | 0.03383 / 0.03645 | 0.30575 / 0.37190 | 4.214 / 5.344 |
+| 384 × 160 | 8 | 0.02775 / 0.02945 | 0.30150 / 0.45940 | 4.242 / 5.466 |
+| 1024 × 768, single stress run | 16 | 0.28740 / 0.34100 | 0.36240 / 0.55260 | 4.748 / 5.943 |
+
+The smaller grid saved 18% of the median solver time. Whole-frame time was essentially unchanged and the surface p95 rose. All nine runs finished 12.166667 simulated seconds on schedule. At 2.4 s the two 384-wide GPU summaries differed by about 4 mL in 49,527 L. The independent `narrowChannel` test compares a 96 × 72 channel with its central 96 × 32 strip after 120 steps at 60 Hz. With 12.5 cm cells, an impulse and two discharge brushes, the bed, depths, momentum and volume ledger matched exactly in both first-order and limited modes.
+
+For a memory estimate, a 1024 × 1024 resident domain uses 16 MiB of texels for the water field and 8 MiB for surface history. [Projected sunlight](Caustics.md) adds a 2048 × 2048 target (32 MiB) and transient 32-bit accumulation bins (16 MiB). Budget separately for solver buffers, meshes, host state and allocator overhead. These texture and bin sizes alone cannot predict peak memory use on a target device.
+
 ## Local measurements
 
 The Forest Creek test compares the solver at `d3ab0cc` to the fused reduction at `228be52`. The scene, solver timestep budget and visual features were unchanged. Win64 UE 5.9.0 Development editor in game mode, D3D12 SM6, desktop GPU, offscreen 1920 × 1080, camera 0, Lumen and Nanite. These measurements isolate the kernel change before adding the wave maker.

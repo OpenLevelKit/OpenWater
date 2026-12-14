@@ -2,7 +2,7 @@
 
 ## First domain
 
-Enable OpenWater, add an **Open Water Domain** actor to a level and choose a preset and a width from 32 to 512. The grid is floor(3 × width / 4) cells high. X and Y are actor-local, with (0,0) at the negative corner. Use unit scale to match the metres reported by the solver. The preview mesh has no collision. The CPU and diagnostic GPU paths use Surface Material or the diagnostic vertex colors. Enable Use GPU and Resident Surface for the plugin's Single Layer Water material.
+Enable OpenWater, add an **Open Water Domain** actor to a level and choose a preset and a width from 32 to 1,024. **Resolution Rows** accepts 24 to 1,024, or zero for the original floor(3 × width / 4). Use **Get Water Resolution** for the live grid dimensions. X and Y are actor-local, with (0,0) at the negative corner. Use unit scale to match the metres reported by the solver. The preview mesh has no collision. The CPU and diagnostic GPU paths use Surface Material or the diagnostic vertex colors. Enable Use GPU and Resident Surface for the plugin's Single Layer Water material.
 
 In Blueprint, call Configure, Set Flow, Break Sink, Advance Water, Sample Water, Get Water Stats, Set Liquid Tint and Reset Water. A paused domain can still step. Set Flow paints a normalized disk of signed vertical depth rate, bounded to ±2 m/s. It overwrites rates inside the disk. A zero rate clears it. Add Water Impulse pushes outward for a positive speed or inward for a negative one. Its radius is in metres, from one cell width to the domain width, and peak speed has magnitude up to 4 m/s. A pulse adds horizontal momentum to wet cells without adding volume. It can be applied while paused. Set Wave Maker applies periodic X acceleration in a strip at the negative X boundary. Zero acceleration stops the forcing. Reset or changing terrain clears it. Sample Water returns depth, X velocity, Y velocity and bed elevation in SI units. Coordinates outside the normalized square return zero. Stats use litres and seconds.
 
@@ -16,12 +16,36 @@ For gameplay, call **Request Water Probes** with 1 to 64 normalized XY pairs on 
 
 **Sync Water Snapshot** blocks on the GPU and refreshes the entire CPU copy. Use it for validation or a handoff. Set Resident Surface with false performs that handoff and leaves the Use GPU preference intact. Advance Water also transfers back for a CPU step. Set Water Optics accepts two linear RGB coefficient triples in inverse centimetres. See [rendering](Rendering.md) for the defaults and the meaning of the channels.
 
+## Fit a grid to a river
+
+Set the local X axis along the channel. Square cells keep the same scale in both directions. A 24 m long channel at 6.25 cm per cell needs 384 columns. If the water and banks fit in 10 m, try 160 rows instead of the default 288. This removes 49,152 cells per step. Check the highest expected flood before cropping. A wet boundary can change the flow.
+
+In Blueprint, pass **Rows** to **Configure** or **Load Terrain**. In Unreal MCP, these are the arguments for `CreateWater` on a 16 × 4 m preset river.
+
+```json
+{"scenario":"river","width":96,"rows":24}
+```
+
+The returned `width` and `height` are counts. Multiply each by `spacingMetres` to get the footprint. A preset stretches its example features to fit. To keep the same banks, sample or import the same terrain at the chosen spacing. See [creek timings](Rendering.md#fitting-the-creek-grid) and [checkpoint compatibility](Checkpoints.md).
+
 ## Your own terrain
 
 1. Place the domain with local Z along gravity's opposite direction. Use width 64 and Cell Metres 0.25 for a 16 × 12 m footprint.
-2. Synchronous collision sampling is limited to width 256. For data import, call Load Terrain with width, cell spacing, local water level and row-major float elevations in metres. Use index y × width + x. Any cell below the water plane starts wet. A wrong array size or invalid value fails without replacing the previous state.
+2. For data import, call Load Terrain in Blueprint or `LoadWaterTerrain` over MCP with width, rows, cell spacing, local water level and row-major float elevations in metres. Use index y × width + x. Any cell below the water plane starts wet. A wrong array size or invalid value fails without replacing the previous state.
 3. For collision, call Sample Terrain in Blueprint or BakeWaterTerrain through MCP. The first simple visibility hit from above wins, including unintended roofs and props. Every sample must hit. One missing point cancels the entire bake. The brush ignores the domain itself. This is a synchronous setup operation, up to 49,152 traces. Keep it out of Tick.
 4. Inspect the result at several points. A flat bed at −0.25 m and level 0 gives 0.25 m of water. Save the actor only when the edit is wanted. Re-bake after changing resolution or geometry. Custom with missing or mismatched samples starts dry. Hiding the bed assumes the actual geometry occludes the recessed dry mesh.
+
+The following Python builds the arguments for `LoadWaterTerrain` on a domain you already created. Use its returned ID. For large datasets, Blueprint or C++ avoids sending the entire bed through a JSON message.
+
+```python
+width, rows = 96, 24
+bed = [0.08 if y < 3 or y >= rows - 3 else -0.25
+       for y in range(rows) for x in range(width)]
+arguments = dict(id=domain_id, width=width, rows=rows, spacing=0.125,
+                 level=0, elevations=bed)
+```
+
+This builds a 12 × 3 m channel with 25 cm of water and three dry rows on either side. The center should report `depthMetres` of 0.25. Reconfiguring to a different width with the same total cell count cannot silently reinterpret the old elevations. Supply the new bed explicitly.
 
 ### Bridges, caves and moving domains
 
@@ -62,7 +86,7 @@ In tool search mode, call `list_toolsets`, then `describe_toolsets` with `{"tool
 }
 ```
 
-Read `structuredContent.returnValue`, including its error field. Domain reports contain the actor ID, scenario, width, running state, stats, optical coefficients and a CPU point sample. ProbeWater returns a ticket with its own sample and timestamp.
+Read `structuredContent.returnValue`, including its error field. Domain reports contain the actor ID, scenario, width, height, running state, stats, optical coefficients and a CPU point sample. ProbeWater returns a ticket with its own sample and timestamp.
 
 | Tool | Behavior |
 | --- | --- |
@@ -70,11 +94,11 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | ListWaterCheckpoints | List the project's local [water slots](Checkpoints.md#unreal-mcp) |
 | SaveWaterCheckpoint | Capture completed solver state by id and slot. Uses a blocking resident snapshot. Set replace only for a deliberate overwrite |
 | LoadWaterCheckpoint | Restore a trusted slot into the specified domain. Keeps the receiving pose, backend and running flag |
-| CreateWater | Spawn paused at world centimetres |
+| CreateWater | Spawn paused at world centimetres. Optional rows set the footprint along local Y |
 | MoveWaterDomain | Carry the local field to worldCm and yawDegrees. Set continuous for animated movement |
 | SetContainerMotion | Local accelerationX and accelerationY in m/s², yawRateRadians in rad/s and yawAccelerationRadians in rad/s². Each call sets all four, with omitted values defaulting to zero |
 | SetWaterSides | Enable the outer wet faces with enabled. Check stats.bWaterSidesActive on the resident renderer |
-| ConfigureWater | Set scenario and width, resetting state |
+| ConfigureWater | Set scenario, width and optional rows, resetting state |
 | InspectWater | Read stats and sample u,v in [0,1] |
 | ControlWater | Use step, reset, play, pause, break, resident, ray_mesh, procedural, gpu_step, sync, portable, diagnostic, cancel_probe or cancel_trace. Play needs a ticking game world |
 | ProbeWater | Request one sample with u,v and ticket=0. Poll with the same id and returned ticket until ready. A CPU sample stays at the request time even if you step before polling |
@@ -99,6 +123,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | PaintFlow | Set u,v,radius and metresPerSecond for a temporary source or drain |
 | SetWaterDischarge | Supply u, v, radiusMetres and litresPerSecond for a [fixed total flow](Numerics.md#total-discharge-across-grid-sizes). Negative drains, zero clears. Intersected cells are overwritten |
 | SetWaterPreview | Set useGPU and linear red, green, blue in [0,1] |
+| LoadWaterTerrain | Replace the bed with width × rows elevations. Supply spacing and level in local metres |
 | BakeWaterTerrain | Supply spacing, level and optional halfRange in local metres |
 | BakeWaterLayer | Supply spacing, level, bottomMetres, topMetres and ignoredActors |
 

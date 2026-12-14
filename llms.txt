@@ -26,6 +26,7 @@
 - [MIT license and optional sponsorship](Docs/Licensing.md)
 - [Simulation math and verification](Docs/Numerics.md)
 - [Unreal MCP, Blueprint, async probes and terrain](Docs/Automation.md)
+- [Size a rectangular river domain or load a custom bed](Docs/Automation.md#fit-a-grid-to-a-river)
 - [Public reference review and fair performance comparisons](Docs/ReferenceReview.md)
 - [Agent skill](.agents/skills/openwater/SKILL.md)
 - [Contribution guidance](CONTRIBUTING.md)
