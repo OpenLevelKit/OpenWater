@@ -772,6 +772,8 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         rock = cliff()
         self.assertEqual(straight_edge(rock,350),52)
         self.assertEqual(straight_edge(rock[::-1],350),52)
+        # Only the vertical line spans all 64 rows in this narrow crop.
+        self.assertEqual(straight_edge(bytes([13,21,90])*64,3),77)
         # No cross-row derivative even at the end of a row.
         self.assertEqual(straight_edge(bytes(x//2 for x in range(350))*64,350),1)
         with self.assertRaises(ValueError):

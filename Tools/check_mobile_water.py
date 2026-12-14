@@ -185,9 +185,15 @@ def straight_edge(pixels, width):
     peak = 0
     for y in range(0,len(pixels)//width-span+1,8):
         for tilt in range(-32,33,2):
+            # Align whole rows once per slope. A narrow crop may have no
+            # complete 64-row line at the steepest slopes.
+            left, right = max(0,-tilt), width-2-max(0,tilt)
+            if left>=right:
+                continue
             offsets = [(y+i)*width+round(i*tilt/span) for i in range(span)]
-            for x in range(max(0,-tilt),width-2-max(0,tilt)):
-                values = sorted(delta[x+step] for step in offsets)
+            rows = [delta[j+left:j+right] for j in offsets]
+            for column in zip(*rows,strict=True):
+                values = sorted(column)
                 peak = max(peak,values[12],-values[-13])
     return peak
 
