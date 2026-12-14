@@ -160,11 +160,14 @@ except RuntimeError as error:
 else:
     raise AssertionError("Accepted a zero-length water segment")
 water("ConfigureWater",id=key,scenario="lake",width=64)
+breaking = water("SetBreakingWaves",id=key,enabled=True)["stats"]
+assert breaking["bBreakingWaves"] and breaking["breakerLitres"]==0 and breaking["flyingParcels"]==0
 maker = water("SetWaveMaker",id=key,peakAcceleration=2.0,periodSeconds=4.0,bandMetres=3.0,phaseLag=.5)
 assert maker["waveAcceleration"] == 2.0 and maker["wavePeriodSeconds"] == 4.0
 water("ControlWater",id=key,action="step",seconds=.12)
 driven = water("InspectWater",id=key,u=.09,v=.5)
 assert driven["velocityX"]>.1 and abs(driven["stats"]["errorLitres"])<.1
+assert not water("SetBreakingWaves",id=key,enabled=False)["stats"]["bBreakingWaves"]
 assert water("SetWaveMaker",id=key,peakAcceleration=0)["waveAcceleration"]==0
 water("PaintFlow",id=key,u=0.2,v=0.5,radius=0.05,metresPerSecond=0.1)
 result = water("ControlWater",id=key,action="step",seconds=0.05)
@@ -286,6 +289,25 @@ for _ in range(13):
 delivery = water("ControlWater",id=key,action="sync")["stats"]
 assert delivery["pourAirborneLitres"]==0 and abs(delivery["addedLitres"]-.18235)<1.e-5
 assert abs(delivery["errorLitres"])<.001
+# Launch by impulse on a resident lake. A backend change while paused
+# must transfer the airborne reservoir as well as the wet cells.
+water("ConfigureWater",id=key,scenario="lake",width=128)
+water("ControlWater",id=key,action="resident")
+water("SetBreakingWaves",id=key,enabled=True)
+water("ImpulseWater",id=key,u=.5,v=.5,radiusMetres=1.5,speedMetresPerSecond=4)
+for _ in range(4):
+    water("ControlWater",id=key,action="gpu_step",seconds=.05)
+spray = water("ControlWater",id=key,action="sync")["stats"]
+assert spray["flyingParcels"]>0 and spray["breakerLitres"]>0 and abs(spray["errorLitres"])<.1
+water("SetBreakingWaves",id=key,enabled=False)
+carry = water("ControlWater",id=key,action="portable")["stats"]
+assert not carry["bBreakingWaves"] and carry["breakerLitres"]==spray["breakerLitres"]
+assert carry["litres"]==spray["litres"]
+for _ in range(20):
+    settled = water("ControlWater",id=key,action="step",seconds=.05)["stats"]
+assert settled["flyingParcels"]==0 and settled["breakerLitres"]==0 and abs(settled["errorLitres"])<.1
+print("Breaker handoff",spray["flyingParcels"],spray["breakerLitres"],settled["errorLitres"])
+water("ControlWater",id=key,action="diagnostic")
 water("ConfigureWater",id=key,scenario="lake",width=64)
 water("ControlWater",id=key,action="resident")
 sea = water("SetOceanEdge",id=key,enabled=True,meanMetres=.93,amplitudeMetres=.06,periodSeconds=6)

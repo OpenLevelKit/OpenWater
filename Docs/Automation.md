@@ -83,6 +83,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | SetUnderwaterView | Set enabled to request the [underwater pass](Underwater.md). Inspect underwaterEnabled for the preference and underwaterActive for the registered pass |
 | SetUnderwaterBed | Give texturePath as the object path of a wrapping, non-virtual sRGB Texture2D or an empty string for ambient light. Set tileMetres (0.01 to 1000) and brightness (0 to 4) |
 | SetOceanEdge | Set enabled, meanMetres (±10,000 m), amplitudeMetres (0–100 m) and periodSeconds (0.5–86,400 s) on local −X. Disable it to restore a wall |
+| SetBreakingWaves | Set enabled to allow forward jets at steep fronts. Turning it off keeps airborne water in flight until contact |
 | SetWaveMaker | Supply peakAcceleration in [0,8] m/s², periodSeconds in [0.5,30], bandMetres from two cells to half the grid width, and phaseLag in [−2π,2π] radians across Y. Zero acceleration stops the forcing |
 | PaintFlow | Set u,v,radius and metresPerSecond for a temporary source or drain |
 | SetWaterPreview | Set useGPU and linear red, green, blue in [0,1] |
@@ -118,6 +119,8 @@ For a wake, create a paused lake at width 64, use `ControlWater` with `action="r
 ```
 
 Issue twenty `gpu_step` calls of 0.05 seconds and one `sync` for a test. Expect `stats.bWakeActive` to be true, `wakeProgress` near 0.5 and `wakeUV` near `{ "x": 0.5, "y": 0.5 }`. Both volume counters should be zero. The reported position follows completed solver time. A second track can be rejected while the first is queued or active. Avoid `sync` during playback.
+
+For a breaking crest, configure a paused lake at width 128, call `ControlWater` with `resident` and enable `SetBreakingWaves`. Apply `ImpulseWater` at (0.5, 0.5) with a 1.5 m radius and 4 m/s peak speed. Run four `gpu_step` calls of 0.05 s and `sync`. Read `stats.flyingParcels` and `stats.breakerLitres`. The water in flight already contributes to `stats.litres`. Disable the effect and continue stepping. After one second both airborne readings should be zero. The preference survives a reset. A reset clears all in-flight water and restores the initial condition.
 
 For a wave experiment, create a paused lake at width 64. Pass its ID to SetWaveMaker with peakAcceleration 2, periodSeconds 4, bandMetres 3 and phaseLag 0.5. Step 0.12 s and inspect u=0.09, v=0.5. Expect a positive X velocity and no volume source. A report includes waveAcceleration, wavePeriodSeconds, waveBandMetres and wavePhaseLag. When disabled, waveAcceleration is zero. To run on the GPU use the same controls below.
 

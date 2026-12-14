@@ -241,6 +241,8 @@ bool AOpenWaterDomain::SyncWaterSnapshot()
     if (WasBroken!=Grid.broken) Refresh(true);
     Latest.Seconds=Grid.time;
     Latest.Litres=1000*Grid.Volume();
+    Latest.FlyingParcels=Grid.breakers.Count();
+    Latest.BreakerLitres=1000*Grid.breakers.AirDepth()*Grid.dx*Grid.dx;
     Latest.AddedLitres=1000*Grid.added;
     Latest.RemovedLitres=1000*Grid.removed;
     Latest.bSamplesStale=false;
@@ -329,6 +331,8 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         const double Area=double(Grid.dx)*Grid.dx;
         Latest.Seconds=Report.Seconds;
         Latest.Litres=1000*Area*Report.Depth;
+        Latest.BreakerLitres=1000*Area*Report.BreakDepth;
+        Latest.FlyingParcels=Report.FlyingParcels;
         Latest.AddedLitres=1000*(Resident->AddedBase+Area*Report.AddedDepth);
         Latest.RemovedLitres=1000*(Resident->RemovedBase+Area*Report.RemovedDepth);
     }
@@ -380,6 +384,7 @@ void AOpenWaterDomain::ResetWater()
             Grid.initial=Grid.Volume();
         }
     }
+    Grid.breakers.Enable(Grid.width,Grid.height,Grid.dx,bBreakingWaves);
     Refresh(true);
 }
 
@@ -499,6 +504,15 @@ bool AOpenWaterDomain::SetOceanEdge(bool Open,float MeanMetres,float AmplitudeMe
     return Grid.SetOcean({Open,MeanMetres,AmplitudeMetres,PeriodSeconds});
 }
 
+bool AOpenWaterDomain::SetBreakingWaves(bool Enabled)
+{
+    if (Grid.cells.empty()) return false;
+    bBreakingWaves=Enabled;
+    Grid.breakers.Enable(Grid.width,Grid.height,Grid.dx,Enabled);
+    if (Resident) Resident->Advance(Grid,0,0,GetWaterOutput());
+    return true;
+}
+
 bool AOpenWaterDomain::SetWaveMaker(float PeakAcceleration,float PeriodSeconds,float BandMetres,float PhaseLag)
 {
     return Grid.SetWaveMaker({PeakAcceleration,PeriodSeconds,BandMetres,PhaseLag});
@@ -582,10 +596,13 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
     {
         Info.Seconds=Info.ScheduledSeconds=Grid.time;
         Info.Litres=1000*Grid.Volume();
+        Info.FlyingParcels=Grid.breakers.Count();
+        Info.BreakerLitres=1000*Grid.breakers.AirDepth()*Grid.dx*Grid.dx;
         Info.AddedLitres=1000*Grid.added;
         Info.RemovedLitres=1000*Grid.removed;
         Info.bGPUActive=bUseGPU && CanUseGPU();
     }
+    Info.bBreakingWaves=Grid.breakers.emitting;
     Info.bBroken=Grid.broken;
     const auto& Wake=Grid.wake;
     Info.bWakeActive=Wake.Pending(Info.Seconds) && Info.Seconds>=Wake.start;

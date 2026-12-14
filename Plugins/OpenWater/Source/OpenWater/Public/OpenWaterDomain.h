@@ -72,6 +72,13 @@ struct OPENWATER_API FOpenWaterStats
     /** Prescribed exterior stage at the completed clock, in local metres. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
     double SeaLevelMetres = 0;
+    /** Includes only water launched by breaking fronts. Already included in Litres. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Breakers")
+    double BreakerLitres = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Breakers")
+    int32 FlyingParcels = 0;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Breakers")
+    bool bBreakingWaves = false;
     /** The active or most recently completed pressure track. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Wake")
     bool bWakeActive = false;
@@ -275,6 +282,12 @@ public:
     /** Drive a strip along the negative X edge. Acceleration in m/s², phase lag in radians across Y. Zero acceleration stops it. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetWaveMaker(float PeakAcceleration, float PeriodSeconds=4.4f, float BandMetres=4.5f, float PhaseLag=0);
+    /** Separate water from steep, advancing wave fronts and return it on impact. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Breakers")
+    bool bBreakingWaves=false;
+    /** Turning off launches lets any remaining airborne water land. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Breakers")
+    bool SetBreakingWaves(bool Enabled);
     /** Add view-facing droplets on fast resident wakes. This leaves foam transport and physics unchanged. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater|Wake")
     bool bWakeSpray=true;

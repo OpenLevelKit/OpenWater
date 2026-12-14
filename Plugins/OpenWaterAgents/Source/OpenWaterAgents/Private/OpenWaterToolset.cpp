@@ -371,6 +371,20 @@ FWaterReport UOpenWaterToolset::SetOceanEdge(const FString& Id,bool Enabled,floa
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::SetBreakingWaves(const FString& Id,bool Enabled)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Failure(TEXT("Unknown domain. Call ListWater."));
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Breakers","Change breaking waves"),!Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    if (!Actor->SetBreakingWaves(Enabled))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Configure the grid before enabling breakers."));
+    }
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::SetWaveMaker(const FString& Id,float PeakAcceleration,float PeriodSeconds,
     float BandMetres,float PhaseLag)
 {
@@ -456,6 +470,8 @@ bool FWaterToolTest::RunTest(const FString&)
     TestFalse(TEXT("Reject simultaneous track"),T::StartWaterWake(R.Id,.25f,.5f,.75f,.5f,2,2.4f,1,.24f).Error.IsEmpty());
     TestFalse(TEXT("Clear wake"),T::ControlWater(R.Id,TEXT("reset")).Stats.bWakeActive);
     TestFalse(TEXT("Reject narrow wave strip"),T::SetWaveMaker(R.Id,1,3,.1f).Error.IsEmpty());
+    TestTrue(TEXT("Enable breakers"),T::SetBreakingWaves(R.Id,true).Stats.bBreakingWaves);
+    TestFalse(TEXT("Disable breakers"),T::SetBreakingWaves(R.Id,false).Stats.bBreakingWaves);
     TestTrue(TEXT("Wave maker"),T::SetWaveMaker(R.Id,2,3,3,.35f).WaveAcceleration==2);
     TestTrue(TEXT("Wave phase"),T::InspectWater(R.Id).WavePhaseLag==.35f);
     TestTrue(TEXT("Disable wave maker"),T::SetWaveMaker(R.Id,0).WaveAcceleration==0);

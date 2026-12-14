@@ -169,6 +169,10 @@ public:
     static FWaterReport SetOceanEdge(const FString& Id, bool Enabled, float MeanMetres=0,
         float AmplitudeMetres=0, float PeriodSeconds=12);
 
+    /** Allow steep advancing crests to launch water. Disable to stop new launches while existing parcels land. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetBreakingWaves(const FString& Id, bool Enabled);
+
     /** Periodic wave tank at negative X. Acceleration in m/s² (0 stops), band in metres, phase lag in radians across Y. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaveMaker(const FString& Id, float PeakAcceleration, float PeriodSeconds=4.4f,
