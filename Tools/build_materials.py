@@ -510,6 +510,7 @@ def submerged():
         shading_model=u.MaterialShadingModel.MSM_UNLIT,two_sided=True,disable_depth_test=True,
         translucency_pass=u.MaterialTranslucencyPass.MTP_BEFORE_DOF))
     layer=custom("Submerged translucency",shader("Submerged"),4,
+        GNormal=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_WORLD_NORMAL),
         Before=water_texture("BeforeWater"),Field=water_texture("WaterField"),
         Pitch=node("ScalarParameter",parameter_name="CellMetres",default_value=.0625),
         Axis=water_vector("DomainX",(1,0,0)),Origin=water_vector("DomainOrigin",(0,0,0)),

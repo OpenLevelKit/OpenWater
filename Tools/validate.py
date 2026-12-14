@@ -57,6 +57,11 @@ def plan(suites, skip_build=False):
             yield name, check + (["--vulkan"] if vk else [])
     if "appearance" in suites:
         yield "transmission", creek + ["Transmission","-SkipBuild"]
+        for pct in (50, 100):
+            for mode in ("Layer","Solid"):
+                yield f"transmission-{mode.lower()}-{pct}", creek + ["Capture","-LayerMode",mode,"-SkipBuild",
+                        "-Waves","Off","-Frame","343","-InputPercent",str(pct)]
+        yield "transmission-scale", python + ["Tools/check_transmission.py","--scale"]
         waterline = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-Frame", "343", "-SkipBuild"]
         yield "waterline-frame", waterline
         yield "waterline-ripples", python + ["Tools/check_ripples.py"]

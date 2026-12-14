@@ -9,7 +9,10 @@ void CopyDepthCS(uint3 index : SV_DispatchThreadID)
     float2 uv=(float2(index.xy)+.5)/float2(ImageSize);
     int2 xy=int2(uv*View.ViewSizeAndInvSize.xy+View.ViewRectMin.xy);
     float z=Opaque.Load(int3(xy,0));
-    // The top left texel guards against using another frame's depth.
-    Behind[index.xy]=all(index.xy==0) ? -1.0-float(View.FrameNumber&0xffffffu)
-                                       : min(1e7,ConvertFromDeviceZ(z));
+    // Negative stamps prevent a layer in another frame or view from
+    // seeing through the foreground using this view's saved depth.
+    float stored=min(1e7,ConvertFromDeviceZ(z));
+    if (index.y==0 && index.x<2)
+        stored=-1.0-float((index.x==0 ? View.FrameNumber : View.GPUSceneViewId)&0xffffffu);
+    Behind[index.xy]=stored;
 }

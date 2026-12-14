@@ -1,4 +1,5 @@
 """Compare submerged RGBA with an opaque silhouette and ordinary translucency."""
+import argparse
 import json
 from pathlib import Path
 import statistics
@@ -65,7 +66,24 @@ def assess(frames):
     return dict(overlap=scores,red_contrast=strength)
 
 
+def check_scale(folder):
+    def load(mode, pct):
+        return read_frame(folder/mode/"Frame343"/f"Input{pct}"/"Lumen.png")
+    layer = {pct:load("Layer",pct) for pct in (50,100)}
+    scores = {f"input{pct}":overlap(layer[pct],load("Solid",pct)) for pct in layer}
+    scores["same_shape"] = overlap(layer[50],layer[100])
+    if min(scores.values())<.965 or scores["same_shape"]<.985:
+        raise ValueError(f"Resolution moved a submerged image {scores}")
+    (folder/"scale.json").write_text(json.dumps(scores,indent=2)+"\n",encoding="utf-8")
+    print("Submerged layer scale passed",scores)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scale",action="store_true",help="Compare 50%% and 100%% input resolution")
+    if parser.parse_args().scale:
+        check_scale(ROOT/"Shore"/"Off"/"Layers")
+        return
     folder = ROOT/"Shore"/"Off"/"Transmission"
     for name in CASES:
         active = int(name.endswith("Layer") or name=="Faint")
