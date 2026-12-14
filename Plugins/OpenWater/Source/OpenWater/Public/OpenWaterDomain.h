@@ -66,6 +66,9 @@ struct OPENWATER_API FOpenWaterStats
     double AddedLitres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double RemovedLitres = 0;
+    /** Received water below the next representable depth. Already included in Litres. */
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Outlet")
+    double OutletReserveLitres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double ErrorLitres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
@@ -349,6 +352,12 @@ public:
     /** Set a disk source in normalized XY. Negative metres per second drain the disk. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetFlow(float U, float V, float Radius, float MetresPerSecond);
+    /** Apply a one-way gravity outlet for this interval without advancing either domain's clock.
+     *  The sill uses local Z in the sending domain. Both domains must be CPU or both resident.
+     *  True means accepted, including a dry opening. Compare both ledgers after synchronization. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Outlet")
+    bool DrainWaterTo(AOpenWaterDomain* Receiver,FVector2D InletUV,FVector2D ExitUV,float Seconds,
+        float SillMetres,float DiameterMetres=.04f,float DischargeCoefficient=.61f);
     /** Depth, X velocity, Y velocity and bed height in SI units. */
     UFUNCTION(BlueprintPure, Category="OpenWater")
     FVector4 SampleWater(float U, float V) const;

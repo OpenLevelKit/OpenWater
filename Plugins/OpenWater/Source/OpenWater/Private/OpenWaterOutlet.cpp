@@ -1,0 +1,110 @@
+#include "OpenWaterOutlet.h"
+#include "OpenWaterDomain.h"
+#include "OpenWaterGPU.h"
+#include "DataDrivenShaderPlatformInfo.h"
+#include "GlobalShader.h"
+#include "ProfilingDebugging/RealtimeGPUProfiler.h"
+#include "RenderGraphBuilder.h"
+#include "RenderGraphUtils.h"
+#include "RenderTargetPool.h"
+#include "ShaderParameterStruct.h"
+#include "TextureResource.h"
+
+namespace
+{
+DECLARE_GPU_STAT_NAMED(OpenWaterOutlet,TEXT("OpenWaterOutlet"));
+
+class FWaterOutletCS : public FGlobalShader
+{
+    DECLARE_GLOBAL_SHADER(FWaterOutletCS);
+    SHADER_USE_PARAMETER_STRUCT(FWaterOutletCS,FGlobalShader);
+    BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
+        SHADER_PARAMETER(FIntPoint,SourceSize)
+        SHADER_PARAMETER(FIntPoint,TargetSize)
+        SHADER_PARAMETER(FVector4f,Inlet)
+        SHADER_PARAMETER(FVector4f,Outlet)
+        SHADER_PARAMETER(float,Sill)
+        SHADER_PARAMETER(float,AreaRatio)
+        SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<WaterCell>,SourceCells)
+        SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<WaterCell>,TargetCells)
+        SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<float4>,Reserve)
+        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>,SourceField)
+        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>,TargetField)
+    END_SHADER_PARAMETER_STRUCT()
+    static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& P)
+    {
+        return IsFeatureLevelSupported(P.Platform,ERHIFeatureLevel::SM5);
+    }
+    static void ModifyCompilationEnvironment(const FGlobalShaderPermutationParameters& P,FShaderCompilerEnvironment& Env)
+    {
+        FGlobalShader::ModifyCompilationEnvironment(P,Env);
+        Env.SetDefine(TEXT("OUTLET_SPAN"),OpenWater::Drain::Mouth::Span);
+    }
+};
+
+IMPLEMENT_GLOBAL_SHADER(FWaterOutletCS,"/Plugin/OpenWater/OpenWaterOutlet.usf","OutletCS",SF_Compute);
+
+FVector4f PackMouth(const OpenWater::Drain::Mouth& M)
+{
+    return FVector4f(M.x,M.y,M.invRadius2,M.scale);
+}
+}
+
+bool AOpenWaterDomain::DrainWaterTo(AOpenWaterDomain* Receiver,FVector2D InletUV,FVector2D ExitUV,float Seconds,
+    float SillMetres,float DiameterMetres,float DischargeCoefficient)
+{
+    if (!IsValid(Receiver) || Receiver==this || GetWorld()!=Receiver->GetWorld() ||
+        Pending || Receiver->Pending || Resident.IsValid()!=Receiver->Resident.IsValid()) return false;
+    const OpenWater::Outlet Opening{float(InletUV.X),float(InletUV.Y),float(ExitUV.X),float(ExitUV.Y),
+                                   SillMetres,DiameterMetres,DischargeCoefficient};
+    if (!Resident)
+    {
+        if (!OpenWater::DrainInto(Grid,Receiver->Grid,Opening,Seconds)) return false;
+        Refresh(false);
+        Receiver->Refresh(false);
+        return true;
+    }
+
+    OpenWater::Drain::Batch Batch;
+    if (!Batch.Prepare(Grid,Receiver->Grid,Opening,Seconds)) return false;
+    // Publish any bed edits before sampling the inlet. The linked operation
+    // changes both fields at their current times, even while paused.
+    auto Prepare=[](AOpenWaterDomain& Domain)
+    {
+        FWaterOutput Output=Domain.GetWaterOutput();
+        if (Domain.Resident->bDirty) Domain.Resident->Advance(Domain.Grid,0,0,Output);
+        ++Domain.Resident->Revision;
+        Domain.Latest.bSamplesStale=true;
+        return Output.Field;
+    };
+    ENQUEUE_RENDER_COMMAND(OpenWaterOutlet)(
+        [A=Resident,B=Receiver->Resident,From=Prepare(*this),To=Prepare(*Receiver),Batch,
+         Upper=FIntPoint(Grid.width,Grid.height),Lower=FIntPoint(Receiver->Grid.width,Receiver->Grid.height)]
+        (FRHICommandListImmediate& Cmd)
+        {
+            FRDGBuilder Graph(Cmd);
+            auto* Source=Graph.RegisterExternalTexture(CreateRenderTarget(From->GetRenderTargetTexture(),TEXT("OpenWater.Upper")));
+            auto* Target=Graph.RegisterExternalTexture(CreateRenderTarget(To->GetRenderTargetTexture(),TEXT("OpenWater.Lower")));
+            {
+                RDG_EVENT_SCOPE_STAT(Graph,OpenWaterOutlet,"OpenWater.Outlet");
+                auto* P=Graph.AllocParameters<FWaterOutletCS::FParameters>();
+                P->SourceSize=Upper;
+                P->TargetSize=Lower;
+                P->Inlet=PackMouth(Batch.from);
+                P->Outlet=PackMouth(Batch.to);
+                P->Sill=Batch.sill;
+                P->AreaRatio=Batch.ratio;
+                P->SourceCells=Graph.CreateUAV(Graph.RegisterExternalBuffer(A->State));
+                P->TargetCells=Graph.CreateUAV(Graph.RegisterExternalBuffer(B->State));
+                P->Reserve=Graph.CreateUAV(B->ReserveBuffer(Graph));
+                P->SourceField=Graph.CreateUAV(Source);
+                P->TargetField=Graph.CreateUAV(Target);
+                auto* Map=GetGlobalShaderMap(GMaxRHIFeatureLevel);
+                FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Outlet"),TShaderMapRef<FWaterOutletCS>(Map),P,FIntVector(1,1,1));
+            }
+            Graph.SetTextureAccessFinal(Source,ERHIAccess::SRVMask);
+            Graph.SetTextureAccessFinal(Target,ERHIAccess::SRVMask);
+            Graph.Execute();
+        });
+    return true;
+}

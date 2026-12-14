@@ -1,0 +1,110 @@
+#include "/Engine/Public/Platform.ush"
+#include "/Plugin/OpenWater/OpenWaterCell.ush"
+
+int2 SourceSize;
+int2 TargetSize;
+// Centre in texels, inverse radius squared, normalized scale.
+float4 Inlet;
+float4 Outlet;
+float Sill;
+float AreaRatio;
+RWStructuredBuffer<WaterCell> SourceCells;
+RWStructuredBuffer<WaterCell> TargetCells;
+RWStructuredBuffer<float4> Reserve;
+RWTexture2D<float4> SourceField;
+RWTexture2D<float4> TargetField;
+
+// One group owns both footprints. No cross-group atomics or CPU sampling.
+#define LANES (OUTLET_SPAN*OUTLET_SPAN)
+groupshared float Depths[LANES];
+
+float Total(uint lane,float value)
+{
+    Depths[lane]=value;
+    GroupMemoryBarrierWithGroupSync();
+    [unroll] for (uint stride=LANES/2;stride>0;stride/=2)
+    {
+        if (lane<stride) Depths[lane]+=Depths[lane+stride];
+        GroupMemoryBarrierWithGroupSync();
+    }
+    float result=Depths[0];
+    GroupMemoryBarrierWithGroupSync();
+    return result;
+}
+
+int2 Offset(float4 mouth,uint2 threadXY)
+{
+    return int2(mouth.xy+.5)-OUTLET_SPAN/2+int2(threadXY);
+}
+
+float Weight(int2 cell,int2 size,float4 mouth)
+{
+    if (any(cell<0) || any(cell>=size)) return 0;
+    float2 delta=float2(cell)+.5-mouth.xy;
+    float w=saturate(1-dot(delta,delta)*mouth.z);
+    return w*w*mouth.w;
+}
+
+// Force an actual float rounding. Algebraically simplifying (h+d)-h to d
+// would lose small releases into deep water on a coarser receiving grid.
+float Deposit(inout float h,float depth)
+{
+    precise float next=h+depth;
+    precise float change=next-h;
+    if (change>depth) next=asfloat(asuint(next)-1);
+    precise float actual=next-h;
+    h=next;
+    return actual;
+}
+
+[numthreads(OUTLET_SPAN,OUTLET_SPAN,1)]
+void OutletCS(uint lane:SV_GroupIndex,uint3 id:SV_GroupThreadID)
+{
+    int2 a=Offset(Inlet,id.xy);
+    float k=Weight(a,SourceSize,Inlet);
+    precise float take=0;
+    if (k>0)
+    {
+        uint i=a.y*SourceSize.x+a.x;
+        WaterCell c=SourceCells[i];
+        float floorDepth=max(0,Sill-c.State.w);
+        float h=c.State.x;
+        if (h>floorDepth)
+        {
+            float root=sqrt(h-floorDepth);
+            precise float next=k>=root ? floorDepth : max(floorDepth,h-k*(2*root-k));
+            take=h-next;
+            c.State.x=next;
+            c.State.yz*=next>1.e-6 ? next/h : 0;
+            c.Aux.w+=take;
+            SourceCells[i]=c;
+            SourceField[a]=float4(next,Velocity(c.State),c.State.w);
+        }
+    }
+    float incoming=Total(lane,take)*AreaRatio;
+    int2 b=Offset(Outlet,id.xy);
+    float w=Weight(b,TargetSize,Outlet);
+    bool centre=all(b==min(TargetSize-1,int2(Outlet.xy)));
+    uint j=b.y*TargetSize.x+b.x;
+    float given=0;
+    if (w>0 && !centre && incoming>0)
+    {
+        WaterCell c=TargetCells[j];
+        given=Deposit(c.State.x,incoming*w);
+        TargetCells[j]=c;
+        TargetField[b]=float4(c.State.x,Velocity(c.State),c.State.w);
+    }
+
+    float placed=Total(lane,given);
+    if (centre && incoming>0)
+    {
+        WaterCell c=TargetCells[j];
+        precise float remaining=max(0,incoming-placed)+Reserve[0].x;
+        float applied=Deposit(c.State.x,remaining);
+        Reserve[0]=float4(remaining-applied,0,0,0);
+        // Account for each new arrival once, including any part we must hold.
+        c.Aux.y+=incoming;
+        TargetCells[j]=c;
+        TargetField[b]=float4(c.State.x,Velocity(c.State),c.State.w);
+    }
+}

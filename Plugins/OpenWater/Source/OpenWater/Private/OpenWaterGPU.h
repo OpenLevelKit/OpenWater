@@ -25,6 +25,7 @@ struct FWaterMeterSample
     double Seconds,Depth,AddedDepth,RemovedDepth;
     double BreakDepth=0;
     int32 FlyingParcels=0;
+    float ReserveDepth=0;
 };
 
 // Capture the destinations together when submitting a batch. Empty output
@@ -48,12 +49,13 @@ struct FWaterOutput
 // field transfer. The game thread explicitly requests a snapshot on handoff.
 struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSafe>
 {
-    TRefCountPtr<FRDGPooledBuffer> State, BreakState;
+    TRefCountPtr<FRDGPooledBuffer> State, BreakState, OutletReserve;
     FRHIGPUBufferReadback Meter{TEXT("OpenWater.Meter")};
-    bool bReading = false, bReadingBreakers = false;
+    bool bReading = false, bReadingBreakers = false, bReadingReserve = false;
     double MeterTime = 0;
     FVector2d IntegratedDepth{0,0}; // Render thread only. Cleared intervals from completed readbacks.
     bool CollectMeter();
+    FRDGBufferRef ReserveBuffer(FRDGBuilder& Graph,float Depth=0);
 
     // Submission serial, including edits that do not advance the clock.
     uint64 Revision = 0;

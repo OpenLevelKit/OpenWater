@@ -263,9 +263,13 @@ bool AOpenWaterDomain::SyncWaterSnapshot()
     const bool WasBroken=Grid.broken;
     if (Resident->bDirty) Resident->Advance(Grid,0,0,GetWaterOutput());
     if (!Resident->Snapshot(Grid)) return false;
+    // A meter queued before a paused edit can have the exact same clock.
+    // Its totals are older than the blocking copy we just completed.
+    Resident->Reports.Empty();
     if (WasBroken!=Grid.broken) Refresh(true);
     Latest.Seconds=Grid.time;
     Latest.Litres=1000*Grid.Volume();
+    Latest.OutletReserveLitres=1000.*Grid.outletReserve*Grid.dx*Grid.dx;
     Latest.FlyingParcels=Grid.breakers.Count();
     Latest.BreakerLitres=1000*Grid.breakers.AirDepth()*Grid.dx*Grid.dx;
     Latest.AddedLitres=1000*Grid.added;
@@ -373,6 +377,7 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         const double Area=double(Grid.dx)*Grid.dx;
         Latest.Seconds=Report.Seconds;
         Latest.Litres=1000*Area*Report.Depth;
+        Latest.OutletReserveLitres=1000*Area*Report.ReserveDepth;
         Latest.BreakerLitres=1000*Area*Report.BreakDepth;
         Latest.FlyingParcels=Report.FlyingParcels;
         Latest.AddedLitres=1000*(Resident->AddedBase+Area*Report.AddedDepth);
@@ -675,6 +680,7 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
     {
         Info.Seconds=Info.ScheduledSeconds=Grid.time;
         Info.Litres=1000*Grid.Volume();
+        Info.OutletReserveLitres=1000.*Grid.outletReserve*Grid.dx*Grid.dx;
         Info.FlyingParcels=Grid.breakers.Count();
         Info.BreakerLitres=1000*Grid.breakers.AirDepth()*Grid.dx*Grid.dx;
         Info.AddedLitres=1000*Grid.added;
