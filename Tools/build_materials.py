@@ -161,15 +161,9 @@ return max(.45*Base,splash*sampleValue.g*inside);
 """,1,P=p,Base=wet,History=history)
             if rock_set: d,r,wet=rock_detail(p,d,n,r,wet,coast)
             if coast:
-                field=node("TextureObjectParameter",parameter_name="WaterField",
-                    texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-                sub=custom("Water over rock","""
-float2 uv=P.xy/float2(2400,1800)+.5;
-float4 cell=Texture2DSampleLevel(Field,FieldSampler,saturate(uv),0);
-float depth=cell.r+cell.a-P.z*.01;
-return all(abs(uv-.5)<.5) ? smoothstep(-.04,.065,depth)*smoothstep(0,.015,cell.r) : 0;
-""",1,P=p,Field=field)
-                link(custom("Wet stone","return D*lerp(.71,.34,W);",D=d,W=wet),mp.MP_BASE_COLOR)
+                stone=shallow_light(p,True)
+                sub=custom("Water above rock","return S.w;",1,S=stone)
+                link(custom("Wet stone","return D*lerp(.71,.34,W)*S.z;",D=d,W=wet,S=stone),mp.MP_BASE_COLOR)
                 link(custom("Wet grain","return lerp(clamp(R.x,.52,.92),.26+.2*R.x,W*(1-S));",
                     1,R=r,W=wet,S=sub),mp.MP_ROUGHNESS)
                 link(custom("Submerged response","return lerp(.41,.043,S);",1,S=sub),mp.MP_SPECULAR)
@@ -506,14 +500,26 @@ return r*lerp(.44,.042*r,step(.5,Seed.b));
     link(custom("Spray light","return float3(.88,.95,1)*lerp(.84,.51,step(.5,Seed.b));",Seed=seed),mp.MP_EMISSIVE_COLOR)
     finish()
 
+def shallow_light(p,stone):
+    field=node("TextureObjectParameter",parameter_name="WaterField",
+        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    solar=node("VectorParameter",parameter_name="ShallowSunTime",default_value=u.LinearColor(0,0,-1,-1))
+    return custom("Light through shallows",shader("PortableShallows"),4,P=p,Field=field,
+                  Solar=(solar,"RGBA"),Stone=constant(float(stone)))
+
+
 def shore():
     begin("M_Sand")
     p=node("WorldPosition")
+    history=node("TextureObjectParameter",parameter_name="SurfaceHistory",
+        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    bed=shallow_light(p,False)
+    submerged=custom("Water above sand","return B.w;",1,B=bed)
     # Domain and shore grid share a fixed 24 m by 18 m footprint in this host.
     coords=custom("Beach grain","""
-float2 uv=P.xy/154;
+float2 uv=P.xy/154+B.xy;
 return uv+.067*sin(1.06*uv.yx+.22*cos(uv))+.031*sin(uv*2.25);
-""",2,P=p)
+""",2,P=p,B=bed)
     def sand(suffix,sampler,uv):
         texture=lib.load_asset(scans+"coast_sand_01_"+suffix)
         return link(uv,node("TextureSample",texture=texture,sampler_type=sampler),"UVs")
@@ -521,20 +527,11 @@ return uv+.067*sin(1.06*uv.yx+.22*cos(uv))+.031*sin(uv*2.25);
     variation=sand("D",st.SAMPLERTYPE_COLOR,custom("Broad color","return (P.xy+float2(71,13))/645;",2,P=p))
     normal=sand("N",st.SAMPLERTYPE_NORMAL,coords)
     rough=sand("R",st.SAMPLERTYPE_LINEAR_COLOR,coords)
-    history=node("TextureObjectParameter",parameter_name="SurfaceHistory",
-        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-    field=node("TextureObjectParameter",parameter_name="WaterField",
-        texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-    submerged=custom("Water above sand","""
-float2 uv=P.xy/float2(2400,1800)+.5;
-float depth=Texture2DSampleLevel(Field,FieldSampler,saturate(uv),0).r;
-return smoothstep(.004,.105,depth);
-""",1,P=p,Field=field)
     wet=custom("Draining beach",shader("WetSand"),1,P=p,History=history,N=normal)
     link(custom("Damp grain","""
 float3 base=lerp(D,B,.18)*float3(1.58,1.43,1.28);
-return base*lerp(1,.42,W);
-""",D=grain,B=variation,W=wet),mp.MP_BASE_COLOR)
+return base*lerp(1,.42,W)*Light.z;
+""",D=grain,B=variation,W=wet,Light=bed),mp.MP_BASE_COLOR)
     # A wet film glints in air. Under water the visible interface already carries that reflection.
     link(custom("Film smoothness","return lerp(clamp(R.x,.65,.94),.135+.08*R.x,W*W*(1-D));",
         1,R=rough,W=wet,D=submerged),mp.MP_ROUGHNESS)

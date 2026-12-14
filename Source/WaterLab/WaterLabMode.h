@@ -31,6 +31,7 @@ private:
     UPROPERTY() TObjectPtr<class UTexture2D> PortableBed;
     TArray<FVector2f> BedMarks;
     double BedTime=-1;
+    UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> ShallowReceivers;
     void CreatePortableBed();
     void UpdatePortableBed();
     void BuildPortableSea();

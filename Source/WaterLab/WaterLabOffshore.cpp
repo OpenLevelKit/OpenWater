@@ -243,6 +243,14 @@ void AWaterLabHUD::UpdatePortableBed()
     if (Grid.time<BedTime) FMemory::Memzero(BedMarks.GetData(),BedMarks.Num()*sizeof(FVector2f));
     BedTime=Grid.time;
 
+    if (!ShallowReceivers.IsEmpty())
+    {
+        const FVector Sun=Lighting.SunTravel();
+        const FLinearColor Data(Sun.X,Sun.Y,Sun.Z,float(FMath::Fmod(BedTime,32.)));
+        for (auto& Material : ShallowReceivers)
+            Material->SetVectorParameterValue(TEXT("ShallowSunTime"),Data);
+    }
+
     // Both pointers passed to the render thread must outlive this frame.
     struct FBedFrame
     {

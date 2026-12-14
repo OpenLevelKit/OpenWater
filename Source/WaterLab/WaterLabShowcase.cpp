@@ -137,10 +137,13 @@ void AWaterLabHUD::BuildShowcase()
     if (History)
     {
         if (IsCoast() && !bPortable) Offshore=Scene.AddOffshore();
+        const bool bShallows=PortableBed && GetWorld()->GetFeatureLevel()<ERHIFeatureLevel::SM5 &&
+            !FParse::Param(FCommandLine::Get(),TEXT("WaterNoShallows"));
         if (auto* Bed=Cast<UMaterialInstanceDynamic>(Domain->BedMaterial))
         {
             Bed->SetTextureParameterValue(TEXT("SurfaceHistory"),History);
             if (IsCoast()) Bed->SetTextureParameterValue(TEXT("WaterField"),Field);
+            if (bShallows) ShallowReceivers.Add(Bed);
         }
         TMap<UMaterialInterface*,UMaterialInstanceDynamic*> WetMaterials;
         for (UStaticMeshComponent* Prop : WetProps)
@@ -153,7 +156,10 @@ void AWaterLabHUD::BuildShowcase()
                 Instance=UMaterialInstanceDynamic::Create(Parent,this);
                 Instance->SetTextureParameterValue(TEXT("SurfaceHistory"),History);
                 if (Showcase==EShowcase::Shore || Showcase==EShowcase::Survey)
+                {
                     Instance->SetTextureParameterValue(TEXT("WaterField"),Field);
+                    if (bShallows) ShallowReceivers.Add(Instance);
+                }
             }
             Prop->SetMaterial(0,Instance);
         }

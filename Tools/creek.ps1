@@ -26,6 +26,7 @@ param(
     [switch]$RawPath,
     [switch]$Caustics,
     [switch]$Portable,
+    [switch]$NoShallows,
     [switch]$MobilePreview,
     [ValidateSet(100,200)][int]$TsrHistory,
     [ValidateRange(25,100)][int]$InputPercent,
@@ -110,6 +111,7 @@ try {
     if (!$Regression -and !$PSBoundParameters.ContainsKey('Scene') -and $NeedsBeach) { $Scene='Shore' }
     if ($Portable -and $Scene -eq 'Falls') { throw 'Choose Creek, Shore, Survey or Inlet for the portable renderer.' }
     $Coast=$Scene -in 'Shore','Inlet','Survey'
+    if ($NoShallows -and (!$MobilePreview -or !$Coast)) { throw 'NoShallows is a MobilePreview coast control.' }
     if (!$Coast -and $NeedsBeach) { throw 'Sunset, Underwater and Waves require a coast.' }
     $DefaultWaves=if ($Scene -eq 'Inlet') { 'Gentle' } elseif ($Scene -eq 'Survey') { 'Off' } else { 'Rolling' }
     if (!$PSBoundParameters.ContainsKey('Waves')) { $Waves=$DefaultWaves }
@@ -131,6 +133,7 @@ try {
         $Options+="-ini:Engine:[SystemSettings]:r.TSR.History.ScreenPercentage=$TsrHistory"
     }
     if ($Portable) { $Options+='-WaterPortable' }
+    if ($NoShallows) { $Options+='-WaterNoShallows' }
     if ($MobilePreview) {
         $Options+=@('-d3d11','-FeatureLevelES31','-ini:Engine:[DevOptions.Shaders]:bAllowAsynchronousShaderCompiling=False')
     }
@@ -206,6 +209,7 @@ try {
     if ($HideBreakers) { $OutputDir+='/Hidden' }
     if ($Record) { $OutputDir+='/Film' }
     if ($NoLoad) { $OutputDir+='/NoLoad' }
+    if ($NoShallows) { $OutputDir+='/NoShallows' }
     if ($NoSpray) { $OutputDir+='/NoSpray' }
     if ($Action -in 'Dive','Precision','Pick') { $OutputDir+='/Dive' }
     if ($Action -eq 'Pick') { $OutputDir+='/Pick' }
