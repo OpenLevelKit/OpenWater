@@ -131,6 +131,18 @@ The automated check compares frames 95, 97, 99, 100, 103 and 105 with their own 
 
 We used Windows, UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6 on desktop and D3D11 ES3.1 mobile preview. The resident grid has 384 × 288 cells. All CPU paths use 96 × 72. See `window` in the corresponding `Dive/motion.json` after running the sampled checks above or below. This test follows one rock during a dive. The [opening comparison](Ripples.md#the-straight-edge-below-the-near-rock) measures a separate edge in the reef itself.
 
+### Cost of the revised crossing
+
+We alternated the earlier and revised materials in the same WaterLab build at 65 cm below mean water level. The [surface comparison](Portable.md#cost-of-the-revised-reflections) describes the settings and order. The submerged views used Shore camera 0 with rolling waves and bed reflections. Run `./Tools/creek.ps1 Profile -Underwater -EyeCM -65 -Widths 384 -SkipBuild`. For CPU water choose `-Widths 96` and add `-Portable` or `-MobilePreview`.
+
+| Path | Post-processing before | Post-processing after | GPU frame before | GPU frame after |
+| --- | ---: | ---: | ---: | ---: |
+| Resident, D3D12 | 0.1730 / 0.1774 | 0.1784 / 0.1831 | 3.0010 / 3.5007 | 3.0128 / 3.5343 |
+| CPU, D3D12 | 0.1399 / 0.1442 | 0.1422 / 0.1467 | 2.7922 / 3.3608 | 2.7915 / 3.3331 |
+| CPU, D3D11 ES3.1 | 0.0712 / 0.0759 | 0.0739 / 0.0789 | 2.0094 / 2.6554 | 2.0522 / 2.6301 |
+
+Times are median / p95 in milliseconds. The resident solver measured 0.0434 / 0.0457 before and 0.0435 / 0.0456 after. The post-processing timer includes the rest of the image effects. It rose by about 0.0054 ms at the median on the resident path. CPU surfaces also use revised ripples, so those comparisons include more than the change to the surface search.
+
 ## Crossing on a CPU grid
 
 For a desktop view with a CPU simulation use `-Portable`. For the Windows D3D11 ES3.1 preview use `-MobilePreview`. Both support **U**, **C**, **Space** and the fixed camera controls. The following commands use the 96 × 72 coast, including the same wave in the active view and the ambient reference.

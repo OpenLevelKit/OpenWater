@@ -84,7 +84,32 @@ In the 35 sampled frames, the test counts pixels more than 20 levels away from t
 
 These comparisons use UE 5.9.0 build 61469031 on Windows, desktop GPU, with D3D11 ES3.1 for mobile and D3D12 SM6 for desktop. The mobile pair uses the same sky capture, solver and wave settings. The full mobile render combines the camera and material changes from `46764e7`. Some grain remains at grazing angles. Screen traces can miss objects outside the view.
 
-### Mobile renderer timings
+### Cost of the revised reflections
+
+For this comparison we loaded the water, distortion and underwater materials from `62c2263` (A) and `46764e7` (B) into one instrumented WaterLab build. Each view ran in order A B B A B A A B. Full mobile water used the standard reflection cutoff for A and 0.35 for B, selected at launch. Lighting, grid and solver settings stayed fixed between runs. Each launch measured frames 100–339 at native 1920 × 1080. All 64 launches, including [the underwater views](Underwater.md#cost-of-the-revised-crossing), completed the scheduled 12.166667 s of water time. Cells show the median of four run medians / the median of four p95s in milliseconds. Windows UE 5.9.0 build 61469031, desktop GPU.
+
+| View and GPU timer | Timer before | Timer after | GPU frame before | GPU frame after |
+| --- | ---: | ---: | ---: | ---: |
+| Survey desktop, Single Layer Water | 0.3506 / 0.3658 | 0.3503 / 0.3697 | 3.2594 / 3.8369 | 3.2452 / 3.8115 |
+| Survey simplified, translucency | 0.0799 / 0.0844 | 0.0799 / 0.0847 | 2.0392 / 2.7365 | 2.0873 / 2.7147 |
+| Survey with distortion, translucency | 0.0880 / 0.0953 | 0.0878 / 0.0925 | 2.1253 / 2.7844 | 2.2033 / 2.8617 |
+| Inlet simplified, translucency | 0.0407 / 0.0476 | 0.0412 / 0.0475 | 1.9593 / 2.5223 | 2.0082 / 2.5821 |
+| Shore full, mobile scene | 0.3524 / 0.5666 | 0.3764 / 0.7049 | 1.2945 / 2.7576 | 1.3259 / 2.9099 |
+
+The first four timers changed by at most 0.0005 ms at the median. The full mobile view cost 0.024 ms more in `GPU/MobileSceneRender` and 0.0314 ms more for the whole GPU frame at the median. Unreal did not expose a separate Single Layer Water timer in this preview. These passes include other scene work. Whole-frame medians varied between 2.11 and 2.34 ms across the eight launches with distortion. A difference in frame time here is an unreliable estimate of the shader's cost on a phone.
+
+All five views above use the same 96 × 72 CPU grid. The desktop path uses D3D12 SM6. The mobile preview uses D3D11 ES3.1. To profile the current materials, run the following from the same build.
+
+```powershell
+$p=@{Action='Profile'; Widths=96; SkipBuild=$true; Runs=4}
+./Tools/creek.ps1 @p -Scene Survey -Portable
+./Tools/creek.ps1 @p -Scene Survey -MobilePreview
+./Tools/creek.ps1 @p -Scene Survey -MobileDistortion
+./Tools/creek.ps1 @p -Scene Inlet -MobilePreview
+./Tools/creek.ps1 @p -Scene Shore -MobilePath Deferred -Camera 1 -HideBreakers
+```
+
+### Earlier mobile renderer timings
 
 WaterLab on Windows, UE 5.9.0 build 61469031, D3D11 ES3.1, desktop GPU, 1920 × 1080 native. The Shore camera above used the 96 × 72 CPU grid with limited reconstruction. Repeat with `Profile -Widths 96` in place of `Capture` and omit `-Frame 211`. We rotated the order across three launches per path, skipped the first 100 frames and measured 240 per launch. Cells show the median of run medians and the median of run p95s in milliseconds.
 
