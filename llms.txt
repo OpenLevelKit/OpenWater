@@ -5,6 +5,7 @@
 - [Quick start and tested features](README.md)
 - [Save and resume CPU or GPU water with Blueprint, C++ and local Unreal MCP slots](Docs/Checkpoints.md)
 - [CPU and GPU water surface traces in Blueprint, C++ and MCP](Docs/Queries.md)
+- [Connect separate basins with a gravity outlet, control the valve and measure both levels](Docs/Outlets.md)
 - [Moving water containers, slosh, rotating frames and tank windows](Docs/Motion.md)
 - [Simulated buoyancy and floating bodies](Docs/Buoyancy.md)
 - [Renderer and solver limits](Docs/Limitations.md)

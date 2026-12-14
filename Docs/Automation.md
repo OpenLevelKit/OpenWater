@@ -42,6 +42,8 @@ For a deck 0.90 m above the origin, a clear opening below 0.5 m and a channel fl
 
 Alternatively, raise the top to 2 and pass `"ignoredActors": [{"refPath": "<bridge actor path>"}]`. The [MCP smoke test](../Tools/mcp_smoke.py) and [editor test](../Plugins/OpenWaterAgents/Source/OpenWaterAgents/Private/OpenWaterLayerTest.cpp) check both outcomes. The ordinary trace selects the deck and returns a dry bed. The lower interval or explicit exclusion gives 1.25 m of water. Incomplete coverage, invalid actors and a trace starting in a solid fail without replacing the previous water. Each cell still holds only one free surface. This works for open channels inside a cave, without ceiling pressure or automatic exchange with another floor.
 
+**Drain into a second domain.** Use [Drain Water To](Outlets.md) for a one-way outlet between separate floors or stacked containers. Give it two CPU fields or two resident fields. With `advanceSlices=0` each call moves water at the current clocks. With `advanceSlices=4` one call also steps both resident solvers in four equal intervals. Keep the actors paused when the host supplies time.
+
 **Move a filled container.** Use **Set Water Pose** or `MoveWaterDomain` with `worldCm` as an XYZ vector in Unreal centimetres and `yawDegrees` in degrees. A unit-scale upright domain carries its bed, water, local sources and solver clock to the new pose. It can stay GPU-resident. The same normalized sample continues to refer to the same local water. World-space rigid bodies keep their own transforms. Use `continuous=true` for animated motion and the default teleport behavior for one-off placement. **Set Container Motion** supplies physical forcing independently of the pose. See [the moving basin](Motion.md) for the units and order of operations. To follow a new section of landscape, resample it explicitly and expect a reset. Reports include `worldCm`, `yawDegrees` and `spacingMetres`.
 
 The Win64 D3D12 editor regression rotates a box floor and a bridge by 37° about 50 km from the world origin. A second test in the same fixture checks a local bed at 500.25 m with 0.50 m of water through a resident step, a move during an outstanding probe and a synchronized handoff. For shallow flows, use a nearby vertical origin to preserve precision.
@@ -78,6 +80,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | ProbeWater | Queue one live GPU sample with u,v and ticket=0. Poll with the same id and returned ticket until ready |
 | TraceWater | [Trace up to 64 world segments](Queries.md) in centimetres. If pending, poll the same id and ticket with an empty segments array |
 | SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
+| DrainWaterTo | Send water to receiverId using inletUV, exitUV, seconds, sillMetres, diameterMetres and dischargeCoefficient. Optional advanceSlices steps both resident solvers. [Example](Outlets.md#blueprint-and-mcp) |
 | PourWater | Release a finite sheet from the lip at u,v along local +X. Supply dropMetres, speedMetresPerSecond, widthMetres, litresPerSecond and durationSeconds. Set receivingPlaneMetres for a raised surface |
 | ImpulseWater | Apply a single pulse at u,v with radiusMetres and speedMetresPerSecond. A valid pulse over dry ground has no effect |
 | ImpulseWaterAlongSegment | [Push at the first wet crossing](Queries.md) with segment, radiusMetres and speedMetresPerSecond. A miss leaves the water alone |
@@ -157,11 +160,11 @@ python Tools/validate.py --suite all rays
 | --- | --- |
 | `portable` (default) | MSVC solver, graphics log checks, Python report tests and source archives |
 | `engine` | D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
-| `dynamics` | Shoreline probes, waterfall delivery, tidal exchange, launch controls, waterline crossings and [cursor traces](Queries.md) |
+| `dynamics` | Shoreline probes, breaking crests, waterfall delivery, tidal exchange, launch controls, buoyancy, slosh, [paired basins](Outlets.md), waterline crossings and [cursor traces](Queries.md) |
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases, plus [ripple tests](Ripples.md) at the waterline and in a moving sunset shot |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
 | `mobile` | Seven Windows ES3.1 diagnostics and the [CPU creek](Portable.md) with desktop and mobile lighting, a pulse and three liquids |
 | `rays` | Optional [D3D12 hardware ray tracing](RayTracing.md) tests, native MCP, seven cameras, material checks and wave controls. Invoke explicitly, even with `all` |
-| `distribution` | Isolated Win64 plugin build and nine cooked game captures including a forced CPU creek and a measured tank reversal |
+| `distribution` | Isolated Win64 plugin build and ten cooked game captures including a forced CPU creek, a measured tank reversal and two connected water levels |
 
 The [runner](../Tools/validate.py) builds the editor and game once if needed. Use `--skip-build` only for matching binaries. Commands run serially because captures share file names and a GPU. The runner stops at the first failure and returns a nonzero exit code. It prints the path of `build/validation/<UTC time>/report.json` before the first job. Each step records its arguments, result and log name relative to that report. Durations include startup and compilation. Use the dedicated [GPU profiles](Rendering.md#compare-gpu-profiles) to measure frame cost. Logs, reports, screenshots and staged games stay local.

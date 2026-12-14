@@ -28,6 +28,7 @@ Use 1–48 characters from `a-z`, `0-9`, `_` and `-`. Names resolve to `Saved/Op
 
 - Depth, horizontal discharge, bed, signed flow brushes, cell spacing, drag, preset, breach state, completed time and the volume ledger.
 - Tide, wave maker, local frame acceleration, pressure track and finite pour. Start times preserve active or scheduled events. The solver rebuilds the footprint and flight time from source parameters.
+- A receiver's [outlet reserve](Outlets.md#discharge-and-conservation) for transfers smaller than one depth increment. Checkpoint both domains and save future valve commands separately.
 - Individual [airborne parcels](Breakers.md), even if new launches are switched off. The separate sheet uses its saved receiving plane. A later **Reset Water** starts the restored preset or imported bed at its initial level.
 
 Pending probes, traces, delayed buoyancy samples and unsolved frame time are discarded on success. The surface rebuilds, including selected ray-tracing geometry where supported. Foam, shoreline wetness, renderer history, outside actors and Chaos motion are separate. Save the boat, container transforms and any host-controlled future inputs in the game. Keep using local metres after moving the receiver.
@@ -36,7 +37,7 @@ Pending probes, traces, delayed buoyancy samples and unsolved frame time are dis
 
 The [portable C++20 codec](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterCheckpoint.h) exposes `OpenWater::Checkpoint::Encode` and `Decode`. Version 1 uses little-endian words, a magic value `OWCP` and a CRC-32. Decode into scratch storage precedes any live change. The checksum catches accidental damage. Load trusted data only. A host should authenticate external data before it reaches the plugin. This format does not implement network transport or guarantee bitwise agreement between devices.
 
-Fixed data and checksum take 192 bytes. Each cell adds 20 bytes. When airborne slots exist, add 16 bytes per slot at floor(width/2) × floor(height/2). No mesh, texture or Unreal object is serialized.
+Fixed data and checksum take 192 bytes. Each cell adds 20 bytes. When airborne slots exist, add 16 bytes per slot at floor(width/2) × floor(height/2). A positive outlet reserve sets flag 16 and adds four bytes, bringing the maximum for a 512 × 384 runtime grid to 4,718,788 bytes. Packets without a reserve keep the earlier layout. No mesh, texture or Unreal object is serialized.
 
 | River grid with slots | Bytes | Median encode | Median decode |
 | --- | ---: | ---: | ---: |

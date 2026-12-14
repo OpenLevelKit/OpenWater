@@ -13,6 +13,10 @@ if "%~1"=="Tank" (
     set "scene=-WaterShowcase -WaterTank"
     set "options=-Tank"
 )
+if "%~1"=="Outlet" (
+    set "scene=-WaterShowcase -WaterTank -WaterOutlet"
+    set "options=-Outlet"
+)
 if "%~1"=="Lab" (
     set "size=-ResX=1280 -ResY=720"
     set "scene="

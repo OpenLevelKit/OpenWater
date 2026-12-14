@@ -14,6 +14,10 @@ The mass residual is current volume + drained − initial − added. We compute 
 
 The formulation draws on [Audusse et al., hydrostatic reconstruction](https://www.math.ntnu.no/conservation/2003/044.html) and the dry-bed analytical solution described by [Delestre et al., SWASHES](https://arxiv.org/abs/1110.0288). The numerical and shader code was written for this project.
 
+## Connected grids
+
+An [outlet](Outlets.md#discharge-and-conservation) withdraws according to the head above a lip and deposits the measured volume on a second grid. Cell areas may differ. Include the receiver's outlet reserve in stored volume once. Compare combined volume before and after when the connection is the only source. This test catches a withdrawal and a deposit that agree in the ledgers even if rounding loses the incoming water in the cells.
+
 ## Finite pours
 
 A [prescribed source](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterPour.h) releases a horizontal sheet along local +X at speed U with width W and flow Q. It runs for D seconds. The initial stored volume is QD. For a drop H to a fixed receiving plane the [drag-free trajectory](https://www.nasa.gov/aeronautics/aeronautics-stem/bga/ballistic-flight-equations/) has flight time T = √(2H/g), range UT and downward impact speed gT. The clock starts when the lip opens.
