@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 
+from check_falls import LANDING_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
 from check_ripples import SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
@@ -90,6 +91,10 @@ def plan(suites, skip_build=False):
             yield name+"-survey-buoy", survey+["-Buoy"]
             if mode=="-MobilePreview":
                 yield "mobile-survey-shade", survey+["-NoShallows"]
+                falls=",".join(map(str,LANDING_FRAMES))
+                yield "mobile-falls-frames", ps[:-1]+["-Command",
+                        f"./Tools/creek.ps1 Reel -Scene Falls -MobilePreview -SkipBuild -SampleFrames {falls}"]
+                yield "mobile-falls-contact", python+["Tools/check_falls.py","--reel","build/Falls/MobilePreview/Samples"]
                 yield "mobile-film", creek + ["Reel",mode,"-Scene","Shore","-SkipBuild","-SampleFrames","340"]
             yield name+"-coast-check", check + ["--coast"]
             yield name+"-profile", creek+["Profile",mode,"-Scene","Survey","-SkipBuild"]

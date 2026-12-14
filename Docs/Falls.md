@@ -24,6 +24,27 @@ A vertex on the sheet represents water of a particular age. [The motion shader](
 
 The [portable paths](Portable.md) use the same lip, duration and flight under gravity. The sheet and spray receive the current and water level at the center of the landing strip and 37.5% of the lip width to either side. The material interpolates between the samples across the strip. This approximates a narrow region around impact and cannot resolve a different current under each droplet. The ES3.1 shader uses completed CPU time directly. On the resident renderer the material still samples the local field and accounts for any time the solver has yet to complete.
 
+### At the pool
+
+The last part of a thick sheet continues through the local pool surface by a small, varying distance. The mask fills some gaps near impact, then the shading loses white air with depth. The former straight cut at 1.2 cm exposed rectangular streaks through the CPU water surface. Narrow pours keep the shallow overlap. The pool still receives the same water and momentum.
+
+The [spray material](../Tools/build_materials.py) limits the apparent radius of a droplet to 0.0036 times its distance from the camera. The finer mist forms broader patches with a limit of 0.19. This keeps nearby spray from covering the waterfall with round discs. It affects the falling water and its splash, leaving bow spray alone.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Falls -MobilePreview -SkipBuild -SampleFrames 366,421,475
+python Tools/check_falls.py --reel build/Falls/MobilePreview/Samples
+```
+
+In the Windows D3D11 ES3.1 preview at 1920 × 1080, the 96 × 72 CPU scene uses a moving camera. The check measures the fraction of horizontal pairs four pixels apart with a luminance difference above 14 in the 768 × 48 crop at (484, 315). Require at most 1.8% in each shot, mean luminance between 165 and 224 and contrast between 3 and 24 on an 8-bit scale. The last two limits guard against hiding the contact under uniform mist.
+
+| Frame | Earlier edge fraction | Revised edge fraction |
+| ---: | ---: | ---: |
+| 366 | 2.168% | 0.796% |
+| 421 | 0.063% | 0.060% |
+| 475 | 0.491% | 0.916% |
+
+This is a local check on one approach to the pool. The last view has more sharp points than before. With a tighter limit of 0.123 on the mist radius it exceeded 2.2%. Inspect the full sequence for changes in visibility.
+
 ## Reproduce the short release
 
 After a build, run the following from the repository root with Python and FFmpeg on PATH.

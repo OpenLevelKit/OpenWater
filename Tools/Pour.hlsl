@@ -41,14 +41,22 @@ float side=2*abs(Coord.x-.5);
 float edge=smoothstep(.5+.25*fold,1,side);
 float holes=.065+.365*breakup*(1-.14*full);
 holes+=.53*edge+.19*breakup*(.5-curl)+.12*(.5-froth);
+float above=.5*9.81*Dims.y*Dims.y*(1-v*v)-Pool.z;
+// Fill the gaps where neighboring jets meet the turbulent pool. On
+// mobile the bed behind a hole is visible through the receiving wave.
+float dense=smoothstep(.03,.19,Dims.z);
+float belt=(1-smoothstep(.018,.235,above))*dense;
+holes-=.24*(1-edge)*belt;
 float mask=step(0,released)*step(released,Duration);
 mask*=step(lerp(.04,holes,volume),density);
-float above=.5*9.81*Dims.y*Dims.y*(1-v*v)-Pool.z;
-mask*=step(-.012,above);
+float reach=.012+dense*.145*(.62+.37*fold+.54*curl+.29*eddies);
+mask*=step(-reach,above);
 
 float white=1.38*(jets-.5)+2.1*((bubbles-.5)*.43+(froth-.5)*.16+(detail-.5)*.11);
 float air=volume*smoothstep(.18,.97,.273+white+.245*breakup+.21*(eddies-.5));
 air=lerp(max(air,.84*volume),air,smoothstep(.035,.25,above));
+float churning=.38+.44*froth+.35*(eddies-.5)+.16*(detail-.5);
+air=lerp(air,churning*lerp(.21,1,smoothstep(-reach,.024,above)),belt);
 float2 normal=float2(.76*(lane-strand)+.64*(fold-.5)+.57*(froth-.5),
                       .67*(eddies-.5)+.35*(across-.5)+.56*(detail-.5));
 return float4(air,mask,.91*normal);

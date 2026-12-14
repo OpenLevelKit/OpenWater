@@ -20,7 +20,7 @@ from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
 from check_float import drop, response
-from check_falls import FRAMES, check_strands, ledger, strands
+from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, landing_sample, ledger, strands
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
@@ -161,6 +161,8 @@ class ValidationTests(unittest.TestCase):
             self.assertIn("Delivery",commands[backend+"-delivery"])
             self.assertEqual(commands[backend+"-survey-unloaded"],survey+["-NoLoad"])
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
+        self.assertIn(",".join(map(str,LANDING_FRAMES)),commands["mobile-falls-frames"][-1])
+        self.assertIn("--reel",commands["mobile-falls-contact"])
         self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])
         self.assertIn("Transmission",commands["transmission"])
         self.assertIn("Slosh",commands["slosh"])
@@ -760,6 +762,17 @@ class CaptureTests(unittest.TestCase):
         check_strands([strands([155+20*x+rng.choice((-25, 25)) for x in pattern*80], 128)])
         with self.assertRaisesRegex(ValueError, "crop"):
             strands([127, 110], 128)
+
+    def test_fall_contact(self):
+        textured=bytes(range(181,204))+bytes(range(204,181,-1))
+        sample=landing_sample(textured*8,len(textured))
+        self.assertEqual(sample["sharp_fraction"],0)
+        check_landing([sample])
+        with self.assertRaisesRegex(ValueError,"texture"):
+            check_landing([landing_sample(bytes([198])*64,16)])
+        slots=bytes([181]*12+[212]*12)
+        with self.assertRaisesRegex(ValueError,"hard columns"):
+            check_landing([landing_sample(slots*10,len(slots))])
 
     def test_finite_delivery(self):
         flight = .8350136

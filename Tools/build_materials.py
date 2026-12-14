@@ -501,12 +501,15 @@ def spray(wake=False):
     drift=link(local,node("Transform"))
     eye=link(node("CameraPositionWS"),node("Subtract"),"A")
     link(node("WorldPosition"),eye,"B")
-    offset=custom("Face the view","""
+    # Keep splashes from filling the view with large round cards in the
+    # last few metres of the approach. Mist spans a wider angle.
+    radius="F.w" if wake else "min(F.w,length(Eye-Travel)*lerp(.0036,.19,step(.5,Seed.b)))"
+    offset=custom("Face the view",f"""
 float3 ray=normalize(Eye-Travel);
 float3 right=normalize(cross(ray,abs(ray.z)>.99 ? float3(0,1,0) : float3(0,0,1)));
 float3 up=cross(right,ray);
 float2 p=2*UV-1;
-return Travel+F.w*(p.x*right+p.y*up*lerp(1.57,1,step(.5,Seed.b)));
+return Travel+{radius}*(p.x*right+p.y*up*lerp(1.57,1,step(.5,Seed.b)));
 """,Eye=eye,Travel=drift,F=flight,UV=coord,Seed=seed)
     link(offset,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Soft droplets","""

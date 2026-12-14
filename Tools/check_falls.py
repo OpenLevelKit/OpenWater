@@ -13,6 +13,38 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "build" / "Falls"
 FRAMES = [12, 45, 60, 90, 105, 150]
 FIELDS = "frame seconds pool stored airborne landed added drained error".split()
+LANDING_FRAMES = (366,421,475)
+
+
+def landing_sample(pixels, width=768):
+    """Count sharp changes across submerged streaks without rewarding a blank pool."""
+    if width<=4 or not pixels or len(pixels)%width:
+        raise ValueError("Invalid waterfall contact crop")
+    edges = 0
+    for i in range(0,len(pixels),width):
+        row = pixels[i:i+width]
+        edges += sum(abs(a-b)>14 for a,b in zip(row,row[4:]))
+    return dict(mean=round(statistics.mean(pixels),2),contrast=round(statistics.pstdev(pixels),2),
+                sharp_fraction=round(edges/(len(pixels)//width*(width-4)),5))
+
+
+def check_landing(samples):
+    for sample in samples:
+        if not (165<sample["mean"]<224 and 3<sample["contrast"]<24):
+            raise ValueError(f"Waterfall contact lost its texture or brightness {sample}")
+        if sample["sharp_fraction"]>.018:
+            raise ValueError(f"Check for hard columns below the falling sheet {sample}")
+
+
+def landing_reel(folder):
+    samples = {}
+    for frame in LANDING_FRAMES:
+        file = folder/f"Frame{frame:04d}.png"
+        require_native_frame(file)
+        samples[frame] = landing_sample(luma(file,"crop=768:48:484:315",768*48))
+    (folder/"landing.json").write_text(json.dumps(samples,indent=2)+"\n", encoding="utf-8")
+    print("Waterfall contact",samples)
+    check_landing(samples.values())
 
 
 def ledger(log, expected_rate=None):
@@ -98,7 +130,12 @@ def image_changes(folder):
 if __name__ == "__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",nargs="?",type=Path,default=OUT)
-    output=parser.parse_args().output
+    parser.add_argument("--reel",type=Path,help="Check three ES3.1 close views in the given Samples folder")
+    args=parser.parse_args()
+    if args.reel:
+        landing_reel(args.reel)
+        raise SystemExit(0)
+    output=args.output
     folder=output/"Delivery"
     report = ledger(read_log(output/"Delivery.log"),expected_rate=1755.556)
     if "1920 x 1080, camera=2, optics=0" not in read_log(output/"Shelf.log"):
