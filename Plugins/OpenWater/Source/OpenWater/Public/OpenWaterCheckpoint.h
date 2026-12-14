@@ -143,6 +143,11 @@ inline bool ValidField(const Grid& g)
 }
 } // namespace Detail
 
+constexpr size_t MaximumBytes(size_t maxWidth=1024)
+{
+    return Detail::PacketSize(maxWidth,true);
+}
+
 inline std::vector<uint8_t> Encode(const Grid& g,Levels levels={})
 {
     using namespace Detail;
@@ -168,7 +173,7 @@ inline std::vector<uint8_t> Encode(const Grid& g,Levels levels={})
 inline bool Decode(std::span<const uint8_t> bytes,Grid& destination,Levels& levels,int maxWidth=1024)
 {
     using namespace Detail;
-    if (bytes.size()<FixedBytes || bytes.size()>PacketSize(1024,true)) return false;
+    if (bytes.size()<FixedBytes || bytes.size()>MaximumBytes()) return false;
     uint32_t crc=0;
     Reader{bytes.last(4)}(crc);
     Reader in{bytes.first(bytes.size()-4)};

@@ -254,6 +254,14 @@ public:
     /** Explicit blocking handoff for occasional CPU queries. Never call per frame. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SyncWaterSnapshot();
+    /** Save the completed fluid state for a host SaveGame. Blocks on resident readback.
+     *  Pause and retry on another tick if an asynchronous compute batch is pending. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|State")
+    bool CaptureWaterCheckpoint(TArray<uint8>& Bytes);
+    /** Load trusted checkpoint bytes. Keeps the receiving pose, appearance, backend and play state.
+     *  Invalid data leaves this domain untouched. Visual history restarts. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|State")
+    bool RestoreWaterCheckpoint(const TArray<uint8>& Bytes);
     /** Advance the GPU surface by a requested interval, even when paused. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool AdvanceResident(float Seconds);
@@ -364,6 +372,7 @@ private:
     TObjectPtr<UMaterialInterface> PreviewMaterial;
     OpenWater::Grid Grid;
     TSharedPtr<struct FWaterGPUJob,ESPMode::ThreadSafe> Pending;
+    bool CollectPendingBatch();
     friend class UOpenWaterBuoyancyComponent;
     int32 ProbeCell(float U,float V) const;
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> QueueWaterProbes(const TArray<FVector2D>& Points);

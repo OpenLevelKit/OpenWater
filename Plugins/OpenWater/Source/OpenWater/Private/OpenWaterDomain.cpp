@@ -92,15 +92,7 @@ void AOpenWaterDomain::Tick(float DeltaSeconds)
         return;
     }
     Backlog = FMath::Clamp(Backlog + DeltaSeconds * TimeScale,0.0,0.15);
-    if (Pending)
-    {
-        const double Before = Grid.time;
-        if (!Pending->Collect(Grid)) return;
-        Backlog = FMath::Max(0.0,Backlog-(Grid.time-Before));
-        Pending.Reset();
-        RetireBreakers();
-        Refresh(false);
-    }
+    if (!CollectPendingBatch()) return;
     double Duration = Backlog;
     if (Grid.scene==OpenWater::Scene::Breach && !Grid.broken)
     {
@@ -112,6 +104,20 @@ void AOpenWaterDomain::Tick(float DeltaSeconds)
         const int32 Steps = FMath::Clamp(FMath::CeilToInt(Duration/Grid.StableStep())+2,1,32);
         Pending = FWaterGPUJob::Dispatch(Grid,float(Duration),Steps);
     }
+}
+
+bool AOpenWaterDomain::CollectPendingBatch()
+{
+    if (!Pending) return true;
+    const double Before = Grid.time;
+    if (!Pending->Collect(Grid)) return false;
+    const bool bComplete=Pending->Result.Num()==Pending->Count;
+    Pending.Reset();
+    if (!bComplete) return false;
+    Backlog = FMath::Max(0.0,Backlog-(Grid.time-Before));
+    RetireBreakers();
+    Refresh(false);
+    return true;
 }
 
 bool AOpenWaterDomain::SetWaterOptics(FLinearColor InAbsorption,FLinearColor InScattering)

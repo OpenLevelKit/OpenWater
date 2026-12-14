@@ -820,8 +820,41 @@ static void surfaceTraces()
     std::printf("traces 3600 paths  %d hits  exhaustive triangle agreement\n",count);
 }
 
+static void checkpointBench(int width)
+{
+    using namespace Checkpoint;
+    using Clock=std::chrono::steady_clock;
+    using Ms=std::chrono::duration<double,std::milli>;
+    Grid src,dst;
+    src.Reset(Scene::River,width);
+    src.breakers.Enable(src.width,src.height,src.dx,true);
+    src.Advance(.05);
+    Levels levels;
+    std::array<double,11> save,load;
+    for (size_t i=0;i<save.size();++i)
+    {
+        const auto start=Clock::now();
+        auto bytes=Encode(src);
+        const auto encoded=Clock::now();
+        check(Decode(bytes,dst,levels),"benchmark decode");
+        const auto restored=Clock::now();
+        save[i]=Ms(encoded-start).count();
+        load[i]=Ms(restored-encoded).count();
+        check(bytes.size()==MaximumBytes(width) && Encode(dst,levels)==bytes,"benchmark round trip");
+    }
+    std::sort(save.begin(),save.end());
+    std::sort(load.begin(),load.end());
+    std::printf("%d x %d  %zu bytes  median encode %.3f ms  decode %.3f ms\n",
+                width,src.height,MaximumBytes(width),save[5],load[5]);
+}
+
 int main(int argc, char** argv)
 {
+    if (argc==2 && std::string(argv[1])=="--bench-checkpoints")
+    {
+        for (int width : {64,192,384,512}) checkpointBench(width);
+        return 0;
+    }
     if (argc==1)
     {
         for (int n : {32,65,96}) containerMotion(n);
@@ -853,6 +886,6 @@ int main(int argc, char** argv)
                 return 0;
             }
     }
-    std::fprintf(stderr, "usage: water [scene width frame_count [output.f32]]\n");
+    std::fprintf(stderr, "usage: water [--bench-checkpoints | scene width frame_count [output.f32]]\n");
     return 2;
 }
