@@ -165,6 +165,14 @@ public:
     bool SetPortableSurface(bool Enabled);
     UFUNCTION(BlueprintPure, Category="OpenWater")
     bool IsPortableSurfaceActive() const { return PortableMID!=nullptr; }
+    /** Add ripple distortion when mobile HDR uses simplified water. Requires a second mesh upload and a screen pass. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
+    bool bMobileDistortion = false;
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    void SetMobileDistortion(bool Enabled);
+    /** True only when rendering the optional distortion layer. Full water already has refraction. */
+    UFUNCTION(BlueprintPure, Category="OpenWater|Optics")
+    bool IsMobileDistortionActive() const { return BendMID!=nullptr; }
     /** Single Layer Water extinction inputs in inverse centimetres. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics",meta=(HideAlphaChannel))
     FLinearColor Absorption = FLinearColor(.008f,.0037f,.0047f);
@@ -421,6 +429,11 @@ private:
     TObjectPtr<UMaterialInterface> PortableMaterial;
     UPROPERTY(Transient)
     TObjectPtr<class UMaterialInstanceDynamic> PortableMID;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> BendMaterial;
+    UPROPERTY(Transient)
+    TObjectPtr<UMaterialInstanceDynamic> BendMID;
+    void UpdateMobileDistortion(bool Rebuild);
     UPROPERTY()
     TObjectPtr<UMaterialInterface> UnderwaterMaterial;
     UPROPERTY(Transient)

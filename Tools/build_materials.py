@@ -301,20 +301,34 @@ def finish_water(scatter,absorb,transmission,foam=None):
     mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     finish()
 
-def portable():
-    begin("M_OpenWaterPortable",plugin)
-    mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
+def portable(distortion=False):
+    begin("M_OpenWaterBend" if distortion else "M_OpenWaterPortable",plugin)
+    if distortion:
+        # The fallback cannot refract opaque scene color itself. Contribute
+        # the same slopes to mobile distortion without shading the water twice.
+        mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+            shading_model=u.MaterialShadingModel.MSM_UNLIT,
+            translucency_pass=u.MaterialTranslucencyPass.MTP_BEFORE_DOF,
+            refraction_coverage_mode=u.RefractionCoverageMode.RCM_COVERAGE_IGNORED))
+    else:
+        mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
     state=node("VertexColor")
     detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,
-        Memory=(state,"A"),UV=node("TextureCoordinate"),
+        Memory=constant(0) if distortion else (state,"A"),UV=node("TextureCoordinate"),
         Extent=node("VectorParameter",parameter_name="ExtentMetres",default_value=u.LinearColor(16,12,0,1)),
         Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0),
         WindHeight=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0))
-    link(custom("Wet edge","return saturate(A*(255./127.));",1,A=(state,"A")),mp.MP_OPACITY_MASK)
+    if not distortion:
+        link(custom("Wet edge","return saturate(A*(255./127.));",1,A=(state,"A")),mp.MP_OPACITY_MASK)
     normal=custom("Ripple normal","return D.xyz;",D=detail)
     link(normal,mp.MP_NORMAL)
     depth=custom("Water depth","return .5*S.r;",1,S=state)
     portable_refraction(normal,depth)
+    if distortion:
+        link(constant(0),mp.MP_OPACITY)
+        link(constant((0,0,0)),mp.MP_EMISSIVE_COLOR)
+        finish()
+        return
     film=custom("Continuous film","return smoothstep(.0002,.034,Depth);",1,Depth=depth)
     link(custom("Foam tint","return D.w*float3(.34,.408,.423);",D=detail),mp.MP_BASE_COLOR)
     link(custom("Surface opacity","return .022*F+.71*D.w;",1,D=detail,F=film),mp.MP_OPACITY)
@@ -687,7 +701,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"cedar":cedar,"window":window,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"bend":lambda: portable(True),"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"cedar":cedar,"window":window,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

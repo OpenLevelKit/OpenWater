@@ -49,6 +49,8 @@ struct FWaterReport
     UPROPERTY() float BedTileMetres = 1;
     UPROPERTY() float BedBrightness = 1;
     UPROPERTY() bool PortableActive = false;
+    UPROPERTY() bool MobileDistortionEnabled = false;
+    UPROPERTY() bool MobileDistortionActive = false;
     UPROPERTY() float WindHeightMetres = 0;
     UPROPERTY() float CausticStrength = 0;
     UPROPERTY() bool CausticsActive = false;
@@ -206,6 +208,10 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport PourWater(const FString& Id, float U, float V, float DropMetres, float SpeedMetresPerSecond,
         float WidthMetres, float LitresPerSecond, float DurationSeconds, float ReceivingPlaneMetres=0);
+
+    /** Request extra ripple distortion for mobile HDR with simplified water. Check mobileDistortionActive. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetMobileDistortion(const FString& Id, bool Enabled);
 
     /** Set visual wind waves in metres, 0 to 0.12. Zero disables the effect. Probes still read the simulated depth. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

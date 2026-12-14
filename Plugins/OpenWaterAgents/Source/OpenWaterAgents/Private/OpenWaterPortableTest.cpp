@@ -27,6 +27,10 @@ bool FWaterPortableTest::RunTest(const FString&)
     if (!TestNotNull(TEXT("Diagnostic material"),Diagnostic)) return false;
 
     if (!TestTrue(TEXT("Start resident"),Pool->SetResidentSurface(true))) return false;
+    TestFalse(TEXT("No extra draw by default"),Pool->bMobileDistortion || Pool->IsMobileDistortionActive());
+    Pool->SetMobileDistortion(true);
+    TestTrue(TEXT("Remember distortion preference without layering it over resident water"),
+        Pool->bMobileDistortion && !Pool->IsMobileDistortionActive());
     TestTrue(TEXT("Perturb before handoff"),Pool->AddWaterImpulse(.5f,.5f,.15f,.48f));
     for (int I=0;I<6;++I) TestTrue(TEXT("GPU time step"),Pool->AdvanceResident(1.f/30));
     // A custom material must take precedence without interrupting a running solver.
@@ -42,6 +46,11 @@ bool FWaterPortableTest::RunTest(const FString&)
     TestTrue(TEXT("All six GPU steps complete"),FMath::Abs(CPU.Seconds-.2)<.0001 && CPU.RemovedLitres>0);
     auto* Surface=Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(1));
     if (!TestNotNull(TEXT("Dynamic water material"),Surface)) return false;
+    TestFalse(TEXT("Desktop portable water already refracts"),Pool->IsMobileDistortionActive());
+    Pool->SetMobileDistortion(false);
+    TestTrue(TEXT("Optical change preserves simulation and mesh"),!Pool->bMobileDistortion &&
+        Pool->GetWaterStats().Seconds==CPU.Seconds && Pool->GetWaterStats().Litres==CPU.Litres &&
+        Mesh->GetMaterial(1)==Surface);
     TestTrue(TEXT("Material clock"),FMath::Abs(Surface->K2_GetScalarParameterValue(TEXT("WaterTime"))-.2f)<.0001f);
     TArray<FVector4> Probes;
     double Time=-1;

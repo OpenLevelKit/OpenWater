@@ -4,12 +4,16 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "OpenWaterSurfaceComponent.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "RenderUtils.h"
+#include "RHIGlobals.h"
 #include "RHITypes.h"
 #include "Misc/App.h"
 
 namespace
 {
-constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5, SideSection=6;
+constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5, SideSection=6, BendSection=7;
 
 // Same compact pairs as FlightCS. Keep positions in float even on the
 // portable path, since a local surface may be far above the vertical origin.
@@ -347,6 +351,53 @@ bool AOpenWaterDomain::RebuildWaterSides()
     if (RefreshRaySection(SideSection)) return true;
     SetWaterSides(false);
     return false;
+}
+
+void AOpenWaterDomain::SetMobileDistortion(bool Enabled)
+{
+    if (bMobileDistortion==Enabled) return;
+    bMobileDistortion=Enabled;
+    if (PortableMID) UpdateMobileDistortion(true);
+}
+
+static bool SupportsMobileDistortion(const UWorld* World)
+{
+    if (!World || !FApp::CanEverRender()) return false;
+    const auto Platform=GetFeatureLevelShaderPlatform(World->GetFeatureLevel());
+    if (!IsMobilePlatform(Platform) || !IsMobileHDR() || !IsUsingSingleLayerWaterFallback(Platform))
+        return false;
+    // Read the current scalability state. A second pass before translucency
+    // does not have the composited fallback water to distort.
+    static auto* Quality=IConsoleManager::Get().FindConsoleVariable(TEXT("r.RefractionQuality"));
+    static auto* Disabled=IConsoleManager::Get().FindConsoleVariable(TEXT("r.DisableDistortion"));
+    static auto* Before=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Mobile.Distortion.BeforeTranslucency"));
+    return Quality && Quality->GetInt()>0 && Disabled && !Disabled->GetBool() && Before && !Before->GetBool();
+}
+
+void AOpenWaterDomain::UpdateMobileDistortion(bool Rebuild)
+{
+    if (!bMobileDistortion || !PortableMID || !BendMaterial || !SupportsMobileDistortion(GetWorld()))
+    {
+        if (BendMID)
+        {
+            if (Mesh->GetProcMeshSection(BendSection)) Mesh->ClearMeshSection(BendSection);
+            Mesh->SetMaterial(BendSection,nullptr);
+            BendMID=nullptr;
+        }
+        return;
+    }
+    // Mobile distortion is a translucent pass. Use the same vertex data
+    // as the opaque water. Neither physics nor foam advances a second time.
+    if (Rebuild || !BendMID)
+    {
+        if (!BendMID) BendMID=UMaterialInstanceDynamic::Create(BendMaterial,this);
+        BendMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(Grid.width*Grid.dx,Grid.height*Grid.dx,0));
+        BendMID->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
+        Mesh->CreateMeshSection(BendSection,Vertices,Indices,Normals,UVs,Colors,{},false);
+        Mesh->SetMaterial(BendSection,BendMID);
+    }
+    else Mesh->UpdateMeshSection(BendSection,Vertices,Normals,{},Colors,{});
+    BendMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));
 }
 
 void AOpenWaterDomain::UploadPortableBreakers()

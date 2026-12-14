@@ -114,6 +114,8 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.CausticsActive=Actor->CausticField!=nullptr;
     R.SunTravel=Actor->SunTravel;
     R.PortableActive=Actor->IsPortableSurfaceActive();
+    R.MobileDistortionEnabled=Actor->bMobileDistortion;
+    R.MobileDistortionActive=Actor->IsMobileDistortionActive();
     R.WaveAcceleration=Waves.acceleration;
     R.WavePeriodSeconds=Waves.period;
     R.WaveBandMetres=Waves.band;
@@ -456,6 +458,14 @@ FWaterReport UOpenWaterToolset::PourWater(const FString& Id,float U,float V,floa
         return Failure(TEXT("Check Id, positive source settings, space for the landing or a pour still in progress."));
     const auto UV=Actor->GetWaterStats().PourImpactUV;
     return Report(Actor,float(UV.X),float(UV.Y));
+}
+
+FWaterReport UOpenWaterToolset::SetMobileDistortion(const FString& Id,bool Enabled)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Failure(TEXT("Unknown water domain."));
+    Actor->SetMobileDistortion(Enabled);
+    return Report(Actor);
 }
 
 FWaterReport UOpenWaterToolset::SetWindWaves(const FString& Id,float MaxHeightMetres)

@@ -88,6 +88,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | SetWaterCaustics | Give sunlight a downward world direction of travel with sunX, sunY and sunZ. Strength from 0 to 1 controls projected sunlight. Zero releases the projection |
 | SetWaterTranslucency | Assign a [submerged layer](Transmission.md) to a mesh slot. Supply actorPath, enabled, zero-based slot and optional componentName. Inspect submergedMeshes for registration and activation |
 | SetWaterBuoyancy | Bind a scene actor to supports with offsetCm and radiusMetres. Pass an empty array to remove the binding. See the example below |
+| SetMobileDistortion | Set enabled for an extra ripple pass on [mobile fallback water](Portable.md#mobile-water-paths). Inspect mobileDistortionEnabled for the preference and mobileDistortionActive for the live pass. Both desktop and full mobile water use their own refraction |
 | SetWindWaves | Set maxHeightMetres in [0,0.12] to bound visual displacement. Zero disables wind waves. Inspect windHeightMetres to read the setting |
 | SetUnderwaterView | Set enabled to request the [underwater pass](Underwater.md). Inspect underwaterEnabled for the preference and underwaterActive for the registered pass |
 | SetUnderwaterBed | Give texturePath as the object path of a wrapping, non-virtual sRGB Texture2D or an empty string for ambient light. Set tileMetres (0.01 to 1000) and brightness (0 to 4) |

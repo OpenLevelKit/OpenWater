@@ -35,6 +35,9 @@ AOpenWaterDomain::AOpenWaterDomain()
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Portable(
             TEXT("/OpenWater/Materials/M_OpenWaterPortable.M_OpenWaterPortable"));
         PortableMaterial=Portable.Object;
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Bend(
+            TEXT("/OpenWater/Materials/M_OpenWaterBend.M_OpenWaterBend"));
+        BendMaterial=Bend.Object;
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Underwater(
             TEXT("/OpenWater/Materials/M_OpenWaterUnderwater.M_OpenWaterUnderwater"));
         UnderwaterMaterial=Underwater.Object;
@@ -155,7 +158,7 @@ bool AOpenWaterDomain::SetWindWaves(float MaxHeightMetres)
     WindHeightMetres=MaxHeightMetres;
     for (auto& Binding : SubmergedMeshes)
         if (Binding.Layer) Binding.Layer->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
-    for (auto* Instance : {WaterMID.Get(),SideMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
+    for (auto* Instance : {WaterMID.Get(),SideMID.Get(),UnderwaterMID.Get(),PortableMID.Get(),BendMID.Get()})
         if (Instance) Instance->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
     return true;
 }
@@ -919,6 +922,11 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             // Topology and UVs only change on a rebuild.
             Mesh->UpdateMeshSection(Layer,Vertices,Normals,{},Colors,{});
         }
+    }
+    if (bMobileDistortion || BendMID)
+    {
+        CSV_SCOPED_TIMING_STAT(OpenWater,CPUDistortion);
+        UpdateMobileDistortion(Rebuild);
     }
     if (Rebuild)
     {

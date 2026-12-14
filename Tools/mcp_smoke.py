@@ -340,6 +340,12 @@ portable = water("ControlWater",id=key,action="portable")
 assert portable["portableActive"] and not portable["stats"]["bResident"] and not portable["stats"]["bGPUActive"]
 assert abs(portable["stats"]["litres"]-wave["stats"]["litres"])<.001
 assert abs(portable["stats"]["seconds"]-wave["stats"]["seconds"])<1.e-5
+assert not portable["mobileDistortionEnabled"]
+bend = water("SetMobileDistortion",id=key,enabled=True)
+assert bend["mobileDistortionEnabled"] and not bend["mobileDistortionActive"]  # Desktop editor
+assert bend["stats"]["seconds"]==portable["stats"]["seconds"]
+assert bend["stats"]["litres"]==portable["stats"]["litres"]
+assert not water("SetMobileDistortion",id=key,enabled=False)["mobileDistortionEnabled"]
 handoff = water("ControlWater",id=key,action="diagnostic")
 assert not handoff["portableActive"]
 assert not handoff["stats"]["bResident"] and not handoff["underwaterActive"]
