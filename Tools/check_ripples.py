@@ -6,9 +6,10 @@ from operator import mul
 from pathlib import Path
 import statistics
 import struct
+import subprocess
 
-from check_render import (ROOT, check_glints, check_stone, creek_sample, highlight_sample, luma, motion_frames, patch,
-                          read_frame, reflection_detail, require_native_frame)
+from check_render import (ROOT, check_glints, check_stone, creek_sample, edge_peak, glint_axes, highlight_sample,
+                          luma, motion_frames, patch, png_size, read_frame, reflection_detail, require_native_frame)
 
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
 WIDTH, HEIGHT = 256, 192
@@ -20,6 +21,9 @@ GLARE_FRAMES = range(166,196)
 LAUNCH_FRAMES = range(90,210)
 CREST_FRAMES = range(248,277)
 SUNSET_FRAMES = (459, 464, 469, 474, 479)
+EDGE_SPAN, EDGE_MINIMUM = 14, 13
+RIM_REGION = (92, 743, 368, 300)
+RIM_LIMIT = 115
 
 
 def filtered_rows(image, x, y, width, height, fine, coarse, border=0):
@@ -115,12 +119,35 @@ def check_bank(pixels, width):
 
 def rim_sample(pixels):
     """At each column count rows with the same abrupt step into brighter water."""
-    w,h,span = 368,300,14
+    x, _, w, h = RIM_REGION
     if len(pixels)!=w*h:
         raise ValueError("Expected the native submerged rock patch")
-    counts = [sum(b>a+12 for a,b in zip(pixels[x::w],pixels[x+span::w])) for x in range(w-span)]
-    peak = max(counts)
-    return dict(rows=peak, column=92+counts.index(peak)+span//2, contrast=round(statistics.pstdev(pixels),2))
+    peak, column = edge_peak(pixels, w, EDGE_SPAN, EDGE_MINIMUM, vertical=True)
+    return dict(rows=peak, column=x+column, contrast=round(statistics.pstdev(pixels),2))
+
+
+def inspect_region(image, region):
+    """Localize edges in an arbitrary PNG. Only calibrated WaterLab cameras have pass/fail limits."""
+    width, height = png_size(image)
+    x, y, w, h = region
+    if min(w,h) <= EDGE_SPAN or min(x,y) < 0 or x+w > width or y+h > height:
+        raise ValueError(f"Region must fit the {width} x {height} PNG and exceed {EDGE_SPAN} pixels on each axis")
+    # Decode once. Count edges at native contrast and smooth pixel noise for the highlight measurement.
+    graph = (f"crop={w}:{h}:{x}:{y},split[raw][fine];"
+             "[fine]gblur=sigma=1.7:steps=3[soft];[raw][soft]vstack")
+    planes = luma(image.resolve(), graph, 2*w*h)
+    raw, soft = planes[:w*h], planes[w*h:]
+
+    def edge(vertical, falling):
+        count, at = edge_peak(raw, w, EDGE_SPAN, EDGE_MINIMUM, vertical=vertical, falling=falling)
+        if vertical:
+            return dict(rows=count, column=x+at if count else None)
+        return dict(columns=count, row=y+at if count else None)
+
+    return dict(size=[width,height], region=region, span=EDGE_SPAN, minimum=EDGE_MINIMUM,
+                brighter_right=edge(True,False), darker_right=edge(True,True),
+                brighter_down=edge(False,False), darker_down=edge(False,True),
+                highlights=glint_axes(soft,w))
 
 
 def rim_frame(path, height=1080):
@@ -132,7 +159,7 @@ def rim_frame(path, height=1080):
     area = luma(path,scale+f"crop={w}:{h}:0:504",w*h)
     def rect(x,y,width,height):
         return b"".join(area[j*w+x:j*w+x+width] for j in range(y-504,y-504+height))
-    result = rim_sample(rect(92,743,368,300))
+    result = rim_sample(rect(*RIM_REGION))
     rock = rect(36,534,127,42)
     sky = rect(384,574,232,110)
     sand = rect(492,761,348,245)
@@ -144,7 +171,7 @@ def rim_frame(path, height=1080):
 
 def check_vertical_edge(frames, *, mobile=False):
     # A mobile sky capture fills in the shadow, leaving a softer edge.
-    rows,average,contrast = (90,60,5.5) if mobile else (115,82,10)
+    rows,average,contrast = (90,60,5.5) if mobile else (RIM_LIMIT,82,10)
     for n,sample in frames.items():
         if sample["rows"]>rows:
             raise ValueError(f"Straight submerged ledge in frame {n} ({sample})")
@@ -177,10 +204,11 @@ def descent(folder):
     # The camera leaves the exposed face of the rock but the shadow
     # crosses the same region as the eye drops into the next wave.
     frames = {}
+    x, y, w, h = RIM_REGION
     for n in DESCENT_FRAMES:
         path = folder/f"Frame{n:04d}.png"
         require_native_frame(path)
-        frames[n] = rim_sample(luma(path,"crop=368:300:92:743",368*300))
+        frames[n] = rim_sample(luma(path,f"crop={w}:{h}:{x}:{y}",w*h))
     return check_vertical_edge(frames)
 
 
@@ -313,8 +341,10 @@ def check_creek(frames):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or directory of sample frames")
+    parser.add_argument("source", type=Path, nargs="?", help="PNG screenshot or directory of sample frames")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--region", type=int, nargs=4, metavar=("X","Y","W","H"),
+                      help="Report edge positions and highlight directions in a PNG crop as JSON")
     mode.add_argument("--opening",action="store_true",help="Check the submerged rock in the first second of the dive")
     mode.add_argument("--descent", action="store_true", help="Follow the ledge through frame 85 after --opening")
     mode.add_argument("--ledge", action="store_true", help="Check rock shadow coverage in Shore camera 3")
@@ -332,6 +362,14 @@ def main():
         parser.error("--mobile requires --opening")
     if args.height!=1080 and not args.opening:
         parser.error("--height requires --opening")
+    if args.region:
+        if not args.source:
+            parser.error("--region needs a PNG")
+        try:
+            print(json.dumps(inspect_region(args.source, args.region), indent=2))
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            parser.error(str(error))
+        return
     if args.glare:
         folder = args.source or ROOT / "Survey" / f"Frame{LAUNCH_FRAMES.start}" / f"Clip{len(LAUNCH_FRAMES)}"
         out = check_glare(motion_frames(folder,LAUNCH_FRAMES,highlight_sample),resident=True)

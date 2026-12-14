@@ -10,6 +10,19 @@ At a fixed camera and solver step, compare the shape of the edge, the light on i
 | A straight cut through the bubbles | [Follow the foam past the cell boundary](#straight-cuts-through-foam). |
 | An extra outline as the eye enters the water | [Compare the two sides of the waterline](Underwater.md#the-second-outline-under-the-crest). |
 
+## Check a screenshot
+
+Use a local PNG, Python and FFmpeg. Pick a rectangle that spans the suspect edge and leaves out the horizon, UI and other strong features. The last four numbers give the left column, top row, width and height in pixels. The origin is the upper left of the PNG. The rectangle must fit inside it and exceed 14 pixels on each axis.
+
+```powershell
+python Tools/check_ripples.py Docs/ledge-original.png --region 92 251 368 300
+python Tools/check_ripples.py Docs/ledge-revised.png --region 92 251 368 300
+```
+
+The command prints JSON and leaves the PNG untouched. In the [original crop](ledge-original.png), `brighter_right` reports 184 rows at column 340. For each column the tool counts how often the pixel 14 places to the right is at least 13 levels brighter. It reports the midpoint of the first span with the largest count. The rows can be disjoint. `darker_right` reverses the test. `brighter_down` and `darker_down` find horizontal edges. A missing edge has count zero and a null position.
+
+For a grid in a bright reflection, select just the water. Inspect [`highlights.axes`](#sunlight-beside-the-launch) together with detail and contrast. A straight wake can also produce a high score. Use matched crops with the same camera, exposure and scale. To find the cause, compare the rock with the surface hidden or vary reflection and refraction independently. Only the calibrated WaterLab tests below have pass limits.
+
 ## The straight edge below the near rock
 
 [Open Tidepool Cove at frame 0](../Tools/compare.html#ledge). Drag the divider across the near rock. The dark wall below it came from the shape of the reef. Changing the water alone left the silhouette visible. The [original](ledge-original.png) and [revised](ledge-revised.png) pictures are 1024 × 576 native crops starting at (0, 492) in two WaterLab renders, before the camera starts its descent. The four-second clip follows all 120 frames of the first shot. Choose **Both beds, surface hidden** to line up the [earlier boulder](ledge-dry-original.png) and the [revised ledge](ledge-dry-revised.png) at frame 0. The edge in the old water view and the edge of the exposed boulder both run down the left third of the image.

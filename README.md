@@ -4,7 +4,7 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 **Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
 
-[Open the ten-film gallery](Docs/gallery.html) or [compare the reef, creek stones, wind waves, foam, spray and refraction](Tools/compare.html) in a local browser. Both work offline from the checkout. Drag across the paired clips or step one frame at a time to see the change in the reflections and foam. For a square edge or a grid on the water, [match the symptom to a test](Docs/Ripples.md). After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
+[Open the ten-film gallery](Docs/gallery.html) or [compare the reef, creek stones, wind waves, foam, spray and refraction](Tools/compare.html) in a local browser. Both work offline from the checkout. Drag across the paired clips or step one frame at a time to see the change in the reflections and foam. For a square edge or a grid on the water, [check a screenshot](Docs/Ripples.md#check-a-screenshot) or [match the symptom to a test](Docs/Ripples.md). After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
 
 On Windows, [make a single before-and-after video](Docs/Rendering.md#compare-revisions-in-motion) with `python Tools/film_review.py`.
 

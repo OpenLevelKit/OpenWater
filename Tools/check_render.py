@@ -16,11 +16,17 @@ CREEK_STONE = 914, 573, 128, 64
 SURVEY_BEDS = {"left_bed":(55,131,35,35), "right_bed":(194,135,54,34)}
 
 
-def require_native_frame(path, *, height=1080):
+def png_size(path):
     with path.open("rb") as stream:
         header = stream.read(24)
     png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"
-    if header != png + struct.pack(">II", height*16//9, height):
+    if len(header) != 24 or not header.startswith(png):
+        raise ValueError(f"Expected a PNG at {path}")
+    return struct.unpack_from(">II", header, 16)
+
+
+def require_native_frame(path, *, height=1080):
+    if png_size(path) != (height*16//9, height):
         raise ValueError(f"Expected a {height}p PNG at {path}")
 
 
@@ -114,20 +120,38 @@ def read_frame(path):
     return read_rgb(path, "scale=320:180:flags=area", 320*180)
 
 
+def edge_peak(pixels, width, span, minimum, *, vertical, falling=False):
+    """Count transitions across a vertical or horizontal edge, scanning right or down."""
+    if width <= 0 or not pixels or len(pixels) % width:
+        raise ValueError("Invalid edge region")
+    length = width if vertical else len(pixels)//width
+    if not 0 < span < length:
+        raise ValueError("Invalid edge span")
+
+    def line(i):
+        return pixels[i::width] if vertical else pixels[i*width:(i+1)*width]
+
+    best, position = 0, 0
+    for i in range(length-span):
+        before, after = line(i), line(i+span)
+        if falling:
+            before, after = after, before
+        count = sum(b-a >= minimum for a,b in zip(before, after))
+        if count > best:
+            best, position = count, i
+    return best, position + span//2
+
+
 def creek_stone(rgb):
     """Count aligned water-to-stone transitions in the middle of Forest Creek."""
     # Reflections change brightness. A blue-green tint vanishes at the top of
     # the submerged rock even when the rock has the same luminance as water.
     _, top, width, height = CREEK_STONE
-    span = 4
     if len(rgb) != 3*width*height:
         raise ValueError("Expected the native creek stone patch")
     tint = [b-r for r,_,b in struct.iter_unpack("BBB", rgb)]
-    shift = width*span
-    counts = [sum(a-b >= 14 for a,b in zip(tint[k:k+width], tint[k+shift:k+shift+width]))
-              for k in range(0, len(tint)-shift, width)]
-    peak = max(counts)
-    return dict(columns=peak, row=top+counts.index(peak)+span//2,
+    peak, row = edge_peak(tint, width, 4, 14, vertical=False, falling=True)
+    return dict(columns=peak, row=top+row,
                 blue=round(statistics.fmean(tint),2), contrast=round(statistics.pstdev(tint),2))
 
 

@@ -11,6 +11,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import ASCENT_FRAMES, check_ascent, check_precision, waterline_row, check_portable_exit, check_crest, check_grazing, PORTABLE_FRAMES
@@ -37,7 +38,7 @@ from check_render import check_stone, creek_stone, metrics as image_metrics, pro
 from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
 from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
-from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, rim_sample
+from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, inspect_region, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
@@ -639,6 +640,27 @@ class CaptureTests(unittest.TestCase):
                 path.write_bytes(png_header(height,height))
                 with self.assertRaisesRegex(ValueError,f"{height}p"):
                     require_native_frame(path,height=height)
+
+    def test_screenshot_edges(self):
+        # The left and bottom of a dark rectangle in a crop away from the origin.
+        x, y, w, h = 51, 83, 63, 55
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"crop.png"
+            path.write_bytes(png_header(991,558))
+            data = bytes(70 if u>=30 and v<29 else 83 for v in range(h) for u in range(w))
+            with mock.patch("check_ripples.luma",return_value=data*2):
+                sample = inspect_region(path,(x,y,w,h))
+            self.assertEqual(sample["darker_right"],dict(rows=29,column=x+30-7))
+            self.assertEqual(sample["brighter_down"],dict(columns=w-30,row=y+29-7))
+            self.assertEqual(sample["brighter_right"],dict(rows=0,column=None))
+            self.assertEqual(sample["darker_down"],dict(columns=0,row=None))
+            # A 12-level change falls just below the threshold.
+            with mock.patch("check_ripples.luma",return_value=bytes(min(v,82) for v in data)*2):
+                flat = inspect_region(path,(x,y,w,h))
+            self.assertEqual(flat["darker_right"]["rows"],0)
+            for region in ((-1,0,w,h),(0,0,14,h),(0,0,w,1),(930,0,w,h),(0,504,w,h)):
+                with self.assertRaisesRegex(ValueError,"Region"):
+                    inspect_region(path,region)
 
     def test_opening_rock(self):
         # A bent edge covers the same area but crosses different columns.

@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 from check_film import check, distance, luma_frames, measure, metadata, shot, LENGTH, SHOTS
 from check_render import require_native_frame
+from check_ripples import inspect_region, RIM_LIMIT, RIM_REGION
 from openwater_version import ROOT
 
 DOCS = ROOT / "Docs"
@@ -90,6 +91,13 @@ def verify_comparisons():
             raise ValueError(f"Expected {panels} widescreen panels in {movie}")
         for image in images:
             require_native_frame(DOCS/image, height=meta["height"])
+        if view["key"] == "ledge":
+            # Both stills are native crops starting at (0,492). Check the order as well as the encoding.
+            x, y, w, h = RIM_REGION
+            after, before = [inspect_region(DOCS/name,(x,y-492,w,h))["brighter_right"]["rows"]
+                             for name in images[:2]]
+            if not after <= RIM_LIMIT < before:
+                raise ValueError(f"Expected the wall only on the original ledge. Got {before} -> {after} rows")
         for i, image in enumerate(images[:panels]):
             frames = luma_frames(path, LENGTH, i, panels)
             still, = luma_frames(DOCS/image, 1)
