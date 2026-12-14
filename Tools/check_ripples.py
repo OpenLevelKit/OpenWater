@@ -12,6 +12,7 @@ from check_render import ROOT, luma, patch, read_frame, reflection_detail, requi
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
 WIDTH, HEIGHT = 256, 192
 OPENING_FRAMES = range(30)
+DESCENT_FRAMES = range(OPENING_FRAMES.stop,86)
 CROSSING_FRAMES = range(334,403)
 CREST_FRAMES = range(248,277)
 SUNSET_FRAMES = (459, 464, 469, 474, 479)
@@ -137,28 +138,46 @@ def rim_frame(path, height=1080):
     return result
 
 
-def check_opening(frames, *, mobile=False):
-    if set(frames)!=set(OPENING_FRAMES):
-        raise ValueError("Expected the first second of the dive")
-    # A mobile sky capture fills the shadow. Full mobile water also reflects
-    # the front of the island. Expect a softer edge and a darker reflection.
-    rows,average,contrast,light = (90,60,5.5,3) if mobile else (115,82,10,18)
+def check_vertical_edge(frames, *, mobile=False):
+    # A mobile sky capture fills in the shadow, leaving a softer edge.
+    rows,average,contrast = (90,60,5.5) if mobile else (115,82,10)
     for n,sample in frames.items():
         if sample["rows"]>rows:
             raise ValueError(f"Straight submerged ledge in frame {n} ({sample})")
-        if not (contrast<sample["contrast"]<32 and sample["face"]>10 and
-                sample["reflection"]>light and 3<sample["sand"]<18):
-            raise ValueError(f"Check exposed rock, shadow and sand in frame {n} ({sample})")
+        if not contrast<sample["contrast"]<32:
+            raise ValueError(f"Unexpected ledge contrast in frame {n} ({sample})")
     mean = statistics.fmean(sample["rows"] for sample in frames.values())
+    if mean>average:
+        raise ValueError(f"Persistent vertical edge under the rock ({mean:.1f} rows)")
+    return dict(mean_rows=round(mean,2),worst_rows=max(s["rows"] for s in frames.values()),frames=frames)
+
+
+def check_opening(frames, *, mobile=False):
+    if set(frames)!=set(OPENING_FRAMES):
+        raise ValueError("Expected the first second of the dive")
+    out = check_vertical_edge(frames,mobile=mobile)
+    # Full mobile water also reflects the front of the island.
+    light = 3 if mobile else 18
+    for n,sample in frames.items():
+        if not (sample["face"]>10 and sample["reflection"]>light and 3<sample["sand"]<18):
+            raise ValueError(f"Check exposed rock, shadow and sand in frame {n} ({sample})")
     reflection = statistics.fmean(s["reflection"] for s in frames.values())
     if mobile and reflection<12:
         raise ValueError(f"Check the reflected sky across the opening ({reflection:.1f} levels)")
-    if mean>average:
-        raise ValueError(f"Persistent vertical edge under the rock ({mean:.1f} rows)")
     if max(s["sand"] for s in frames.values())-min(s["sand"] for s in frames.values())<1:
         raise ValueError("Check for a frozen wave over the sand")
-    return dict(mean_rows=round(mean,2),worst_rows=max(s["rows"] for s in frames.values()),
-                mean_reflection=round(reflection,2),frames=frames)
+    return dict(**out,mean_reflection=round(reflection,2))
+
+
+def descent(folder):
+    # The camera leaves the exposed face of the rock but the shadow
+    # crosses the same region as the eye drops into the next wave.
+    frames = {}
+    for n in DESCENT_FRAMES:
+        path = folder/f"Frame{n:04d}.png"
+        require_native_frame(path)
+        frames[n] = rim_sample(luma(path,"crop=368:300:92:743",368*300))
+    return check_vertical_edge(frames)
 
 
 def check_ledge(sand, shelf, face):
@@ -256,6 +275,7 @@ def main():
     parser.add_argument("source", type=Path, nargs="?", help="Waterline PNG or sample directory")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--opening",action="store_true",help="Check the submerged rock in the first second of the dive")
+    mode.add_argument("--descent", action="store_true", help="Follow the ledge through frame 85 after --opening")
     mode.add_argument("--ledge", action="store_true", help="Check rock shadow coverage in Shore camera 3")
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
@@ -284,6 +304,11 @@ def main():
         out = dict(height=args.height,**check_opening(frames,mobile=args.mobile))
         path = folder/"opening.json"
         print("Opening ledge passed", {k:v for k,v in out.items() if k!="frames"})
+    elif args.descent:
+        folder = args.source or ROOT/"Shore"/"Dive"/"Samples"
+        out = descent(folder)
+        path = folder/"descent.json"
+        print("Descending past ledge passed", {k:v for k,v in out.items() if k!="frames"})
     elif args.ledge:
         image = args.source or ROOT/"Shore"/"Breakers"/"Hidden"/"Camera3"/"Frame343"/"Lumen.png"
         out = ledge(image)

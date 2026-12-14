@@ -162,10 +162,11 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("--sunset", commands["sunset-ripples"])
         self.assertEqual(commands["crossing-frames"][-4:], ["-Frame","334","-ClipFrames","69"])
         self.assertIn("--crossing", commands["crossing-ripples"])
-        self.assertIn("-Underwater -SkipBuild -SampleFrames (0..29)",commands["opening-frames"][-1])
+        self.assertIn("-Underwater -SkipBuild -SampleFrames (0..85)",commands["opening-frames"][-1])
+        self.assertIn("--descent",commands["opening-descent"])
         self.assertIn("--opening",commands["opening-ledge"])
         for height in (720,1440,2160):
-            self.assertEqual(commands[f"opening-{height}-frames"][-1],commands["opening-frames"][-1]+f" -Height {height}")
+            self.assertEqual(commands[f"opening-{height}-frames"][-1],commands["opening-frames"][-1].replace("0..85","0..29")+f" -Height {height}")
             self.assertEqual(commands[f"opening-{height}-ledge"],commands["opening-ledge"]+["--height",str(height)])
         self.assertIn("-MobilePreview -Height 720",commands["mobile-opening-720-frames"][-1])
         self.assertEqual(commands["mobile-opening-720-ledge"][-3:],["--mobile","--height","720"])

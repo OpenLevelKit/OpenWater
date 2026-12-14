@@ -12,7 +12,7 @@ from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_portable import GLARE_FRAMES, IMPACT_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
-from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
+from check_ripples import CROSSING_FRAMES, DESCENT_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
 
 SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
@@ -26,8 +26,9 @@ def plan(suites, skip_build=False):
     creek = ps + ["Tools/creek.ps1"]
     python = [sys.executable]
 
-    def opening(name, height=1080, mode=""):
-        frames=f"({OPENING_FRAMES.start}..{OPENING_FRAMES[-1]})"
+    def opening(name, height=1080, mode="", *, descent=False):
+        last=DESCENT_FRAMES[-1] if descent else OPENING_FRAMES[-1]
+        frames=f"({OPENING_FRAMES.start}..{last})"
         capture=f"./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames {frames}"
         check=python+["Tools/check_ripples.py","--opening"]
         if mode:
@@ -44,6 +45,8 @@ def plan(suites, skip_build=False):
             check+=["--height",str(height)]
         yield name+"-frames", ps[:-1]+["-Command",capture]
         yield name+"-ledge", check
+        if descent:
+            yield name+"-descent", python+["Tools/check_ripples.py","--descent"]
 
     def crossing(name,options="",folder=None,reflection=False):
         samples = (*OPENING_FRAMES,*PORTABLE_FRAMES) if folder else DIVE_FRAMES
@@ -107,7 +110,7 @@ def plan(suites, skip_build=False):
                 yield f"transmission-{mode.lower()}-{pct}", creek + ["Capture","-LayerMode",mode,"-SkipBuild",
                         "-Waves","Off","-Frame","343","-InputPercent",str(pct)]
         yield "transmission-scale", python + ["Tools/check_transmission.py","--scale"]
-        yield from opening("opening")
+        yield from opening("opening",descent=True)
         for height in (720,1440,2160):
             yield from opening(f"opening-{height}",height)
         eye = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-SkipBuild"]

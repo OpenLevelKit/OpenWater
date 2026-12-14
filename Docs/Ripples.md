@@ -5,8 +5,9 @@
 [Open Tidepool Cove at frame 0](../Tools/compare.html#ledge). Drag the divider across the near rock. The dark wall below it came from the shape of the reef. Changing the water alone left the silhouette visible. The [original](ledge-original.png) and [revised](ledge-revised.png) pictures are 1024 × 576 native crops starting at (0, 492) in two WaterLab renders, before the camera starts its descent. The four-second clip follows all 120 frames of the first shot.
 
 ```powershell
-./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29)
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..85)
 python Tools/check_ripples.py --opening
+python Tools/check_ripples.py --descent
 ```
 
 To catch a vertical wall anywhere under the rock, start at (92, 743) and measure a 368 × 300 patch. At each column, count how many rows become brighter by more than 12 levels when moving 14 pixels to the right. Keep the highest count in each frame. The [test](../Tools/check_ripples.py) allows up to 115 rows in one frame and 82 on average. It also checks contrast at the exposed face, under the ledge and on the sand, and tracks change across the first second.
@@ -17,6 +18,8 @@ To catch a vertical wall anywhere under the rock, start at (92, 743) and measure
 | Revised | 49 | 54.80 | 81 | 0 |
 
 All 30 counts decreased. The original strongest edge at frame 0 ran through column 340. This measurement is specific to the framing and daylight exposure. It does not classify real rock shapes in other scenes. See `build/Shore/Dive/Samples/opening.json` for individual frames. The comparison used Windows UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1920 × 1080, Lumen, Nanite scenery and a 384 × 288 grid. The original used revision `8887374` with capture instrumentation. The revised view uses `5b51217` and includes changes to lighting on the stone, surface shading and temporal antialiasing. [Follow the same shot beneath the crest](../Tools/compare.html#dive).
+
+The descent test keeps measuring the same patch in frames 30–85. The rock face moves out of view, so it checks only the edge counts and contrast in the shadow. The same limits of 115 rows per frame and 82 rows on average apply. In the older film, all of frames 0–61 exceeded 115. Frame 34 reached 245. In the revised film all 86 frames stayed below the limit. The second interval peaked at 112. See `descent.json` in the same folder.
 
 ## The rock at different resolutions
 
