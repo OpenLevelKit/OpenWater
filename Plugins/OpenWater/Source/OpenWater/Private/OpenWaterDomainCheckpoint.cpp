@@ -31,6 +31,7 @@ bool AOpenWaterDomain::RestoreWaterCheckpoint(const TArray<uint8>& Bytes)
     Grid=MoveTemp(Restored);
     Preset=static_cast<EOpenWaterPreset>(Grid.scene);
     Resolution=Grid.width;
+    bReconstructSurface=Grid.reconstructSurface;
     bBreakingWaves=Grid.breakers.emitting;
     PourPlaneMetres=Levels.receiver;
     if (Preset==EOpenWaterPreset::Custom)

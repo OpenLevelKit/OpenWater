@@ -153,7 +153,41 @@ void AccumulateSpeed(float4 c, uint lane, uint slot)
 #endif
 }
 
-float3 Flux(float4 a,float4 b,float2 normal,float rise)
+#ifndef OPENWATER_RECONSTRUCT
+#define OPENWATER_RECONSTRUCT 0
+#endif
+#if OPENWATER_RECONSTRUCT
+// The cell depth remains the average of its two faces. Keep the slope
+// zero at extrema, terrain walls, dry fronts and external boundaries.
+float LevelStep(float4 low,float4 high,float rise)
+{
+    precise float change=(high.x-low.x)+((high.w-low.w)+rise);
+    return min(low.x,high.x)>1.e-6 ? change : 0;
+}
+
+float HalfSlope(float depth,float left,float right)
+{
+    float magnitude=min(.12*depth,.5*min(abs(left),abs(right)));
+    return left*right>0 ? sign(left)*magnitude : 0;
+}
+
+// Offsets to the positive face of the centre, lower and upper cells.
+// Both sides of each interior face use the same ordered differences.
+float3 SurfaceOffsets(uint i,uint stride,uint axis,uint count,float4 l,float4 a,float4 r,float4 rise)
+{
+    float lo=LevelStep(l,a,rise.y);
+    float hi=LevelStep(a,r,rise.z);
+    float3 d=0;
+    if (axis>0 && axis+1<count) d.x=HalfSlope(a.x,lo,hi);
+    if (axis>=2)
+        d.y=HalfSlope(l.x,LevelStep(InputCells[i-2*stride].State,l,rise.x),lo);
+    if (axis+2<count)
+        d.z=HalfSlope(r.x,hi,LevelStep(r,InputCells[i+2*stride].State,rise.w));
+    return d;
+}
+#endif
+
+float3 Flux(float4 a,float4 b,float2 normal,float rise,float da,float db)
 {
 #if OPENWATER_MOTION
     // Subtract the two potentially large bed heights before adding the
@@ -162,13 +196,14 @@ float3 Flux(float4 a,float4 b,float2 normal,float rise)
 #else
     float jump=b.w-a.w;
 #endif
-    float ha = max(0.0,a.x-max(0.0,jump));
-    float hb = max(0.0,b.x-max(0.0,-jump));
+    float ha = max(0.0,a.x+da-max(0.0,jump));
+    float hb = max(0.0,b.x+db-max(0.0,-jump));
     float2 va = Velocity(a), vb = Velocity(b);
     float ua = dot(va,normal), ub = dot(vb,normal);
     float speed = max(abs(ua)+sqrt(9.81*ha),abs(ub)+sqrt(9.81*hb));
     float fa = 0.5*ha*(ua+speed), fb = 0.5*hb*(ub-speed);
-    float p = 0.25*9.81*(hb*hb-ha*ha);
+    // Restore the pressure change from cell centre to reconstructed face.
+    float p = 0.25*9.81*(hb*hb-ha*ha+2*da*(2*a.x+da));
     return float3(fa+fb,fa*va+fb*vb+p*normal);
 }
 
@@ -224,7 +259,17 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
         lower=-FaceRise(xy,centre)*step(1,xy);
         upper=FaceRise(xy+1,centre)*step(xy+2,dims);
 #endif
-        float3 left=Flux(a,l,float2(-1,0),lower.x);
+        float3 sx=0, sy=0;
+#if OPENWATER_RECONSTRUCT
+        float2 prior=0, nextRise=0;
+#if OPENWATER_MOTION
+        prior=FaceRise(xy-1,centre);
+        nextRise=FaceRise(xy+2,centre);
+#endif
+        sx=SurfaceOffsets(i,1,i%Width,Width,l,a,r,float4(prior.x,-lower.x,upper.x,nextRise.x));
+        sy=SurfaceOffsets(i,Width,i/Width,Count/Width,b,a,t,float4(prior.y,-lower.y,upper.y,nextRise.y));
+#endif
+        float3 left=Flux(a,l,float2(-1,0),lower.x,-sx.x,sx.y);
 #if OPENWATER_OCEAN
         if (i%Width==0)
         {
@@ -234,8 +279,8 @@ float4 IntegrateCell(uint i, uint signal, out bool finished)
             cell.Aux.w+=max(0,outward);
         }
 #endif
-        float3 fx=left+Flux(a,r,float2(1,0),upper.x);
-        float3 fy=Flux(a,b,float2(0,-1),lower.y)+Flux(a,t,float2(0,1),upper.y);
+        float3 fx=left+Flux(a,r,float2(1,0),upper.x,sx.x,-sx.z);
+        float3 fy=Flux(a,b,float2(0,-1),lower.y,-sy.x,sy.y)+Flux(a,t,float2(0,1),upper.y,sy.x,-sy.z);
         float3 next=a.xyz-(dt/Pitch)*(fx+fy);
         float h=max(0.0,next.x);
         float change=max(-h,cell.Aux.x*dt);

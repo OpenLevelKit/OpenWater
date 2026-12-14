@@ -400,6 +400,90 @@ bool FWaterLedgerTest::RunTest(const FString&)
     return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSlopeTest,"OpenWater.GPU.SurfaceReconstruction",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
+bool FWaterSlopeTest::RunTest(const FString&)
+{
+    if (!FWaterGPUJob::Supported()) return false;
+    // The independent standing wave in Tests/water.cpp is aligned with X.
+    // Excite both axes here so a row stride or orientation error is visible.
+    OpenWater::Grid GPU;
+    GPU.Reset(OpenWater::Scene::Custom,96);
+    GPU.reconstructSurface=true;
+    GPU.dx=.25f;
+    GPU.drag=0;
+    auto Shape=[&](int32 I)
+    {
+        const double K=2.*UE_DOUBLE_PI*GPU.dx/6.;
+        return FMath::Cos(K*(I%GPU.width+.5))+.6*FMath::Cos(K*(I/GPU.width+.5));
+    };
+    for (int32 I=0;I<int32(GPU.cells.size());++I)
+        GPU.cells[I].h=float(1.+.001*Shape(I));
+    GPU.initial=GPU.Volume();
+    auto Resident=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+    auto CPU=GPU;
+    const float Dt=float(6./FMath::Sqrt(9.81)/30.);
+    for (int32 Frame=0;Frame<120;++Frame)
+    {
+        CPU.Advance(Dt);
+        Resident->Advance(GPU,Dt,3);
+    }
+    if (!TestTrue(TEXT("Standing wave snapshot"),Resident->Snapshot(GPU))) return false;
+    double Gain=0,Energy=0,Error=0;
+    for (int32 I=0;I<int32(GPU.cells.size());++I)
+    {
+        const double S=Shape(I);
+        Gain+=S*(GPU.cells[I].h-1)*1000;
+        Energy+=S*S;
+        Error+=FMath::Abs(GPU.cells[I].h-CPU.cells[I].h);
+    }
+    Gain/=Energy;
+    Error*=1000./GPU.cells.size();
+    AddInfo(FString::Printf(TEXT("Standing wave retained %.6f, mean depth difference %.6g mm"),Gain,Error));
+    TestTrue(TEXT("Resolved wave retained"),Gain>.55 && Gain<1);
+    TestTrue(TEXT("Standing wave CPU agreement"),Error<.01);
+    TestTrue(TEXT("Standing wave volume"),FMath::Abs(GPU.Volume()/GPU.initial-1)<2.e-5);
+    TestTrue(TEXT("Four complete periods"),FMath::Abs(GPU.time-CPU.time)<1.e-5);
+
+    // Odd width, dry ledge and bed much higher than the wave. An open
+    // boundary must account for the same flux used in the field update.
+    GPU.Reset(OpenWater::Scene::Custom,65);
+    GPU.dx=.125f;
+    GPU.reconstructSurface=true;
+    for (int32 I=0;I<int32(GPU.cells.size());++I)
+    {
+        auto& C=GPU.cells[I];
+        C.bed=500.f+.009f*(I%GPU.width)+.032f*FMath::Sin(.36f*(I/GPU.width));
+        C.h=FMath::Max(0.f,500.4f-C.bed);
+    }
+    GPU.initial=GPU.Volume();
+    if (!GPU.SetOcean({true,500.4f,.065f,2}) ||
+        !GPU.SetContainerMotion({.35f,-.26f,.34f,-.08f}) ||
+        !GPU.SetWaveMaker({1.8f,1.9f,1.33f,1.24f})) return false;
+    Resident=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
+    CPU=GPU;
+    for (int32 Frame=0;Frame<32;++Frame)
+    {
+        CPU.Advance(.0625);
+        Resident->Advance(GPU,.0625f,12);
+    }
+    if (!TestTrue(TEXT("Moving shore snapshot"),Resident->Snapshot(GPU))) return false;
+    double L1=0;
+    for (int32 I=0;I<int32(GPU.cells.size());++I)
+    {
+        const auto& C=GPU.cells[I];
+        if (!(C.h>=0 && FMath::IsFinite(C.h+C.qx+C.qy))) return false;
+        L1+=FMath::Abs(C.h-CPU.cells[I].h);
+    }
+    L1*=GPU.dx*GPU.dx/GPU.initial;
+    const double Residual=FMath::Abs(GPU.Volume()+GPU.removed-GPU.initial-GPU.added)/GPU.initial;
+    AddInfo(FString::Printf(TEXT("Reconstructed shore relative depth L1 %.8g, balance %.8g"),L1,Residual));
+    TestTrue(TEXT("Moving shore clock"),FMath::Abs(GPU.time-CPU.time)<1.e-5);
+    TestTrue(TEXT("Moving shore matches reference"),L1<.001);
+    TestTrue(TEXT("Moving shore exchange"),Residual<2.e-5 && GPU.added>0 && GPU.removed>0);
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSwashTest,"OpenWater.GPU.Swash",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
 bool FWaterSwashTest::RunTest(const FString&)

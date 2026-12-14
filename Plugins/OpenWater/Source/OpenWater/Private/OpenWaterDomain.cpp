@@ -467,6 +467,7 @@ void AOpenWaterDomain::ResetWater()
             Grid.initial=Grid.Volume();
         }
     }
+    Grid.reconstructSurface=bReconstructSurface;
     Grid.breakers.Enable(Grid.width,Grid.height,Grid.dx,bBreakingWaves);
     Refresh(true);
 }
@@ -634,6 +635,12 @@ void AOpenWaterDomain::RetireBreakers()
     if (Resident) RebuildBreakerMesh();
 }
 
+void AOpenWaterDomain::SetSurfaceReconstruction(bool Enabled)
+{
+    bReconstructSurface=Enabled;
+    Grid.reconstructSurface=Enabled;
+}
+
 bool AOpenWaterDomain::SetWaveMaker(float PeakAcceleration,float PeriodSeconds,float BandMetres,float PhaseLag)
 {
     return Grid.SetWaveMaker({PeakAcceleration,PeriodSeconds,BandMetres,PhaseLag});
@@ -737,6 +744,7 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
     }
     Info.bRayTracingSurface=RaySurface!=nullptr;
     Info.bWaterSidesActive=SideMID!=nullptr;
+    Info.bReconstructSurface=Grid.reconstructSurface;
     Info.bBreakingWaves=Grid.breakers.emitting;
     Info.bBreakerSprayActive=BreakField!=nullptr;
     Info.bBroken=Grid.broken;

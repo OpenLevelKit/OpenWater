@@ -26,6 +26,7 @@ struct FPacket
 static_assert(sizeof(FPacket)==32);
 
 // Compile away source terms when the domain does not use them.
+class FWaterReconstruct : SHADER_PERMUTATION_BOOL("OPENWATER_RECONSTRUCT");
 class FWaterHasMotion : SHADER_PERMUTATION_BOOL("OPENWATER_MOTION");
 class FWaterHasPour : SHADER_PERMUTATION_BOOL("OPENWATER_POUR");
 class FWaterHasWake : SHADER_PERMUTATION_BOOL("OPENWATER_WAKE");
@@ -35,7 +36,7 @@ class FWaterStepCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterStepCS);
     SHADER_USE_PARAMETER_STRUCT(FWaterStepCS, FGlobalShader);
-    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour,FWaterHasOcean,FWaterHasWake,FWaterHasMotion>;
+    using FPermutationDomain=TShaderPermutationDomain<FWaterHasPour,FWaterHasOcean,FWaterHasWake,FWaterHasMotion,FWaterReconstruct>;
     BEGIN_SHADER_PARAMETER_STRUCT(FParameters,)
         SHADER_PARAMETER(FVector4f,PourBounds)
         SHADER_PARAMETER(FVector4f,PourWindow)
@@ -266,6 +267,7 @@ struct FWaterBatch
     FWaterBatch(const OpenWater::Grid& Grid,double ReferenceTime,float InDuration,int32 InSteps,double Confirmed=0)
         : Duration(InDuration),Steps(InSteps),WaveDrive(WaveParams(Grid,ReferenceTime)),WaveLag(Grid.waves.delay)
     {
+        StepPermutation.Set<FWaterReconstruct>(Grid.reconstructSurface);
         const auto& Accel=Grid.motion;
         StepPermutation.Set<FWaterHasMotion>(Accel.Active());
         if (Accel.Active())

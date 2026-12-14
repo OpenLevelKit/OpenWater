@@ -21,7 +21,8 @@ namespace Detail
 {
 constexpr uint32_t Magic=0x5043574f; // OWCP
 constexpr uint32_t Version=1;
-constexpr uint32_t Broken=1, Open=2, Flying=4, Emitting=8, Reserve=16;
+constexpr uint32_t Broken=1, Open=2, Flying=4, Emitting=8, Reserve=16, Reconstructed=32;
+constexpr uint32_t KnownFlags=Broken|Open|Flying|Emitting|Reserve|Reconstructed;
 constexpr size_t FixedBytes=192;
 
 constexpr size_t PacketSize(size_t width,bool slots,bool reserve=false)
@@ -161,7 +162,8 @@ inline std::vector<uint8_t> Encode(const Grid& g,Levels levels={})
     std::vector<uint8_t> data(PacketSize(g.width,flight,held));
     Writer out{data};
     uint32_t flags=(g.broken ? Broken:0u)|(g.ocean.open ? Open:0u)|
-                   (flight ? Flying:0u)|(g.breakers.emitting ? Emitting:0u)|(held ? Reserve:0u);
+                   (flight ? Flying:0u)|(g.breakers.emitting ? Emitting:0u)|(held ? Reserve:0u)|
+                   (g.reconstructSurface ? Reconstructed:0u);
     out(Magic,Version,uint32_t(g.width),uint32_t(g.scene),flags);
     if (!Settings(out,g,levels)) return {};
     Field(out,g);
@@ -183,7 +185,7 @@ inline bool Decode(std::span<const uint8_t> bytes,Grid& destination,Levels& leve
     uint32_t magic=0,version=0,width=0,scene=0,flags=0;
     in(magic,version,width,scene,flags);
     if (magic!=Magic || version!=Version || width<16 || width>1024 || int(width)>maxWidth ||
-        scene>uint32_t(Scene::Custom) || flags>31 || ((flags&Emitting) && !(flags&Flying))) return false;
+        scene>uint32_t(Scene::Custom) || (flags&~KnownFlags) || ((flags&Emitting) && !(flags&Flying))) return false;
     // Check dimensions before allocating any arrays, including the scratch grid.
     if (bytes.size()!=PacketSize(width,(flags&Flying)!=0,(flags&Reserve)!=0) ||
         crc!=Checksum(bytes.first(bytes.size()-4))) return false;
@@ -195,6 +197,7 @@ inline bool Decode(std::span<const uint8_t> bytes,Grid& destination,Levels& leve
     if (!Settings(in,g,info)) return false;
     g.broken=(flags&Broken)!=0;
     g.ocean.open=(flags&Open)!=0;
+    g.reconstructSurface=(flags&Reconstructed)!=0;
     if (!g.SetOcean(g.ocean) || !g.SetWaveMaker(g.waves) || !g.SetContainerMotion(g.motion)) return false;
     const auto pour=g.pour;
     const auto wake=g.wake;

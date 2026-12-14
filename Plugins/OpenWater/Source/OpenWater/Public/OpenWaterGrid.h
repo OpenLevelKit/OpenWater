@@ -45,12 +45,46 @@ class Grid
     std::vector<Cell> scratch;
     struct Flux { float mass, x, y; };
 
+    // Signed offset from a cell centre to its positive face. The opposite
+    // face uses the negative offset. Limit free-surface gradients at local
+    // extrema and dry fronts, and keep the existing 0.42 CFL bound.
+    struct Slope { float x,y; };
+    std::vector<Slope> slopes;
+
+    float FaceOffset(int i,int stride,float leftRise,float rightRise) const
+    {
+        const auto& a=cells[i-stride];
+        const auto& c=cells[i];
+        const auto& b=cells[i+stride];
+        if (a.h<=Dry || c.h<=Dry || b.h<=Dry) return 0;
+        const float l=(c.h-a.h)+((c.bed-a.bed)+leftRise);
+        const float r=(b.h-c.h)+((b.bed-c.bed)+rightRise);
+        if (l*r<=0) return 0;
+        const float delta=.5f*std::min(std::abs(l),std::abs(r));
+        return std::copysign(std::min(.12f*c.h,delta),l);
+    }
+
+    void Reconstruct(bool moving)
+    {
+        slopes.resize(cells.size());
+        for (int y=0;y<height;++y)
+        for (int x=0;x<width;++x)
+        {
+            const int i=y*width+x;
+            const auto rise=[&](float a,int face,int n){return moving ? motion.Rise(a,face,n,dx) : 0.f;};
+            slopes[i]={
+                x>0 && x+1<width ? FaceOffset(i,1,rise(motion.ax,x,width),rise(motion.ax,x+1,width)) : 0,
+                y>0 && y+1<height ? FaceOffset(i,width,rise(motion.ay,y,height),rise(motion.ay,y+1,height)) : 0
+            };
+        }
+    }
+
     // Hydrostatic reconstruction truncates both columns at the higher bed.
-    static Flux Face(Cell a, Cell b, float nx, float ny, float rise)
+    static Flux Face(Cell a, Cell b, float nx, float ny, float rise, float da, float db)
     {
         const float jump = (b.bed-a.bed)+rise;
-        const float ha = std::max(0.f, a.h - std::max(0.f, jump));
-        const float hb = std::max(0.f, b.h - std::max(0.f, -jump));
+        const float ha = std::max(0.f, a.h+da - std::max(0.f, jump));
+        const float hb = std::max(0.f, b.h+db - std::max(0.f, -jump));
         if (ha == 0 && hb == 0) return {};
         const float ia = a.h > Dry ? 1.f / a.h : 0.f;
         const float ib = b.h > Dry ? 1.f / b.h : 0.f;
@@ -61,8 +95,9 @@ class Grid
         const float fa = 0.5f * ha * (ua + speed);
         const float fb = 0.5f * hb * (ub - speed);
         // Bed source combined with pressure. Local constant pressure cancels
-        // over opposite faces, giving zero at lake-at-rest.
-        const float pressure = 0.25f * Gravity * (hb * hb - ha * ha);
+        // over opposite faces. Restore the change in local pressure when
+        // the depth on this side is a.h+da instead of the cell average.
+        const float pressure = 0.25f * Gravity * (hb*hb-ha*ha+2*da*(2*a.h+da));
         return {fa + fb, fa * (a.qx * ia) + fb * (b.qx * ib) + nx * pressure,
                          fa * (a.qy * ia) + fb * (b.qy * ib) + ny * pressure};
     }
@@ -80,7 +115,7 @@ public:
     float dx = 0, drag = 0.9f;
     double time = 0, initial = 0, added = 0, removed = 0;
     float outletReserve = 0; // Incoming volume below one float increment, in cell depths.
-    bool broken = false;
+    bool broken = false, reconstructSurface = false;
     Scene scene = Scene::Sink;
     WaveMaker waves;
     ContainerMotion motion;
@@ -114,7 +149,7 @@ public:
         drag = sink ? 1.4f : 0.25f;
         time = added = removed = 0;
         outletReserve = 0;
-        broken = false;
+        broken = reconstructSurface = false;
         cells.assign(width * height, {});
         scratch.resize(cells.size());
         rates.assign(cells.size(), 0);
@@ -262,41 +297,13 @@ public:
     // numerical flux as interior cells, with a quiescent exterior column.
     void Step(float dt)
     {
-        const float lambda = dt / dx;
         const bool moving=motion.Active();
-        const float stage=ocean.open ? ocean.Level(time+.5*dt) : 0;
-        for (int y = 0; y < height; ++y)
-        for (int x = 0; x < width; ++x)
+        if (reconstructSurface)
         {
-            const int i = y * width + x;
-            const Cell a = cells[i];
-            const bool coast=ocean.open && !x;
-            const Cell left=coast ? Cell{std::max(0.f,stage-a.bed),0,0,a.bed} : Neighbor(x-1,y,a);
-            // Equal and opposite potential jumps on the two sides of an
-            // interior face. Mirrors and exterior sea have no extra rise.
-            const Flux l = Face(a,left,-1,0,moving && x ? -motion.Rise(motion.ax,x,width,dx) : 0);
-            if (coast)
-            {
-                const double out=double(l.mass)*dt*dx;
-                if (out>0) removed+=out;
-                else added-=out;
-            }
-            const Flux r = Face(a,Neighbor(x+1,y,a),1,0,moving && x+1<width ? motion.Rise(motion.ax,x+1,width,dx) : 0);
-            const Flux b = Face(a,Neighbor(x,y-1,a),0,-1,moving && y ? -motion.Rise(motion.ay,y,height,dx) : 0);
-            const Flux t = Face(a,Neighbor(x,y+1,a),0,1,moving && y+1<height ? motion.Rise(motion.ay,y+1,height,dx) : 0);
-            const float h = std::max(0.f, a.h - lambda * ((l.mass+r.mass)+(b.mass+t.mass)));
-            const float change = std::max(-h, rates[i] * dt);
-            const double volume = double(change) * dx * dx;
-            if (volume > 0) added += volume;
-            else removed -= volume;
-            const float depth = h + change;
-            float scale = depth > Dry ? 1.f / (1.f + drag * dt) : 0;
-            if (change < 0) scale *= depth / h;
-            scratch[i] = {depth, (a.qx - lambda * ((l.x+r.x)+(b.x+t.x))) * scale,
-                          (a.qy - lambda * ((l.y+r.y)+(b.y+t.y))) * scale, a.bed};
-            if (moving && depth>Dry)
-                motion.Turn(scratch[i],(x+.5f-.5f*width)*dx,(y+.5f-.5f*height)*dx,dt);
+            Reconstruct(moving);
+            Integrate<true>(dt,moving);
         }
+        else Integrate<false>(dt,moving);
         if (waves.acceleration>0)
         {
             const double phase=waves.Phase(time+0.5*dt);
@@ -340,6 +347,50 @@ public:
     }
 
 private:
+    template<bool Limited>
+    void Integrate(float dt,bool moving)
+    {
+        const float lambda = dt / dx;
+        const float stage=ocean.open ? ocean.Level(time+.5*dt) : 0;
+        for (int y = 0; y < height; ++y)
+        for (int x = 0; x < width; ++x)
+        {
+            const int i = y * width + x;
+            const Cell a = cells[i];
+            const Slope d=Limited ? slopes[i] : Slope{};
+            const bool coast=ocean.open && !x;
+            const Cell left=coast ? Cell{std::max(0.f,stage-a.bed),0,0,a.bed} : Neighbor(x-1,y,a);
+            // Equal and opposite potential jumps on the two sides of an
+            // interior face. Mirrors and exterior sea have no extra rise.
+            const Flux l = Face(a,left,-1,0,moving && x ? -motion.Rise(motion.ax,x,width,dx) : 0,
+                                -d.x,Limited && x ? slopes[i-1].x : 0);
+            if (coast)
+            {
+                const double out=double(l.mass)*dt*dx;
+                if (out>0) removed+=out;
+                else added-=out;
+            }
+            const Flux r = Face(a,Neighbor(x+1,y,a),1,0,moving && x+1<width ? motion.Rise(motion.ax,x+1,width,dx) : 0,
+                                d.x,Limited && x+1<width ? -slopes[i+1].x : 0);
+            const Flux b = Face(a,Neighbor(x,y-1,a),0,-1,moving && y ? -motion.Rise(motion.ay,y,height,dx) : 0,
+                                -d.y,Limited && y ? slopes[i-width].y : 0);
+            const Flux t = Face(a,Neighbor(x,y+1,a),0,1,moving && y+1<height ? motion.Rise(motion.ay,y+1,height,dx) : 0,
+                                d.y,Limited && y+1<height ? -slopes[i+width].y : 0);
+            const float h = std::max(0.f, a.h - lambda * ((l.mass+r.mass)+(b.mass+t.mass)));
+            const float change = std::max(-h, rates[i] * dt);
+            const double volume = double(change) * dx * dx;
+            if (volume > 0) added += volume;
+            else removed -= volume;
+            const float depth = h + change;
+            float scale = depth > Dry ? 1.f / (1.f + drag * dt) : 0;
+            if (change < 0) scale *= depth / h;
+            scratch[i] = {depth, (a.qx - lambda * ((l.x+r.x)+(b.x+t.x))) * scale,
+                          (a.qy - lambda * ((l.y+r.y)+(b.y+t.y))) * scale, a.bed};
+            if (moving && depth>Dry)
+                motion.Turn(scratch[i],(x+.5f-.5f*width)*dx,(y+.5f-.5f*height)*dx,dt);
+        }
+    }
+
     // Integrate the overlap of a space-time rectangle. Only horizontal
     // momentum survives mixing with the receiving water.
     void Deposit(float seconds)

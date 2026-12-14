@@ -27,6 +27,7 @@ Use 1–48 characters from `a-z`, `0-9`, `_` and `-`. Names resolve to `Saved/Op
 ## What resumes
 
 - Depth, horizontal discharge, bed, signed flow brushes, cell spacing, drag, preset, breach state, completed time and the volume ledger.
+- [Limited surface reconstruction](Numerics.md#limited-surface-reconstruction), stored as flag 32 with no extra bytes. Older packets default to first order. Readers that predate this flag reject a packet that sets it.
 - Tide, wave maker, local frame acceleration, pressure track and finite pour. Start times preserve active or scheduled events. The solver rebuilds the footprint and flight time from source parameters.
 - A receiver's [outlet reserve](Outlets.md#discharge-and-conservation) for transfers smaller than one depth increment. Checkpoint both domains and save future valve commands separately.
 - Individual [airborne parcels](Breakers.md), even if new launches are switched off. The separate sheet uses its saved receiving plane. A later **Reset Water** starts the restored preset or imported bed at its initial level.
@@ -59,7 +60,7 @@ These are 11 CPU trials per size on a Windows workstation, optimized MSVC build.
 ./Tools/lab.ps1 MCP -SkipBuild
 ```
 
-[Portable tests](../Tests/water.cpp) compare nine same-build CPU continuations byte for byte over 80 more steps. They cover seven presets and two custom states with mixed forcing. Malformed input tests include packets with a recomputed checksum.
+[Portable tests](../Tests/water.cpp) compare ten same-build CPU continuations byte for byte over 80 more steps. They cover seven presets, a second beach with limited reconstruction and two custom states with mixed forcing. Malformed input tests include packets with a recomputed checksum.
 
 [OpenWater.Editor.Checkpoints](../Plugins/OpenWaterAgents/Source/OpenWaterAgents/Private/OpenWaterCheckpointTest.cpp) restores a 65 × 48 case at more than two hours of solver time. Of 23 airborne parcels, 12 were still flying after 5 ms of simulated time on all three backends. In Windows UE 5.9.0 build 61469031 with a high-end desktop GPU, the maximum per-cell sum of absolute depth and discharge differences from the CPU was 2.53 × 10⁻⁷ on D3D12 SM6, 2.38 × 10⁻⁷ on D3D11 SM5 and 1.49 × 10⁻⁷ on Vulkan SM6. This is a numerical comparison of components in their native units. The test also checks the ledger, lifecycle of a probe, paused asynchronous capture and a restore with simulation time outstanding. With hardware ray tracing enabled, [OpenWater.Editor.RaySurface](../Plugins/OpenWaterAgents/Source/OpenWaterAgents/Private/OpenWaterRayMeshTest.cpp) checks that the receiver releases the previous geometry and rebuilds the bed, surface, falling sheet, spray and wake at the saved time.
 

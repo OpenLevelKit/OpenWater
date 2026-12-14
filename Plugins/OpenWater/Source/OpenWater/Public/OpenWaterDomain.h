@@ -74,6 +74,8 @@ struct OPENWATER_API FOpenWaterStats
     double ErrorLitres = 0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
     bool bOpenOcean = false;
+    UPROPERTY(BlueprintReadOnly, Category="OpenWater|Solver")
+    bool bReconstructSurface = false;
     /** Prescribed exterior stage at the completed clock, in local metres. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater|Ocean")
     double SeaLevelMetres = 0;
@@ -330,6 +332,12 @@ public:
     /** Drive a strip along the negative X edge. Acceleration in m/s², phase lag in radians across Y. Zero acceleration stops it. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetWaveMaker(float PeakAcceleration, float PeriodSeconds=4.4f, float BandMetres=4.5f, float PhaseLag=0);
+    /** Limit changes in free-surface elevation across wet cells. Preserves longer waves on coarse grids. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Solver")
+    bool bReconstructSurface=false;
+    /** Set the scheme for future substeps. Existing depth, flow and the clock stay in place. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Solver")
+    void SetSurfaceReconstruction(bool Enabled);
     /** Separate water from steep, advancing wave fronts and return it on impact. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Breakers")
     bool bBreakingWaves=false;

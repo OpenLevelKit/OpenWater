@@ -181,7 +181,7 @@ static void checkpoints()
         check(!bytes.empty(),"checkpoint encoding");
         Grid b;
         Levels received;
-        check(Decode(bytes,b,received),"checkpoint decode");
+        check(Decode(bytes,b,received) && a.reconstructSurface==b.reconstructSurface,"checkpoint decode");
         check(Encode(b,received)==bytes && received.still==saved.still &&
               received.receiver==saved.receiver,"canonical checkpoint round trip");
         for (int i=0;i<80;++i)
@@ -198,6 +198,12 @@ static void checkpoints()
         g.Reset(Scene(i),65);
         g.Advance(.29);
         replay(g);
+        if (g.scene==Scene::Beach)
+        {
+            g.reconstructSurface=true;
+            g.Advance(.1);
+            replay(g);
+        }
     }
     g.Reset(Scene::Custom,65);
     g.dx=.125f;
@@ -252,6 +258,7 @@ static void checkpoints()
     replaceWord(4,123); // unsupported version
     replaceWord(8,0xfffffff0u);
     replaceWord(12,255); // scene
+    replaceWord(16,64); // unknown option
     replaceWord(16,8);  // emitting with no slots
     replaceWord(20,0);  // spacing
     const size_t field=packet.size()-4-16*g.breakers.slots.size()-20*g.cells.size();
@@ -263,16 +270,82 @@ static void checkpoints()
     auto invalid=g;
     invalid.cells[42].qy=NAN;
     check(Encode(invalid).empty(),"reject non-finite discharge");
-    std::printf("checkpoints: 9 exact continuations, %d parcels, %zu bytes\n",g.breakers.Count(),packet.size());
+    std::printf("checkpoints: 10 exact continuations, %d parcels, %zu bytes\n",g.breakers.Count(),packet.size());
 }
 
-static void convergence()
+// Small standing wave on a one-metre-deep bed with no drag. Compare the
+// fundamental with the linear solution at 30 samples per period.
+static double standingWave(bool limited)
+{
+    Grid g;
+    g.Reset(Scene::Custom,96);
+    g.reconstructSurface=limited;
+    g.dx=.25f;
+    g.drag=0;
+    const double tau=6.283185307179586, amplitude=.001, wavelength=6;
+    const double period=wavelength/std::sqrt(double(Gravity));
+    auto shape=[&](int i){return std::cos(tau*(i%g.width+.5)*g.dx/wavelength);};
+    for (int i=0;i<int(g.cells.size());++i)
+        g.cells[i].h=float(1+amplitude*shape(i));
+    g.initial=g.Volume();
+    double sum=0, gain=0;
+    for (int frame=1;frame<=120;++frame)
+    {
+        g.Advance(period/30.);
+        const double level=std::cos(tau*frame/30.);
+        gain=0;
+        for (int i=0;i<g.width;++i)
+        {
+            const double value=(g.cells[i].h-1)/amplitude;
+            const double error=value-shape(i)*level;
+            check(std::abs(value)<1.05,"no growing standing wave");
+            sum+=error*error;
+            gain+=2*value*shape(i)/g.width;
+        }
+    }
+    const double rms=std::sqrt(sum/(120*g.width));
+    std::printf("standing wave limited=%d  retained %.5f  RMS / amplitude %.5f\n",int(limited),gain,rms);
+    check(std::abs(g.Volume()/g.initial-1)<1.e-5,"standing wave volume");
+    if (limited) check(gain>.55 && gain<1,"retain a resolved wave for four periods");
+    return rms;
+}
+
+// Wet and dry neighbours, two velocity components and abrupt steps. No
+// sources to conceal a loss of positivity through clipping.
+static void limitedFront()
+{
+    Grid g;
+    g.Reset(Scene::Custom,65);
+    g.dx=.1f;
+    g.reconstructSurface=true;
+    for (int y=0;y<g.height;++y)
+    for (int x=0;x<g.width;++x)
+    {
+        const float bed=(x+y)%13==0 ? .6f : .01f*((x+2*y)%5);
+        const float h=x+y<54 ? std::max(0.f,.36f+.18f*std::cos(x*.7f+y*.15f)-bed) : 0;
+        g.cells[y*g.width+x]={h,h*(x%7-2),h*(y%5-1),bed};
+    }
+    g.initial=g.Volume();
+    for (int step=0;step<300;++step)
+    {
+        g.Step(g.StableStep());
+        check(std::abs(g.Volume()/g.initial-1)<1.e-5,"limited wet/dry volume");
+        for (const auto& c : g.cells)
+            check(c.h>=0 && std::isfinite(c.qx) && std::isfinite(c.qy),"limited front remained finite");
+    }
+    check(g.time>.25 && region(g,.8f)>0,"limited front advances");
+    g.Reset(Scene::Lake,32);
+    check(!g.reconstructSurface,"restore the default scheme on reset");
+}
+
+static void convergence(bool limited)
 {
     double previous=1;
     for (int n : {32,64,128,256})
     {
         Grid g;
         g.Reset(Scene::Dam,n);
+        g.reconstructSurface=limited;
         g.drag=0;
         g.Advance(1,1024);
         double error=0;
@@ -283,11 +356,14 @@ static void convergence()
             const double root=std::clamp((2*c-xi)/(3*c),0.,1.);
             error+=std::abs(g.cells[x+n*(g.height/2)].h-root*root)/n;
         }
-        std::printf("{\"scene\":\"ritter\",\"width\":%d,\"mean_depth_error_m\":%.6g}\n",n,error);
+        std::printf("{\"scene\":\"ritter\",\"limited\":%d,\"width\":%d,\"mean_depth_error_m\":%.6g}\n",int(limited),n,error);
+        check(std::abs(g.Volume()/g.initial-1)<1.e-5,"dam-break volume");
+        for (const auto& cell : g.cells)
+            check(cell.h>=0 && cell.h<1.001 && std::isfinite(cell.qx) && std::isfinite(cell.qy),"finite dam-break front");
         check(std::abs(g.time-1)<1.e-6 && error<0.9*previous,"dam-break refinement");
         previous=error;
     }
-    check(previous<0.02,"dam-break accuracy");
+    check(previous<(limited ? .009 : .02),"dam-break accuracy");
 }
 
 static void impulse()
@@ -505,10 +581,11 @@ static void pour(int resolution, bool cup)
 
 // Linear wave energy proxy for a small pulse travelling toward negative X.
 // Compare against a reflecting wall at the same resolution and elapsed time.
-static void oceanPulse(int n)
+static void oceanPulse(int n,bool limited=false)
 {
     Grid start;
     start.Reset(Scene::Custom,n);
+    start.reconstructSurface=limited;
     start.dx=24.f/n;
     start.drag=0;
     for (int y=0;y<start.height;++y)
@@ -663,10 +740,11 @@ static void wakePass(int n)
     check(g.Volume()==0 && g.time>2.49,"no dry wake");
 }
 
-static void containerMotion(int n)
+static void containerMotion(int n,bool limited=false)
 {
     Grid g;
     g.Reset(Scene::Custom,n);
+    g.reconstructSurface=limited;
     g.dx=1.6f/n;
     g.drag=2.0f;
     for (Cell& c : g.cells) c.h=.22f;
@@ -1118,7 +1196,10 @@ int main(int argc, char** argv)
     }
     if (argc==1)
     {
+        const double error=standingWave(false);
+        check(standingWave(true)<.5*error,"reduce standing wave error");
         for (int n : {32,65,96}) containerMotion(n);
+        containerMotion(65,true);
         spill(1.8);
         spill(1.5);
         discharge();
@@ -1128,11 +1209,14 @@ int main(int argc, char** argv)
         buoyancy();
         checkpoints();
         outlets();
-        convergence();
+        convergence(false);
+        convergence(true);
+        limitedFront();
         impulse();
         breakers();
         swash();
         for (int n : {48,96,160}) oceanPulse(n);
+        oceanPulse(96,true);
         oceanTide();
         riverMouth();
         for (int n : {64,128,192}) wakePass(n);

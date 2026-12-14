@@ -14,6 +14,38 @@ The mass residual is current volume + drained − initial − added. We compute 
 
 The formulation draws on [Audusse et al., hydrostatic reconstruction](https://www.math.ntnu.no/conservation/2003/044.html) and the dry-bed analytical solution described by [Delestre et al., SWASHES](https://arxiv.org/abs/1110.0288). The numerical and shader code was written for this project.
 
+## Limited surface reconstruction
+
+If small waves die away too soon on a coarse grid, try **Set Surface Reconstruction** on the water actor. The new setting applies to subsequent CPU and GPU submissions. It keeps the field and clock intact. The actor remembers the preference on reset. In standalone C++ set `grid.reconstructSurface=true` after `Reset`. First order remains the plugin default.
+
+The [CPU solver](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterGrid.h) and [compute shader](../Plugins/OpenWater/Shaders/OpenWater.usf) limit the free-surface slope independently along each axis. For a wet cell with depth h, take the two consecutive level changes from the previous cell through the current one to the next. Each change includes the bed difference and the inertial potential difference. Subtract nearby elevations before adding the small terms. Set the offset d to zero at a local extremum, an outer boundary or a dry neighbor. Otherwise use the common sign and the smaller of half the lesser absolute change and 0.12 h.
+
+- The two faces start with depths h − d and h + d, so their mean is h. Use the original cell velocity. Apply the usual hydrostatic bed cut at each face.
+- If the signed offset pointing toward a particular neighbor is δ, add g δ (2h + δ)/2 to the outward pressure term. This restores the local pressure difference that was zero on a piecewise constant cell. A stationary lake has zero offsets.
+- For the maximum original signal speed S, the reconstructed speed is at most √1.12 S. Ignoring incoming flow, the sum of outward mass fluxes before multiplying by the step ratio is at most 2 h S (√1.12 + 0.12). The velocity contributions from opposite faces cancel except for the two offsets. Bed cuts can only reduce outgoing contributions. With the existing 0.42 step factor, the bound is below 0.99 h per substep. As before, the separate drain term cannot remove more water than remains.
+- This method uses a minmod slope and hydrostatic pressure correction, following the general approach of [Audusse and Bristeau](https://doi.org/10.1016/j.jcp.2004.12.016). Velocity is constant inside each cell and time integration remains first order. The CPU caches two offsets per cell. A separate GPU shader permutation reads four additional axial neighbors with no extra dispatch or persistent buffer.
+
+### Check wave retention
+
+Run `./Tools/test.ps1` and `./Tools/lab.ps1 Test`. The [portable test](../Tests/water.cpp) excites a 6 m standing wave of amplitude 1 mm on a 96 × 72 grid with 25 cm cells, 1 m of water and zero drag. Sample at 30 points per period and project the height onto the initial cosine after four periods. The linear reference has period 6/√9.81 seconds. The velocity starts at zero.
+
+| CPU method | Amplitude retained | RMS height error divided by amplitude | Dry-bed dam break at 256 cells, mean depth error |
+| --- | ---: | ---: | ---: |
+| First order | 13.85% | 0.3095 | 9.80 mm |
+| Limited | 61.02% | 0.1258 | 7.75 mm |
+
+The dam-break test also requires improvement with each doubling from 32 to 256 cells. Other cases include a dry ledge in a rotating tank, an open pulse, a rough wet/dry front with diagonal velocities and [exact checkpoint replay](Checkpoints.md). A higher-resolution solution is still needed for narrow gaps or breaking fronts.
+
+[OpenWater.GPU.SurfaceReconstruction](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterTests.cpp) excites both axes. A second case drives a tide and waves across a sloping 65 × 48 bed 500 m above the local origin in an accelerating frame. It compares depth to the CPU reference and checks the open-edge ledger independently. Results below used Windows, UE 5.9.0 build 61469031 and desktop GPU.
+
+| Backend | Retained amplitude | Standing wave mean absolute difference from CPU | Shore relative depth L1 | Relative volume error |
+| --- | ---: | ---: | ---: | ---: |
+| D3D12 SM6 | 61.014% | 0.0000984 mm | 1.28 × 10⁻⁷ | 5.55 × 10⁻¹⁰ |
+| D3D11 SM5 | 61.015% | 0.000105 mm | 1.26 × 10⁻⁷ | 4.06 × 10⁻⁹ |
+| Vulkan SM6 | 61.015% | 0.0000604 mm | 1.26 × 10⁻⁷ | 7.26 × 10⁻⁹ |
+
+The original GPU code measured 13.85% and 0.328 mm against the new CPU reference. The test requires 55–100% retention and less than 0.01 mm difference. The displayed differences are measures of backend agreement. They do not describe physical accuracy.
+
 ## Total discharge across grid sizes
 
 Choose `SetWaterDischarge` for a pump with a known total rate. It takes a normalized center, a radius in metres and a signed rate in litres per second. Positive values add water, negative values request withdrawal and zero clears the cells touched by that disk. A later stroke replaces all rates in intersected cells, including rates from other sources. It cannot remove water that is absent. For an outlet controlled by water level, see [connected grids](#connected-grids).
@@ -43,7 +75,7 @@ The Win64 GPU test on UE 5.9.0 and desktop GPU starts at 7200.375 s. It allows j
 
 ## Backend tradeoffs
 
-[CPU reference](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterGrid.h) uses two arrays, first-order finite volumes and a global stability bound. First order is deliberately diffusive. Sharp fronts and the exact size of a narrow gap depend on resolution. The simulation uses single precision, with double precision totals. Avoid very large local elevations.
+[CPU reference](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterGrid.h) uses two cell arrays and a global stability bound, with an optional slope cache for [limited reconstruction](#limited-surface-reconstruction). First order is deliberately diffusive. Sharp fronts and the exact size of a narrow gap depend on resolution. The simulation uses single precision, with double precision totals. Avoid very large local elevations.
 
 [GPU shader](../Plugins/OpenWater/Shaders/OpenWater.usf) runs through [Unreal RDG](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterGPU.cpp). Each batch clears one array of 32-bit signal speeds. Preparation reduces the initial state into slot zero. Each substep reads its slot, updates the field into the other buffer and reduces the new speeds for the next substep. RDG orders the UAV accesses between dispatches. Speeds are nonnegative, so integer maximum on their float bits preserves their ordering. Where wave operations are available each hardware wave issues at most one global maximum. Otherwise each group of 128 uses shared memory, including inactive lanes at the barriers. Volume never uses float atomics. A resident batch with N positive substep slots now schedules one clear, one preparation and N steps, down from one preparation and N clears, reductions and steps. Two modes use this kernel.
 
