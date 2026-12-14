@@ -31,6 +31,7 @@ struct OPENWATER_API FOpenWaterFloatState
     int32 Wet=0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     double WaterSeconds=0;
+    /** Ticks of latency. An exact match to the current water and cell has zero latency. */
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
     int32 FramesOld=0;
     UPROPERTY(BlueprintReadOnly, Category="OpenWater")
@@ -84,6 +85,7 @@ private:
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> Pending;
     TArray<FVector2D> Requested,Completed;
     TArray<FVector4> Samples;
+    uint64 RequestedRevision=0,SampleRevision=0;
     double WaterSeconds=0;
     int32 PendingFrames=0,FramesOld=0;
 };

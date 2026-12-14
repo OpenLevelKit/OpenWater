@@ -395,6 +395,7 @@ bool FWaterResident::CollectMeter()
 
 void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Steps,FWaterOutput Output,FVector4f Impulse)
 {
+    if (!bInitialized || bDirty || Steps>0 || Impulse.Z>0) ++Revision;
     const uint32 N=uint32(Grid.cells.size());
     TArray<FPacket> Initial;
     TArray<FVector2f> Updates;

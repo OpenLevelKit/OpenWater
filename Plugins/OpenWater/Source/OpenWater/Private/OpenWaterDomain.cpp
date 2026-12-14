@@ -183,6 +183,13 @@ bool AOpenWaterDomain::SetResidentSurface(bool Enabled)
     return AdvanceResident(0);
 }
 
+int32 AOpenWaterDomain::ProbeCell(float U,float V) const
+{
+    const int32 X=FMath::Min(Grid.width-1,int32(U*Grid.width));
+    const int32 Y=FMath::Min(Grid.height-1,int32(V*Grid.height));
+    return Y*Grid.width+X;
+}
+
 TSharedPtr<FWaterProbeJob,ESPMode::ThreadSafe> AOpenWaterDomain::QueueWaterProbes(const TArray<FVector2D>& Points)
 {
     if (!Resident || Points.IsEmpty() || Points.Num()>MaxProbeCount) return {};
@@ -191,9 +198,7 @@ TSharedPtr<FWaterProbeJob,ESPMode::ThreadSafe> AOpenWaterDomain::QueueWaterProbe
     for (const FVector2D& Point : Points)
     {
         if (!(Point.X>=0 && Point.X<=1 && Point.Y>=0 && Point.Y<=1)) return {};
-        const int32 X=FMath::Min(Grid.width-1,int32(float(Point.X)*Grid.width));
-        const int32 Y=FMath::Min(Grid.height-1,int32(float(Point.Y)*Grid.height));
-        ProbeIndices.Add(Y*Grid.width+X);
+        ProbeIndices.Add(ProbeCell(float(Point.X),float(Point.Y)));
     }
     if (Resident->bDirty) Resident->Advance(Grid,0,0,GetWaterOutput());
     auto Job=MakeShared<FWaterProbeJob,ESPMode::ThreadSafe>();
@@ -530,9 +535,7 @@ void AOpenWaterDomain::RestoreFlowRates(const std::vector<float>& Rates)
 FVector4 AOpenWaterDomain::SampleWater(float U, float V) const
 {
     if (Grid.cells.empty() || !(U>=0 && U<=1 && V>=0 && V<=1)) return FVector4(0,0,0,0);
-    const int32 X = FMath::Min(Grid.width-1,int32(U*Grid.width));
-    const int32 Y = FMath::Min(Grid.height-1,int32(V*Grid.height));
-    const auto C = Grid.cells[Y*Grid.width+X];
+    const auto C = Grid.cells[ProbeCell(U,V)];
     const float Inv = C.h > OpenWater::Dry ? 1.f/C.h : 0.f;
     return FVector4(C.h,C.qx*Inv,C.qy*Inv,C.bed);
 }

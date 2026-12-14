@@ -28,6 +28,7 @@ void UOpenWaterBuoyancyComponent::InvalidateSamples()
     Requested.Reset();
     Completed.Reset();
     Samples.Reset();
+    RequestedRevision=SampleRevision=0;
     PendingFrames=FramesOld=0;
     for (auto& Entry:Bodies) Entry.State={};
 }
@@ -111,19 +112,25 @@ void UOpenWaterBuoyancyComponent::TickComponent(float DeltaTime,ELevelTick TickT
         Samples=MoveTemp(Pending->Result);
         Swap(Completed,Requested);
         WaterSeconds=Pending->Seconds;
+        SampleRevision=RequestedRevision;
         FramesOld=PendingFrames;
         Pending.Reset();
     }
     const bool Queue=GPU && !Pending;
     if (Queue) Requested.Reset();
     const double Now=GPU ? Domain->Resident->Scheduled : Grid.time;
-    // Ignore stale samples, including a large solver backlog.
-    const bool Fresh=!GPU || (FramesOld<=8 && Now-WaterSeconds<=.25);
+    // A paused field may be unchanged for thousands of frames. Solver time
+    // alone cannot identify it because a zero-duration edit can change cells.
+    const bool Unchanged=GPU && !Domain->Resident->bDirty && SampleRevision==Domain->Resident->Revision;
+    // Start aging only after motion resumes. This keeps the last exact
+    // reading available until the first moving sample comes back.
+    if (Unchanged) FramesOld=0;
+    const bool Behind=GPU && Now-WaterSeconds>.25;
     const FVector2D Span(Grid.width*Grid.dx,Grid.height*Grid.dx);
     const FTransform& Water=Domain->GetActorTransform();
     const double Gravity=FMath::Max(0.,-.01*GetWorld()->GetGravityZ());
     int32 Slot=0;
-    bool AnyInside=false;
+    bool NeedsRead=false;
     for (auto& Entry:Bodies)
     {
         auto& State=Entry.State;
@@ -140,9 +147,16 @@ void UOpenWaterBuoyancyComponent::TickComponent(float DeltaTime,ELevelTick TickT
             const bool Inside=UV.X>=0 && UV.X<=1 && UV.Y>=0 && UV.Y<=1;
             if (Queue) Requested.Add(Inside ? UV : FVector2D(-1,-1));
             if (!Inside || !State.bSimulating) continue;
-            AnyInside=true;
-            if (!Fresh || (GPU && (!Samples.IsValidIndex(I) || Completed[I].X<0 ||
-                ((Completed[I]-UV)*Span).Size()>FMath::Max(Sphere.RadiusMetres,2*Grid.dx)))) continue;
+            if (GPU)
+            {
+                const bool Valid=Samples.IsValidIndex(I) && Completed[I].X>=0;
+                const bool Exact=Unchanged && Valid &&
+                    Domain->ProbeCell(float(UV.X),float(UV.Y))==
+                    Domain->ProbeCell(float(Completed[I].X),float(Completed[I].Y));
+                NeedsRead|=!Exact;
+                if (!Valid || Behind || (!Exact && (Unchanged || FramesOld>8 ||
+                    ((Completed[I]-UV)*Span).Size()>FMath::Max(Sphere.RadiusMetres,2*Grid.dx)))) continue;
+            }
             const FVector4 Sample=GPU ? Samples[I] : Domain->SampleWater(float(UV.X),float(UV.Y));
             if (Sample.ContainsNaN()) continue;
             ++State.Sampled;
@@ -160,13 +174,14 @@ void UOpenWaterBuoyancyComponent::TickComponent(float DeltaTime,ELevelTick TickT
             State.ForceNewtons+=Force;
         }
     }
-    if (Queue && AnyInside)
+    if (Queue && NeedsRead)
     {
         // Preserve the offset of every support in this batch, including
         // those outside the grid. Their values are discarded above.
         TArray<FVector2D> Points=Requested;
         for (auto& P:Points) if (P.X<0) P=FVector2D::ZeroVector;
         Pending=Domain->QueueWaterProbes(Points);
+        RequestedRevision=Domain->Resident->Revision;
         PendingFrames=0;
     }
 }

@@ -255,6 +255,7 @@ private:
     OpenWater::Grid Grid;
     TSharedPtr<struct FWaterGPUJob,ESPMode::ThreadSafe> Pending;
     friend class UOpenWaterBuoyancyComponent;
+    int32 ProbeCell(float U,float V) const;
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> QueueWaterProbes(const TArray<FVector2D>& Points);
     int32 ProbeSerial = 0;
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> Probe;
