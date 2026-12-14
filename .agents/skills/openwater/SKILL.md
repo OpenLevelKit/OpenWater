@@ -63,6 +63,8 @@ For [hardware ray tracing](../../../Docs/RayTracing.md) on D3D12, run `python To
 
 For [CPU water](../../../Docs/Portable.md), run `./Tools/creek.ps1 Play -Portable` or `-MobilePreview`. Try `-Scene Falls`, `-Scene Shore`, `-Scene Inlet` or `-Scene Survey`. Run `./Tools/creek.ps1 Delivery -MobilePreview -SkipBuild` to verify the waterfall supply and compare the six captures. For the launch, use separate captures with `-NoLoad` and with `-MobilePreview -NoShallows` to isolate the pressure wake and the light on the bed. Run `python Tools/validate.py --suite mobile` and inspect `build/Shore/MobilePreview/coast.json`. Each run verifies the expected backend and water ledger. Use `ControlWater` with action `portable` for a paused CPU scene. Inspect `portableActive`, `stats.bGPUActive` and `stats.bResident`. The switch from resident mode reads back the state once. Describe ES3.1 captures as Windows previews. Report physical device performance only from tests on that device.
 
+For mobile refraction, [compare the three paths](../../../Docs/Portable.md#mobile-water-paths). Use `-MobilePath Deferred` for full Single Layer Water, `DeferredFallback` for the control and `Forward` for mobile forward. Run `python Tools/check_mobile_water.py` after the three captures. Inspect `build/Shore/MobilePreview/water.json` for the edge strength, reflection and ledger. Confirm the effective shader path in `WaterLab: Mobile` before comparing captures.
+
 ## Changing the solver
 
 For a machine-readable plan run `python Tools/validate.py --plan --suite all`. On Windows choose the relevant [suites](../../../Docs/Automation.md#regression-suites) and check the exit code and per-job logs in the printed report directory. Run one suite command at a time.

@@ -16,6 +16,7 @@ from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
 from gallery import DOCS, check_clip, previews, scenes
+from check_mobile_water import inspect_water, straight_edge
 from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
@@ -169,6 +170,9 @@ class ValidationTests(unittest.TestCase):
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
         self.assertIn(",".join(map(str,LANDING_FRAMES)),commands["mobile-falls-frames"][-1])
         self.assertIn("--reel",commands["mobile-falls-contact"])
+        for path in ("Forward","DeferredFallback","Deferred"):
+            self.assertEqual(commands["mobile-water-"+path.lower()][-2:],["-MobilePath",path])
+        self.assertIn("Tools/check_mobile_water.py",commands["mobile-water-check"])
         self.assertEqual(commands["mobile-film-control"],commands["mobile-film"]+["-Solver","FirstOrder"])
         self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["falls-frames"][-1])
         self.assertIn("--foam-motion",commands["falls-foam"])
@@ -610,6 +614,27 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 wet_pair(first,bad,80)
         with self.assertRaises(ValueError):
             wet_pair(runup,first,80)
+
+    def test_submerged_rock_edge(self):
+        def cliff(wobble=0):
+            return bytes(84 if x<160+round(y*18/64)+round(wobble*math.sin(.6*y)) else 136
+                         for y in range(64) for x in range(350))
+        rock = cliff()
+        self.assertEqual(straight_edge(rock,350),52)
+        self.assertEqual(straight_edge(rock[::-1],350),52)
+        # No cross-row derivative even at the end of a row.
+        self.assertEqual(straight_edge(bytes(x//2 for x in range(350))*64,350),1)
+        with self.assertRaises(ValueError):
+            straight_edge(rock[:-1],350)
+        simple = dict(rock=rock,sand=bytes([160]*40),island=bytes([50]*80),mirror=bytes([100]*360*28))
+        full = dict(simple,rock=cliff(28),mirror=bytes(105+x//5 for x in range(360))*28)
+        self.assertEqual(inspect_water(simple,full)["full_edge"],0)
+        with self.assertRaisesRegex(ValueError,"straight"):
+            inspect_water(simple,dict(full,rock=rock))
+        with self.assertRaisesRegex(ValueError,"localized"):
+            inspect_water(simple,dict(full,sand=bytes(40)))
+        with self.assertRaisesRegex(ValueError,"reflection"):
+            inspect_water(simple,dict(full,mirror=simple["mirror"]))
 
     def test_portable_coast(self):
         def frame():

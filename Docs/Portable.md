@@ -36,6 +36,8 @@ foreach ($path in 'Forward','DeferredFallback','Deferred') {
 
 On UE 5.9, the full pass needs [mobile deferred shading](https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine) with multiple passes on a non-OpenGL platform. With `r.Mobile.ShadingPath=1` and `r.Mobile.AllowFramebufferFetch=0`, the last two runs differ by `r.Water.SingleLayer.MobileFallback` (1 or 0). The full pass can refract scene color behind the water and show screen-space reflections. Extra color and depth copies cost bandwidth. Measure on the target device before switching a shipping project. These commands exercise D3D11 on Windows.
 
+Run `python Tools/check_mobile_water.py` after all three captures or include them in `python Tools/validate.py --suite mobile`. The check writes [the measurements](../Tools/check_mobile_water.py) to `build/Shore/MobilePreview/water.json`. Near the center rock it looks for a two-pixel luminance step that persists in one direction over at least 52 of 64 rows. It tries 33 slopes in a 350 × 96 crop. Separate checks require water contrast, a visible reflection below the distant island, unchanged dry sand and rock, and identical water accounting. Blurring the shot or moving the camera should fail.
+
 ## Fern Falls
 
 Run `./Tools/creek.ps1 Play -Scene Falls -MobilePreview -SkipBuild` to watch the 3.42 m drop hit a 96 × 72 pool. For a controlled release, use `./Tools/creek.ps1 Delivery -MobilePreview -SkipBuild`. [The delivery check](Falls.md) follows a known supply through the air into the pool and compares six frames against the empty lip. Use `-Portable` for D3D12 desktop lighting.
