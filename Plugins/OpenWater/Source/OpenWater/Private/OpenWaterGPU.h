@@ -37,6 +37,8 @@ struct FWaterOutput
     class FTextureRenderTargetResource* Caustics=nullptr;
     FVector3f SunTravel=FVector3f(0,0,-1);
     float WindHeight=0;
+    // Time represented by the visible update after one or more solver slices.
+    float SurfaceSeconds=-1;
 
     class FTextureRenderTargetResource* BreakField=nullptr;
 

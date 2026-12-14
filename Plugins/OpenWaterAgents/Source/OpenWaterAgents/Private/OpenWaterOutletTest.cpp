@@ -40,9 +40,16 @@ bool FWaterOutletTest::RunTest(const FString&)
     TestFalse(TEXT("No self loop"),A->DrainWaterTo(A,Mid,End,Dt,0));
     TestFalse(TEXT("Invalid receiver"),A->DrainWaterTo(nullptr,Mid,End,Dt,0));
     TestFalse(TEXT("Bad opening"),A->DrainWaterTo(B,Mid,End,Dt,0,2));
+    auto Slices=[&](int32 Count,float Coefficient=.61f)
+    {
+        return A->DrainWaterTo(B,Mid,{0,1},3*Dt,-1,.06f,Coefficient,Count);
+    };
+    TestFalse(TEXT("No implicit solver on CPU"),Slices(3));
     TestTrue(TEXT("GPU inlet"),A->SetResidentSurface(true));
     TestFalse(TEXT("No implicit CPU handoff"),Transfer());
     if (!TestTrue(TEXT("GPU receiver"),B->SetResidentSurface(true))) return false;
+    TestFalse(TEXT("Bad slice count"),Slices(17) || Slices(-1));
+    TestFalse(TEXT("Valve requires a solver or a positive opening"),Slices(0,0));
     for (int I=0;I<60;++I) if (!Transfer()) return false;
     TestTrue(TEXT("Both mirrors stale"),A->GetWaterStats().bSamplesStale && B->GetWaterStats().bSamplesStale);
     if (!TestTrue(TEXT("First paired read"),Sync())) return false;
@@ -103,7 +110,7 @@ bool FWaterOutletTest::RunTest(const FString&)
     auto Source=A->GetGrid(),Target=B->GetGrid();
     for (int I=0;I<90;++I)
     {
-        if (!A->DrainWaterTo(B,Mid,{0,1},Dt,-1,.06f) || !A->AdvanceResident(Dt) || !B->AdvanceResident(Dt)) return false;
+        if (I%3==0 && !Slices(3)) return false;
         if (!OpenWater::DrainInto(Source,Target,{.5f,.5f,0,1,-1,.06f},Dt)) return false;
         Source.Advance((I+1)*double(Dt)-Source.time);
         Target.Advance((I+1)*double(Dt)-Target.time);
@@ -119,6 +126,10 @@ bool FWaterOutletTest::RunTest(const FString&)
         Drawn*1000,Fine.AddedLitres*1000,Lower.Volume()*1000,Error,Balance*1000));
     TestTrue(TEXT("Drain wets lower floor"),Lower.Volume()>.003 && Error<.001 &&
         FMath::Abs(Balance)<Source.initial*1.e-5 && Near(A->GetWaterStats().RemovedLitres,B->GetWaterStats().AddedLitres));
+    const double Check=Lower.Volume(),Start=Lower.time;
+    if (!TestTrue(TEXT("Shut valve steps both clocks"),Slices(3,0) && Sync())) return false;
+    TestTrue(TEXT("Stationary ledger"),Near(B->GetGrid().Volume(),Check,1.e-7) &&
+        Near(B->GetGrid().time,Start+3*Dt,1.e-6) && Near(A->GetGrid().time,B->GetGrid().time,1.e-6));
     if (!A->SetPortableSurface(true) || !B->SetPortableSurface(true)) return false;
     const double Before=B->GetWaterStats().AddedLitres;
     TestTrue(TEXT("CPU handoff keeps connection"),A->DrainWaterTo(B,Mid,{0,1},Dt,-1,.06f) &&

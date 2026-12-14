@@ -53,14 +53,15 @@ struct Batch
     Mouth from,to;
     float sill=0, ratio=1;
 
-    bool Prepare(const Grid& a,const Grid& b,Outlet p,float seconds)
+    bool Prepare(const Grid& a,const Grid& b,Outlet p,float seconds,bool allowClosed=false)
     {
         if (&a==&b || a.cells.empty() || b.cells.empty() ||
             !(p.u>=0 && p.u<=1 && p.v>=0 && p.v<=1 &&
               p.exitU>=0 && p.exitU<=1 && p.exitV>=0 && p.exitV<=1 &&
               std::abs(p.sill)<=10000 && p.diameter>0 &&
               p.diameter<=Mouth::Span*std::min(a.dx,b.dx) &&
-              p.coefficient>0 && p.coefficient<=1 && seconds>0 && seconds<=1)) return false;
+              (p.coefficient>0 || (allowClosed && p.coefficient==0)) &&
+              p.coefficient<=1 && seconds>0 && seconds<=1)) return false;
         from.Set(a,p.u,p.v,p.diameter);
         to.Set(b,p.exitU,p.exitV,p.diameter);
         sill=p.sill;

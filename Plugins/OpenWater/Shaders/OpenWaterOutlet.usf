@@ -78,7 +78,9 @@ void OutletCS(uint lane:SV_GroupIndex,uint3 id:SV_GroupThreadID)
             c.State.yz*=next>1.e-6 ? next/h : 0;
             c.Aux.w+=take;
             SourceCells[i]=c;
+#if OUTLET_PUBLISH
             SourceField[a]=float4(next,Velocity(c.State),c.State.w);
+#endif
         }
     }
     float incoming=Total(lane,take)*AreaRatio;
@@ -92,7 +94,9 @@ void OutletCS(uint lane:SV_GroupIndex,uint3 id:SV_GroupThreadID)
         WaterCell c=TargetCells[j];
         given=Deposit(c.State.x,incoming*w);
         TargetCells[j]=c;
+#if OUTLET_PUBLISH
         TargetField[b]=float4(c.State.x,Velocity(c.State),c.State.w);
+#endif
     }
 
     float placed=Total(lane,given);
@@ -105,6 +109,8 @@ void OutletCS(uint lane:SV_GroupIndex,uint3 id:SV_GroupThreadID)
         // Account for each new arrival once, including any part we must hold.
         c.Aux.y+=incoming;
         TargetCells[j]=c;
+#if OUTLET_PUBLISH
         TargetField[b]=float4(c.State.x,Velocity(c.State),c.State.w);
+#endif
     }
 }

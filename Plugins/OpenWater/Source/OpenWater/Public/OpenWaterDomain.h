@@ -352,12 +352,14 @@ public:
     /** Set a disk source in normalized XY. Negative metres per second drain the disk. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool SetFlow(float U, float V, float Radius, float MetresPerSecond);
-    /** Apply a one-way gravity outlet for this interval without advancing either domain's clock.
+    /** Apply a one-way outlet for one interval. By default neither clock advances.
      *  The sill uses local Z in the sending domain. Both domains must be CPU or both resident.
+     *  For resident pairs only, 1..16 AdvanceSlices interleave transfer and solver steps on both
+     *  domains. Drive paused actors to avoid double stepping. Zero coefficient then closes the valve.
      *  True means accepted, including a dry opening. Compare both ledgers after synchronization. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Outlet")
     bool DrainWaterTo(AOpenWaterDomain* Receiver,FVector2D InletUV,FVector2D ExitUV,float Seconds,
-        float SillMetres,float DiameterMetres=.04f,float DischargeCoefficient=.61f);
+        float SillMetres,float DiameterMetres=.04f,float DischargeCoefficient=.61f,int32 AdvanceSlices=0);
     /** Depth, X velocity, Y velocity and bed height in SI units. */
     UFUNCTION(BlueprintPure, Category="OpenWater")
     FVector4 SampleWater(float U, float V) const;
@@ -425,6 +427,8 @@ private:
     void UpdateViewTransform();
     void ReleaseView();
     FWaterOutput GetWaterOutput();
+    bool CanAdvanceResident() const;
+    void AdvanceResidentSlice(float Seconds,float SurfaceSeconds);
     void BindCaustics();
     class UTextureRenderTarget2D* MakeWaterTarget(EPixelFormat Format,int32 Scale=1);
     UTextureRenderTarget2D* MakeWaterTarget(EPixelFormat Format,FIntPoint Size);

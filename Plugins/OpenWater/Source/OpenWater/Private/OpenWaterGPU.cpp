@@ -571,7 +571,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                     S->HistorySampler=TStaticSamplerState<SF_Bilinear,AM_Clamp,AM_Clamp,AM_Clamp>::GetRHI();
                     S->HistoryOutput=Graph.CreateUAV(Detail);
                     S->Pitch=Pitch;
-                    S->FrameSeconds=Batch.FrameSeconds;
+                    S->FrameSeconds=Output.SurfaceSeconds<0 ? Batch.FrameSeconds : Output.SurfaceSeconds;
                     Batch.BindSources(*S);
                     S->Count=N;
                     S->Width=Width;

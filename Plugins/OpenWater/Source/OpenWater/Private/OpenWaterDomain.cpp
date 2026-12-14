@@ -340,9 +340,20 @@ bool AOpenWaterDomain::LeaveResident(bool bRefresh)
     return true;
 }
 
+bool AOpenWaterDomain::CanAdvanceResident() const
+{
+    return !Grid.cells.empty() && bUseGPU && bResidentSurface && CanUseGPU(true);
+}
+
 bool AOpenWaterDomain::AdvanceResident(float Seconds)
 {
-    if (!(Seconds>=0 && Seconds<=1) || Grid.cells.empty() || !bUseGPU || !bResidentSurface || !CanUseGPU(true)) return false;
+    if (!(Seconds>=0 && Seconds<=1) || !CanAdvanceResident()) return false;
+    AdvanceResidentSlice(Seconds,Seconds);
+    return true;
+}
+
+void AOpenWaterDomain::AdvanceResidentSlice(float Seconds,float SurfaceSeconds)
+{
     if (!Resident)
     {
         CancelWaterTraces();
@@ -397,9 +408,15 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
     if (Grid.pour.Pending(Latest.Seconds)) Signal=FMath::Max(Signal,Grid.pour.signal);
     const int32 Steps=Seconds>0 ? FMath::Clamp(FMath::CeilToInt(Seconds*Signal/(0.42f*Grid.dx))+1,1,
         FMath::Clamp(MaxResidentSteps,1,64)) : 0;
-    Resident->Advance(Grid,Seconds,Steps,GetWaterOutput());
+    // Intermediate paired slices need only the persistent simulation
+    // buffers. Publish foam history, lighting and draw data once at the end.
+    const bool Publish=SurfaceSeconds>0 || Seconds==0;
+    auto Output=Publish ? GetWaterOutput() : FWaterOutput{};
+    Output.SurfaceSeconds=SurfaceSeconds;
+    Resident->Advance(Grid,Seconds,Steps,Output);
     Latest.bSamplesStale|=Seconds>0;
     Latest.SubstepSlots=Steps;
+    if (!Publish) return;
     WaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     if (SideMID) SideMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     if (UnderwaterMID) UnderwaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
@@ -407,7 +424,6 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         if (Binding.Layer) Binding.Layer->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     UpdatePourMesh(Resident->Scheduled);
     UpdateWakeSpray();
-    return true;
 }
 
 void AOpenWaterDomain::Configure(EOpenWaterPreset Scenario, int32 Width)
