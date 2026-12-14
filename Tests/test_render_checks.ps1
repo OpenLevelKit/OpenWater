@@ -63,6 +63,7 @@ WaterLab: Solver FirstOrder
 WaterLab: View Creek 1920 x 1080,
 WaterLab: Creek supply=1.750000020 demand=1.749999998
 WaterLab: Nanite wet instances 0/369, resident=0
+WaterLab: r.Water.SingleLayer=1
 WaterLab: Nanite pines 0/92
 WaterLab: Grid 64 x 48, cell 0.375000 m
 WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 error=-0.025
@@ -141,6 +142,7 @@ WaterLab: r.Shadow.Virtual.NonNanite.UseHZB=0
 WaterLab: r.DynamicGlobalIlluminationMethod=1
 WaterLab: r.Nanite=1
 WaterLab: r.Lumen.DiffuseIndirect.Allow=1
+WaterLab: r.Water.SingleLayer=1
 WaterLab: r.Water.SingleLayer.Reflection=1
 WaterLab: r.Water.SingleLayer.Reflection.Denoising=1
 WaterLab: r.Water.SingleLayer.ShadersSupportVSMFiltering=1
@@ -183,17 +185,22 @@ WaterLab: Outlet seconds=16.0000008 travel=1.0000 balance=0.00000000 stale=0
     foreach ($Value in 'Paired basins','sides=1','Outlet seconds=','stale=0') {
         Test-OutletLog ($Pair.Replace($Value,'missing')) $false
     }
-    function Test-InputScaleLog([int]$InputScale,[int]$Dynamic,[bool]$Expected) {
+    function Test-InputScaleLog([int]$InputScale,[int]$Dynamic,[bool]$Expected,[switch]$HideSurface,[string]$Visible='1') {
         $ScaleLog="$Software`nWaterLab: r.ScreenPercentage=$InputScale`nWaterLab: r.DynamicRes.OperationMode=$Dynamic`n"
+        $ScaleLog=$ScaleLog.Replace('r.Water.SingleLayer=1',"r.Water.SingleLayer=$Visible")
         Set-Content -LiteralPath $LogFile.FullName -Value $ScaleLog -Encoding utf8
         $Passed=$true
-        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -InputPercent 50 }
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -InputPercent 50 -HideSurface:$HideSurface }
         catch { $Passed=$false }
         if ($Passed -ne $Expected) { throw "Incorrect input scale result for $InputScale, dynamic mode $Dynamic" }
     }
     Test-InputScaleLog 50 0 $true
     Test-InputScaleLog 100 0 $false
     Test-InputScaleLog 50 2 $false
+    Test-InputScaleLog 50 0 $true -HideSurface -Visible 0
+    Test-InputScaleLog 50 0 $false -HideSurface
+    Test-InputScaleLog 50 0 $false -Visible 0
+    Test-InputScaleLog 50 0 $false -Visible ''
     $Mesh=@"
 WaterLab: Displaced ray mesh created in 236 ms
 WaterLab: Displaced offshore mesh created in 190 ms

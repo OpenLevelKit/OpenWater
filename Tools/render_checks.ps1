@@ -98,6 +98,7 @@ function Assert-WaterLabRender {
         [switch]$Far,
         [switch]$NoView,
         [switch]$NoBed,
+        [switch]$HideSurface,
         [int]$TsrHistory,
         [int]$InputPercent,
         [switch]$Buoy,
@@ -143,6 +144,12 @@ function Assert-WaterLabRender {
         "View $Scene $Width x $Height,", "Nanite wet instances $Expected/$Instances, resident=$([int](!$Portable))",
         "Nanite pines $ExpectedPines/$Pines"
     )
+    if (!$MobilePreview -and !$PathSamples) {
+        $Visible=[int](!$HideSurface)
+        if ($Trace -notmatch "WaterLab: r\.Water\.SingleLayer=$Visible(\.0+)?(\s|$)") {
+            throw "Expected r.Water.SingleLayer=$Visible in $Log"
+        }
+    }
     if ($MobilePreview) {
         $Deferred=[int]($MobilePath -ne 'Forward')
         $Fallback=[int]($MobilePath -ne 'Deferred')

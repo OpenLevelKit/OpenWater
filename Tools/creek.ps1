@@ -9,6 +9,7 @@ param(
     [ValidateRange(-75,120)][int]$EyeCM=0,
     [switch]$NoView,
     [switch]$NoBed,
+    [switch]$HideSurface,
     [switch]$NoLoad,
     [switch]$NoSpray,
     [switch]$Buoy,
@@ -97,6 +98,10 @@ try {
     }
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
+    }
+    if ($HideSurface -and ($MobilePreview -or $PathSamples -or
+        ($Action -notin 'Capture','Play' -and !($Action -eq 'Reel' -and $SampleFrames.Count)))) {
+        throw 'Use HideSurface with desktop real-time Capture, Play or Reel -SampleFrames.'
     }
     if ($Packaged) {
         if ($Action -ne 'Reel' -or !$SampleFrames.Count -or $Vulkan -or $MobilePreview -or $RayTracing) {
@@ -222,7 +227,10 @@ try {
     if ($HideBreakers) { $Options+='-WaterHideBreakers' }
     if ($LayerMode) { $Options+="-WaterTransmission=$LayerMode" }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
-    if ($InputPercent) { $Options+="-ExecCmds=r.ScreenPercentage $InputPercent,r.DynamicRes.OperationMode 0" }
+    $Commands=@()
+    if ($InputPercent) { $Commands+="r.ScreenPercentage $InputPercent",'r.DynamicRes.OperationMode 0' }
+    if ($HideSurface) { $Commands+='r.Water.SingleLayer 0' }
+    if ($Commands.Count) { $Options+="-ExecCmds=$($Commands -join ',')" }
     if ($Action -eq 'Play') {
         & "$Bin\UnrealEditor.exe" @Options
         return
@@ -260,6 +268,7 @@ try {
         if ($NoView) { $OutputDir+='/NoView' }
         if ($NoBed) { $OutputDir+='/NoBed' }
     }
+    if ($HideSurface) { $OutputDir+='/NoSurface' }
     if ($Sunset) { $OutputDir+='/Sunset' }
     if ($Waves -ne $DefaultWaves) { $OutputDir+="/$Waves" }
     if ($Action -eq 'Precision') { $OutputDir+='/Precision' }
@@ -302,6 +311,7 @@ try {
     if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView; $Settings.NoBed=$NoBed }
     if ($TsrHistory) { $Settings.TsrHistory=$TsrHistory }
     if ($InputPercent) { $Settings.InputPercent=$InputPercent }
+    if ($HideSurface) { $Settings.HideSurface=$true }
     if ($Buoy) { $Settings.Buoy=$true }
     if ($Outlet) { $Settings.Outlet=$true; $Settings.ValveClosed=$ValveClosed }
     elseif ($Tank) { $Settings.Tank=$true; $Settings.NoSlosh=$NoSlosh }
