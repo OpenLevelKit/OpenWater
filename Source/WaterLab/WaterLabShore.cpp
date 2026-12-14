@@ -4,6 +4,7 @@
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
+#include <initializer_list>
 
 namespace
 {
@@ -14,9 +15,10 @@ struct FReef
     float FaceScale=1,Turn=0;
 };
 constexpr FReef WestLedge={-286,-145,108,195,.70f,-55};
+constexpr FReef EastLedge={-148,-116,68,158,.72f,-27};
 constexpr FReef Reef[]={
     {128,228,90,162},{186,146,46,77},{249,261,42,74},{65,305,61,94},
-    WestLedge,{-148,-116,68,158},{-235,-252,42,112},
+    WestLedge,EastLedge,{-235,-252,42,112},
     {415,-455,55,66},{508,-515,26,35},{405,483,85,133},
     {371,584,75,131},{-395,573,83,177}
 };
@@ -100,15 +102,23 @@ void FWaterLabScene::BuildShore(const FBox2D& Channel)
         Place(FernMesh,Fern,FVector(X,Y,Rand(62,124)),FRotator(Rand(-22,25),Rand(0,360),Rand(-30,30)),
             FVector(Rand(1.35f,3.4f)));
     }
-    // A sloping apron of broken rock below the western outcrop.
-    Random.Initialize(6507);
-    for (const FVector4 Block:{
-        FVector4(-22,49,63,85),FVector4(32,60,41,65),FVector4(51,63,36,42),
-        FVector4(46,94,23,35),FVector4(-71,65,44,65),FVector4(-46,82,29,33)})
+    // Broken rock below each ledge. X/Y offsets, radius and height in cm.
+    // Separate seeds keep the rest of the beach stable as ledges change.
+    auto Talus=[&](const FReef& Ledge,int32 Seed,std::initializer_list<FVector4> Blocks)
     {
-        const double X=WestLedge.X+Block.X,Y=WestLedge.Y+Block.Y;
-        Stone(FVector(X,Y,Beach(X,Y)),Block.Z,Block.W);
-    }
+        Random.Initialize(Seed);
+        for (const FVector4 Block : Blocks)
+        {
+            const double X=Ledge.X+Block.X,Y=Ledge.Y+Block.Y;
+            Stone(FVector(X,Y,Beach(X,Y)),Block.Z,Block.W);
+        }
+    };
+    Talus(WestLedge,6507,{
+        FVector4(-22,49,63,85),FVector4(32,60,41,65),FVector4(51,63,36,42),
+        FVector4(46,94,23,35),FVector4(-71,65,44,65),FVector4(-46,82,29,33)});
+    Talus(EastLedge,2257,{
+        FVector4(38,68,41,50),FVector4(72,28,58,83),FVector4(83,81,23,28),
+        FVector4(12,71,21,27),FVector4(91,46,31,29)});
 
     const int32 W=GridWidth(384),H=W*3/4;
     const float Dx=24.f/W;
