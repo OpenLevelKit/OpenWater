@@ -38,11 +38,11 @@ foreach ($path in 'Forward','DeferredFallback','Deferred') {
 
 On UE 5.9, the full pass needs [mobile deferred shading](https://dev.epicgames.com/documentation/unreal-engine/mobile-feature-levels-and-rendering-modes-in-unreal-engine) with multiple passes on a non-OpenGL platform. With `r.Mobile.ShadingPath=1` and `r.Mobile.AllowFramebufferFetch=0`, the last two runs differ by `r.Water.SingleLayer.MobileFallback` (1 or 0). The full pass can refract scene color behind the water and show screen-space reflections. Extra color and depth copies cost bandwidth. Measure on the target device before switching a shipping project. These commands exercise D3D11 on Windows.
 
-On either simplified path, add `-MobileDistortion` to bend the image behind the ripples. In a game, call `SetMobileDistortion(true)` on the domain or turn on **Mobile Distortion**. The option starts off. Check `IsMobileDistortionActive()` for the actual draw. It needs mobile HDR, refraction quality above zero, distortion enabled and the normal post-translucency pass order. It skips desktop and full mobile water. The option adds a translucent mesh section for the simulation grid and a distortion pass. It uses the same clock, currents and wave bands as portable water. It can also bend visible reflections and overlapping translucency. It cannot generate new reflections.
+On either simplified path, add `-MobileDistortion` to bend the image behind the ripples. In a game, call `SetMobileDistortion(true)` on the domain or turn on **Mobile Distortion**. The option starts off. Check `IsMobileDistortionActive()` for the actual draw. It needs mobile HDR, refraction quality above zero, distortion enabled and the normal post-translucency pass order. It skips desktop and full mobile water. A second draw shares the surface vertices, indices, clock and wave bands. The distortion pass uses the change in refraction between a flat interface and a ripple. A soft limit keeps the nearest highlights from stretching across the screen. It can also bend visible reflections and overlapping translucency. It cannot generate new reflections.
 
 Run `python Tools/check_mobile_water.py` after all five captures or include them in `python Tools/validate.py --suite mobile`. The check writes [the measurements](../Tools/check_mobile_water.py) to `build/Shore/MobilePreview/water.json`. Near the center rock it looks for a two-pixel luminance step that persists in one direction over at least 52 of 64 rows. It tries 33 slopes in a 350 × 96 crop. Separate checks require water contrast, a visible reflection below the distant island, unchanged dry sand and rock, and identical water accounting. Blurring the shot or moving the camera should fail.
 
-[Watch four seconds at the rock](../Tools/compare.html) by choosing **Tidepool Cove · mobile**. At frame 211 the strongest straight step was 10 levels on forward and deferred fallback and 2 with the full pass. The two deferred runs differed by 4.17 levels on average at the submerged rock and 0.001 or less in the dry controls. Each reported 18 hidden parcels carrying 6.59 litres. Turning off `r.SSR.Quality` in a separate test removed the island reflection and left the submerged edge at 2. The distant screen-space reflection still has visible grain.
+[Watch four seconds at the rock](../Tools/compare.html) by choosing **Tidepool Cove · mobile**. At frame 211 the strongest straight step was 10 levels on forward and deferred fallback and 2 with the full pass. The full and simplified paths differed by 4.16 levels on average at the submerged rock and 0.002 in the dry controls. Switch **Compare with** to **Simplified with refraction** for the optional layer. The edge measured 2 on both simplified paths with that layer on. The dry areas changed by 0.008 levels. Each reported 18 hidden parcels carrying 6.59 litres. Turning off `r.SSR.Quality` in a separate test removed the island reflection and left the submerged edge at 2. The distant screen-space reflection still has visible grain.
 
 To follow the same rock through a wave, keep the camera fixed and record frames 151–270. The motion check compares the exposed face at 183–195 with the submerged face at 209–230. It also checks water contrast, motion between frames, capture settings and water accounting. The mobile suite includes these clips.
 
@@ -54,12 +54,12 @@ $view=@{Action='Capture'; Scene='Shore'; Camera=1; Frame=151; ClipFrames=120; Hi
 python Tools/check_mobile_water.py --motion
 ```
 
-In `build/Shore/MobilePreview/rock-motion.json` the dry edge remains sharp on all three paths. Values are two-pixel luminance steps on a 0–255 scale in the same Windows preview.
+The check writes `build/Shore/MobilePreview/rock-motion.json`. Run `python Tools/check_mobile_water.py --export` to check motion and replace the three mobile PNGs and the four-second movie in `Docs/`. The dry edge remains sharp on all three paths. Values are two-pixel luminance steps on a 0–255 scale in the same Windows preview.
 
 | Deferred water | Exposed median | Submerged mean | Submerged peak |
 | --- | ---: | ---: | ---: |
 | Simplified | 44 | 7.09 | 11 |
-| Simplified with distortion | 41 | 1.50 | 6 |
+| Simplified with distortion | 42 | 0.95 | 3 |
 | Full | 43 | 0.86 | 2 |
 
 WaterLab on Windows, UE 5.9.0 build 61469031, D3D11 ES3.1, desktop GPU, 1920 × 1080 native. The Shore camera above used the 96 × 72 CPU grid with limited reconstruction. Repeat with `Profile -Widths 96` in place of `Capture` and omit `-Frame 211`. We rotated the order across three launches per path, skipped the first 100 frames and measured 240 per launch. Cells show the median of run medians and the median of run p95s in milliseconds.
@@ -70,18 +70,11 @@ WaterLab on Windows, UE 5.9.0 build 61469031, D3D11 ES3.1, desktop GPU, 1920 × 
 | DeferredFallback | 0.519 / 0.630 | 1.140 / 2.774 | 2.250 / 2.927 |
 | Deferred | 0.522 / 0.653 | 1.289 / 2.835 | 2.434 / 3.095 |
 
-The distortion layer moves a static grid with one point sample per vertex. One RGBA32F texel holds the same normalized depth and two current bytes as the lit mesh, plus vertical displacement in centimetres. The reference height is local to the grid. A 96 × 72 frame sends 108 KiB. Turning the layer off releases the texture. The GPU needs vertex texture fetch and the RGBA32F texture format. The original procedural mesh still provides moving bounds. With distortion enabled the straight edge measured 2 on both simplified paths, with less than 0.02 levels of average change on dry land. A separate trial dropping two ripple bands and three wind waves measured 6, so both passes keep the full spectrum.
+### Cost of mobile refraction
 
-We repeated the test with distortion on, on the same machine and shot. The old code uploaded a second procedural mesh every frame. The numbers below include the CPU preparation and upload request for the extra pass, then the whole frame. Each cell gives median / p95 in milliseconds across three launches with the same warm-up and sample count.
+The optional layer uses the [same projection](../Tools/WaterProjection.hlsl) as desktop water with two changes. It omits the uniform shift through flat water because the image already contains reflections. It limits the change in ray slope near the eye. The lit mesh supplies interpolated depth and velocity directly. This eliminates a second 108 KiB texture upload per 96 × 72 frame and the vertex texture fetch. This layer changes the image only. It leaves the solver and the water ledger alone.
 
-| Path and upload | CPU distortion | GPU time, whole frame | Frame time |
-| --- | ---: | ---: | ---: |
-| Forward, second mesh | 0.121 / 0.207 | 1.680 / 3.448 | 2.942 / 3.731 |
-| Forward, texture | 0.024 / 0.048 | 1.375 / 3.538 | 2.776 / 3.822 |
-| DeferredFallback, second mesh | 0.133 / 0.220 | 1.740 / 3.577 | 3.042 / 3.766 |
-| DeferredFallback, texture | 0.020 / 0.038 | 1.192 / 2.779 | 2.402 / 3.139 |
-
-The CPU upload took less time on both paths. The p95 frame time on forward increased by 0.09 ms and timings varied between launches. Measure the full pass cost with the effect on and off on your device.
+We compared three ways to bend the image over the 22 submerged frames. The extra texture and pixel normal offset averaged 1.50 levels and peaked at 6. Reusing the mesh with the original formula averaged 1.68 and peaked at 7. The shared mesh and the ripple projection averaged 0.95 and peaked at 3.
 
 ### Keeping the near wave in front
 

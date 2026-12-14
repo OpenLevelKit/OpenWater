@@ -27,7 +27,7 @@ ALLOWED = [
     "Docs/*.md", "Docs/gallery.html", "Docs/breach.png",
     "Docs/waterline-original.png", "Docs/waterline-early.png", "Docs/waterline-revised.png",
     "Docs/waterline-pair.mp4", "Docs/foam-pair.mp4",
-    "Docs/mobile-fallback.png", "Docs/mobile-full.png", "Docs/mobile-pair.mp4",
+    "Docs/mobile-fallback.png", "Docs/mobile-full.png", "Docs/mobile-bend.png", "Docs/mobile-pair.mp4",
     "Docs/foam-original.png", "Docs/foam-early.png", "Docs/foam-revised.png",
     "Docs/tidepool-sunset.jpg", "Docs/tidepool-breakers.jpg", "Docs/portable-creek.jpg",
     "Tests/*.cpp", "Tests/*.py", "Tests/*.ps1",

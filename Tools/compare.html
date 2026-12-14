@@ -97,11 +97,11 @@ const data=raw.startsWith('__') ? {
     modes:{'../Docs/foam-original':'Original foam','../Docs/foam-early':'First fix, coarse foam'},
     description:'Look for straight cuts across the foam at frame 421. Choose the first fix to isolate the effect of the small bubbles.'
   },{
-    title:'Tidepool Cove · mobile', file:'../Docs/mobile-full',
-    clip:{file:'../Docs/mobile-pair.mp4',first:151,key:211,count:120},
-    label:'Full water', focus:'46% 67%',
-    modes:{'../Docs/mobile-fallback':'Simplified water'},
-    description:'At frame 211 follow the right edge of the submerged rock, then the island reflection. Both use mobile deferred shading on Windows.'
+    title:'Tidepool Cove · mobile', file:'../Docs/mobile-fallback',
+    clip:{file:'../Docs/mobile-pair.mp4',first:151,key:211,count:120,panels:3},
+    label:'Simplified water', focus:'46% 67%',
+    modes:{'../Docs/mobile-full':'Full water','../Docs/mobile-bend':'Simplified with refraction'},
+    description:'Watch the right edge of the submerged rock at frame 211. Switch comparisons at the same frame. Only full water reflects the island in this Windows mobile preview.'
   }]
 } : JSON.parse(raw);
 const views=data.views||[data];
@@ -139,7 +139,7 @@ function images(){
   el('reference').alt=el('a').textContent=labels[0];
   el('other').alt=el('b').textContent=labels[1];
 }
-// Both versions occupy one video frame, so scrubbing cannot desynchronize them.
+// All variants share a video frame, so scrubbing keeps them in sync.
 const video=el('video'), play=el('play'), timeline=el('timeline'), scrub=el('scrub');
 const pair=[el('left'),el('right')];
 let clip, active=false;
@@ -151,7 +151,7 @@ function still(){
   if(clip) current(clip.key);
 }
 function configureClip(){
-  clip=mode.selectedIndex===0 ? config.clip : null;
+  clip=mode.selectedIndex+1 < (config.clip?.panels ?? 2) ? config.clip : null;
   timeline.hidden=!clip;
   if(video.hasAttribute('src')){video.removeAttribute('src');video.load()}
   el('problem').hidden=true;
@@ -168,10 +168,10 @@ function current(index){
 }
 function drawPair(seconds){
   if(!active || video.seeking || video.readyState<2)return;
-  const w=video.videoWidth/2, h=video.videoHeight;
+  const w=video.videoWidth/(clip.panels ?? 2), h=video.videoHeight;
   for(const [i,target] of pair.entries()){
     if(target.width!==w || target.height!==h){target.width=w;target.height=h}
-    const x=(flipped ? 1-i : i)*w;
+    const x=(flipped ? 1-i : i)*(mode.selectedIndex+1)*w;
     target.getContext('2d',{alpha:false}).drawImage(video,x,0,w,h,0,0,w,h);
   }
   frame.classList.add('moving');
@@ -192,7 +192,7 @@ function unavailable(){
 video.onerror=()=>{if(clip && video.hasAttribute('src'))unavailable()};
 video.onloadedmetadata=()=>{
   if(!clip)return;
-  if(Math.round(video.duration*30)!==clip.count || video.videoWidth*9!==video.videoHeight*32)unavailable();
+  if(Math.round(video.duration*30)!==clip.count || video.videoWidth*9!==video.videoHeight*16*(clip.panels ?? 2))unavailable();
 };
 video.onseeked=()=>drawPair(video.currentTime);
 video.onplay=()=>{play.textContent='Pause'};
@@ -224,7 +224,11 @@ el('next').onclick=()=>seek(+scrub.value+1);
 el('still').onclick=still;
 
 selectScene();
-mode.addEventListener('change',()=>{images();configureClip()});
+mode.addEventListener('change',()=>{
+  images();
+  if(clip?.panels>2)drawPair(video.currentTime);
+  else configureClip();
+});
 el('swap').onclick=()=>{flipped=!flipped;images();drawPair(video.currentTime)};
 function split(){frame.style.setProperty('--split',range.value+'%')}
 range.oninput=split;

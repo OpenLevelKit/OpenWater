@@ -1,6 +1,9 @@
 """Measure a submerged rock edge and island reflection at Shore camera 1."""
 import argparse
 import json
+from pathlib import Path
+import subprocess
+from tempfile import TemporaryDirectory
 from statistics import mean, median, pstdev
 
 from check_breakers import meter
@@ -42,8 +45,12 @@ def check_motion(samples, refracted):
                 min_change=round(min(changes),2),max_change=round(max(changes),2))
 
 
+def clip_dir(folder):
+    return folder/"Breakers"/"Hidden"/"Camera1"/f"Frame{MOTION_START}"/f"Clip{MOTION_COUNT}"
+
+
 def motion(folder,fallback,distortion):
-    path = folder/"Breakers"/"Hidden"/"Camera1"/f"Frame{MOTION_START}"/f"Clip{MOTION_COUNT}"
+    path = clip_dir(folder)
     log = shot_log(path/"Base.log",1,fallback,distortion)
     ledger = list(telemetry(log,"Breakers",("draw","time","parcels","air","litres","error")))
     if len(ledger)!=1 or ledger[0]["draw"] or abs(ledger[0]["time"]-MOTION_START/30)>.001:
@@ -72,6 +79,36 @@ def moving_views(root):
             raise ValueError("Water ledger changed during mobile comparison")
         print(name,{k:v for k,v in report[name].items() if k!="frames"})
     (root/"rock-motion.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+
+
+def export_comparison(root):
+    """Use one video clock for the three paths in compare.html."""
+    sources = {"fallback":root, "full":root/"Deferred", "bend":root/"Distortion"}
+    crop = "crop=1088:612:604:110"
+    ffmpeg = ["ffmpeg","-hide_banner","-v","error","-xerror"]
+    with TemporaryDirectory(dir=ROOT) as tmp:
+        inputs, filters = [], []
+        for i,(name,folder) in enumerate(sources.items()):
+            path = clip_dir(folder)
+            for frame in range(MOTION_START,MOTION_START+MOTION_COUNT):
+                require_native_frame(path/f"Frame{frame:04d}.png")
+            file = Path(tmp)/f"mobile-{name}.png"
+            subprocess.run(ffmpeg+["-i",path/"Frame0211.png","-vf",crop,"-frames:v","1",file],check=True)
+            inputs += ["-threads","2","-framerate","30","-start_number",str(MOTION_START),
+                       "-i",path/"Frame%04d.png"]
+            filters.append(f"[{i}:v]{crop}[p{i}]")
+        filters.append("[p0][p1][p2]hstack=inputs=3:shortest=1,format=yuv420p")
+        movie = Path(tmp)/"mobile-pair.mp4"
+        subprocess.run(ffmpeg+inputs+["-filter_complex",";".join(filters),"-frames:v",str(MOTION_COUNT),
+            "-an","-c:v","libx264","-threads","6","-g","15","-crf","17","-preset","slow",
+            "-movflags","+faststart",movie],check=True)
+        probe = subprocess.check_output(["ffprobe","-v","error","-select_streams","v:0","-of","json",
+            "-show_entries","stream=width,height,avg_frame_rate,nb_frames",movie])
+        info = json.loads(probe)["streams"][0]
+        if (info["width"],info["height"],info["avg_frame_rate"],int(info["nb_frames"])) != (3264,612,"30/1",MOTION_COUNT):
+            raise ValueError("Unexpected mobile comparison dimensions or timing")
+        for file in Path(tmp).iterdir():
+            file.replace(ROOT.parent/"Docs"/file.name)
 
 
 def straight_edge(pixels, width):
@@ -132,9 +169,14 @@ def sample(folder, deferred, fallback, distortion=0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--motion",action="store_true",help="Compare the exposed and submerged rock over time")
+    parser.add_argument("--export",action="store_true",help="Check motion and refresh the mobile comparison under Docs")
     root = ROOT/"Shore"/"MobilePreview"
-    if parser.parse_args().motion:
-        return moving_views(root)
+    args = parser.parse_args()
+    if args.motion or args.export:
+        moving_views(root)
+        if args.export:
+            export_comparison(root)
+        return
     ledger, control = sample(root,1,1)
     forward, simple = sample(root/"Forward",0,1)
     deferred, full = sample(root/"Deferred",1,0)
