@@ -230,7 +230,8 @@ def plan(suites, skip_build=False):
         still = creek + ["Capture", "-Scene", "Shore", "-SkipBuild"]
         path = ["-PathSamples", "96"]
         for title, shot in RAY_CAMERAS.items():
-            view = creek + ["Capture", "-SkipBuild", "-Scene", shot.scene, "-Frame", str(shot.frame)]
+            view = creek + ["Capture", "-SkipBuild", "-Scene", shot.scene,
+                            "-FilmFrame" if shot.film else "-Frame", str(shot.frame)]
             if shot.option:
                 view.append("-"+shot.option)
             yield f"dxr-{title}-lumen", view

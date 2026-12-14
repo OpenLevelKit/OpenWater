@@ -24,6 +24,23 @@ Start-Process ./build/Shore/RayTracing/index.html
 
 `-PathSamples` accepts 1–4096 samples per pixel for Capture. It enables ray tracing, freezes the WaterLab camera, launch, floating body and water after the requested simulation step, and switches the view to path tracing. The capture uses five bounces and denoising. The daylight coast uses a reference atmosphere. The creek, falls and sunset keep their forest or evening environment lighting. The camera can see those cubemaps, so the sky light processes them at 1024 pixels per face for offline stills. The view above the waterfall faces the forest canopy. Hardware Lumen is off during this warm-up. The waterline shot omits the real-time underwater overlay to avoid applying transmission twice. The output folder includes `NoView` in this case. Use enough samples for your shot.
 
+## Match a frame from a film
+
+Use `-FilmFrame` with Capture to select one of the 480 frames in a full film. Frame numbers start at zero. Choose the same scene and options as the film. The still replays the simulation, follows the camera through cuts and uses the same changes in light. Each run simulates through the selected step. Use `-Frame` instead when the number refers to a simulation step at a fixed camera.
+
+```powershell
+./Tools/creek.ps1 Capture -Underwater -FilmFrame 0 -SkipBuild
+./Tools/creek.ps1 Capture -Underwater -FilmFrame 0 -RayTracing -SkipBuild
+./Tools/creek.ps1 Capture -Underwater -FilmFrame 0 -PathSamples 96 -SkipBuild
+./Tools/creek.ps1 Capture -Scene Shore -Breakers -FilmFrame 248 -PathSamples 96 -SkipBuild
+```
+
+The launcher converts each film index into a simulation step. After a 150-step warm-up on Shore and Inlet, each of the four shots starts with 30 settling steps and records 120 frames. Other scenes start straight into the first shot's settling steps. WaterLab checks the inverse mapping and logs the index, step, camera and light. In the dive, film frame 0 is step 181. The first cut takes the film from step 300 to 331. The sunset breaker at film frame 248 is step 489. On the way to that shot the path tracer must switch the existing skylight to the 1024-pixel cube used for a direct sunset launch.
+
+Open `build/Shore/RayTracing/index.html#opening` after the rays suite. Choose **Detail** to inspect the near rock. Use `#crest` for the breaker. The `opening` report checks the vertical [rock edge](Ripples.md#the-straight-edge-below-the-near-rock), exposed face, sand and contrast for all three renderers at the same pose. The path tracer sees a brighter, greener bed. Its image comes from refracted rays, so the tests measure the silhouette separately from color.
+
+The `film_replay` check compares each hardware Lumen still with the corresponding hardware Lumen film and the very next frame. On 320 × 180 area averages, mean absolute RGB differences must stay within one level across the image and two around the water. Each error must also be less than half the distance to the following frame. At 1080p on a high-end desktop GPU with UE 5.9.0, the first run measured 0.091 levels in the water by the rock and 4.829 against the next frame. At the breaker those errors were 0.043 and 15.554. Independent runs vary with lighting history.
+
 ## What the rays hit
 
 The GPU writes height and currents into the same textures the water material already reads. A procedural mesh can appear displaced in rasterization and still present a flat sheet to a ray. OpenWater builds a transient conventional static mesh with full-precision UVs, marks its movable component for world position offset in ray tracing before registration and binds the existing dynamic material. The offshore mesh uses the same technique. The ray geometry follows the field and the short wind waves without copying the grid to the CPU. Nanite remains available on the surrounding terrain props and trees.
@@ -36,7 +53,7 @@ The path-traced shader increases scattering with the square of the local foam am
 
 ## How to verify it
 
-The optional `rays` suite runs native engine and MCP tests, renders 24 images at 1920 × 1080 from seven cameras and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`. It also measures [120 moving frames with hardware Lumen](Ripples.md#compare-the-same-motion-across-renderers) as the camera passes the near rock and the sun catches the breaking waves. Another [120 frames of Forest Creek](Ripples.md#the-stone-in-forest-creek) check the outline of a stone through water. At frame 135, `creek_stone` in the comparison report covers hardware and standard Lumen. The path-traced image is a visual reference for that shot.
+The optional `rays` suite runs native engine and MCP tests, renders 30 images at 1920 × 1080 from nine views and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`. It also measures [120 moving frames with hardware Lumen](Ripples.md#compare-the-same-motion-across-renderers) as the camera passes the near rock and the sun catches the breaking waves. Another [120 frames of Forest Creek](Ripples.md#the-stone-in-forest-creek) check the outline of a stone through water. The final 120 frames track [sunlight under a moving boat](Ripples.md#resident-gpu-water). At frame 135, `creek_stone` in the comparison report covers hardware and standard Lumen. The path-traced image is a visual reference for that shot.
 
 - The beach view compares standard Lumen, hardware Lumen, path tracing and three controls. `-RawPath` skips denoising. `-FlatControl` disables ray displacement on both tagged grids after the wave has advanced. It preserves the materials, field and auxiliary geometry. Frame 247 changes wave phase. The bank and sky should stay fixed in both controls.
 - The waterline view shows how the three renderers treat the submerged rock. The sky lights and reflection paths differ. Compare geometry and motion separately from tone.

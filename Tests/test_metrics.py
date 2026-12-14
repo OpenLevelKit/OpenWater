@@ -33,7 +33,7 @@ from check_inlet import analyse as exchange
 from check_pick import picked
 from check_portable import IMPACT_FRAMES, check_impact
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
-from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
+from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_film, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_stone, creek_stone, metrics as image_metrics, projected_response, SURVEY_BEDS
 from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
@@ -390,8 +390,18 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("Dive/Eye0/NoView/Frame343/Path96",RAY_CAMERAS["waterline"].files())
         self.assertIn("../../Survey/RayTracing/Buoy/Frame90/Path96",RAY_CAMERAS["buoy"].files())
         views = comparison_views()["views"]
-        self.assertEqual(len(views),7)
-        self.assertEqual(sum(1+len(view["modes"]) for view in views),24)
+        self.assertEqual([v["key"] for v in views],list(RAY_CAMERAS))
+        self.assertEqual(RAY_CAMERAS["opening"].files(),
+                         ("Dive/NoView/FilmFrame0/Path96", "Dive/FilmFrame0/Lumen", "../Dive/FilmFrame0/Lumen"))
+        for renderer in ("lumen","hardware","path"):
+            command = optional[f"dxr-opening-{renderer}"]
+            self.assertIn("-Underwater",command)
+            self.assertNotIn("-Frame",command)
+            self.assertEqual(command[command.index("-FilmFrame")+1],"0")
+        self.assertEqual(optional["dxr-crest-path"][-5:],["-FilmFrame","248","-Breakers","-PathSamples","96"])
+        self.assertEqual(RAY_CAMERAS["crest"].files()[0],"Breakers/FilmFrame248/Path96")
+        self.assertEqual(len(views),9)
+        self.assertEqual(sum(1+len(view["modes"]) for view in views),30)
 
     def test_failed_job_stops_suite(self):
         steps = [("ok", [sys.executable, "-c", "print(5)"]),
@@ -417,6 +427,23 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(film_edge(bytes(range(64))*64),4)
         with self.assertRaisesRegex(ValueError,"Hard transition"):
             film_edge(bytes([130]*27+[150]*37)*64)
+
+    def test_film_camera_timing(self):
+        def frame(level):
+            return bytes([level])*(320*180*3)
+        still, first, following = frame(110),frame(111),frame(115)
+        shot = RAY_CAMERAS["opening"]
+        self.assertEqual(compare_film(shot,still,first,following)["first"]["frame"],1)
+        for bad in ((still,following,first), (still,first,first), (still,frame(113),frame(120))):
+            with self.assertRaisesRegex(ValueError,"timing"):
+                compare_film(shot,*bad)
+        shifted = bytearray(still)
+        x,y,w,h = RAY_CAMERAS["opening"].patch
+        for j in range(y,y+h):
+            pos = 3*(j*320+x)
+            shifted[pos:pos+w*3] = bytes([113])*w*3
+        with self.assertRaisesRegex(ValueError,"water"):
+            compare_film(shot,still,shifted,frame(120))
 
     def test_path_tracing_controls(self):
         def rgb(*pixel):

@@ -6,6 +6,7 @@ import struct
 from typing import NamedTuple
 
 from check_render import ROOT, check_stone, creek_sample, luma, metrics, patch, read_frame
+from check_ripples import check_rim, rim_frame
 
 
 # Explicit frame folders keep a lighting study away from default captures.
@@ -17,12 +18,15 @@ class Shot(NamedTuple):
     focus: str
     patch: tuple[int,int,int,int]
     notes: str
+    film: bool = False
 
     def files(self):
         root = "../../"+self.scene+"/" if self.scene!="Shore" else "../"
         traced = root+"RayTracing/" if self.scene!="Shore" else ""
-        sub = "Dive/Eye0/" if self.option=="Underwater" else self.option+"/" if self.option else ""
-        image = f"Frame{self.frame}/"
+        sub = self.option+"/" if self.option else ""
+        if self.option=="Underwater":
+            sub = "Dive/" if self.film else "Dive/Eye0/"
+        image = ("FilmFrame" if self.film else "Frame")+f"{self.frame}/"
         live = sub+image+"Lumen"
         offline = sub+("NoView/" if self.option=="Underwater" else "")+image+"Path96"
         return traced+offline,traced+live,root+live
@@ -31,10 +35,14 @@ class Shot(NamedTuple):
 CAMERAS = {
     "beach": Shot("Tidepool Cove","Shore",343,"","72% 57%",(235,54,80,25),
         "Follow the crest past the two right-hand rocks. The flat control disables displacement on both ray meshes. Frame 247 shows the earlier wave."),
+    "opening": Shot("The near rock","Shore",0,"Underwater","18% 79%",(17,123,60,50),
+        "Follow the shadow under the rock on the left. The path tracer sees a brighter sandy floor through the water.",film=True),
     "waterline": Shot("Waterline","Shore",343,"Underwater","26% 80%",(101,114,95,43),
         "Compare the submerged rock and the far-bank reflection. Lumen uses the real-time waterline pass. The path tracer follows refracted rays."),
     "sunset": Shot("Sunset","Shore",343,"Sunset","66% 57%",(178,56,106,40),
         "Check the crest against the reflected sun. Look at the shadow detail underneath the rocks."),
+    "crest": Shot("Sunset breaker","Shore",248,"Breakers","66% 69%",(190,118,90,23),
+        "Look along the steep face and the white water below it. The film changes the skylight at the preceding cut.",film=True),
     "inlet": Shot("Driftwood Inlet","Inlet",486,"","52% 70%",(146,57,114,32),
         "Look at the river entering the surf and the water through the gap in the rocks."),
     "creek": Shot("Forest Creek","Creek",135,"","50% 70%",(125,113,60,51),
@@ -58,7 +66,7 @@ def check_material(pixels,name,camera="beach"):
     # A first launch can finish every path sample using Unreal's gray
     # checkerboard. Check the clear cove even in the negative controls.
     r,g,b = [statistics.mean(pixels[i::3]) for i in range(3)]
-    if camera in ("creek","falls","sunset"):
+    if camera in ("creek","falls","sunset","crest"):
         # The forest canopy and the low sun change the reflected color.
         if g <= r or statistics.mean(pixels) < 80 or statistics.pstdev(pixels[1::3]) < 10:
             raise ValueError(f"Missing water, texture or environment lighting in {name}")
@@ -107,6 +115,18 @@ def film_edge(pixels):
     return jump
 
 
+def compare_film(shot, still, first, following):
+    """The same eye and step must agree more closely than even the next frame."""
+    def regions(image):
+        return dict(water=patch(image,*shot.patch), frame=image)
+    sample = regions(still)
+    delta, adjacent = [metrics(sample,regions(image))["mean_abs_difference"] for image in (first,following)]
+    for name,limit in (("frame",1),("water",2)):
+        if delta[name]>limit or delta[name]>=adjacent[name]*.5:
+            raise ValueError(f"Check {shot.title} camera and timing in {name} ({delta} vs {adjacent})")
+    return dict(first=delta, following=adjacent)
+
+
 def comparison_views():
     views = []
     for key,shot in CAMERAS.items():
@@ -116,8 +136,9 @@ def comparison_views():
             modes[path+"-Raw"] = "Path tracer · unfiltered"
             modes[path+"-Flat"] = "Path tracer · flat mesh"
             modes["Frame247/Path96"] = "Path tracer · earlier wave"
-        views.append(dict(title=shot.title,focus=shot.focus,file=path,label="Path tracer",modes=modes,
-                          description=f"Frame {shot.frame}. {shot.notes}"))
+        kind = "Film frame" if shot.film else "Frame"
+        views.append(dict(key=key,title=shot.title,focus=shot.focus,file=path,label="Path tracer",modes=modes,
+                          description=f"{kind} {shot.frame}. {shot.notes}"))
     return dict(title="OpenWater",views=views)
 
 
@@ -125,11 +146,20 @@ def main():
     folder = ROOT / "Shore" / "RayTracing"
     config = comparison_views()
     beach = {}
-    stones = {}
-    for key,view in zip(CAMERAS,config["views"]):
+    stones, opening, replay = {}, {}, {}
+    for view in config["views"]:
+        key = view["key"]
+        shot = CAMERAS[key]
         for name in [view["file"],*view["modes"]]:
             image = folder / (name+".png")
             frame = read_frame(image)
+            if key=="opening":
+                label = view["modes"].get(name,view["label"])
+                opening[label] = check_rim(rim_frame(image),name,opening=True)
+            if shot.film and name==shot.files()[1]:
+                reel = image.parent.parent/"Samples"
+                replay[key] = compare_film(shot,frame,read_frame(reel/f"Frame{shot.frame:04d}.png"),
+                                           read_frame(reel/f"Frame{shot.frame+1:04d}.png"))
             if key=="creek" and name in view["modes"]:
                 sample, _ = creek_sample(image)
                 stones[view["modes"][name]] = check_stone(sample,name)
@@ -138,8 +168,10 @@ def main():
                 check_material(sample["water"],name)
                 check_material(sample["offshore"],name+" offshore")
             else:
-                check_material(patch(frame,*CAMERAS[key].patch),name,key)
+                check_material(patch(frame,*shot.patch),name,key)
     report = compare(beach["Frame343/Path96"],beach["Frame343/Path96-Flat"],beach["Frame247/Path96"])
+    report["opening"] = opening
+    report["film_replay"] = replay
     report["creek_stone"] = stones
     report["denoised_vs_raw"] = compare_raw(beach["Frame343/Path96"],beach["Frame343/Path96-Raw"])
     corner = luma(folder / "Frame343" / "Path96.png","crop=64:64:327:693",64*64)

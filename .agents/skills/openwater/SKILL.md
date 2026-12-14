@@ -86,6 +86,8 @@ For mobile refraction, [compare the three paths](../../../Docs/Portable.md#mobil
 
 For a machine-readable plan run `python Tools/validate.py --plan --suite all`. On Windows choose the relevant [suites](../../../Docs/Automation.md#regression-suites) and check the exit code and per-job logs in the printed report directory. Run one suite command at a time.
 
+For a [single frame on a moving camera](../../../Docs/RayTracing.md#match-a-frame-from-a-film), pass `-FilmFrame` with the zero-based index to Capture. For example, `./Tools/creek.ps1 Capture -Underwater -FilmFrame 0 -SkipBuild` matches the opening of the dive. Check the index, step, camera and light in the log. After the rays suite, open `build/Shore/RayTracing/index.html#opening` or `#crest` for matched Lumen and path-traced stills.
+
 For a [screenshot of a square or repeated highlights](../../../Docs/Ripples.md#check-a-screenshot), run `python Tools/check_ripples.py image.png --region X Y W H` on a crop of interest. Use the JSON edge positions to locate the feature. Compare the same crop after a change and check the underlying bed before attributing a cause. Keep private screenshots out of commits.
 
 For a cross-scene comparison, run the appearance suite and save its seven views with [compare_runs.py](../../../Docs/Ripples.md#compare-changes-across-all-five-scenes). Use a fresh folder for each revision. Compare frame 0 at `index.html#opening`. Keep `inputs.json` with the PNGs so the next comparison can verify their hashes.

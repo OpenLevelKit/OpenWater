@@ -169,14 +169,22 @@ def rim_frame(path, height=1080):
     return result
 
 
-def check_vertical_edge(frames, *, mobile=False):
-    # A mobile sky capture fills in the shadow, leaving a softer edge.
-    rows,average,contrast = (90,60,5.5) if mobile else (RIM_LIMIT,82,10)
+def check_rim(sample, name, *, mobile=False, opening=False):
+    # A mobile sky capture fills in the shadow and reflects the front of the island.
+    rows,contrast,light = (90,5.5,3) if mobile else (RIM_LIMIT,10,18)
+    if sample["rows"]>rows:
+        raise ValueError(f"Straight submerged ledge in frame {name} ({sample})")
+    if not contrast<sample["contrast"]<32:
+        raise ValueError(f"Unexpected ledge contrast in frame {name} ({sample})")
+    if opening and not (sample["face"]>10 and sample["reflection"]>light and 3<sample["sand"]<18):
+        raise ValueError(f"Check exposed rock, shadow and sand in frame {name} ({sample})")
+    return sample
+
+
+def check_vertical_edge(frames, *, mobile=False, opening=False):
+    average = 60 if mobile else 82
     for n,sample in frames.items():
-        if sample["rows"]>rows:
-            raise ValueError(f"Straight submerged ledge in frame {n} ({sample})")
-        if not contrast<sample["contrast"]<32:
-            raise ValueError(f"Unexpected ledge contrast in frame {n} ({sample})")
+        check_rim(sample,n,mobile=mobile,opening=opening)
     mean = statistics.fmean(sample["rows"] for sample in frames.values())
     if mean>average:
         raise ValueError(f"Persistent vertical edge under the rock ({mean:.1f} rows)")
@@ -186,12 +194,7 @@ def check_vertical_edge(frames, *, mobile=False):
 def check_opening(frames, *, mobile=False):
     if set(frames)!=set(OPENING_FRAMES):
         raise ValueError("Expected the first second of the dive")
-    out = check_vertical_edge(frames,mobile=mobile)
-    # Full mobile water also reflects the front of the island.
-    light = 3 if mobile else 18
-    for n,sample in frames.items():
-        if not (sample["face"]>10 and sample["reflection"]>light and 3<sample["sand"]<18):
-            raise ValueError(f"Check exposed rock, shadow and sand in frame {n} ({sample})")
+    out = check_vertical_edge(frames,mobile=mobile,opening=True)
     reflection = statistics.fmean(s["reflection"] for s in frames.values())
     if mobile and reflection<12:
         raise ValueError(f"Check the reflected sky across the opening ({reflection:.1f} levels)")
