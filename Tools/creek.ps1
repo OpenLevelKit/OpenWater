@@ -72,9 +72,9 @@ try {
     }
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
-    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile' -or $Vulkan -or
+    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery' -or $Vulkan -or
         $Caustics -or $Underwater -or $LayerMode)) {
-        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel and Profile, without Vulkan, Caustics, LayerMode or Underwater.'
+        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery and Profile, without Vulkan, Caustics, LayerMode or Underwater.'
     }
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
@@ -109,7 +109,6 @@ try {
     if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
     $NeedsBeach=$Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves')
     if (!$Regression -and !$PSBoundParameters.ContainsKey('Scene') -and $NeedsBeach) { $Scene='Shore' }
-    if ($Portable -and $Scene -eq 'Falls') { throw 'Choose Creek, Shore, Survey or Inlet for the portable renderer.' }
     $Coast=$Scene -in 'Shore','Inlet','Survey'
     if ($NoShallows -and (!$MobilePreview -or !$Coast)) { throw 'NoShallows is a MobilePreview coast control.' }
     if (!$Coast -and $NeedsBeach) { throw 'Sunset, Underwater and Waves require a coast.' }
@@ -246,8 +245,8 @@ try {
     }
     if ($Portable) {
         $Settings.NoShallows=$NoShallows
-        $Settings.CaptureFrame=if ($Action -in 'Reel','Profile') { 90 } elseif ($Frame) { $Frame }
-            else { @{Creek=135; Shore=343; Inlet=486; Survey=90}[$Scene] }
+        $Settings.CaptureFrame=if ($Action -in 'Reel','Profile','Delivery') { 90 } elseif ($Frame) { $Frame }
+            else { @{Creek=135; Falls=135; Shore=343; Inlet=486; Survey=90}[$Scene] }
     }
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
@@ -314,22 +313,25 @@ try {
     if ($Action -eq 'Delivery') {
         New-Item -ItemType Directory -Force Saved/FallsSeries | Out-Null
         $Start=[DateTime]::UtcNow
-        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterDelivery '-WaterPourSeconds=2.5' > build/Falls/Delivery.log 2>&1
-        if ($LASTEXITCODE) { throw 'See build/Falls/Delivery.log' }
-        Assert-WaterLabRender @Settings -Log build/Falls/Delivery.log
+        & "$Bin\UnrealEditor-Cmd.exe" @Options -WaterDelivery '-WaterPourSeconds=2.5' > $OutputDir/Delivery.log 2>&1
+        if ($LASTEXITCODE) { throw "See $OutputDir/Delivery.log" }
+        Assert-WaterLabRender @Settings -Log $OutputDir/Delivery.log
+        New-Item -ItemType Directory -Force "$OutputDir/Delivery" | Out-Null
         foreach ($Index in 12,45,60,90,105,150) {
             $Path='Saved/FallsSeries/Frame{0:D4}.png' -f $Index
             if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
+            Copy-Item -LiteralPath $Path -Destination "$OutputDir/Delivery"
         }
         # Check the shelf from the end of the high moving shot, where a
         # projecting rock can look detached in front of the falling sheet.
         $Start=[DateTime]::UtcNow
         $EndShot=@($Options | Where-Object {$_ -notlike '-WaterCamera=*'})
-        & "$Bin\UnrealEditor-Cmd.exe" @EndShot -WaterCapture -WaterShotEnd '-WaterCamera=2' '-WaterFrame=299' > build/Falls/Shelf.log 2>&1
-        if ($LASTEXITCODE -or (Get-Item Saved/Falls.png).LastWriteTimeUtc -lt $Start) { throw 'See build/Falls/Shelf.log' }
-        Assert-WaterLabRender @Settings -Log build/Falls/Shelf.log
-        Copy-Item Saved/Falls.png build/Falls/Shelf.png
-        python Tools/check_falls.py
+        & "$Bin\UnrealEditor-Cmd.exe" @EndShot -WaterCapture -WaterShotEnd '-WaterCamera=2' '-WaterFrame=299' > $OutputDir/Shelf.log 2>&1
+        if ($LASTEXITCODE -or (Get-Item Saved/Falls.png).LastWriteTimeUtc -lt $Start) { throw "See $OutputDir/Shelf.log" }
+        if ($Portable) { $Settings.CaptureFrame=299 }
+        Assert-WaterLabRender @Settings -Log $OutputDir/Shelf.log
+        Copy-Item Saved/Falls.png $OutputDir/Shelf.png
+        python Tools/check_falls.py $OutputDir
         if ($LASTEXITCODE) { throw 'Delivery regression failed' }
         return
     }

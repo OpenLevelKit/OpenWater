@@ -1,4 +1,5 @@
 """Check a finite waterfall from the lip through delivery and disappearance."""
+import argparse
 import json
 import math
 import re
@@ -82,8 +83,8 @@ def shelf_occlusion(frame):
     return sum(value < 90 for value in curtain) / len(curtain)
 
 
-def image_changes():
-    images = {f: read_frame(ROOT/"Saved"/"FallsSeries"/f"Frame{f:04d}.png") for f in FRAMES}
+def image_changes(folder):
+    images = {f: read_frame(folder/f"Frame{f:04d}.png") for f in FRAMES}
     areas = {"upper": (148, 49, 23, 10), "lower": (145, 92, 30, 18), "rock": (43, 53, 34, 27)}
     def change(f, bounds):
         a = patch(images[f], *bounds)
@@ -93,23 +94,27 @@ def image_changes():
 
 
 if __name__ == "__main__":
-    report = ledger(read_log(OUT/"Delivery.log"))
-    if "1920 x 1080, camera=2, optics=0" not in read_log(OUT/"Shelf.log"):
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output",nargs="?",type=Path,default=OUT)
+    output=parser.parse_args().output
+    folder=output/"Delivery"
+    report = ledger(read_log(output/"Delivery.log"))
+    if "1920 x 1080, camera=2, optics=0" not in read_log(output/"Shelf.log"):
         raise SystemExit("Expected high waterfall camera")
-    report["shelf_dark_fraction"] = shelf_occlusion(read_frame(OUT/"Shelf.png"))
-    diff = report["image_difference"] = image_changes()
-    active = report["strands"] = {f: sheet_sample(ROOT/"Saved"/"FallsSeries"/f"Frame{f:04d}.png")
+    report["shelf_dark_fraction"] = shelf_occlusion(read_frame(output/"Shelf.png"))
+    diff = report["image_difference"] = image_changes(folder)
+    active = report["strands"] = {f: sheet_sample(folder/f"Frame{f:04d}.png")
                                   for f in (45, 60)}
-    (OUT/"delivery.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
+    (output/"delivery.json").write_text(json.dumps(report, indent=2)+"\n", encoding="utf-8")
     print(json.dumps(diff))
     print("Waterfall texture", active)
     check_strands(active.values())
     if report["shelf_dark_fraction"] > .12:
-        raise SystemExit("Check for an obstruction in front of the waterfall in build/Falls/Shelf.png")
+        raise SystemExit(f"Check for an obstruction in front of the waterfall in {output}/Shelf.png")
     if not (diff[12]["upper"] > 20 and diff[12]["lower"] < 15 and
             all(diff[f][k] > 25 for f in [45,60] for k in ["upper","lower"]) and
             diff[90]["upper"] < 15 and diff[90]["lower"] > 20 and
             diff[105]["upper"] < 10 and diff[105]["lower"] < 10 and
             max(d["rock"] for d in diff.values()) < 5):
-        raise SystemExit("Check the top and bottom of the waterfall in Saved/FallsSeries")
+        raise SystemExit(f"Check the top and bottom of the waterfall in {folder}")
     print(f"Delivery passed for {report['supply_litres']:.2f} L, peak relative error {report['peak_relative_error']:.3g}")

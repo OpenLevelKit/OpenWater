@@ -158,6 +158,7 @@ class ValidationTests(unittest.TestCase):
             survey=commands[backend+"-survey"]
             self.assertIn("Survey",survey)
             self.assertIn("Profile",commands[backend+"-profile"])
+            self.assertIn("Delivery",commands[backend+"-delivery"])
             self.assertEqual(commands[backend+"-survey-unloaded"],survey+["-NoLoad"])
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
         self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])

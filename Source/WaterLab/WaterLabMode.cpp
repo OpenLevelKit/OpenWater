@@ -43,16 +43,9 @@ void AWaterLabHUD::BeginPlay()
     else if (FParse::Param(Args,TEXT("WaterFalls"))) Showcase=EShowcase::Falls;
     else if (FParse::Param(Args,TEXT("WaterShowcase"))) Showcase=EShowcase::Creek;
     int32 Scene=int32(Domain->Preset);
-    const bool CanRunPortable=Showcase==EShowcase::Creek || IsCoast();
-    bPortable=CanRunPortable && (FParse::Param(Args,TEXT("WaterPortable")) || !Domain->CanUseGPU(true));
-    if (Showcase!=EShowcase::Lab && !bPortable && !Domain->CanUseGPU(true))
-    {
-        Scene=int32(IsCoast() ? EOpenWaterPreset::Beach : EOpenWaterPreset::River);
-        Showcase=EShowcase::Lab;
-        UE_LOG(LogTemp,Display,TEXT("WaterLab: Resident surface unavailable, using the diagnostic scene"));
-    }
     if (Showcase!=EShowcase::Lab)
     {
+        bPortable=FParse::Param(Args,TEXT("WaterPortable")) || !Domain->CanUseGPU(true);
         SelectPlayback();
         BuildShowcase();
         return;
