@@ -9,7 +9,7 @@ import re
 from urllib.parse import unquote
 import zipfile
 
-from gallery import previews, scenes
+from gallery import comparison_files, comparisons, previews, scenes
 from openwater_version import ROOT, RUNTIME, VERSION, descriptor
 
 OUT = ROOT / "build"
@@ -25,16 +25,6 @@ ALLOWED = [
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini", "Config/DefaultInput.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/gallery.html", "Docs/breach.png",
-    "Docs/crest-original.png", "Docs/crest-revised.png", "Docs/crest-pair.mp4",
-    "Docs/channel-original.png", "Docs/channel-revised.png", "Docs/channel-pair.mp4",
-    "Docs/dive-original.png", "Docs/dive-revised.png", "Docs/dive-pair.mp4",
-    "Docs/glare-original.png", "Docs/glare-revised.png", "Docs/glare-pair.mp4",
-    "Docs/spray-original.png", "Docs/spray-revised.png", "Docs/spray-pair.mp4",
-    "Docs/ledge-original.png", "Docs/ledge-revised.png", "Docs/ledge-pair.mp4",
-    "Docs/waterline-original.png", "Docs/waterline-early.png", "Docs/waterline-revised.png",
-    "Docs/waterline-pair.mp4", "Docs/foam-pair.mp4",
-    "Docs/mobile-fallback.png", "Docs/mobile-full.png", "Docs/mobile-bend.png", "Docs/mobile-pair.mp4",
-    "Docs/foam-original.png", "Docs/foam-early.png", "Docs/foam-revised.png",
     "Docs/tidepool-sunset.jpg", "Docs/tidepool-breakers.jpg", "Docs/portable-creek.jpg",
     "Tests/*.cpp", "Tests/*.py", "Tests/*.ps1",
     "Source/**/*.h", "Source/**/*.cpp", "Source/**/*.cs",
@@ -43,6 +33,8 @@ ALLOWED = [
 ]
 for film in scenes().values():
     ALLOWED.extend("Docs/"+name for name in previews(film))
+for view in comparisons():
+    ALLOWED.extend("Docs/"+name for name in comparison_files(view))
 for plugin in PLUGIN, AGENTS:
     ALLOWED.append(f"{plugin.as_posix()}/{plugin.name}.uplugin")
     ALLOWED.append(f"{plugin.as_posix()}/LICENSE")

@@ -77,69 +77,72 @@ a {color:#82dac5}
 <p id="problem" role="status" hidden>Motion is unavailable. The lossless comparison is still here.</p>
 <p>Drag the divider or use the arrow keys. The labels open each <span id="size"></span> still. <span id="description"></span></p>
 <script id="config" type="application/json">__CONFIG__</script>
+<script id="examples" type="application/json">
+{
+  "title":"Water at close range",
+  "views":[{
+    "key":"ledge", "title":"Tidepool Cove · near rock", "file":"../Docs/ledge-revised",
+    "clip":{"file":"../Docs/ledge-pair.mp4","first":0,"key":0,"count":120},
+    "label":"Revised ledge", "focus":"28% 63%", "split":25,
+    "modes":{"../Docs/ledge-original":"Original ledge"},
+    "description":"At frame 0, follow the dark edge down from the rock on the left. Drag across it to see the sand and smaller stones in the same spot."
+  },{
+    "key":"waterline", "title":"Tidepool Cove · waterline", "file":"../Docs/waterline-revised",
+    "clip":{"file":"../Docs/waterline-pair.mp4","first":283,"key":343,"count":120},
+    "label":"Revised water and reef", "focus":"42% 73%",
+    "modes":{"../Docs/waterline-original":"Original water and reef","../Docs/waterline-early":"First surface fix, original reef"},
+    "description":"Compare the ripples beside the rock in frame 343. Choose the first fix to keep the original rock."
+  },{
+    "key":"foam", "title":"Fern Falls · foam", "file":"../Docs/foam-revised",
+    "clip":{"file":"../Docs/foam-pair.mp4","first":360,"key":421,"count":120},
+    "label":"Revised foam", "focus":"64% 48%",
+    "modes":{"../Docs/foam-original":"Original foam","../Docs/foam-early":"First fix, coarse foam"},
+    "description":"Look for straight cuts across the foam at frame 421. Choose the first fix to isolate the effect of the small bubbles."
+  },{
+    "key":"mobile", "title":"Tidepool Cove · mobile", "file":"../Docs/mobile-fallback",
+    "clip":{"file":"../Docs/mobile-pair.mp4","first":151,"key":211,"count":120,"panels":3},
+    "label":"Simplified water", "focus":"46% 67%",
+    "modes":{"../Docs/mobile-full":"Full water","../Docs/mobile-bend":"Simplified with refraction"},
+    "description":"Watch the right edge of the submerged rock at frame 211. Switch comparisons at the same frame. Only full water reflects the island in this Windows mobile preview."
+  },{
+    "key":"spray", "title":"Fern Falls · spray", "file":"../Docs/spray-revised",
+    "clip":{"file":"../Docs/spray-pair.mp4","first":360,"key":421,"count":120},
+    "label":"Revised spray", "focus":"61% 37%", "split":53,
+    "modes":{"../Docs/spray-original":"Original spray"},
+    "description":"At frame 421, follow the water down past the fern. Watch the falling strands separate and the drops turn in the mist."
+  },{
+    "key":"glare", "title":"Survey Launch · highlights", "file":"../Docs/glare-revised",
+    "clip":{"file":"../Docs/glare-pair.mp4","first":90,"key":90,"count":120},
+    "label":"Revised ripples", "focus":"49% 68%",
+    "modes":{"../Docs/glare-original":"Original ripples"},
+    "description":"Drag across the reflection below the boat. At frame 184 the wake has cleared the sun. Both Windows mobile previews use the same twelve short waves with different spacing and directions."
+  },{
+    "key":"dive", "title":"Tidepool Cove · below the crest", "file":"../Docs/dive-revised",
+    "clip":{"file":"../Docs/dive-pair.mp4","first":30,"key":105,"count":120},
+    "label":"Refined crossing", "focus":"49% 62%", "split":31,
+    "modes":{"../Docs/dive-original":"Original crossing"},
+    "description":"Follow the top of the rock as the camera goes underwater. At frame 105 the original has a second outline in the sky. Drag the slider to see the same wave with the refined crossing."
+  },{
+    "key":"channel", "title":"Tidepool Cove · island reflection", "file":"../Docs/channel-revised",
+    "clip":{"file":"../Docs/channel-pair.mp4","first":151,"key":217,"count":120},
+    "label":"Revised reflection", "focus":"63% 37%", "split":56,
+    "modes":{"../Docs/channel-original":"Original reflection"},
+    "description":"Look just to the right of the far rock at frame 217. Watch for pieces of rock in the wave and speckles on the ripples below. Both Windows mobile previews use full water."
+  },{
+    "key":"crest", "title":"Tidepool Cove · wind waves", "file":"../Docs/crest-revised",
+    "clip":{"file":"../Docs/crest-pair.mp4","first":240,"key":266,"count":120},
+    "label":"Curved wind waves", "focus":"53% 43%", "split":48,
+    "modes":{"../Docs/crest-original":"Straight wind waves"},
+    "description":"Watch the sky reflected just above the breaking wave. In frame 266, drag the divider across the repeating diamonds. Both views use the same simulation and camera."
+  }]
+}
+</script>
 <script>
 const el=id=>document.getElementById(id);
 let flipped=false;
 const frame=el('frame'), mode=el('mode'), range=el('position');
 const raw=el('config').textContent.trim();
-const data=raw.startsWith('__') ? {
-  title:'Water at close range',
-  views:[{
-    key:'ledge', title:'Tidepool Cove · near rock', file:'../Docs/ledge-revised',
-    clip:{file:'../Docs/ledge-pair.mp4',first:0,key:0,count:120},
-    label:'Revised ledge', focus:'28% 63%', split:25,
-    modes:{'../Docs/ledge-original':'Original ledge'},
-    description:'At frame 0, follow the dark edge down from the rock on the left. Drag across it to see the sand and smaller stones in the same spot.'
-  },{
-    key:'waterline', title:'Tidepool Cove · waterline', file:'../Docs/waterline-revised',
-    clip:{file:'../Docs/waterline-pair.mp4',first:283,key:343,count:120},
-    label:'Revised water and reef', focus:'42% 73%',
-    modes:{'../Docs/waterline-original':'Original water and reef','../Docs/waterline-early':'First surface fix, original reef'},
-    description:'Compare the ripples beside the rock in frame 343. Choose the first fix to keep the original rock.'
-  },{
-    key:'foam', title:'Fern Falls · foam', file:'../Docs/foam-revised',
-    clip:{file:'../Docs/foam-pair.mp4',first:360,key:421,count:120},
-    label:'Revised foam', focus:'64% 48%',
-    modes:{'../Docs/foam-original':'Original foam','../Docs/foam-early':'First fix, coarse foam'},
-    description:'Look for straight cuts across the foam at frame 421. Choose the first fix to isolate the effect of the small bubbles.'
-  },{
-    key:'mobile', title:'Tidepool Cove · mobile', file:'../Docs/mobile-fallback',
-    clip:{file:'../Docs/mobile-pair.mp4',first:151,key:211,count:120,panels:3},
-    label:'Simplified water', focus:'46% 67%',
-    modes:{'../Docs/mobile-full':'Full water','../Docs/mobile-bend':'Simplified with refraction'},
-    description:'Watch the right edge of the submerged rock at frame 211. Switch comparisons at the same frame. Only full water reflects the island in this Windows mobile preview.'
-  },{
-    key:'spray', title:'Fern Falls · spray', file:'../Docs/spray-revised',
-    clip:{file:'../Docs/spray-pair.mp4',first:360,key:421,count:120},
-    label:'Revised spray', focus:'61% 37%', split:53,
-    modes:{'../Docs/spray-original':'Original spray'},
-    description:'At frame 421, follow the water down past the fern. Watch the falling strands separate and the drops turn in the mist.'
-  },{
-    key:'glare', title:'Survey Launch · highlights', file:'../Docs/glare-revised',
-    clip:{file:'../Docs/glare-pair.mp4',first:90,key:90,count:120},
-    label:'Revised ripples', focus:'49% 68%',
-    modes:{'../Docs/glare-original':'Original ripples'},
-    description:'Drag across the reflection below the boat. At frame 184 the wake has cleared the sun. Both Windows mobile previews use the same twelve short waves with different spacing and directions.'
-  },{
-    key:'dive', title:'Tidepool Cove · below the crest', file:'../Docs/dive-revised',
-    clip:{file:'../Docs/dive-pair.mp4',first:30,key:105,count:120},
-    label:'Refined crossing', focus:'49% 62%', split:31,
-    modes:{'../Docs/dive-original':'Original crossing'},
-    description:'Follow the top of the rock as the camera goes underwater. At frame 105 the original has a second outline in the sky. Drag the slider to see the same wave with the refined crossing.'
-  },{
-    key:'channel', title:'Tidepool Cove · island reflection', file:'../Docs/channel-revised',
-    clip:{file:'../Docs/channel-pair.mp4',first:151,key:217,count:120},
-    label:'Revised reflection', focus:'63% 37%', split:56,
-    modes:{'../Docs/channel-original':'Original reflection'},
-    description:'Look just to the right of the far rock at frame 217. Watch for pieces of rock in the wave and speckles on the ripples below. Both Windows mobile previews use full water.'
-  },{
-    key:'crest', title:'Tidepool Cove · wind waves', file:'../Docs/crest-revised',
-    clip:{file:'../Docs/crest-pair.mp4',first:240,key:266,count:120},
-    label:'Curved wind waves', focus:'53% 43%', split:48,
-    modes:{'../Docs/crest-original':'Straight wind waves'},
-    description:'Watch the sky reflected just above the breaking wave. In frame 266, drag the divider across the repeating diamonds. Both views use the same simulation and camera.'
-  }]
-} : JSON.parse(raw);
+const data=JSON.parse(raw.startsWith('__') ? el('examples').textContent : raw);
 const views=data.views||[data];
 const scene=el('scene'), zoom=el('zoom');
 let config;

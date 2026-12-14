@@ -7,7 +7,8 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from check_film import check, measure, LENGTH, SHOTS
+from check_film import check, distance, luma_frames, measure, metadata, shot, LENGTH, SHOTS
+from check_render import require_native_frame
 from openwater_version import ROOT
 
 DOCS = ROOT / "Docs"
@@ -35,6 +36,62 @@ def scenes():
 
 def previews(scene):
     return scene["still"]+".jpg", scene["clip"]+"-motion.webp"
+
+
+def comparison_files(view):
+    """Only include the named local stills and film used by this player entry."""
+    key, clip = view["key"], view["clip"]
+    panels = clip.get("panels", 2)
+    images = [view["file"], *view["modes"]]
+    if (not re.fullmatch("[a-z-]+", key) or clip["file"] != f"../Docs/{key}-pair.mp4" or
+            not all(type(n) is int for n in (panels, clip["first"], clip["key"])) or
+            not 2 <= panels <= len(images) or len(set(images)) != len(images) or
+            not all(re.fullmatch(rf"\.\./Docs/{key}-[a-z-]+", path) for path in images) or
+            clip["count"] != LENGTH or not 0 <= clip["first"] <= clip["key"] < clip["first"] + LENGTH):
+        raise ValueError(f"Invalid comparison {key}")
+    return [f"{key}-pair.mp4", *(Path(path).name+".png" for path in images)]
+
+
+def comparisons():
+    page = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")
+    block = re.search(r'<script id="examples" type="application/json">(.*?)</script>', page, re.S)
+    if not block:
+        raise ValueError("Missing comparison catalog")
+    entries = json.loads(block[1])["views"]
+    if not entries or len({v["key"] for v in entries}) != len(entries):
+        raise ValueError("Missing or duplicate comparison")
+    return entries
+
+
+def check_panel(frames, still, key):
+    """The opening still should match its own frame most closely, within encoding error."""
+    check(shot(frames))
+    errors = [distance(still, frame) for frame in frames]
+    if errors[key] > 1 or errors[key] != min(errors):
+        raise ValueError(f"Expected still at offset {key}, closest {errors.index(min(errors))}, "
+                         f"mean luma error {errors[key]:.3f}")
+
+
+def verify_comparisons():
+    for view in comparisons():
+        movie, *images = comparison_files(view)
+        clip = view["clip"]
+        panels = clip.get("panels", 2)
+        key = clip["key"] - clip["first"]
+        path = DOCS/movie
+        meta = metadata(path, LENGTH)
+        if meta["width"]*9 != meta["height"]*16*panels:
+            raise ValueError(f"Expected {panels} widescreen panels in {movie}")
+        for image in images:
+            require_native_frame(DOCS/image, height=meta["height"])
+        for i, image in enumerate(images[:panels]):
+            frames = luma_frames(path, LENGTH, i, panels)
+            still, = luma_frames(DOCS/image, 1)
+            try:
+                check_panel(frames, still, key)
+            except ValueError as exc:
+                raise ValueError(f"{image} in {movie} panel {i+1} failed. {exc}") from exc
+        print(f"Verified {movie} with {panels} panels and stills at frame {clip['key']}", flush=True)
 
 
 def check_clip(path):
@@ -84,7 +141,12 @@ def main():
     parser.add_argument("keys", nargs="*", help="Scene keys, default all. Choose from "+", ".join(catalog))
     parser.add_argument("--render",action="store_true",help="Render each 16 s film in WaterLab first")
     parser.add_argument("--skip-build",action="store_true",help="Reuse an existing WaterLab build with --render")
+    parser.add_argument("--check-pairs",action="store_true",help="Verify the bundled comparison videos and their stills")
     args = parser.parse_args()
+    if args.check_pairs:
+        if args.keys or args.render or args.skip_build:
+            parser.error("--check-pairs runs on the existing comparisons")
+        return verify_comparisons()
     if set(args.keys)-catalog.keys():
         parser.error("Unknown gallery scene")
     shell = shutil.which("pwsh.exe") or "powershell.exe"

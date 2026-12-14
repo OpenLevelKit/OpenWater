@@ -10,12 +10,14 @@ FPS, SHOTS, LENGTH = 30, 4, 120
 WIDTH, HEIGHT = 96, 54
 
 
+def distance(a, b):
+    return sum(abs(x-y) for x,y in zip(a,b,strict=True))/len(a)
+
+
 def shot(frames,length=LENGTH):
     """Return adjacent-frame luma differences. Camera cuts are excluded by the caller."""
     if len(frames) != length:
         raise ValueError(f"Expected {length} frames per shot")
-    def distance(a, b):
-        return sum(abs(x-y) for x, y in zip(a, b))/len(a)
     changes = [distance(a, b) for a, b in zip(frames, frames[1:])]
     # An eye crossing a waterline can change most pixels in one frame.
     # A flash changes them back. Count only the part of a jump that reverses.
@@ -40,20 +42,30 @@ def check(stats):
         raise ValueError("Single-frame flash within a shot")
 
 
-def measure(path,shots=SHOTS,length=LENGTH):
+def metadata(path, count):
     meta = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-select_streams", "v:0", "-of", "json", "-show_entries",
         "stream=width,height,duration,avg_frame_rate", str(path)]))["streams"][0]
-    if Fraction(meta["avg_frame_rate"]) != FPS or abs(float(meta["duration"])-shots*length/FPS) > .001:
-        raise ValueError(f"Expected a {shots*length/FPS:g} s film at {FPS} fps")
+    if Fraction(meta["avg_frame_rate"]) != FPS or abs(float(meta["duration"])-count/FPS) > .001:
+        raise ValueError(f"Expected a {count/FPS:g} s film at {FPS} fps")
+    return meta
+
+
+def luma_frames(path, count, panel=0, panels=1):
+    crop = f"crop=iw/{panels}:ih:ow*{panel}:0," if panels > 1 else ""
     data = subprocess.check_output([
         "ffmpeg", "-v", "error", "-xerror", "-threads", "2", "-i", str(path), "-map", "0:v:0",
-        "-vf", f"scale={WIDTH}:{HEIGHT}:flags=area", "-pix_fmt", "gray", "-fps_mode", "passthrough",
+        "-vf", crop+f"scale={WIDTH}:{HEIGHT}:flags=area", "-pix_fmt", "gray", "-fps_mode", "passthrough",
         "-f", "rawvideo", "pipe:1"])
     stride = WIDTH*HEIGHT
-    if len(data) != shots*length*stride:
-        raise ValueError(f"Expected {shots*length} decoded frames")
-    frames = [data[i:i+stride] for i in range(0, len(data), stride)]
+    if len(data) != count*stride:
+        raise ValueError(f"Expected {count} decoded frames from {path}")
+    return [data[i:i+stride] for i in range(0, len(data), stride)]
+
+
+def measure(path,shots=SHOTS,length=LENGTH):
+    meta = metadata(path, shots*length)
+    frames = luma_frames(path, shots*length)
     stats = [shot(frames[i:i+length],length) for i in range(0, len(frames), length)]
     return dict(video=meta, frames=len(frames), shots=stats)
 

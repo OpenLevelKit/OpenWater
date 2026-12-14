@@ -17,7 +17,7 @@ from check_dive import ASCENT_FRAMES, check_ascent, check_precision, waterline_r
 from check_dive import check_window, WINDOW_FRAMES
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
-from gallery import DOCS, check_clip, previews, scenes
+from gallery import DOCS, check_clip, check_panel, comparison_files, comparisons, previews, scenes
 from check_mobile_water import COVERED, EXPOSED, check_motion as check_rock_motion, inspect_water, straight_edge
 from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
@@ -45,6 +45,37 @@ from validate import SUITES, plan, run
 
 
 class GalleryTests(unittest.TestCase):
+    def test_comparison_alignment(self):
+        frames = [bytes([n+20, n+20]) for n in range(LENGTH)]
+        check_panel(frames, bytes([80,81]), 60)
+        for still in (frames[61], bytes([75,85])):
+            with self.assertRaises(ValueError):
+                check_panel(frames, still, 60)
+        with self.assertRaises(ValueError):
+            check_panel([frames[60]]*LENGTH, frames[60], 60)
+
+    def test_offline_comparisons(self):
+        entries = {v["key"]:v for v in comparisons()}
+        for key in ("ledge","crest","mobile","foam","waterline"):
+            self.assertIn(key,entries)
+        for view in entries.values():
+            movie, *images = comparison_files(view)
+            self.assertTrue((DOCS/movie).is_file())
+            sizes = set()
+            for image in images:
+                with (DOCS/image).open("rb") as stream:
+                    header = stream.read(24)
+                self.assertTrue(header.startswith(b"\x89PNG\r\n\x1a\n"))
+                sizes.add(struct.unpack(">II",header[16:24]))
+            self.assertEqual(len(sizes),1)
+            w,h = sizes.pop()
+            self.assertEqual(w*9,h*16)
+        view = entries["ledge"]
+        for bad in ({"file":"../Docs/*"},{"key":".."},{"modes":{view["file"]:"Same image"}},
+                    {"clip":dict(view["clip"],panels=3)},{"clip":dict(view["clip"],key=120)}):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                comparison_files({**view,**bad})
+
     def test_gallery_previews(self):
         entries = scenes()
         for name in ("tank","dive","outlet","buoy","breakers"):
@@ -158,6 +189,7 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("-Vulkan", commands["vulkan-survey-compare"])
         self.assertIn("--vulkan", commands["vulkan-survey"])
         self.assertNotIn("--vulkan", commands["appearance-survey"])
+        self.assertEqual(commands["comparison-clips"][-2:],["Tools/gallery.py","--check-pairs"])
         self.assertIn(",".join(map(str,(*CREST_FRAMES,*SUNSET_FRAMES))), commands["sunset-frames"][-1])
         self.assertIn("--crest", commands["sunset-crest"])
         self.assertIn("--sunset", commands["sunset-ripples"])

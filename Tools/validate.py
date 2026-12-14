@@ -113,6 +113,7 @@ def plan(suites, skip_build=False):
             yield name, check + (["--vulkan"] if vk else [])
     falls = f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})"
     if "appearance" in suites:
+        yield "comparison-clips", python + ["Tools/gallery.py","--check-pairs"]
         yield "falls-frames", ps[:-1]+["-Command",
                 f"./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames {falls}"]
         yield "falls-foam", python+["Tools/check_falls.py","--foam-motion","build/Falls/Samples"]
