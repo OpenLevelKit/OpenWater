@@ -134,6 +134,86 @@ static void impulse()
 
 // A closed 24 m wave tank with a 17% slope. The 2 cm contour tracks
 // moving swash without counting a thin remnant on the receding beach.
+static void breakers()
+{
+    for (int hz : {30,60,120})
+    {
+        Grid g;
+        g.Reset(Scene::Lake,65);
+        auto& jets=g.breakers;
+        jets.Enable(g.width,g.height,g.dx,true);
+        for (int i=0;i<hz;++i) g.Advance(1./hz);
+        check(!jets.Count(),"no spray in a lake at rest");
+        g.Reset(Scene::Custom,65);
+        check(jets.slots.empty() && !jets.emitting,"reset frees parcel storage");
+        g.dx=.125f;
+        jets.Enable(g.width,g.height,g.dx,true);
+        const float dt=1.f/hz;
+        auto exchange=[&](float step){ jets.Advance(g.cells,g.width,g.height,g.dx,step); };
+        auto momentum=[&](bool x)
+        {
+            double sum=0;
+            for (const auto& c : g.cells) sum+=x ? c.qx : c.qy;
+            for (const auto& p : jets.slots) sum+=(x ? p.mx : p.my)*jets.Quantum;
+            return sum;
+        };
+        // A sharp, moving front. Only the last column on the deep side
+        // can launch. The other cells are level, stationary or divergent.
+        for (int i=0;i<int(g.cells.size());++i)
+            g.cells[i]=i%g.width<=15 ? Cell{1.15f,-1.61f,.23f,0} : Cell{.35f,0,0,0};
+        exchange(dt);
+        check(!jets.Count(),"diverging flow cannot break");
+        for (auto& c : g.cells) c.qx=-c.qx;
+        const auto initial=g.cells;
+        const double vol=g.Volume(),qx=momentum(true),qy=momentum(false);
+        auto balance=[&]()
+        {
+            check(std::abs(g.Volume()-vol)<1.e-7,"breaking wave volume");
+            check(std::abs(momentum(true)-qx)<2.e-6 && std::abs(momentum(false)-qy)<2.e-6,
+                "breaking wave horizontal momentum");
+            for (const auto& c : g.cells) check(c.h>=0,"nonnegative depth after transfer");
+        };
+        exchange(0);
+        check(!jets.Count(),"paused surface launches nothing");
+        exchange(dt);
+        const int count=jets.Count();
+        check(count>2 && jets.AirDepth()>0,"front launches water");
+        balance();
+        const auto airborne=jets.slots;
+        const auto surface=g.cells;
+        jets.Enable(g.width,g.height,g.dx,false);
+        exchange(0);
+        check(jets.Count()==count,"disabling retains airborne mass");
+        const WaveParcel p=*std::find_if(airborne.begin(),airborne.end(),[](WaveParcel a){ return a.age>0; });
+        const double rise=jets.Rise(std::hypot(p.mx,p.my)/jets.units);
+        const double flight=(rise+std::sqrt(rise*rise+2*Gravity*(1.15-.35)))/Gravity;
+        int frames=0;
+        while (jets.Count() && frames<hz)
+        {
+            exchange(dt);
+            balance();
+            ++frames;
+        }
+        check(!jets.Count() && frames*dt>=flight-1.e-5 && frames*dt<=flight+dt+1.e-5,
+            "gravity recaptures the jet within one update");
+        double landed=0;
+        for (int i=0;i<int(g.cells.size());++i)
+            if (i%g.width>=30) landed+=g.cells[i].h-initial[i].h;
+        check(std::abs(landed-count*jets.units*jets.Quantum)<1.e-6,"water lands downstream");
+
+        // A narrow bed obstruction must intercept the arc even in one long step.
+        g.cells=surface;
+        jets.slots=airborne;
+        for (int i=20;i<int(g.cells.size());i+=g.width) g.cells[i].bed=2;
+        exchange(1);
+        balance();
+        landed=0;
+        for (int i=20;i<int(g.cells.size());i+=g.width) landed+=g.cells[i].h-initial[i].h;
+        check(!jets.Count() && std::abs(landed-count*jets.units*jets.Quantum)<1.e-6,"bed intercepts the jet");
+        std::printf("{\"scene\":\"breakers\",\"hz\":%d,\"launches\":%d,\"flight_s\":%.4f}\n",hz,count,frames*dt);
+    }
+}
+
 static void swash()
 {
     Grid g;
@@ -549,6 +629,7 @@ int main(int argc, char** argv)
         buoyancy();
         convergence();
         impulse();
+        breakers();
         swash();
         for (int n : {48,96,160}) oceanPulse(n);
         oceanTide();

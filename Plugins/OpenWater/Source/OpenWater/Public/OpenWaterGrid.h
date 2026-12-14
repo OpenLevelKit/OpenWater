@@ -1,4 +1,5 @@
 #pragma once
+#include "OpenWaterBreakers.h"
 #include "OpenWaterPour.h"
 #include "OpenWaterTypes.h"
 #include "OpenWaterWake.h"
@@ -82,12 +83,13 @@ public:
     OceanEdge ocean;
     Pour pour;
     Wake wake;
+    BreakingWaves breakers;
     std::vector<Cell> cells;
     std::vector<float> rates; // m/s
 
     double Volume() const
     {
-        double sum = 0;
+        double sum = breakers.AirDepth();
         for (const Cell& c : cells) sum += c.h;
         return sum * dx * dx;
     }
@@ -99,6 +101,7 @@ public:
         ocean = {};
         pour = {};
         wake = {};
+        breakers = {};
         width = std::clamp(resolution, 16, 1024);
         height = width * 3 / 4;
         const bool sink = preset <= Scene::Breach;
@@ -304,7 +307,7 @@ public:
 
     int Advance(double seconds, int budget = 128)
     {
-        const double end = time + seconds;
+        const double start = time, end = time + seconds;
         int steps = 0;
         while (!cells.empty() && time + 1.e-8 < end && steps < budget)
         {
@@ -313,6 +316,7 @@ public:
             Step(std::min(StableStep(), float(target - time)));
             ++steps;
         }
+        breakers.Advance(cells,width,height,dx,float(time-start));
         return steps;
     }
 
