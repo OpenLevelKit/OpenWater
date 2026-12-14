@@ -25,6 +25,12 @@ private:
     UPROPERTY() TObjectPtr<class AOpenWaterDomain> Domain;
     UPROPERTY() TObjectPtr<class ACameraActor> View;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Offshore;
+    UPROPERTY() TObjectPtr<class UProceduralMeshComponent> PortableSea;
+    TArray<FVector> SeaStrip,SeaNormals;
+    TArray<FColor> SeaColors;
+    void BuildPortableSea();
+    void UpdatePortableSea();
+    void ReportPortableSea() const;
     int32 Frames=0;
     int32 Shot=0;
     enum class EShowcase { Lab,Creek,Falls,Shore,Inlet,Survey };

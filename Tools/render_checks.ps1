@@ -91,7 +91,11 @@ function Assert-WaterLabRender {
         "Nanite pines $ExpectedPines/$Pines"
     )
     if ($Portable) {
-        $Checks+='Grid 64 x 48'
+        if ($Scene -eq 'Creek') { $Checks+='Grid 64 x 48' }
+        else {
+            $Checks+='Grid 96 x 72'
+            $Checks+='Portable horizon matched=72/72 vertices=1760'
+        }
         if ($Trace -notmatch 'WaterLab: Portable active=1 gpu=0 resident=0 seconds=([0-9.]+) litres=([0-9.]+) error=([-0-9.]+)' -or
             [math]::Abs([double]$Matches[1]-$CaptureFrame/30.0) -gt .001 -or [double]$Matches[2] -le 0 -or
             [math]::Abs([double]$Matches[3]) -gt [double]$Matches[2]*.00002) {

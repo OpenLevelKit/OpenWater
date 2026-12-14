@@ -71,9 +71,9 @@ try {
     }
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
-    if ($Portable -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Effects' -or $Vulkan -or
-        $Caustics -or $Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves'))) {
-        throw 'Portable and MobilePreview use Creek with Play, Capture or Effects. Omit Vulkan and Caustics.'
+    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel' -or $Vulkan -or
+        $Caustics -or $Underwater -or $LayerMode)) {
+        throw 'Portable and MobilePreview support Play, Capture, Effects and Reel, without Vulkan, Caustics, LayerMode or Underwater.'
     }
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
@@ -108,6 +108,7 @@ try {
     if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
     $NeedsBeach=$Sunset -or $Underwater -or $PSBoundParameters.ContainsKey('Waves')
     if (!$Regression -and !$PSBoundParameters.ContainsKey('Scene') -and $NeedsBeach) { $Scene='Shore' }
+    if ($Portable -and $Scene -notin 'Creek','Shore','Inlet') { throw 'Choose Creek, Shore or Inlet for the portable renderer.' }
     $Coast=$Scene -in 'Shore','Inlet','Survey'
     if (!$Coast -and $NeedsBeach) { throw 'Sunset, Underwater and Waves require a coast.' }
     $DefaultWaves=if ($Scene -eq 'Inlet') { 'Gentle' } elseif ($Scene -eq 'Survey') { 'Off' } else { 'Rolling' }
@@ -236,7 +237,10 @@ try {
         $Settings.PathSamples=$PathSamples
         $Settings.CaptureFrame=$Frame
     }
-    if ($Portable -and $Frame) { $Settings.CaptureFrame=$Frame }
+    if ($Portable) {
+        $Settings.CaptureFrame=if ($Action -eq 'Reel') { 90 } elseif ($Frame) { $Frame }
+            else { @{Creek=135; Shore=343; Inlet=486}[$Scene] }
+    }
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
     if ($Underwater) { $Settings.DiveHeight=$EyeCM; $Settings.NoView=$NoView; $Settings.NoBed=$NoBed }
@@ -407,6 +411,7 @@ try {
         return
     }
     $Cases=[ordered]@{Lumen=@()}
+    if ($Portable -and $Scene -ne 'Creek') { $Cases=[ordered]@{Water=@()} }
     if ($PathSamples) {
         $Mode="Path$PathSamples"
         if ($FlatControl) { $Mode+='-Flat' }
@@ -552,7 +557,7 @@ try {
         foreach ($Key in $Variants.Keys) {
             if ($Cases.Contains($Key)) { $Modes[$Key]=$Variants[$Key] }
         }
-        if ($Scene -eq 'Creek' -and !$Vulkan -and !$Caustics) {
+        if ($Scene -in 'Creek','Shore','Inlet' -and !$Vulkan -and !$Caustics) {
             $CPU=[ordered]@{Portable='CPU grid / desktop lighting'; MobilePreview='CPU grid / Windows ES3.1 preview'}
             foreach ($Mode in $CPU.Keys) {
                 if (Test-Path "$OutputDir/$Mode/Clear.png") { $Modes["$Mode/Clear"]=$CPU[$Mode] }

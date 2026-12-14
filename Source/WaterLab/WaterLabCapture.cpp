@@ -97,6 +97,7 @@ void AWaterLabHUD::RecordShowcase()
         const FIntPoint Trees=CountNanite(Pines),Props=CountNanite(WetProps);
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Nanite pines %d/%d"),Trees.X,Trees.Y);
         const auto Info=Domain->GetWaterStats();
+        if (PortableSea) ReportPortableSea();
         if (bPortable)
             UE_LOG(LogTemp,Display,TEXT("WaterLab: Portable active=%d gpu=%d resident=%d seconds=%.6f litres=%.6f error=%.8f"),
                 Domain->IsPortableSurfaceActive(),Info.bGPUActive,Info.bResident,Info.Seconds,Info.Litres,Info.ErrorLitres);

@@ -55,7 +55,7 @@ void AWaterLabHUD::BuildShowcase()
         Showcase==EShowcase::Falls ? EWaterLabSky::Falls : EWaterLabSky::Creek,PathSamples>0);
     FWaterLabScene Scene(GetWorld(),Domain,bFallback);
     if (bPortable && !Domain->SetPortableSurface(true))
-        UE_LOG(LogTemp,Error,TEXT("The portable creek needs its lightweight material and no custom water override"));
+        UE_LOG(LogTemp,Error,TEXT("The portable water surface needs its lightweight material and no custom water override"));
     if (IsCoast())
     {
         if (Showcase==EShowcase::Inlet)
@@ -125,6 +125,7 @@ void AWaterLabHUD::BuildShowcase()
         }
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Displaced ray mesh created in %.3f ms"),1000*(FPlatformTime::Seconds()-Start));
     }
+    if (bPortable && IsCoast()) BuildPortableSea();
     if (Domain->SurfaceHistory)
     {
         if (IsCoast()) Offshore=Scene.AddOffshore();
@@ -170,7 +171,7 @@ void AWaterLabHUD::BuildShowcase()
         if (FParse::Param(FCommandLine::Get(),TEXT("WaterBuoy"))) BuildBuoy();
         UpdateLaunch();
     }
-    bDive=IsCoast() && FParse::Param(FCommandLine::Get(),TEXT("WaterDive"));
+    bDive=IsCoast() && !bPortable && FParse::Param(FCommandLine::Get(),TEXT("WaterDive"));
     if (bDive)
     {
         FParse::Value(FCommandLine::Get(),TEXT("WaterDiveZ="),DiveHeight);
@@ -499,7 +500,7 @@ void AWaterLabHUD::TickShowcase()
         }
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::SpaceBar)) bFrozen=!bFrozen;
-    if (IsCoast() && PlayerOwner->WasInputKeyJustPressed(EKeys::U))
+    if (IsCoast() && !bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::U))
     {
         bDive=!bDive;
         Domain->SetUnderwaterView(bDive);
@@ -528,7 +529,11 @@ void AWaterLabHUD::TickShowcase()
     if (!bFrozen)
     {
         const float Seconds=Playback!=ERun::Play ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f);
-        if (bPortable) Domain->AdvanceWater(Seconds);
+        if (bPortable)
+        {
+            Domain->AdvanceWater(Seconds);
+            if (PortableSea) UpdatePortableSea();
+        }
         else Domain->AdvanceResident(Seconds);
         if (Tank) StepTank(Seconds);
     }

@@ -81,7 +81,7 @@ void FWaterLabScene::BuildCreek(bool bFalls)
         Place(Trees[0],Bark,FVector(Rand(-3100,-2000),Rand(-1900,1900),Height*.5-260),
             FRotator(0,Rand(0,360),0),FVector(Scale*.72,Scale*.72,Scale),EGroup::Pine,Tips);
     }
-    const int32 W=GridWidth(bFalls ? 288 : 192),H=W*3/4;
+    const int32 W=GridWidth(bFalls ? 288 : 192,bFalls ? 96 : 64),H=W*3/4;
     const float Dx=24.f/W;
     TArray<float> Bed;
     for (int32 Y=0;Y<H;++Y)
