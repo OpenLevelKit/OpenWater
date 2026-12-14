@@ -36,7 +36,7 @@ The path-traced shader increases scattering with the square of the local foam am
 
 ## How to verify it
 
-The optional `rays` suite runs native engine and MCP tests, renders 24 images at 1920 × 1080 from seven cameras and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`. It also measures [120 moving frames with hardware Lumen](Ripples.md#compare-the-same-motion-across-renderers) as the camera passes the near rock and the sun catches the breaking waves.
+The optional `rays` suite runs native engine and MCP tests, renders 24 images at 1920 × 1080 from seven cameras and builds a [comparison](../Tools/check_rays.py) with the measured changes in `build/Shore/RayTracing/comparison.json`. It also measures [120 moving frames with hardware Lumen](Ripples.md#compare-the-same-motion-across-renderers) as the camera passes the near rock and the sun catches the breaking waves. Another [120 frames of Forest Creek](Ripples.md#the-stone-in-forest-creek) check the outline of a stone through water. At frame 135, `creek_stone` in the comparison report covers hardware and standard Lumen. The path-traced image is a visual reference for that shot.
 
 - The beach view compares standard Lumen, hardware Lumen, path tracing and three controls. `-RawPath` skips denoising. `-FlatControl` disables ray displacement on both tagged grids after the wave has advanced. It preserves the materials, field and auxiliary geometry. Frame 247 changes wave phase. The bank and sky should stay fixed in both controls.
 - The waterline view shows how the three renderers treat the submerged rock. The sky lights and reflection paths differ. Compare geometry and motion separately from tone.

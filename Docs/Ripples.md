@@ -1,8 +1,18 @@
 # Keeping the solver grid out of reflections
 
+At a fixed camera and solver step, compare the shape of the edge, the light on it and the bed behind it. Several unrelated effects can look like a square.
+
+| What you see | What to check |
+| --- | --- |
+| A straight dark wall under one rock | [Compare the rock and its shadow](#the-straight-edge-below-the-near-rock). Check the [virtual shadow map settings](#check-the-shadow-separately) too. |
+| A flat top across a submerged stone, still visible with reflections off | [Check refraction through shallow water](#the-stone-in-forest-creek). |
+| Small diamonds or a quilt in the reflected sky | [Inspect the ripple slopes](#what-was-happening) and [sun on the wake](#sunlight-beside-the-launch). For broad diamonds, [check the wind crests](#wind-waves-behind-the-breaking-crest). |
+| A straight cut through the bubbles | [Follow the foam past the cell boundary](#straight-cuts-through-foam). |
+| An extra outline as the eye enters the water | [Compare the two sides of the waterline](Underwater.md#the-second-outline-under-the-crest). |
+
 ## The straight edge below the near rock
 
-[Open Tidepool Cove at frame 0](../Tools/compare.html#ledge). Drag the divider across the near rock. The dark wall below it came from the shape of the reef. Changing the water alone left the silhouette visible. The [original](ledge-original.png) and [revised](ledge-revised.png) pictures are 1024 × 576 native crops starting at (0, 492) in two WaterLab renders, before the camera starts its descent. The four-second clip follows all 120 frames of the first shot.
+[Open Tidepool Cove at frame 0](../Tools/compare.html#ledge). Drag the divider across the near rock. The dark wall below it came from the shape of the reef. Changing the water alone left the silhouette visible. The [original](ledge-original.png) and [revised](ledge-revised.png) pictures are 1024 × 576 native crops starting at (0, 492) in two WaterLab renders, before the camera starts its descent. The four-second clip follows all 120 frames of the first shot. Choose **Both beds, surface hidden** to line up the [earlier boulder](ledge-dry-original.png) and the [revised ledge](ledge-dry-revised.png) at frame 0. The edge in the old water view and the edge of the exposed boulder both run down the left third of the image.
 
 ```powershell
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..85)
@@ -187,12 +197,13 @@ Check the bright water just below the hull in Survey Launch, camera 0, frame 90.
 
 | Windows UE 5.9.0, desktop GPU, 1080p | Direction score | Luminance contrast |
 | --- | ---: | ---: |
-| Original D3D12 SM6 | 0.3268 | 50.55 |
+| Original surface with TAA, D3D12 SM6 | 0.2531 | 34.32 |
+| First ripple revision with TSR, D3D12 SM6 | 0.3268 | 50.55 |
 | Revised D3D12 SM6 | 0.2263 | 51.85 |
 | Revised Vulkan SM6 | 0.2165 | 51.94 |
 | Revised Win64 Development game, D3D12 SM6 | 0.2148 | 51.80 |
 
-The original fails the 0.24 limit. The highest score among all eight revised editor views was 0.2282, with hull pressure disabled on Vulkan. These 384 × 288 simulations used Lumen. Multiple changes to the surface and temporal antialiasing separate the original and revised images.
+Both earlier versions fail the 0.24 limit. The highest score among all eight revised editor views was 0.2282, with hull pressure disabled on Vulkan. These 384 × 288 simulations used Lumen. Multiple changes to the surface and temporal antialiasing separate the original and revised images.
 
 ### CPU water
 
@@ -333,6 +344,49 @@ The left edge of the image also showed a nearly straight wall below the water. M
 These are local measurements of repetition and retained contrast. They cannot determine whether a moving scene looks realistic. The [appearance suite](Automation.md#regression-suites) also checks the response to reflections, sunlight, optical changes and pressure or wave impulses. Keep corresponding shots and GPU profiles together.
 
 The [creek check](../Tools/check_render.py) counts isolated peaks in a 390 × 218 reflection patch at (770, 652). A sample more than 20 levels above or below the mean of its four nearest neighbors counts as a peak. The fraction dropped from 4.49% to 0.60% and the luminance standard deviation went from 28.3 to 24.6. The check rejects more than 2.5% isolated peaks or a standard deviation below 15. This also catches a loss of contrast from indiscriminate smoothing.
+
+## The stone in Forest Creek
+
+[Watch the top of the submerged stone](../Tools/compare.html#stone), slightly to the right of center. In the earlier version the top was cut straight across. Choose **Refraction fix alone** to keep the revised shader on both sides and compare the [stone placement](#inspect-the-bed-at-the-same-instant). Choose **Both beds, surface hidden** to see the two exposed rocks. All stills show frame 30 in a 768 × 432 crop starting at (524, 378). The clip covers frames 0–119 at 30 fps.
+
+Turning reflections off preserved the cut. Suppressing the shift from the flat water surface revealed the outline, while removing all refraction also took away the motion of the bed.
+
+[The shader](../Tools/WaterProjection.hlsl) estimates where a refracted ray reaches a horizontal bed. Actual geometry can interrupt that ray. A long offset at a shallow angle can miss a stone entirely, then catch it on many neighboring pixels at once. For a grazing view through a thin layer, shift weight from the flat ray to the difference between the wave and flat rays. The ripples keep moving, without dragging the whole bed over the stone. The solver, simulation resolution and number of scene texture reads stay the same. The same projection is used by [submerged layers](Transmission.md). [Single Layer Water](https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine) relies on screen-space color. An object hidden by another object or outside the frame can still be missing.
+
+This is a screen-space approximation. Write `c` for the cosine of the incidence angle and `d` for the water depth divided by the view-space distance along the optical axis, both lengths in centimetres. The flat fraction is `smoothstep(0.04, 0.16, c² + 2d²)`. A close view through deep water keeps the original offset. A look straight down also keeps it. A surface that only distorts the ripples already has zero flat weight, so the mobile pass needs no new calculation.
+
+```powershell
+./Tools/creek.ps1 Compare -Scene Creek -SkipBuild
+./Tools/creek.ps1 Effects -Scene Creek -SkipBuild
+python Tools/check_render.py --scene Creek
+./Tools/creek.ps1 Reel -Scene Creek -SkipBuild -SampleFrames (0..119)
+python Tools/check_ripples.py --creek
+```
+
+The moving check reads a 128 × 64 patch starting at (914, 573) in the native 1920 × 1080 frames. The blue channel loses its lead over red as water gives way to stone. For each row, count columns where this difference drops by at least 14 over the next four rows. Keep the largest count. The check allows up to 85 columns per frame and a mean of 72 over four seconds. It also checks color, contrast and change between consecutive frames. See `build/Creek/Samples/stone.json`.
+
+Hiding the surface showed that the rock itself also had a level top. In the [creek and waterfall scenes](../Source/WaterLab/WaterLabCreek.cpp) each loose stone now rests against the local bed slope, measured across its diameter. Its vertical scale is bounded by its width and its center can rise at most 35% of its half-height above the gravel. The larger islands that obstruct the simulated flow keep their original heights and footprints. WaterLab reported 369 wet Nanite instances and 49,527.3247 litres at 2.9333 seconds in both desktop captures.
+
+These are four runs of the first 120 frames on Windows, UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, software Lumen, Nanite scenery and the 192 × 144 resident solver. The camera and random seed match. Lighting can vary slightly from run to run.
+
+| Refraction | Loose stones | Mean columns | Peak columns | Frames above 85 |
+| --- | --- | ---: | ---: | ---: |
+| Earlier | Earlier | 103.16 | 116 | 112 |
+| Earlier | Follow the bed | 99.30 | 115 | 106 |
+| Revised | Earlier | 47.94 | 92 | 2 |
+| Revised | Follow the bed | 28.11 | 59 | 0 |
+
+### Inspect the bed at the same instant
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Creek -SkipBuild -HideSurface -SampleFrames 0,30,113
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -NoView -HideSurface -SampleFrames 0
+./Tools/creek.ps1 Capture -Scene Creek -SkipBuild -InputPercent 50 -HideSurface
+```
+
+Look in `build/Creek/NoSurface/Samples` or `build/Shore/Dive/NoView/NoSurface/Samples`. The first command includes frame 113, where the earlier bed still failed with the revised projection. The second shows the rock at the start of the dive with the underwater camera effect off. The last checks that the control works with upscaling.
+
+`-HideSurface` sets `r.Water.SingleLayer 0` for the desktop real-time view. The solver continues to run. Wet materials, spray and other geometry can still draw. It works with Play, Capture and selected frames in Reel. In a recorded view, inspect the WaterLab line for the active value in the log. A normal capture checks for 1. The control checks for 0.
 
 ## Keep the reef in place when resolution changes
 
