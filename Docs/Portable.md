@@ -44,6 +44,24 @@ Run `python Tools/check_mobile_water.py` after all five captures or include them
 
 [Watch four seconds at the rock](../Tools/compare.html) by choosing **Tidepool Cove · mobile**. At frame 211 the strongest straight step was 10 levels on forward and deferred fallback and 2 with the full pass. The two deferred runs differed by 4.17 levels on average at the submerged rock and 0.001 or less in the dry controls. Each reported 18 hidden parcels carrying 6.59 litres. Turning off `r.SSR.Quality` in a separate test removed the island reflection and left the submerged edge at 2. The distant screen-space reflection still has visible grain.
 
+To follow the same rock through a wave, keep the camera fixed and record frames 151–270. The motion check compares the exposed face at 183–195 with the submerged face at 209–230. It also checks water contrast, motion between frames, capture settings and water accounting. The mobile suite includes these clips.
+
+```powershell
+$view=@{Action='Capture'; Scene='Shore'; Camera=1; Frame=151; ClipFrames=120; HideBreakers=$true; SkipBuild=$true}
+./Tools/creek.ps1 @view -MobilePath DeferredFallback
+./Tools/creek.ps1 @view -MobilePath DeferredFallback -MobileDistortion
+./Tools/creek.ps1 @view -MobilePath Deferred
+python Tools/check_mobile_water.py --motion
+```
+
+In `build/Shore/MobilePreview/rock-motion.json` the dry edge remains sharp on all three paths. Values are two-pixel luminance steps on a 0–255 scale in the same Windows preview.
+
+| Deferred water | Exposed median | Submerged mean | Submerged peak |
+| --- | ---: | ---: | ---: |
+| Simplified | 44 | 7.09 | 11 |
+| Simplified with distortion | 41 | 1.50 | 6 |
+| Full | 43 | 0.86 | 2 |
+
 WaterLab on Windows, UE 5.9.0 build 61469031, D3D11 ES3.1, desktop GPU, 1920 × 1080 native. The Shore camera above used the 96 × 72 CPU grid with limited reconstruction. Repeat with `Profile -Widths 96` in place of `Capture` and omit `-Frame 211`. We rotated the order across three launches per path, skipped the first 100 frames and measured 240 per launch. Cells show the median of run medians and the median of run p95s in milliseconds.
 
 | Mobile path | CPU integration | GPU time, whole frame | Frame time |

@@ -1,10 +1,77 @@
 """Measure a submerged rock edge and island reflection at Shore camera 1."""
+import argparse
 import json
-from statistics import mean, pstdev
+from statistics import mean, median, pstdev
 
 from check_breakers import meter
 from check_render import ROOT, luma, reflection_detail, require_native_frame
-from unreal_log import read_log
+from unreal_log import read_log, telemetry
+
+
+# One fixed camera sees both the exposed cliff and the incoming wave.
+MOTION_START, MOTION_COUNT = 151, 120
+EXPOSED = range(183,196)
+COVERED = range(209,231)
+ROCK = (350,96,850,452)
+
+
+def shot_log(path,deferred,fallback,distortion):
+    log = read_log(path)
+    for field in ("View Shore 1920 x 1080, camera=1, optics=0","Waves Rolling, sunset=0",
+                  f"Mobile deferred={deferred} fetch=0 fallback={fallback} hdr=1",
+                  f"Mobile distortion enabled={distortion} active={distortion}"):
+        if "WaterLab: "+field not in log:
+            raise ValueError(f"Expected {field} at {path}")
+    return log
+
+
+def check_motion(samples, refracted):
+    if set(samples) != set(EXPOSED).union(COVERED):
+        raise ValueError("Missing mobile rock frames")
+    face = median(samples[i]["edge"] for i in EXPOSED)
+    submerged = [samples[i]["edge"] for i in COVERED]
+    changes = [samples[i]["change"] for i in COVERED[1:]]
+    # A dry edge must remain sharp. Suppress it only after immersion.
+    if not 25 <= face <= 66 or min(s["contrast"] for s in samples.values()) < 12:
+        raise ValueError("Expected a visible exposed rock")
+    if refracted and (mean(submerged) > 3.0 or max(submerged) > 8):
+        raise ValueError("Straight submerged edge returned during the wave")
+    if min(changes) < 1 or max(changes) > 10:
+        raise ValueError("Frozen water or abrupt jump at the rock")
+    return dict(exposed=face,covered=round(mean(submerged),2),peak=max(submerged),
+                min_change=round(min(changes),2),max_change=round(max(changes),2))
+
+
+def motion(folder,fallback,distortion):
+    path = folder/"Breakers"/"Hidden"/"Camera1"/f"Frame{MOTION_START}"/f"Clip{MOTION_COUNT}"
+    log = shot_log(path/"Base.log",1,fallback,distortion)
+    ledger = list(telemetry(log,"Breakers",("draw","time","parcels","air","litres","error")))
+    if len(ledger)!=1 or ledger[0]["draw"] or abs(ledger[0]["time"]-MOTION_START/30)>.001:
+        raise ValueError(f"Wrong breaker control at {path}")
+    samples = {}
+    w,h,x,y = ROCK
+    for period in (EXPOSED,COVERED):
+        previous = None
+        for i in period:
+            file = path/f"Frame{i:04d}.png"
+            require_native_frame(file)
+            pixels = luma(file,f"crop={w}:{h}:{x}:{y}",w*h)
+            change = None if previous is None else mean(abs(a-b) for a,b in zip(previous,pixels,strict=True))
+            samples[i] = dict(edge=straight_edge(pixels,w), contrast=round(pstdev(pixels),2),change=change)
+            previous = pixels
+    stats = check_motion(samples, not fallback or distortion)
+    return ledger[0],dict(**stats,frames=samples)
+
+
+def moving_views(root):
+    report = {}
+    for name,folder,fallback,bend in (("simplified",root,1,0),("distortion",root/"Distortion",1,1),
+                                     ("full",root/"Deferred",0,0)):
+        ledger, report[name] = motion(folder,fallback,bend)
+        if report.setdefault("ledger",ledger)!=ledger:
+            raise ValueError("Water ledger changed during mobile comparison")
+        print(name,{k:v for k,v in report[name].items() if k!="frames"})
+    (root/"rock-motion.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
 
 
 def straight_edge(pixels, width):
@@ -54,21 +121,20 @@ def inspect_water(control, full, *, distortion=False):
 def sample(folder, deferred, fallback, distortion=0):
     path = folder/"Breakers"/"Hidden"/"Camera1"/"Frame211"/"Base.png"
     require_native_frame(path)
-    log = read_log(path.with_suffix(".log"))
-    for field in ("View Shore 1920 x 1080, camera=1, optics=0","Waves Rolling, sunset=0",
-                  f"Mobile deferred={deferred} fetch=0 fallback={fallback} hdr=1",
-                  f"Mobile distortion enabled={distortion} active={distortion}"):
-        if "WaterLab: "+field not in log:
-            raise ValueError(f"Expected {field} at {path}")
+    log = shot_log(path.with_suffix(".log"),deferred,fallback,distortion)
     ledger = meter(log,False,True,portable=True)
-    rectangles = dict(rock=(350,96,850,452), mirror=(360,28,1284,220),
+    rectangles = dict(rock=ROCK, mirror=(360,28,1284,220),
                       sand=(352,108,88,768), island=(270,40,1320,163))
     return ledger, {name:luma(path,f"crop={w}:{h}:{x}:{y}",w*h)
                     for name,(w,h,x,y) in rectangles.items()}
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--motion",action="store_true",help="Compare the exposed and submerged rock over time")
     root = ROOT/"Shore"/"MobilePreview"
+    if parser.parse_args().motion:
+        return moving_views(root)
     ledger, control = sample(root,1,1)
     forward, simple = sample(root/"Forward",0,1)
     deferred, full = sample(root/"Deferred",1,0)

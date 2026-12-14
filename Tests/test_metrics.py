@@ -16,7 +16,7 @@ from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
 from gallery import DOCS, check_clip, previews, scenes
-from check_mobile_water import inspect_water, straight_edge
+from check_mobile_water import COVERED, EXPOSED, check_motion as check_rock_motion, inspect_water, straight_edge
 from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
@@ -179,6 +179,9 @@ class ValidationTests(unittest.TestCase):
                 self.assertEqual(commands[job+"-distortion"],commands[job]+["-MobileDistortion"])
         self.assertNotIn("mobile-water-deferred-distortion",commands)
         self.assertIn("Tools/check_mobile_water.py",commands["mobile-water-check"])
+        self.assertEqual(commands["mobile-wave-distortion"],commands["mobile-wave-deferredfallback"]+["-MobileDistortion"])
+        self.assertEqual(commands["mobile-wave-deferred"][-6:],["-Frame","151","-ClipFrames","120","-MobilePath","Deferred"])
+        self.assertIn("--motion",commands["mobile-wave-check"])
         self.assertEqual(commands["mobile-film-control"],commands["mobile-film"]+["-Solver","FirstOrder"])
         self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["falls-frames"][-1])
         self.assertIn("--foam-motion",commands["falls-foam"])
@@ -639,6 +642,22 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 wet_pair(first,bad,80)
         with self.assertRaises(ValueError):
             wet_pair(runup,first,80)
+
+    def test_moving_rock_edge(self):
+        samples = {i:dict(edge=40 if i in EXPOSED else 2,contrast=25,change=3)
+                   for i in (*EXPOSED,*COVERED)}
+        self.assertEqual(check_rock_motion(samples,True)["covered"],2)
+        for frame,change in ((210,dict(edge=11)),(217,dict(change=0)),(215,dict(change=20)),(211,dict(contrast=1))):
+            with self.assertRaises(ValueError):
+                check_rock_motion({**samples,frame:{**samples[frame],**change}},True)
+        with self.assertRaisesRegex(ValueError,"Missing"):
+            check_rock_motion({},True)
+        with self.assertRaisesRegex(ValueError,"exposed"):
+            check_rock_motion({i:dict(v,edge=1) for i,v in samples.items()},True)
+        simple = {i:dict(v,edge=10) if i in COVERED else v for i,v in samples.items()}
+        self.assertEqual(check_rock_motion(simple,False)["peak"],10)
+        with self.assertRaisesRegex(ValueError,"submerged"):
+            check_rock_motion(simple,True)
 
     def test_submerged_rock_edge(self):
         def cliff(wobble=0):
