@@ -1,9 +1,11 @@
 """Rebuild the original UE5.9 WaterLab material graphs from source."""
 import unreal as u
 import os
-import textwrap
-import re
+import sys
 from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))
+from water_hlsl import shader
 
 lib = u.EditorAssetLibrary
 m = u.MaterialEditingLibrary
@@ -60,17 +62,6 @@ def custom(title,code,n=3,**inputs):
         expr,pin=src if isinstance(src,tuple) else (src,'')
         link(expr,obj,name,pin)
     return obj
-
-def shader(name):
-    root=Path(__file__).parent
-    shared=root.parent/"Plugins"/"OpenWater"/"Shaders"
-    def expand(path):
-        def embed(match):
-            prefix,file=match.groups()
-            directory=shared if file.endswith(".ush") else root
-            return textwrap.indent(expand(directory/file).rstrip(),prefix)
-        return re.sub(r'(?m)^([ \t]*)#include "([a-zA-Z0-9_]+\.(?:hlsl|ush))"$',embed,path.read_text())
-    return expand(root/(name+".hlsl"))
 
 def finish():
     m.layout_material_expressions(mat)

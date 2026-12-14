@@ -45,6 +45,45 @@ from compare_runs import CAMERAS, page as review_page, snapshot
 from profile import combine, compare, metadata, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
+from water_hlsl import shader
+
+
+class MaterialTests(unittest.TestCase):
+    def test_embedded_shaders(self):
+        # UE 5.9 stores custom expression source in our uncooked editor assets.
+        # Check each consumer, since one shared include may feed several graphs.
+        materials = {
+            "OpenWater": ("WaterNormal", "WindWaves", "Refraction", "Foam", "Caustic"),
+            "OpenWaterSides": ("WindWaves",),
+            "OpenWaterPortable": ("PortableWater",),
+            "OpenWaterBend": ("PortableWater", "Refraction"),
+            "OpenWaterSubmerged": ("Submerged",),
+            "OpenWaterUnderwater": ("ViewRay", "Underwater"),
+            "OpenWaterPortableView": ("ViewRay", "PortableUnderwater"),
+            "OpenWaterBreakers": ("BreakerMotion", "BreakerSpray"),
+            "OpenWaterSheet": ("PourMotion", "Pour"),
+            "OpenWaterSpray": ("Spray", "SprayLight"),
+            "OpenWaterWakeSpray": ("WakeSpray",),
+            "Offshore": ("Offshore", "WindWaves", "OffshoreNormal", "Refraction"),
+            "Sand": ("WetSand", "PortableShallows"),
+            "Launch": ("Launch",),
+            "BasinWindow": ("BasinWindow",),
+            "Cedar": ("Cedar",),
+        }
+        for index in ("01","02"):
+            materials["ReefRock"+index] = ("CliffDetail", "PortableShallows")
+            materials["FallsRock"+index] = ("CliffDetail",)
+        root = Path(__file__).resolve().parents[1]
+        for name, sources in materials.items():
+            base = "Plugins/OpenWater/Content" if name.startswith("OpenWater") else "Content/WaterLab"
+            path = root / base / "Materials" / f"M_{name}.uasset"
+            data = path.read_bytes()
+            for source in sources:
+                with self.subTest(asset=path.name, source=source):
+                    code = shader(source).strip()
+                    self.assertTrue(code, f"Empty {source}.hlsl")
+                    self.assertTrue(any(code.encode(enc) in data for enc in ("utf-8", "utf-16-le")),
+                                    f"Rebuild {path.name} with {source}.hlsl and its includes")
 
 
 class GalleryTests(unittest.TestCase):
