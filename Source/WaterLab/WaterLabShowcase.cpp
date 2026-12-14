@@ -106,6 +106,8 @@ void AWaterLabHUD::BuildShowcase()
     WetProps=MoveTemp(Scene.WetProps);
     Pines=MoveTemp(Scene.Pines);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
+    const bool bTank=Showcase==EShowcase::Creek && FParse::Param(FCommandLine::Get(),TEXT("WaterTank"));
+    if (bTank) CaptureFrame=222;
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
     CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterCaustics")))
@@ -148,6 +150,12 @@ void AWaterLabHUD::BuildShowcase()
         }
     }
     Scene.RegisterProps();
+    if (bTank && !BuildTank())
+    {
+        UE_LOG(LogTemp,Error,TEXT("WaterLab could not build the sliding tank"));
+        FPlatformMisc::RequestExit(false);
+        return;
+    }
     FString Transmission;
     if (FParse::Value(FCommandLine::Get(),TEXT("WaterTransmission="),Transmission))
     {
@@ -198,6 +206,7 @@ void AWaterLabHUD::BuildShowcase()
 
 void AWaterLabHUD::FrameShowcase()
 {
+    if (Tank) { FrameTank(); return; }
     if (bTransmission)
     {
         const FTransform Transform=Domain->GetActorTransform();
@@ -284,6 +293,12 @@ void AWaterLabHUD::SelectOptics(int32 Index)
     Optics=FMath::Clamp(Index,0,2);
     const FLinearColor Absorption[]={{.008f,.0037f,.0047f},{.004f,.013f,.033f},{.052f,.13f,.21f}};
     const FLinearColor Scattering[]={{.00028f,.00082f,.00072f},{.002f,.001f,.0006f},{.0038f,.0018f,.0008f}};
+    if (Tank)
+    {
+        if (!Optics) Tank->SetWaterOptics(FLinearColor(.020f,.0068f,.0062f),FLinearColor(.0003f,.00118f,.00141f));
+        else Tank->SetWaterOptics(Absorption[Optics],Scattering[Optics]);
+        return;
+    }
     // The mobile forward path blends transmitted scene light with one opacity.
     // Use a clearer, blue-green stream preset under the warm forest sky.
     if (bPortable && GetWorld()->GetFeatureLevel()<ERHIFeatureLevel::SM5 && Optics==0)
@@ -300,6 +315,7 @@ void AWaterLabHUD::SelectOptics(int32 Index)
 
 void AWaterLabHUD::PickWater()
 {
+    AOpenWaterDomain* Pool=Tank ? Tank.Get() : Domain.Get();
     const bool bTest=PickY>0;
     if (!PickTicket)
     {
@@ -320,8 +336,8 @@ void AWaterLabHUD::PickWater()
         Segment.EndCm=Segment.StartCm+Direction*10000.;
         // Apply directly on the active backend. Only the regression also
         // requests a report to measure contact and readback latency.
-        if (bTest) PickTicket=Domain->RequestWaterTraces({Segment});
-        if (!Domain->AddWaterImpulseAlongSegment(Segment,.86f,1.5f))
+        if (bTest) PickTicket=Pool->RequestWaterTraces({Segment});
+        if (!Pool->AddWaterImpulseAlongSegment(Segment,Tank ? .069f : .86f,Tank ? .64f : 1.5f))
         {
             if (bTest) UE_LOG(LogTemp,Error,TEXT("WaterLab pick impulse rejected"));
             return;
@@ -435,15 +451,16 @@ void AWaterLabHUD::TickShowcase()
         Domain->bWakeSpray=!Domain->bWakeSpray;
         Notify(Domain->bWakeSpray ? TEXT("Wake spray on") : TEXT("Wake spray off"));
     }
+    AOpenWaterDomain* Pool=Tank ? Tank.Get() : Domain.Get();
     if (!bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::K))
     {
-        Domain->SetWaterCaustics(Lighting.SunTravel(),Domain->CausticStrength>0 ? 0 : .82f);
-        Notify(Domain->CausticField ? TEXT("Projected caustics") : TEXT("Simple caustics"));
+        Pool->SetWaterCaustics(Lighting.SunTravel(),Pool->CausticStrength>0 ? 0 : .82f);
+        Notify(Pool->CausticField ? TEXT("Projected caustics") : TEXT("Simple caustics"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::W))
     {
-        Domain->SetWindWaves(Domain->WindHeightMetres>0 ? 0 : WindOnMetres);
-        Notify(Domain->WindHeightMetres>0 ? TEXT("Wind waves on") : TEXT("Wind waves off"));
+        Pool->SetWindWaves(Pool->WindHeightMetres>0 ? 0 : Tank ? .006f : WindOnMetres);
+        Notify(Pool->WindHeightMetres>0 ? TEXT("Wind waves on") : TEXT("Wind waves off"));
     }
     if (!bPortable && PlayerOwner->WasInputKeyJustPressed(EKeys::L))
     {
@@ -479,11 +496,14 @@ void AWaterLabHUD::TickShowcase()
     {
         constexpr int32 Sequence[]={0,2,1,3};
         Shot=Sequence[FMath::Clamp((Frames-PrerollFrames())/150,0,3)];
-        if (Showcase!=EShowcase::Survey) FrameShowcase();
+        if (Showcase!=EShowcase::Survey && !Tank) FrameShowcase();
     }
     if (Playback==ERun::Play || PickY>0) PickWater();
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(IsReel() ? 71 : CaptureFrame-8)))
-        Domain->AddWaterImpulse(PulseU,.48f,1.02f,2.45f);
+    {
+        if (Tank) Tank->AddWaterImpulse(.4f,.47f,.069f,.65f);
+        else Domain->AddWaterImpulse(PulseU,.48f,1.02f,2.45f);
+    }
     if (bRipple && IsReel() && Frames==217)
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
@@ -491,7 +511,9 @@ void AWaterLabHUD::TickShowcase()
         const float Seconds=Playback!=ERun::Play ? 1.f/30 : FMath::Min(GetWorld()->GetDeltaSeconds(),.05f);
         if (bPortable) Domain->AdvanceWater(Seconds);
         else Domain->AdvanceResident(Seconds);
+        if (Tank) StepTank(Seconds);
     }
+    if (Tank) FrameTank();
     if (Showcase==EShowcase::Survey)
     {
         if (!bFrozen) UpdateLaunch();

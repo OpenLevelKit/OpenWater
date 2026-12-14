@@ -130,12 +130,14 @@ void AWaterLabHUD::RecordShowcase()
     }
     else if (Playback==ERun::Profile)
     {
+        if (Tank && Frames==380) ReportTank();
         if (Frames>390) FPlatformMisc::RequestExit(false);
     }
     else if (Playback==ERun::Capture)
     {
         if (Frames==CaptureFrame)
         {
+            if (Tank) ReportTank();
             if (PathSamples) { TraceStill(); return; }
             if (Domain->bBreakingWaves)
             {
@@ -145,8 +147,11 @@ void AWaterLabHUD::RecordShowcase()
                 UE_LOG(LogTemp,Display,TEXT("WaterLab: Breakers draw=%d time=%.6f parcels=%d air=%.6f litres=%.6f error=%.6f"),
                     Domain->bShowBreakerSpray,Stats.Seconds,Stats.FlyingParcels,Stats.BreakerLitres,Stats.Litres,Stats.ErrorLitres);
             }
-            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("%s.png"),ShowcaseName()),false,false);
         }
+        // DrawHUD queues the tank update after this view has been submitted.
+        // Its side readout and the next rendered view refer to the same step.
+        if (Frames==CaptureFrame+(Tank ? 1 : 0))
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/FString::Printf(TEXT("%s.png"),ShowcaseName()),false,false);
         if (Frames>CaptureFrame+10 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
 }

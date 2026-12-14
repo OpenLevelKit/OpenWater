@@ -191,6 +191,18 @@ def paint():
     link(custom("Paint roughness","return Finish.x;",1,Finish=uv),mp.MP_ROUGHNESS)
     link(custom("Metal","return Finish.y;",1,Finish=uv),mp.MP_METALLIC)
 
+def window():
+    begin("M_BasinWindow")
+    mat.set_editor_properties(dict(blend_mode=u.BlendMode.BLEND_TRANSLUCENT,
+        shading_model=u.MaterialShadingModel.MSM_UNLIT,translucency_pass=u.MaterialTranslucencyPass.MTP_BEFORE_DOF))
+    surface=custom("Reflection and gauge",shader("BasinWindow"),4,
+        Env=node("TextureObjectParameter",parameter_name="Environment",texture=lib.load_asset(scans+"monbachtal_riverbank"),
+                 sampler_type=st.SAMPLERTYPE_LINEAR_COLOR),
+        P=node("TextureCoordinate"),V=node("CameraVectorWS"))
+    link(custom("Pane RGB","return S.rgb;",3,S=surface),mp.MP_EMISSIVE_COLOR)
+    link(custom("Pane opacity","return S.w;",1,S=surface),mp.MP_OPACITY)
+    finish()
+
 def cedar():
     begin("M_Cedar")
     sample=custom("Deck grain",shader("Cedar"),4,Base=node("VertexColor"),P=node("WorldPosition"))
@@ -338,7 +350,16 @@ def sides():
     link(constant(.018),mp.MP_OPACITY)
     link(constant(.095),mp.MP_ROUGHNESS)
     link(constant(.255),mp.MP_SPECULAR)
-    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1,1,1)))
+    # A thin dark band where water turns up the glass. Fade subpixel
+    # bands and shallow films. This is an optical treatment only.
+    meniscus=custom("Contact with glass","""
+float d=(1-P.x)*max(S.x,0);
+float pixel=max(.00001,fwidth(d));
+float film=smoothstep(.002,.014,S.x)*saturate(.002/pixel);
+float lineWeight=1-smoothstep(.0006,.0024+.47*pixel,d);
+return (1-.48*film*lineWeight).xxx;
+""",P=profile,S=state)
+    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),meniscus)
 
 def water():
     begin("M_OpenWater",plugin)
@@ -635,7 +656,7 @@ def offshore():
     finish_water((.00031,.0012,.0014),(.009,.003,.0022),constant((1.,1.,1.)))
 
 selection=os.environ.get("OPENWATER_MATERIALS","all")
-builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"cedar":cedar,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
+builders={"preview":preview,"water":water,"sides":sides,"portable":portable,"underwater":underwater,"submerged":submerged,"transmission":transmission,"launch":launch,"buoy":buoy,"cedar":cedar,"window":window,"sheet":sheet,"spray":spray,"wakespray":lambda: spray(True),"breakers":breakers,"creek":scene,"gorge":lambda: scene("Falls"),"reef":lambda: scene("Reef"),"shore":shore,"offshore":offshore,"sunset":sunset}
 if selection=="all":
     for build in builders.values():
         build()

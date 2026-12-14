@@ -53,6 +53,12 @@ private:
     void UpdateLaunch();
     void CheckWake();
     UPROPERTY() TObjectPtr<AActor> FloatingBody;
+    UPROPERTY() TObjectPtr<AOpenWaterDomain> Tank;
+    bool bNoSlosh=false;
+    bool BuildTank();
+    void StepTank(float Seconds);
+    void FrameTank();
+    void ReportTank();
     bool bFloatTest=false, bFloatFilm=false;
     int32 FloatTicket=0;
     bool SpawnFloat(FVector LocalCm,FVector HalfSizeCm,const TArray<struct FOpenWaterSphere>& Supports);
