@@ -6,8 +6,7 @@
 #include "ProceduralMeshComponent.h"
 #include "RenderUtils.h"
 #if RHI_RAYTRACING
-#include "MeshDescription.h"
-#include "StaticMeshAttributes.h"
+#include "StaticMeshResources.h"
 #endif
 
 bool OpenWater::CanTraceWaves()
@@ -33,58 +32,53 @@ UStaticMeshComponent* OpenWater::CreateRaySurface(AActor& Owner,UMaterialInterfa
         if (!Vertices.IsValidIndex(A) || !Vertices.IsValidIndex(B) || !Vertices.IsValidIndex(C)
             || A==B || B==C || C==A) return nullptr;
     }
-    // UProceduralMeshComponent feeds its original vertex buffer to ray tracing.
-    // A conventional static mesh can evaluate WPO against the resident textures.
-    FMeshDescription GridMesh;
-    FStaticMeshAttributes Attributes(GridMesh);
-    Attributes.Register();
-    GridMesh.SetNumUVChannels(1);
-    const auto Group=GridMesh.CreatePolygonGroup();
-    const FName Slot(TEXT("Water"));
-    Attributes.GetPolygonGroupMaterialSlotNames()[Group]=Slot;
-
+    // A water grid already has shared indices and a complete tangent basis.
+    // Fill one LOD directly. No adjacency, normals or UVs need to be generated.
+    auto Data=MakeUnique<FStaticMeshRenderData>();
+    Data->AllocateLODResources(1);
+    Data->ScreenSize[0].Default=1.f;
+    Data->Bounds=FBoxSphereBounds(FBox(Vertices.GetData(),Vertices.Num()));
+    auto& LOD=Data->LODResources[0];
+    LOD.SourceMeshBounds=Data->Bounds;
+    auto& Points=LOD.VertexBuffers.PositionVertexBuffer;
+    auto& Tangents=LOD.VertexBuffers.StaticMeshVertexBuffer;
     const int32 Count=Vertices.Num();
-    const int32 Triangles=Indices.Num()/3;
-    GridMesh.ReserveNewVertices(Count);
-    GridMesh.ReserveNewVertexInstances(Count);
-    GridMesh.ReserveNewEdges(Count*3);
-    GridMesh.ReserveNewTriangles(Triangles);
-    GridMesh.ReserveNewPolygons(Triangles);
-    auto Points=Attributes.GetVertexPositions();
-    auto Up=Attributes.GetVertexInstanceNormals();
-    auto U=Attributes.GetVertexInstanceTangents();
-    auto Signs=Attributes.GetVertexInstanceBinormalSigns();
-    auto Coords=Attributes.GetVertexInstanceUVs();
-    Coords.SetNumChannels(1);
+    Points.Init(Count,WITH_EDITOR!=0);
+    Tangents.SetUseFullPrecisionUVs(true);
+    Tangents.Init(Count,1,WITH_EDITOR!=0);
     for (int32 I=0;I<Count;++I)
     {
-        const auto V=GridMesh.CreateVertex();
-        Points[V]=FVector3f(Vertices[I]);
-        const auto Corner=GridMesh.CreateVertexInstance(V);
-        Up[Corner]=FVector3f::UpVector;
-        U[Corner]=FVector3f::ForwardVector;
-        Signs[Corner]=1;
-        Coords.Set(Corner,0,FVector2f(UVs[I]));
+        if (Vertices[I].ContainsNaN() || UVs[I].ContainsNaN()) return nullptr;
+        Points.VertexPosition(I)=FVector3f(Vertices[I]);
+        Tangents.SetVertexTangents(I,FVector3f::ForwardVector,FVector3f::RightVector,FVector3f::UpVector);
+        Tangents.SetVertexUV(I,0,FVector2f(UVs[I]));
     }
-    // One vertex instance per point. Newly created IDs follow insertion order.
-    GridMesh.SuspendPolygonGroupIndexing();
-    for (int32 I=0;I<Indices.Num();I+=3)
-    {
-        const FVertexInstanceID Corners[]={FVertexInstanceID(Indices[I]),FVertexInstanceID(Indices[I+1]),FVertexInstanceID(Indices[I+2])};
-        GridMesh.CreateTriangle(Group,Corners);
-    }
-    GridMesh.ResumePolygonGroupIndexing();
+    TArray<uint32> Order;
+    Order.Reserve(Indices.Num());
+    for (int32 I : Indices) Order.Add(uint32(I));
+    LOD.IndexBuffer.SetIndices(Order,EIndexBufferStride::AutoDetect);
+    auto& Section=LOD.Sections.AddDefaulted_GetRef();
+    Section.NumTriangles=Order.Num()/3;
+    Section.MaxVertexIndex=Count-1;
+    Section.bEnableCollision=false;
+    Section.bCastShadow=false;
+    Data->InitializeRayTracingRepresentationFromRenderingLODs();
+
     auto* Geometry=NewObject<UStaticMesh>(&Owner,NAME_None,RF_Transient);
     Geometry->bSupportRayTracing=true;
-    Geometry->GetStaticMaterials().Add(FStaticMaterial(&Material,Slot));
-    UStaticMesh::FBuildMeshDescriptionsParams Params;
-    Params.bFastBuild=true;
-    Params.bCommitMeshDescription=false;
-    Params.bMarkPackageDirty=false;
-    Params.PerLODOverrides.AddDefaulted_GetRef().bUseFullPrecisionUVs=true;
-    if (!Geometry->BuildFromMeshDescriptions({&GridMesh},Params)) return nullptr;
+    Geometry->NeverStream=true;
+    Geometry->bDoFastBuild=true;
+    Geometry->SetLightMapCoordinateIndex(0);
+    FStaticMaterial Slot(&Material,TEXT("Water"));
+    Slot.UVChannelData=FMeshUVChannelInfo(1.f);
+    Geometry->GetStaticMaterials().Add(Slot);
+    Geometry->SetRenderData(MoveTemp(Data));
+    Geometry->InitResources();
+    Geometry->CreateBodySetup();
     Geometry->SetPositiveBoundsExtension(FVector(0,0,HeightMarginCm));
     Geometry->SetNegativeBoundsExtension(FVector(0,0,HeightMarginCm));
+    // Bounds extension setters alone leave raster culling with an empty box.
+    Geometry->CalculateExtendedBounds();
     auto* Instance=NewObject<UStaticMeshComponent>(&Owner,NAME_None,RF_Transient);
     Instance->SetStaticMesh(Geometry);
     Instance->SetupAttachment(Owner.GetRootComponent());

@@ -46,6 +46,9 @@ bool FWaterRayMeshTest::RunTest(const FString&)
     auto* Surface=Meshes[0];
     TestTrue(TEXT("Evaluate displacement in both passes"),Surface->bEvaluateWorldPositionOffset &&
         Surface->EvaluateWorldPositionOffsetInRayTracing() && Surface->GetStaticMesh()->bSupportRayTracing);
+    const auto Bounds=Surface->GetStaticMesh()->GetBounds().BoxExtent;
+    TestTrue(TEXT("Raster bounds include the displaced water"),
+        Bounds.X>0 && Bounds.Y>0 && Bounds.Z>=Bounds.X);
     TestEqual(TEXT("No added collision"),Surface->GetCollisionEnabled(),ECollisionEnabled::NoCollision);
     TestTrue(TEXT("Moving water"),Pool->AdvanceResident(.1f));
     const auto Before=Pool->GetWaterStats();

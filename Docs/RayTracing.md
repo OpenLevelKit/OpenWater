@@ -47,7 +47,7 @@ A separate development control compared the ray mesh with a mesh constructed fro
 
 ## Cost and limits
 
-A sample 384 × 288 Tidepool Cove launch spent 254 ms constructing the field mesh and 185 ms constructing the offshore mesh on the machine above. Those are game-thread creation times during setup. Ray geometry also costs memory and GPU time as the surface changes. Profile on the target machine.
+On the machine above, a 384 × 288 Tidepool Cove launch spent 6.4 ms constructing the field mesh and 4.2 ms constructing the offshore mesh. Building the same grids through a mesh description took 254 and 184 ms in a comparison launch. The direct builder writes one indexed LOD with the existing tangents and UVs. At frame 343, 96 samples, the two path-traced images matched pixel for pixel. Hardware Lumen differed by 0.23 levels per channel on average across the frame. Those timings are game-thread setup costs only. Ray geometry also costs memory and GPU time as the surface changes. Profile on the target machine.
 
 ```powershell
 ./Tools/creek.ps1 Profile -Scene Shore -RayTracing -Widths 384 -Runs 3 -SkipBuild
