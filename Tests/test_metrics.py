@@ -22,6 +22,7 @@ from check_tank import gauge, meter as tank_meter, contact_height, check_corner 
 from check_transmission import assess as transmission
 from check_float import drop, response
 from check_falls import FOAM_FRAMES, FOAM_SEQUENCE, check_foam, check_foam_motion, foam_edges
+from check_falls import check_impact_motion, check_spray, column_step, spray_sample
 from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, landing_sample, ledger, strands
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
@@ -172,8 +173,8 @@ class ValidationTests(unittest.TestCase):
                 self.assertEqual(commands[backend+"-"+action.lower()][-3:], [action,mode,"-SkipBuild"])
             self.assertEqual(commands[backend+"-survey-unloaded"],survey+["-NoLoad"])
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
-        self.assertIn(",".join(map(str,LANDING_FRAMES)),commands["mobile-falls-frames"][-1])
-        self.assertIn("--reel",commands["mobile-falls-contact"])
+        self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["mobile-falls-frames"][-1])
+        self.assertIn("--landing-motion",commands["mobile-falls-contact"])
         for path in ("Forward","DeferredFallback","Deferred"):
             job = "mobile-water-"+path.lower()
             self.assertEqual(commands[job][-2:],["-MobilePath",path])
@@ -1036,6 +1037,57 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 (range(422,480), "contrast", 6, "contrast")):
             with self.subTest(prop=prop,value=value), self.assertRaisesRegex(ValueError,reason):
                 check_foam_motion({f: dict(s, **{prop:value}) if f in span else s for f,s in good.items()})
+
+    def test_spray_detail(self):
+        # Four 12 by 12 patches. The lower right is bright and uniform.
+        moving = bytes(152+4*abs(x-6) for x in range(12))
+        smooth = b"".join(bytes(p+abs(y-6)*2 for p in moving) for y in range(12))
+        cloud = bytes([201])*12
+        rows = [smooth[i:i+12] for i in range(0,144,12)]
+        tiled = b"".join(row*2 for row in rows)+b"".join(row+cloud for row in rows)
+        self.assertEqual(spray_sample(tiled,24)["flat"],.25)
+        with self.assertRaisesRegex(ValueError,"patches"):
+            spray_sample(tiled[:-1],24)
+        good = spray_sample(smooth,12)
+        self.assertEqual(good["vertical"],2)
+        self.assertEqual(good["flat"],0)
+        for mobile,period in ((False,FOAM_SEQUENCE),(True,FOAM_SEQUENCE),(True,LANDING_FRAMES)):
+            options = dict(mobile=mobile,motion=period==FOAM_SEQUENCE)
+            samples = dict.fromkeys(period,good)
+            check_spray(samples,**options)
+            for patch in (dict(mean=60),dict(contrast=0),dict(flat=.23),dict(vertical=7)):
+                with self.assertRaises(ValueError):
+                    check_spray({**samples,period[-1]:dict(good,**patch)},**options)
+            for patch in (dict(flat=.18 if mobile else .08),dict(vertical=.8),dict(vertical=4)):
+                with self.assertRaisesRegex(ValueError,"noisy"):
+                    check_spray(dict.fromkeys(period,dict(good,**patch)),**options)
+            del samples[period[0]]
+            with self.assertRaisesRegex(ValueError,"frames"):
+                check_spray(samples,**options)
+
+    def test_fall_moving_edges(self):
+        # Both a falling and a rising edge can show through the churning pool.
+        for tilt in (-10,0,10):
+            pixels = bytes(130 if x<30+round(tilt*y/52) else 176
+                           for y in range(52) for x in range(64))
+            for data in (pixels,bytes(255-v for v in pixels)):
+                self.assertEqual(column_step(data,64),46)
+        self.assertEqual(column_step(bytes(range(64))*52,64),3)
+        for malformed in (pixels[:65],pixels[:-1],b""):
+            with self.assertRaisesRegex(ValueError,"crop"):
+                column_step(malformed,64)
+        good = dict(mean=197,contrast=8,sharp_fraction=.003,left=6,right=8,change=6)
+        rows = dict.fromkeys(FOAM_SEQUENCE,good)
+        self.assertEqual(check_impact_motion(rows)["peak"],8)
+        with self.assertRaisesRegex(ValueError,"120"):
+            check_impact_motion(dict.fromkeys(LANDING_FRAMES,good))
+        for field,value in (("left",24),("right",28),("change",0)):
+            with self.assertRaises(ValueError):
+                check_impact_motion({**rows,430:dict(good,**{field:value})})
+        with self.assertRaisesRegex(ValueError,"Straight"):
+            check_impact_motion(dict.fromkeys(FOAM_SEQUENCE,dict(good,right=14)))
+        with self.assertRaisesRegex(ValueError,"hard columns"):
+            check_impact_motion({**rows,421:dict(good,sharp_fraction=.025)})
 
     def test_fall_contact(self):
         textured=bytes(range(181,204))+bytes(range(204,181,-1))

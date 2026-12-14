@@ -8,7 +8,7 @@ import sys
 import time
 
 from check_dive import DIVE_FRAMES, PORTABLE_FRAMES
-from check_falls import FOAM_SEQUENCE, LANDING_FRAMES
+from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_rays import CAMERAS as RAY_CAMERAS
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
@@ -69,10 +69,10 @@ def plan(suites, skip_build=False):
                 yield f"{name}-{mode.lower()}", args + (["-Vulkan"] if vk else [])
             check = python + ["Tools/check_render.py", "--scene", scene]
             yield name, check + (["--vulkan"] if vk else [])
+    falls = f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})"
     if "appearance" in suites:
-        foam = f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})"
         yield "falls-frames", ps[:-1]+["-Command",
-                f"./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames {foam}"]
+                f"./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames {falls}"]
         yield "falls-foam", python+["Tools/check_falls.py","--foam-motion","build/Falls/Samples"]
         yield "transmission", creek + ["Transmission","-SkipBuild"]
         for pct in (50, 100):
@@ -132,10 +132,9 @@ def plan(suites, skip_build=False):
                     yield from crossing("mobile-dive-"+path.lower(),"-MobilePath "+path,"MobilePreview/"+path)
                 yield from crossing("mobile-dive-bend","-MobileDistortion","MobilePreview/Distortion")
                 yield "mobile-survey-shade", survey+["-NoShallows"]
-                falls=",".join(map(str,LANDING_FRAMES))
                 yield "mobile-falls-frames", ps[:-1]+["-Command",
                         f"./Tools/creek.ps1 Reel -Scene Falls -MobilePreview -SkipBuild -SampleFrames {falls}"]
-                yield "mobile-falls-contact", python+["Tools/check_falls.py","--reel","build/Falls/MobilePreview/Samples"]
+                yield "mobile-falls-contact", python+["Tools/check_falls.py","--landing-motion","build/Falls/MobilePreview/Samples"]
                 sunset = creek + ["Reel",mode,"-Scene","Shore","-SkipBuild","-SampleFrames","340"]
                 yield "mobile-film", sunset
                 yield "mobile-film-control", sunset+["-Solver","FirstOrder"]

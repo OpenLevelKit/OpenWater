@@ -101,6 +101,44 @@ def foam_reel(folder, motion=False):
         check_foam(samples.values())
 
 
+def spray_sample(pixels, width):
+    """Measure featureless white patches and fine variation within descending jets."""
+    side = 12
+    if width < side or width%side or not pixels or len(pixels)%(width*side):
+        raise ValueError("Expected whole 12 by 12 spray patches")
+    n = side*side
+    flat = 0
+    for base in range(0,len(pixels),width*side):
+        for x in range(0,width,side):
+            tile = b"".join(pixels[i+x:i+x+side] for i in range(base,base+width*side,width))
+            # Integer tests for mean >180 and population standard deviation <2.
+            total = sum(tile)
+            if total > 180*n and n*sum(v*v for v in tile)-total*total < 4*n*n:
+                flat += 1
+    delta = sum(abs(a-b) for a,b in zip(pixels,pixels[width:]))
+    return dict(mean=round(statistics.fmean(pixels),2), contrast=round(statistics.pstdev(pixels),2),
+                flat=round(flat*n/len(pixels),5), vertical=round(delta/(len(pixels)-width),3))
+
+
+def check_spray(samples, *, mobile=False, motion=True):
+    expected = FOAM_SEQUENCE if motion else LANDING_FRAMES
+    if set(samples) != set(expected):
+        raise ValueError("Missing or unexpected spray frames")
+    # The preview positions its pool higher in the frame, behind more mist.
+    limit, peak, detail = (.145,.22,.95) if mobile else (.045,.10,1.3)
+    for frame,sample in samples.items():
+        if not (138 < sample["mean"] < 204 and 6 < sample["contrast"] < 46):
+            raise ValueError(f"Missing or overexposed spray in frame {frame} ({sample})")
+        if sample["flat"]>peak or not .68<sample["vertical"]<5.8:
+            raise ValueError(f"Check spray detail in frame {frame} ({sample})")
+    flat = statistics.fmean(s["flat"] for s in samples.values())
+    vertical = statistics.fmean(s["vertical"] for s in samples.values())
+    if flat>limit or not detail<vertical<3.8:
+        raise ValueError(f"Flat or noisy falling water ({flat:.3f} flat, {vertical:.3f} vertical)")
+    return dict(flat=round(flat,5), worst_flat=max(s["flat"] for s in samples.values()),
+                vertical=round(vertical,3))
+
+
 def landing_sample(pixels, width=768):
     """Count sharp changes across submerged streaks without rewarding a blank pool."""
     if width<=4 or not pixels or len(pixels)%width:
@@ -121,15 +159,72 @@ def check_landing(samples):
             raise ValueError(f"Check for hard columns below the falling sheet {sample}")
 
 
-def landing_reel(folder):
-    samples = {}
-    for frame in LANDING_FRAMES:
-        file = folder/f"Frame{frame:04d}.png"
-        require_native_frame(file)
-        samples[frame] = landing_sample(luma(file,"crop=768:48:484:315",768*48))
-    (folder/"landing.json").write_text(json.dumps(samples,indent=2)+"\n", encoding="utf-8")
-    print("Waterfall contact",samples)
-    check_landing(samples.values())
+def column_step(pixels, width):
+    """Largest signed three-pixel step averaged along a near-vertical edge."""
+    span = 52
+    if width<32 or len(pixels)<span*width or len(pixels)%width:
+        raise ValueError("Invalid impact edge crop")
+    height = len(pixels)//width
+    delta = [v-u for u,v in zip(pixels,pixels[3:])]
+    peak = 0
+    for top in range(0,height-span+1,10):
+        for tilt in range(-14,15,2):
+            offsets = [(top+y)*width+round(tilt*y/span) for y in range(span)]
+            start = max(0,-tilt)
+            end = width-3-max(0,tilt)
+            rows = (delta[i+start:i+end] for i in offsets)
+            peak = max(peak,max(abs(sum(line)) for line in zip(*rows)))
+    return round(peak/span,2)
+
+
+def check_impact_motion(samples):
+    """Reject long, straight submerged edges even between the close-up samples."""
+    if set(samples)!=set(FOAM_SEQUENCE):
+        raise ValueError(f"Expected all {len(FOAM_SEQUENCE)} impact frames")
+    check_landing(samples[f] for f in LANDING_FRAMES)
+    edges = [max(s["left"],s["right"]) for s in samples.values()]
+    worst = max(samples,key=lambda f:max(samples[f]["left"],samples[f]["right"]))
+    result = dict(worst_frame=worst,peak=max(edges),mean=round(statistics.fmean(edges),2),
+                  min_change=min(samples[f]["change"] for f in FOAM_SEQUENCE[1:]))
+    if result["peak"]>22 or result["mean"]>13:
+        raise ValueError(f"Straight edge at the waterfall impact {result}")
+    if result["min_change"]<1:
+        raise ValueError(f"Check for a frozen waterfall {result}")
+    return result
+
+
+def falling_reel(folder, *, mobile=False, motion=True):
+    spray, landing = {}, {}
+    previous = None
+    # Decode once per frame. The two side crops follow the near-vertical
+    # edges of the falling sheet as the camera approaches the pool.
+    x,y,w,h = (129,128,1581,368) if mobile else (420,128,792,144)
+    for frame in FOAM_SEQUENCE if motion else LANDING_FRAMES:
+        path = folder/f"Frame{frame:04d}.png"
+        require_native_frame(path)
+        area = luma(path,f"crop={w}:{h}:{x}:{y}",w*h)
+        def rect(left,top,width,height):
+            return b"".join(area[j*w+left-x:j*w+left-x+width] for j in range(top-y,top-y+height))
+        jets = rect(420,128,792,144) if mobile else area
+        spray[frame] = spray_sample(jets,792)
+        if mobile:
+            sample = landing_sample(rect(484,315,768,48))
+            landing[frame] = sample
+            if motion:
+                sample["left"] = column_step(rect(129,330,238,140),238)
+                sample["right"] = column_step(rect(1400,356,310,140),310)
+                if previous is not None:
+                    sample["change"] = round(statistics.fmean(abs(a-b) for a,b in zip(previous,jets)),2)
+                previous = jets
+    (folder/"spray.json").write_text(json.dumps(spray,indent=2)+"\n",encoding="utf-8")
+    if mobile:
+        (folder/"landing.json").write_text(json.dumps(landing,indent=2)+"\n",encoding="utf-8")
+        if motion:
+            print("Moving impact",check_impact_motion(landing))
+        else:
+            print("Waterfall contact",landing)
+            check_landing(landing.values())
+    print("Falling water",check_spray(spray,mobile=mobile,motion=motion))
 
 
 def ledger(log, expected_rate=None):
@@ -217,14 +312,17 @@ if __name__ == "__main__":
     parser.add_argument("output",nargs="?",type=Path,default=OUT)
     views = parser.add_mutually_exclusive_group()
     views.add_argument("--reel",type=Path,help="Check three ES3.1 close views in the given Samples folder")
+    views.add_argument("--landing-motion",type=Path,help="Check the 120 ES3.1 frames of the final waterfall shot")
     views.add_argument("--foam",type=Path,help="Check three SM6 close views in the given Samples folder")
     views.add_argument("--foam-motion",type=Path,help="Check all 120 SM6 frames in the final waterfall shot")
     args=parser.parse_args()
     if args.foam or args.foam_motion:
         foam_reel(args.foam or args.foam_motion, motion=bool(args.foam_motion))
+        if args.foam_motion:
+            falling_reel(args.foam_motion)
         raise SystemExit(0)
-    if args.reel:
-        landing_reel(args.reel)
+    if args.reel or args.landing_motion:
+        falling_reel(args.reel or args.landing_motion,mobile=True,motion=bool(args.landing_motion))
         raise SystemExit(0)
     output=args.output
     folder=output/"Delivery"
