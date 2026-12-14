@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "PixelFormat.h"
 #include "OpenWaterGrid.h"
+#include "OpenWaterFoam.h"
 #include "OpenWaterTranslucency.h"
 #include "OpenWaterDomain.generated.h"
 
@@ -382,6 +383,7 @@ private:
     UPROPERTY()
     TObjectPtr<UMaterialInterface> PreviewMaterial;
     OpenWater::Grid Grid;
+    OpenWater::PortableFoam FoamHistory;
     TSharedPtr<struct FWaterGPUJob,ESPMode::ThreadSafe> Pending;
     bool CollectPendingBatch();
     friend class UOpenWaterBuoyancyComponent;

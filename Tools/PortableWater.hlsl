@@ -69,5 +69,37 @@ float2 wind=0;
 float2 slope=fine*(.021+.025*min(speed,1.6))+WindHeight*wind;
 slope*=(1-smoothstep(135,284,range))*(1-smoothstep(1.9,4.2,pixel));
 float3 normal=normalize(float3(-slope*smoothstep(.004,.13,depth),1));
-float foam=smoothstep(.46,1.55,speed)*smoothstep(-.55,1.18,fine.x+fine.y);
-return float4(normal,foam*smoothstep(.003,.035,depth));
+
+// Alpha below 127/255 covers the wet edge. Above that point it
+// carries the concentration advected by the CPU, in 128 increments.
+float amount=saturate((Memory*255-127)/128);
+[branch] if (amount<.015 || depth<=.002) return float4(normal,0);
+
+struct FBubbles
+{
+    #include "ValueNoise.hlsl"
+
+    float Lace(float2 q,float amount,float pixel)
+    {
+        float broad=Noise(q*3.76);
+        float2 r=mul(float2x2(.8,.6,-.6,.8),q)+.23*broad;
+        float band=Noise(r*13.64);
+        float grain=lerp(Noise(q*48.72),.5,smoothstep(.006,.037,pixel));
+        float ridge=1-smoothstep(.026,.15,abs(band+.4*(grain-.5)-.5));
+        float bubbles=.52*broad+.32*band+.16*grain;
+        float f=smoothstep(.41,.71,bubbles+.26*(amount-.55)+.16*ridge);
+        float gaps=smoothstep(.58,.92,grain+.29*(band-.5));
+        return (.12*amount+.86*f)*(1-.82*gaps);
+    }
+};
+FBubbles bubbles;
+float foam=0;
+float2 current=flow*rsqrt(1+.42*dot(flow,flow));
+[unroll] for (int j=0;j<2;++j)
+{
+    float age=frac(Clock*.875+.5*j);
+    float2 q=p-current*((age-.5)/.875)+j*2.79;
+    foam+=bubbles.Lace(q,amount,pixel)*(1-abs(2*age-1));
+}
+foam=lerp(foam,.73*amount,smoothstep(.04,.14,pixel));
+return float4(normal,foam*smoothstep(.017,.28,amount)*smoothstep(.002,.024,depth));

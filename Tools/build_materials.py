@@ -311,11 +311,12 @@ def portable():
     begin("M_OpenWaterPortable",plugin)
     mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
     state=node("VertexColor")
-    detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,UV=node("TextureCoordinate"),
+    detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,
+        Memory=(state,"A"),UV=node("TextureCoordinate"),
         Extent=node("VectorParameter",parameter_name="ExtentMetres",default_value=u.LinearColor(16,12,0,1)),
         Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0),
         WindHeight=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0))
-    link(state,mp.MP_OPACITY_MASK,output="A")
+    link(custom("Wet edge","return saturate(A*(255./127.));",1,A=(state,"A")),mp.MP_OPACITY_MASK)
     normal=custom("Ripple normal","return D.xyz;",D=detail)
     link(normal,mp.MP_NORMAL)
     portable_refraction(normal,custom("Water depth","return .5*S.r;",1,S=state))

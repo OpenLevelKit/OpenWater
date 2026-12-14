@@ -752,8 +752,13 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             PortableMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(W*Grid.dx,H*Grid.dx,0));
             SetWaterOptics(Absorption,Scattering);
             SetWindWaves(WindHeightMetres);
+            FoamHistory.Reset(Grid);
         }
-        else PortableMID=nullptr;
+        else
+        {
+            PortableMID=nullptr;
+            FoamHistory={};
+        }
         Mesh->ClearAllMeshSections();
         Vertices.SetNum(N);
         Normals.SetNum(N);
@@ -768,7 +773,11 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             if (X+1<W && Y+1<H) Indices.Append({I,I+W,I+1,I+1,I+W,I+W+1});
         }
     }
-    if (PortableMID) PortableMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));
+    if (PortableMID)
+    {
+        FoamHistory.Update(Grid);
+        PortableMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));
+    }
     const bool Sink = Preset <= EOpenWaterPreset::Breach;
     for (int32 Layer = Rebuild ? 0 : 1; Layer<=1; ++Layer)
     {
@@ -798,11 +807,12 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             if (Layer && PortableMID)
             {
                 // Reuse the vertex upload. Depth spans 0..0.5 m, both speed
-                // components span +/-4 m/s and alpha clips the dry shoreline.
+                // components span +/-4 m/s. Split alpha between the wet edge
+                // (0..127) and bubbles in deeper water (127..255).
                 const float Inv=C.h>OpenWater::Dry ? 1.f/C.h : 0;
                 const auto Pack=[](float V){return uint8(FMath::RoundToInt(FMath::Clamp(V,0.f,255.f)));};
                 Colors[I]=FColor(Pack(C.h*510),Pack(128+31.75f*C.qx*Inv),
-                    Pack(128+31.75f*C.qy*Inv),Pack(C.h*510000));
+                    Pack(128+31.75f*C.qy*Inv),Pack(127*FMath::Min(1.f,C.h*2000)+128*FoamHistory[I]));
                 continue;
             }
             const float Light = FMath::Clamp(float(Normals[I].Dot(FVector(-0.4,-0.45,0.8))),0.f,1.f);

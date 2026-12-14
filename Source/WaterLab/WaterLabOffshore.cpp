@@ -72,7 +72,7 @@ UProceduralMeshComponent* NewSea(AOpenWaterDomain& Domain)
 }
 
 constexpr int32 PortableSide=44,JoinRow=10;
-const FColor DeepWater(255,128,128,255);
+const FColor DeepWater(255,128,128,127);
 }
 
 UMaterialInstanceDynamic* FWaterLabScene::AddOffshore()
@@ -177,7 +177,7 @@ void AWaterLabHUD::UpdatePortableSea()
             SeaStrip[Index].Z=V.Position.Z*Weight;
             SeaNormals[Index]=FMath::Lerp(FVector::UpVector,V.Normal,Weight).GetSafeNormal();
             auto Blend=[Weight](int32 A,int32 B){return uint8(FMath::RoundToInt(A+Weight*(B-A)));};
-            SeaColors[Index]=FColor(Blend(255,V.Color.R),Blend(128,V.Color.G),Blend(128,V.Color.B),Blend(255,V.Color.A));
+            SeaColors[Index]=FColor(Blend(255,V.Color.R),Blend(128,V.Color.G),Blend(128,V.Color.B),Blend(DeepWater.A,V.Color.A));
         }
     }
     PortableSea->UpdateMeshSection(0,SeaStrip,SeaNormals,{},SeaColors,{});
