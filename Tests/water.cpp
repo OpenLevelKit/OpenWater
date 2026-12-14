@@ -963,6 +963,44 @@ static void portableFoam()
     std::printf("foam   crest %.3f  transported %.3f  impact dose %.3f\n",crest,carried,dose);
 }
 
+static void wakeFoam()
+{
+    // Hold the solver still to isolate aeration due to the moving hull.
+    // A long step must cover every cell crossed, without seeding bubbles
+    // beyond the bow, on the dry bank or ahead of the departure.
+    Grid g;
+    g.Reset(Scene::Lake,96);
+    std::fill(g.cells.begin(),g.cells.end(),Cell{.7f,0,0,-.7f});
+    PortableFoam foam;
+    foam.Reset(g);
+    const WakeSource trip{.25f,.5f,.75f,.5f,2,2.4f,1,.235f};
+    check(g.wake.Begin(trip,1,g.width,g.height,g.dx),"portable wake source");
+    const int row=g.width*(g.height/2);
+    g.cells[row+36].h=0;
+    const auto water=Checkpoint::Encode(g);
+    g.time=1;
+    foam.Update(g);
+    check(foam[row+35]==0,"no foam before departure");
+    g.time=2;
+    const auto secondsTwo=Checkpoint::Encode(g);
+    foam.Update(g);
+    check(Checkpoint::Encode(g)==secondsTwo && secondsTwo!=water,"wake foam leaves the field alone");
+    for (int x=30;x<43;++x) check(foam[row+g.width*2+x]>.4f,"swept wake foam");
+    check(foam[row+60]==0 && foam[row+11]==0 && foam[row+g.width*7+30]==0 && foam[row+36]==0,"bounded wake footprint");
+    for (int i=0;i<30;++i)
+    {
+        g.time+=1./30.;
+        foam.Update(g);
+    }
+    const int band=row+g.width*5+34;
+    const float left=foam[band], right=foam[row-g.width*6+34];
+    std::printf("wake foam  spread %.3f %.3f\n",left,right);
+    check(left>.06f && std::abs(left-right)<1.e-4f,"wake separates on both sides");
+    g.time+=4;
+    foam.Update(g);
+    check(foam[band]<.06f,"foam clears after the boat leaves");
+}
+
 static void foamBench(Scene scene,int width)
 {
     using Clock=std::chrono::steady_clock;
@@ -1040,6 +1078,7 @@ int main(int argc, char** argv)
         spill(1.8);
         spill(1.5);
         portableFoam();
+        wakeFoam();
         surfaceTraces();
         buoyancy();
         checkpoints();

@@ -58,6 +58,47 @@ class PortableFoam
         return (4.5f*crest+8*front)*Smooth(.16f,.9f,speed);
     }
 
+    // Bubbles separate behind the hull at a fraction of the local
+    // wave speed. Intersect the footprint with the completed time step
+    // so even an occasional long frame leaves a continuous trail.
+    static float WakeDose(const Wake& w,float age,float dt,float x,float y,float h,
+                          Velocity& drift,float& spread)
+    {
+        const float along=(x-w.x)*w.tx+(y-w.y)*w.ty;
+        const float offset=(y-w.y)*w.tx-(x-w.x)*w.ty;
+        const float radius=.5f*w.source.beam, half=.5f*w.source.length;
+        const float since=age-.5f*dt-along/w.speed;
+        if (since< -1.4f*half/w.speed-dt || since>2+dt) return 0;
+        const float side=std::min(.4f*w.speed,.55f*std::sqrt(Gravity*h));
+        const float width=1.8f*radius+side*std::clamp(since,0.f,2.f);
+        if (std::abs(offset)>width) return 0;
+        const float u=drift.x*w.tx+drift.y*w.ty;
+        const float v=drift.y*w.tx-drift.x*w.ty;
+        const float wave=Smooth(.28f,.82f,(w.speed-u)/std::sqrt(Gravity*w.source.length));
+        const float drive=wave*std::min(1.f,2*w.source.head/radius);
+        const float b=std::abs(offset)/radius;
+        const float driftRate=side*drive*Smooth(-.18f,.06f,since)*(1-Smooth(.15f,2,since))*
+            (1-Smooth(.67f*width,width,std::abs(offset)));
+        const float edge=std::clamp((b-.32f)/.58f,0.f,1.f);
+        const float lateral=std::copysign(driftRate*edge*edge*(3-2*edge),offset);
+        drift.x-=w.ty*lateral;
+        drift.y+=w.tx*lateral;
+        spread=.34f*driftRate*6*edge*(1-edge)/(.58f*radius);
+
+        const float begin=std::max({0.f,age-dt,(along-1.4f*half)/w.speed});
+        const float end=std::min({w.source.seconds,age,(along+1.4f*half)/w.speed});
+        if (b>1.8f || begin>=end) return 0;
+        const float mid=.5f*(begin+end);
+        const float a=(along-w.speed*mid)/half;
+        const float strength=Smooth(0,w.ramp,std::min(mid,w.source.seconds-mid));
+        const float motion=Smooth(.012f,.11f,std::abs(v));
+        const float beam=b+.56f*Smooth(.24f,1.27f,a);
+        const float shoulder=Smooth(.31f,.83f,beam)*(1-Smooth(.91f,1.65f,beam))*(1-Smooth(.32f,1.35f,std::abs(a)));
+        const float stern=(1-Smooth(.08f,.64f,b))*(1-Smooth(.08f,.52f,std::abs(a+.87f)));
+        const float source=shoulder*(.24f+1.15f*motion)+stern*(.52f+.84f*motion);
+        return 4.2f*w.speed/radius*drive*strength*source*(end-begin);
+    }
+
 public:
     float operator[](int i) const { return values[i]; }
 
@@ -76,6 +117,8 @@ public:
         const float dt=float(g.time-last);
         const float decay=std::exp2(-1.25f*dt);
         const float back=dt/g.dx;
+        const float age=float(g.time-g.wake.start);
+        const bool wake=g.wake.source.head>0 && age>0 && last<g.wake.End()+2.;
         const auto& pour=g.pour;
         const double contact=std::min(g.time,pour.LastImpact())-std::max(last,pour.FirstImpact());
         const float impact=contact>0 ? float(contact)*5*pour.signal*std::min(1.f,pour.depthRate) : 0;
@@ -87,12 +130,16 @@ public:
             const int i=y*g.width+x;
             const auto& cell=g.cells[i];
             if (cell.h<=.001f) { next[i]=0; continue; }
-            const auto v=flow[i];
-            const float prior=Sample(g,x-back*v.x,y-back*v.y)*decay;
+            auto v=flow[i];
             float dose=dt*Emission(g,i,x,v);
+            float spread=0;
+            if (wake)
+                dose+=WakeDose(g.wake,age,dt,(x+.5f)*g.dx,(y+.5f)*g.dx,cell.h,v,spread);
+            const float prior=Sample(g,x-back*v.x,y-back*v.y)*decay;
+            const float carried=spread>0 ? prior*std::exp(-dt*spread) : prior;
             if (impact>0)
                 dose+=impact*Pour::Overlap(y,pour.y0,pour.y1)*Pour::Overlap(x,pour.x0,pour.x1);
-            const float amount=dose>0 ? 1-(1-prior)*std::exp2(-dose) : prior;
+            const float amount=dose>0 ? 1-(1-carried)*std::exp2(-dose) : carried;
             next[i]=amount*Smooth(.001f,.008f,cell.h);
         }
         last=g.time;
