@@ -34,6 +34,15 @@ def check_deck(frame, case):
     return dict(bright=bright, dark=dark)
 
 
+def check_water(pixels, case):
+    """Check the daylight camera's clear water patch below the Survey hull."""
+    coverage = sum(min(g, b) > r + 10 for r, g, b in struct.iter_unpack("BBB", pixels))
+    fraction = 3 * coverage / len(pixels)
+    if fraction < .35:
+        raise ValueError(f"Check for missing water in {case} (cool fraction={fraction:.3f})")
+    return round(fraction, 4)
+
+
 def image(scene, name, folder=None):
     frame = read_frame((folder or ROOT / scene) / (name + ".png"))
     if scene == "Shore":
@@ -80,6 +89,8 @@ def main():
     if scene == "Survey":
         for key in cases:
             report[key]["deck"] = check_deck(frames[key]["frame"], key)
+            if key not in ("Coffee", "Tannins"):
+                report[key]["cool_fraction"] = check_water(frames[key]["water"], key)
     if scene == "Shore":
         # Fixed shallow patch beneath the approaching crest. Sand with an air
         # specular lobe here used to produce a bright repeating grid.

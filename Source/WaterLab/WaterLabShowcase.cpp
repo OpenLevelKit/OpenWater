@@ -12,6 +12,10 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Misc/CommandLine.h"
+#include "ShaderPipelineCache.h"
+#if WITH_EDITOR
+#include "ShaderCompiler.h"
+#endif
 
 namespace
 {
@@ -236,16 +240,44 @@ void AWaterLabHUD::SelectOptics(int32 Index)
     }
 }
 
+bool AWaterLabHUD::ReadyForCapture()
+{
+    // Render the first view during shader compilation, with the simulation
+    // and camera on their starting marks. A fixed delay misses cold caches.
+    const uint32 PendingPSOs=FShaderPipelineCache::NumPrecompilesRemaining();
+    bool bCompiling=false;
+#if WITH_EDITOR
+    bCompiling=GShaderCompilingManager && GShaderCompilingManager->IsCompiling();
+#endif
+    const int32 Tick=CaptureTicks++;
+    if (PendingPSOs || bCompiling)
+    {
+        const double Now=FPlatformTime::Seconds();
+        if (CaptureWaitStart==0)
+        {
+            CaptureWaitStart=Now;
+            UE_LOG(LogTemp,Display,TEXT("WaterLab waiting for shaders=%d PSOs=%u"),bCompiling,PendingPSOs);
+        }
+        if (Now-CaptureWaitStart>600)
+        {
+            UE_LOG(LogTemp,Error,TEXT("WaterLab capture timed out waiting for shaders=%d PSOs=%u"),bCompiling,PendingPSOs);
+            FPlatformMisc::RequestExit(false);
+        }
+        CaptureWarmup=0;
+        return false;
+    }
+
+    // Streaming and temporal lighting need longer for the launch, first
+    // drops and portable meshes. Pad to whole cycles of temporal jitter so
+    // the two sides of a comparison start on the same sample.
+    const bool bWarmScene=(Showcase==EShowcase::Survey || bPortable) && (Playback==ERun::Capture || IsReel());
+    const int32 Minimum=(Playback==ERun::Delivery || Playback==ERun::Wake || bWarmScene) ? 150 : 8;
+    return CaptureWarmup++>=Minimum && Tick%64==0;
+}
+
 void AWaterLabHUD::TickShowcase()
 {
-    // Let streaming and temporal lighting settle while the source clock is
-    // paused. Keep both the leading edge of the fall and the hull on their marks.
-    const bool bWarmScene=(Showcase==EShowcase::Survey || bPortable) && (Playback==ERun::Capture || IsReel());
-    if ((Playback==ERun::Delivery || Playback==ERun::Wake || bWarmScene) && CaptureWarmup<150)
-    {
-        ++CaptureWarmup;
-        return;
-    }
+    if (Frames==0 && Playback!=ERun::Play && Playback!=ERun::Profile && !ReadyForCapture()) return;
     auto Notify=[](const TCHAR* Message)
     {
         if (GEngine) GEngine->AddOnScreenDebugMessage(728,2.f,FColor::White,Message);

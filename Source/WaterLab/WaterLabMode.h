@@ -58,6 +58,8 @@ private:
     void CheckExchange();
     bool bDive=false;
     float DiveHeight=0;
+    double CaptureWaitStart=0;
+    int32 CaptureTicks=0;
     int32 CaptureWarmup=0;
     void CheckDelivery();
     int32 ProbeTicket=0;
@@ -73,6 +75,7 @@ private:
     TArray<TObjectPtr<class UInstancedStaticMeshComponent>> Pines;
     void BuildShowcase();
     void FrameShowcase();
+    bool ReadyForCapture();
     void TickShowcase();
     bool bCapture=false;
     bool bFilm=false;

@@ -79,7 +79,9 @@ python Tools/check_render.py --scene Survey
 
 The first command starts three fresh game processes at 30 simulation frames per second and writes `build/Survey/wake.json`. At six fixed times the test takes blocking snapshots. It verifies track position, pressure timing, zero added or removed water, residual volume error and the wave more than 1.6 m behind the centre. It compares CRC32 checksums of all 110,592 cells between the spray-on and spray-off passages on the same GPU. Each cell contains depth, both momentum components and bed elevation. Checksums are compared within the run. They need not be portable across drivers or devices.
 
-Still captures, the reel and the three controls give the renderer 150 frames to settle before the simulation clock starts. At frame 90 each control and appearance test also checks the sunlit deck. In the 46 × 19 patch of the reduced image, at least 170 pixels must have all channels above 166 and fewer than 100 can have all channels below 32. This caught a dark deck on a first Vulkan capture even though the frame as a whole looked similar.
+Still captures, the reel and the three controls give the renderer at least 150 frames to settle before the simulation clock starts. At frame 90 each control and appearance test also checks the sunlit deck. In the 46 × 19 patch of the reduced image, at least 170 pixels must have all channels above 166 and fewer than 100 can have all channels below 32. This caught a dark deck on a first Vulkan capture even though the frame as a whole looked similar.
+
+For the clear daylight appearance cases, at least 35% of the 63 × 27 patch below the hull must have both green and blue above red by more than ten levels. The missing-water Vulkan capture measured zero and a rendered repeat measured 67%. Tannin and coffee cases use their own color checks.
 
 UE 5.9.0 on Windows, desktop GPU, D3D12 SM6, 384 × 288 grid at 6.25 cm spacing, 0.235 m peak head and 1920 × 1080 output gave these results.
 

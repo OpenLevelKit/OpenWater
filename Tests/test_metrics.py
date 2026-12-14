@@ -16,7 +16,7 @@ from check_falls import FRAMES, ledger
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_portable import check as check_portable
-from check_render import check_deck
+from check_render import check_deck, check_water
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from profile import combine, compare, profile
@@ -64,6 +64,13 @@ class CaptureTests(unittest.TestCase):
                 check_film(shot(broken))
         with self.assertRaises(ValueError):
             shot(data[:-1])
+
+    def test_missing_water(self):
+        sand = bytes([150, 118, 78]) * 100
+        water = bytes([108, 147, 138]) * 100
+        self.assertEqual(check_water(sand + water, "day"), .5)
+        with self.assertRaisesRegex(ValueError, "missing water"):
+            check_water(sand, "day")
 
     def test_deck_lighting(self):
         lit = bytearray([200] * (320*180*3))
