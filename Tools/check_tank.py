@@ -57,7 +57,13 @@ def contact_height(pixels):
     """Find the dark contact line in a native four-pixel-wide strip."""
     if len(pixels)!=4*486:
         raise ValueError("Expected 486 rows")
-    rows = [statistics.mean(pixels[i:i+4]) for i in range(0,len(pixels),4)]
+    return (540-(295+contact_row(pixels,4)))/(6*PIXELS_PER_CM)
+
+
+def contact_row(pixels, width):
+    if width<1 or len(pixels)%width or len(pixels)<21*width:
+        raise ValueError("Invalid waterline strip")
+    rows = [statistics.mean(pixels[i:i+width]) for i in range(0,len(pixels),width)]
     # Find the line independently of the reported depth. Compare its luma
     # with five rows above and below, leaving room for a 2 mm wet edge.
     def score(j):
@@ -65,7 +71,7 @@ def contact_height(pixels):
     centre = max(range(10,len(rows)-10),key=score)
     if score(centre)<19:
         raise ValueError("Could not resolve the waterline at the glass")
-    return (540-(295+centre))/(6*PIXELS_PER_CM)
+    return centre
 
 
 def height_check(path, report):

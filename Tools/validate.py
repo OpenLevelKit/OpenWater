@@ -33,9 +33,12 @@ def plan(suites, skip_build=False):
         yield "d3d11", lab + ["Test", "-SM5", "-SkipBuild"]
         yield "mcp", lab + ["MCP", "-SkipBuild"]
     if "dynamics" in suites:
-        for action in ("Swash", "Breakers", "Delivery", "Exchange", "Wake", "Buoyancy", "Slosh", "Dive", "Precision", "Pick"):
+        for action in ("Swash", "Breakers", "Delivery", "Exchange", "Wake", "Buoyancy", "Slosh", "Drain", "Dive", "Precision", "Pick"):
             yield action.lower(), creek + [action, "-SkipBuild"]
         # PowerShell -File does not bind native command-line arrays.
+        yield "outlet-frame", ps[:-1] + ["-Command",
+                "./Tools/creek.ps1 Reel -Outlet -SkipBuild -SampleFrames 232"]
+        yield "outlet-grate", python + ["Tools/check_outlet.py","--reel","build/Creek/Outlet/Samples/Frame0232.png"]
         yield "dive-frames", ps[:-1] + ["-Command",
                 "./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,150,306,345,419,420"]
         yield "dive-crossing", python + ["Tools/check_dive.py", "--reel"]
@@ -97,7 +100,8 @@ def plan(suites, skip_build=False):
     if "distribution" in suites:
         yield "isolated", ps + ["Tools/verify_plugin.ps1"]
         yield "cooked", ps + ["Tools/standalone.ps1", "-SkipBuild"]
-        yield "cooked-tank", python + ["Tools/check_tank.py", "--packaged"]
+        for case in ("tank","outlet"):
+            yield "cooked-"+case, python + [f"Tools/check_{case}.py", "--packaged"]
 
 
 def run(steps, folder):

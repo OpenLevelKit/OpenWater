@@ -361,6 +361,10 @@ try {
             Write-Output "Verified $($Selected.Count) frames in $OutputDir"
             return
         }
+        if ($Outlet -and !$Optics -and !$ValveClosed -and !$RayTracing -and !$Vulkan -and !$Caustics) {
+            python Tools/check_outlet.py --reel Saved/$Film/Frame0232.png
+            if ($LASTEXITCODE) { throw 'Outlet grate film regression failed' }
+        }
         if ($Underwater -and $Scene -eq 'Shore' -and !$Sunset -and $Waves -eq 'Rolling' -and !$Optics) {
             python Tools/check_dive.py --reel
             if ($LASTEXITCODE) { throw 'Underwater film regression failed' }
@@ -422,9 +426,12 @@ try {
             Crossing=@('-WaterCamera=1','-WaterFrame=258')
             Late=@('-WaterCamera=1','-WaterFrame=480')
             Closed=@('-WaterCamera=1','-WaterFrame=480','-WaterValveClosed')
-            Stand=@('-WaterCamera=0','-WaterFrame=212')
-            Overhead=@('-WaterCamera=2','-WaterFrame=212')
-            Handle=@('-WaterCamera=3','-WaterFrame=328')
+        }
+        $Angles=[ordered]@{Stand=0,212;Overhead=2,212;Handle=3,328}
+        foreach ($Name in $Angles.Keys) {
+            $Cam,$At=$Angles[$Name]
+            $Cases[$Name]=@("-WaterCamera=$Cam","-WaterFrame=$At")
+            $Cases["${Name}Closed"]=$Cases[$Name]+'-WaterValveClosed'
         }
     }
     if ($Action -eq 'Slosh') {
@@ -509,6 +516,10 @@ try {
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
+    }
+    if ($Action -eq 'Drain') {
+        python Tools/check_outlet.py
+        if ($LASTEXITCODE) { throw 'Check basin inlet, valve and meter readings' }
     }
     if ($Action -eq 'Slosh') {
         python Tools/check_tank.py

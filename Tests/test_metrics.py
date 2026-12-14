@@ -16,6 +16,7 @@ from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
 from gallery import DOCS, check_clip, previews, scenes
+from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
 from check_float import drop, response
@@ -46,6 +47,35 @@ class GalleryTests(unittest.TestCase):
             check_clip(DOCS/clip)
         with self.assertRaises(ValueError):
             check_clip(DOCS/poster)
+
+
+class OutletTests(unittest.TestCase):
+    def test_double_rim(self):
+        def grate(edge, gap=0):
+            top = [202]*edge + [162]*4 + [201]*gap
+            return b"".join(bytes([v])*16 for v in top+[178]*(106-len(top)))
+        self.assertEqual(drain_edge(grate(71)),461)
+        for broken in (grate(37,28),grate(65,14),grate(94),bytes(106*16),bytes(122)):
+            with self.assertRaises(ValueError):
+                drain_edge(broken)
+
+    def test_paired_readings(self):
+        log = ("WaterLab: View Creek 1920 x 1080, camera=1, optics=0\n"
+               "WaterLab: Paired basins 100 x 75 closed=0 sides=1 ray=0\n"
+               "WaterLab: Outlet seconds=16 travel=1 upper=62.6608 lower=122.912 "
+               "out=64 in=64 upperCm=-8.6 lowerCm=-0.6 balance=0 stale=0\n")
+        self.assertEqual(outlet_meter(log,"Late",1,480)["out"],64)
+        for bad in ("seconds=16","upper=62.6608","lower=122.912","in=64","balance=0","stale=0",
+                    "travel=1","closed=0","sides=1","camera=1","upperCm=-8.6","lowerCm=-0.6"):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                outlet_meter(log.replace(bad,bad.split("=")[0]+"=99"),"Late",1,480)
+        with self.assertRaises(ValueError):
+            outlet_meter(log.replace("balance=0","balance=nan"),"Late",1,480)
+        closed = log.replace("closed=0","closed=1").replace("travel=1","travel=0")
+        with self.assertRaises(ValueError):
+            outlet_meter(closed,"Closed",1,480)
+        rest = closed.replace("=64","=0").replace("62.6608","126.6608").replace("122.912","58.912")
+        self.assertEqual(outlet_meter(rest.replace("-8.6","0").replace("-0.6","-9.2"),"Closed",1,480)["out"],0)
 
 
 class TankTests(unittest.TestCase):
@@ -126,6 +156,9 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("--scale", commands["waterline-scale"])
         self.assertIn("Transmission",commands["transmission"])
         self.assertIn("Slosh",commands["slosh"])
+        self.assertIn("Drain",commands["drain"])
+        self.assertIn("-Outlet",commands["outlet-frame"][-1])
+        self.assertIn("--packaged",commands["cooked-outlet"])
 
     def test_dxr_is_optional(self):
         self.assertNotIn("dxr-tests",dict(plan(SUITES)))

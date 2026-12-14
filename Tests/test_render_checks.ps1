@@ -75,6 +75,27 @@ WaterLab: r.PathTracing.EnableReferenceAtmosphere=1
 WaterLab: r.RayTracing.NonBlockingPipelineCreation=0
 WaterLab: r.Lumen.HardwareRayTracing=0
 "@
+    $Fixture=$RayTrace.Replace("Shore","Creek").Replace('390/390','369/369').Replace('30/30','92/92')
+    $Pair=@"
+$Fixture
+WaterLab reset view at tick 64
+WaterLab first view ready at tick 192 after 160 steady frames
+WaterLab: Paired basins 100 x 75 closed=0 sides=1 ray=0
+WaterLab: Outlet seconds=16.0000008 travel=1.0000 balance=0.00000000 stale=0
+"@
+    function Test-OutletLog([string]$Body,[bool]$Expected,[switch]$Closed) {
+        Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
+        $Passed=$true
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Creek -FixedView -Outlet -ValveClosed:$Closed }
+        catch { $Passed=$false }
+        if ($Passed -ne $Expected) { throw "Incorrect outlet check for $Body" }
+    }
+    Test-OutletLog $Pair $true
+    Test-OutletLog $Pair $false -Closed
+    Test-OutletLog ($Pair.Replace('closed=0','closed=1').Replace('travel=1','travel=0')) $true -Closed
+    foreach ($Value in 'Paired basins','sides=1','Outlet seconds=','stale=0') {
+        Test-OutletLog ($Pair.Replace($Value,'missing')) $false
+    }
     function Test-InputScaleLog([int]$InputScale,[int]$Dynamic,[bool]$Expected) {
         $ScaleLog="$RayTrace`nWaterLab: r.ScreenPercentage=$InputScale`nWaterLab: r.DynamicRes.OperationMode=$Dynamic`n"
         Set-Content -LiteralPath $LogFile.FullName -Value $ScaleLog -Encoding utf8
