@@ -12,8 +12,10 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Misc/CommandLine.h"
+#include "ContentStreaming.h"
 #include "ShaderPipelineCache.h"
 #if WITH_EDITOR
+#include "AssetCompilingManager.h"
 #include "ShaderCompiler.h"
 #endif
 
@@ -262,33 +264,39 @@ bool AWaterLabHUD::ReadyForCapture()
     // and camera on their starting marks. A fixed delay misses cold caches.
     const uint32 PendingPSOs=FShaderPipelineCache::NumPrecompilesRemaining();
     bool bCompiling=false;
+    int32 Assets=0;
 #if WITH_EDITOR
     bCompiling=GShaderCompilingManager && GShaderCompilingManager->IsCompiling();
+    Assets=FAssetCompilingManager::Get().GetNumRemainingAssets();
 #endif
     const int32 Tick=CaptureTicks++;
-    if (PendingPSOs || bCompiling)
+    // A cold tree or rock changes both the incident light and its reflection.
+    // Give the streamer a few frames of the actual camera before draining
+    // visible resource requests. This path only runs for automated captures.
+    int32 Streams=0;
+    if (CaptureWarmup==8 && !PendingPSOs && !bCompiling && !Assets)
+        Streams=IStreamingManager::Get().StreamAllResources(1.f);
+    if (PendingPSOs || bCompiling || Assets || Streams)
     {
         const double Now=FPlatformTime::Seconds();
         if (CaptureWaitStart==0)
         {
             CaptureWaitStart=Now;
-            UE_LOG(LogTemp,Display,TEXT("WaterLab waiting for shaders=%d PSOs=%u"),bCompiling,PendingPSOs);
+            UE_LOG(LogTemp,Display,TEXT("WaterLab waiting for shaders=%d PSOs=%u assets=%d streams=%d"),bCompiling,PendingPSOs,Assets,Streams);
         }
         if (Now-CaptureWaitStart>600)
         {
-            UE_LOG(LogTemp,Error,TEXT("WaterLab capture timed out waiting for shaders=%d PSOs=%u"),bCompiling,PendingPSOs);
+            UE_LOG(LogTemp,Error,TEXT("WaterLab capture timed out waiting for shaders=%d PSOs=%u assets=%d streams=%d"),bCompiling,PendingPSOs,Assets,Streams);
             FPlatformMisc::RequestExit(false);
         }
         CaptureWarmup=0;
         return false;
     }
 
-    // Streaming and temporal lighting need longer for the launch, first
-    // drops and portable meshes. Pad to whole cycles of temporal jitter so
-    // the two sides of a comparison start on the same sample.
-    const bool bWarmScene=(Showcase==EShowcase::Survey || bPortable) && (Playback==ERun::Capture || IsReel());
-    const int32 Minimum=(Playback==ERun::Delivery || Playback==ERun::Wake || Playback==ERun::Buoyancy || bWarmScene) ? 150 : 8;
-    return CaptureWarmup++>=Minimum && Tick%64==0;
+    // Let temporal lighting settle in every scene, on the same jitter phase.
+    if (CaptureWarmup++<150 || Tick%64!=0) return false;
+    UE_LOG(LogTemp,Display,TEXT("WaterLab first view ready at tick %d after %d steady frames"),Tick,CaptureWarmup-1);
+    return true;
 }
 
 void AWaterLabHUD::TickShowcase()
