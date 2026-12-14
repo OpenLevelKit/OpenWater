@@ -12,6 +12,8 @@ Add spherical supports to an Unreal physics body. The supports read the simulate
 
 The last command requires FFmpeg. Open `build/Survey/Buoy/Film/index.html` to scrub both 180-frame recordings with their measured vertical travel, tilt, immersion and sample age. `-Scene Survey -Buoy` also works with Capture, Reel and Profile. Profile adds the CPU timer `OpenWater/GameThread/Buoyancy`. The timer covers support processing, force submission and readback requests. GPU probe work is separate.
 
+For a moving view run `./Tools/creek.ps1 Reel -Scene Survey -Buoy -SkipBuild`. In the final shot of `build/Survey/Buoy/OpenWaterSurvey.mp4`, watch the marker as the stern passes and the wake reaches its supports. The camera starts above the cabin and drops toward the water as the waves settle.
+
 ## Blueprint and C++
 
 1. Give the floating actor a movable primitive root with physics simulation, gravity and a mass in kilograms. Use an upright, unit-scale Open Water Domain. Its **Buoyancy** component manages all supports.
