@@ -129,7 +129,7 @@ void AWaterLabHUD::BuildShowcase()
     const bool bTank=Showcase==EShowcase::Creek && FParse::Param(FCommandLine::Get(),TEXT("WaterTank"));
     if (bTank) CaptureFrame=222;
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);
-    CaptureFrame=FMath::Clamp(CaptureFrame,90,3600);
+    CaptureFrame=FMath::Clamp(CaptureFrame,bFilmCamera ? 1 : 90,3600);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterCaustics")))
         Domain->SetWaterCaustics(Lighting.SunTravel(),.82f);
     if (!bPortable && !Domain->AdvanceResident(0))
@@ -250,7 +250,7 @@ void AWaterLabHUD::FrameShowcase()
         View->SetActorLocationAndRotation(Eye,(Transform.TransformPosition(FVector(-580,15,-55))-Eye).Rotation());
         return;
     }
-    if (bDive && !IsReel())
+    if (bDive && !UsesFilmTimeline())
     {
         View->GetCameraComponent()->FieldOfView=92;
         View->SetActorLocationAndRotation(Domain->GetActorLocation()+FVector(-510,44,DiveHeight),
@@ -308,7 +308,7 @@ void AWaterLabHUD::FrameShowcase()
     const FShot& Camera=bDive ? Dive[Shot] : Shots[Shot];
     View->GetCameraComponent()->FieldOfView=Camera.Fov;
     float T=0;
-    if (IsReel()) T=FMath::Clamp((Frames%150-30)/119.f,0.f,1.f);
+    if (UsesFilmTimeline()) T=FMath::Clamp((Frames%150-30)/119.f,0.f,1.f);
     else if (Playback==ERun::Capture) T=FParse::Param(FCommandLine::Get(),TEXT("WaterShotEnd")) ? 1.f : 0.f;
     if (bDive) T=FMath::SmoothStep(0.f,1.f,T);
     const FVector Eye=Camera.Eye+T*Camera.Travel;
@@ -316,7 +316,7 @@ void AWaterLabHUD::FrameShowcase()
     if (Showcase==EShowcase::Survey && !bDive && Launch && !FloatingBody)
     {
         if (Shot==1 || Shot==3) Target.Y=.84*Launch->GetRelativeLocation().Y;
-        if (Shot==0 && IsReel()) Target.Y+=FMath::Lerp(-68.f,180.f,T);
+        if (Shot==0 && UsesFilmTimeline()) Target.Y+=FMath::Lerp(-68.f,180.f,T);
     }
     FRotator Aim=(Target-Eye).Rotation();
     if (bSunset && Shot!=2 && !bDive && Showcase!=EShowcase::Survey && !(Showcase==EShowcase::Inlet && Shot==3)) Aim.Pitch+=6;
@@ -485,14 +485,14 @@ void AWaterLabHUD::TickShowcase()
         Notify(Optics==0 ? TEXT("Clear water") : Optics==1 ? TEXT("Tannin-stained water") : TEXT("Coffee"));
     }
     // Change light at the cut, leaving 30 frames for Lumen and TAA to settle.
-    const bool bGoldenCut=IsReel() && Frames==450 && !bSunset;
-    if (IsCoast() && (bGoldenCut || (!IsReel() && PlayerOwner->WasInputKeyJustPressed(EKeys::T))))
+    const bool bGoldenCut=UsesFilmTimeline() && Frames==450 && !bSunset;
+    if (IsCoast() && (bGoldenCut || (!UsesFilmTimeline() && PlayerOwner->WasInputKeyJustPressed(EKeys::T))))
     {
         bSunset=!bSunset;
-        Lighting.Apply(GetWorld(),bSunset ? EWaterLabSky::Sunset : EWaterLabSky::Beach);
+        Lighting.Apply(GetWorld(),bSunset ? EWaterLabSky::Sunset : EWaterLabSky::Beach,PathSamples>0);
         Domain->SetWaterCaustics(Lighting.SunTravel(),Domain->CausticStrength);
         FrameShowcase();
-        if (!IsReel()) Notify(bSunset ? TEXT("Sunset") : TEXT("Daylight"));
+        if (!UsesFilmTimeline()) Notify(bSunset ? TEXT("Sunset") : TEXT("Daylight"));
     }
     if (IsCoast() && PlayerOwner->WasInputKeyJustPressed(EKeys::M))
         Notify(*FString::Printf(TEXT("Wave maker  /  %s"),SelectWaves(WaveIndex+1)));
@@ -560,19 +560,19 @@ void AWaterLabHUD::TickShowcase()
         else Shot=(Shot+1)%4;
         FrameShowcase();
     }
-    if (IsReel())
+    if (UsesFilmTimeline())
     {
         constexpr int32 Sequence[]={0,2,1,3};
         Shot=Sequence[FMath::Clamp((Frames-PrerollFrames())/150,0,3)];
         if (Showcase!=EShowcase::Survey && !Tank) FrameShowcase();
     }
     if (Playback==ERun::Play || PickY>0) PickWater();
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(IsReel() ? 71 : CaptureFrame-8)))
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::P) || (bRipple && Frames==(UsesFilmTimeline() ? 71 : CaptureFrame-8)))
     {
         if (Tank) Tank->AddWaterImpulse(.4f,.47f,.069f,.65f);
         else Domain->AddWaterImpulse(PulseU,.48f,1.02f,2.45f);
     }
-    if (bRipple && IsReel() && Frames==217)
+    if (bRipple && UsesFilmTimeline() && Frames==217)
         Domain->AddWaterImpulse(.516f,.511f,1.16f,2.15f);
     if (!bFrozen)
     {

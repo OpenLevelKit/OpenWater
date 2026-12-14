@@ -88,6 +88,7 @@ function Assert-WaterLabRender {
         [int]$PortableWidth,
         [int]$PortableRows,
         [int]$CaptureFrame=135,
+        [int]$FilmFrame=-1,
         [switch]$FixedView,
         [switch]$RayTracing,
         [int]$PathSamples,
@@ -145,6 +146,11 @@ function Assert-WaterLabRender {
         "View $Scene $Width x $Height,", "Nanite wet instances $Expected/$Instances, resident=$([int](!$Portable))",
         "Nanite pines $ExpectedPines/$Pines"
     )
+    $FilmSunset=$FilmFrame -ge 0 -and $CaptureFrame -gt 450 -and $Scene -in 'Shore','Inlet','Survey'
+    if ($FilmFrame -ge 0) {
+        $Camera=@(0,2,1,3)[[math]::Floor($FilmFrame/120)]
+        $Checks+="Film index=$FilmFrame step=$CaptureFrame camera=$Camera sunset=$([int]($Sunset -or $FilmSunset))"
+    }
     if (!$MobilePreview -and !$PathSamples) {
         $Visible=[int](!$HideSurface)
         if ($Trace -notmatch "WaterLab: r\.Water\.SingleLayer=$Visible(\.0+)?(\s|$)") {
@@ -217,10 +223,10 @@ function Assert-WaterLabRender {
         if ($PathSamples) {
             $Checks+="r.PathTracing.Denoiser=$([int](!$RawPath))"
             $Checks+=@('r.RayTracing.NonBlockingPipelineCreation=0','Path async shaders=0')
-            $Atmosphere=$Coast -and !$Sunset
+            $Atmosphere=$Coast -and !$Sunset -and !$FilmSunset
             $Checks+="r.PathTracing.EnableReferenceAtmosphere=$([int]$Atmosphere)"
             if (!$Atmosphere) {
-                $Angle=if ($Sunset) {207} elseif ($Scene -eq 'Falls') {225} else {0}
+                $Angle=if ($Sunset -or $FilmSunset) {207} elseif ($Scene -eq 'Falls') {225} else {0}
                 $Checks+="Path sky resolution=1024 angle=$Angle"
             }
             if (!$Trace.Contains('Set new viewmode: PathTracing') -or
@@ -280,7 +286,7 @@ function Assert-WaterLabRender {
         if (!$Sunset) {
             $Checks+=if ($MobilePreview) { 'Sky Captured coast' } else { 'Sky /Game/WaterLab/Scans/secluded_beach' }
         }
-        if ($Sunset -or $Reel) { $Checks+='Sky /Game/WaterLab/Scans/qwantani_sunset_puresky' }
+        if ($Sunset -or $Reel -or $FilmSunset) { $Checks+='Sky /Game/WaterLab/Scans/qwantani_sunset_puresky' }
     }
     foreach ($Check in $Checks) {
         if ($Trace -notlike "*WaterLab: $Check*") { throw "Missing $Check in $Log" }

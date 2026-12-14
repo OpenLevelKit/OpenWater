@@ -36,6 +36,7 @@ param(
     [ValidateRange(25,100)][int]$InputPercent,
     [ValidateSet(720,1080,1440,2160)][int]$Height=1080,
     [ValidateRange(90,3600)][int]$Frame,
+    [ValidateRange(0,479)][int]$FilmFrame,
     [ValidateRange(0,479)][int[]]$SampleFrames,
     [ValidateRange(2,480)][int]$ClipFrames,
     [string]$EngineRoot=$env:UE_59_ROOT,
@@ -58,6 +59,11 @@ try {
         $Paths=($MyInvocation.MyCommand.Parameters['MobilePath'].Attributes |
             Where-Object {$_ -is [System.Management.Automation.ValidateSetAttribute]}).ValidValues
         $MobilePath=$Paths -eq $MobilePath | Select-Object -First 1
+    }
+    $FilmCamera=$PSBoundParameters.ContainsKey('FilmFrame')
+    if ($FilmCamera -and ($Action -ne 'Capture' -or $Frame -or $ClipFrames -or $LayerMode -or
+        $PSBoundParameters.ContainsKey('Camera') -or $PSBoundParameters.ContainsKey('EyeCM'))) {
+        throw 'FilmFrame selects a still from the moving film. Use Capture without Frame, ClipFrames, Camera, EyeCM or LayerMode.'
     }
     if ($PathSamples) {
         if ($Action -ne 'Capture') { throw 'PathSamples applies to still captures.' }
@@ -167,6 +173,12 @@ try {
     if (!$Packaged) { $Options+=@("$PWD\WaterLab.uproject","-game","-NoLiveCoding") }
     $Options+=@("-Windowed","-ResX=$SizeX","-ResY=$Height","-WaterShowcase","-WaterCamera=$Camera","-WaterOptics=$Optics")
     . "$PSScriptRoot/render_checks.ps1"
+    if ($FilmCamera) {
+        # The engine checks the inverse mapping at the actual capture step.
+        $Preroll=if ($Scene -in 'Shore','Inlet') { 150 } else { 0 }
+        $FilmStep=$Preroll+31+150*[math]::Floor($FilmFrame/120)+($FilmFrame%120)
+        $Options+=@('-WaterFilmCamera',"-WaterFrame=$FilmStep")
+    }
     if ($TsrHistory) {
         if ($Portable -or $Action -notin 'Play','Profile','Capture') {
             throw 'TsrHistory is for desktop Play, Profile and Capture.'
@@ -191,7 +203,7 @@ try {
         if ($PathSamples) {
             # A reference atmosphere replaces the environment light. Keep
             # the forest and sunset skies in their respective shots.
-            $Atmosphere=[int]($Coast -and !$Sunset)
+            $Atmosphere=[int]($Coast -and !$Sunset -and !($FilmCamera -and $FilmStep -gt 450))
             $Options+="-WaterPathSamples=$PathSamples"
             $Options+="-ExecCmds=r.RayTracing.NonBlockingPipelineCreation 0,r.PathTracing.ProgressDisplay 0,r.PathTracing.SamplesPerPixel $PathSamples,r.PathTracing.MaxBounces 5,r.PathTracing.Denoiser $([int](!$RawPath)),r.PathTracing.VisibleLights 2,r.PathTracing.EnableReferenceAtmosphere $Atmosphere"
         }
@@ -234,6 +246,7 @@ try {
     if ($HideBreakers) { $Options+='-WaterHideBreakers' }
     if ($LayerMode) { $Options+="-WaterTransmission=$LayerMode" }
     if ($Frame) { $Options+="-WaterFrame=$Frame" }
+    if (($FilmCamera -or $Action -eq 'Reel') -and $Scene -eq 'Creek' -and !$Tank) { $Options+='-WaterRipple' }
     $Commands=@()
     if ($InputPercent) { $Commands+="r.ScreenPercentage $InputPercent",'r.DynamicRes.OperationMode 0' }
     if ($HideSurface) { $Commands+='r.Water.SingleLayer 0' }
@@ -276,7 +289,7 @@ try {
     if ($Action -eq 'Pick') { $OutputDir+='/Pick' }
     if ($Underwater) {
         $OutputDir+="/Dive"
-        if ($Action -ne 'Reel') { $OutputDir+="/Eye$EyeCM" }
+        if ($Action -ne 'Reel' -and !$FilmCamera) { $OutputDir+="/Eye$EyeCM" }
         if ($NoView) { $OutputDir+='/NoView' }
         if ($NoBed) { $OutputDir+='/NoBed' }
     }
@@ -291,7 +304,8 @@ try {
     if ($Action -in 'Capture','Profile') {
         if ($Camera) { $OutputDir+="/Camera$Camera" }
         if ($Optics) { $OutputDir+="/Optics$Optics" }
-        if ($Frame -and $Action -eq 'Capture') { $OutputDir+="/Frame$Frame" }
+        if ($FilmCamera) { $OutputDir+="/FilmFrame$FilmFrame" }
+        elseif ($Frame -and $Action -eq 'Capture') { $OutputDir+="/Frame$Frame" }
     }
     if ($InputPercent) { $OutputDir+="/Input$InputPercent" }
     if ($ClipFrames) {
@@ -317,6 +331,10 @@ try {
         $Settings.NoShallows=$NoShallows
         $Settings.CaptureFrame=if ($Action -in 'Reel','Profile','Delivery','Swash','Exchange') { 90 } elseif ($Frame) { $Frame }
             else { @{Creek=135; Falls=135; Shore=343; Inlet=486; Survey=90}[$Scene] }
+    }
+    if ($FilmCamera) {
+        $Settings.CaptureFrame=$FilmStep
+        $Settings.FilmFrame=$FilmFrame
     }
     $Options+='-ForceRes'
     $Options+=@("-ini:EditorPerProjectUserSettings:[/Script/ModelContextProtocol.ModelContextProtocolSettings]:bAutoStartServer=False","-RenderOffscreen","-unattended","-NoCrashDialog","-nosound","-UseFixedTimeStep","-FPS=30","-stdout","-FullStdOutLogOutput")
@@ -430,7 +448,6 @@ try {
         $Frames="$CaptureRoot/$Film"
         New-Item -ItemType Directory -Force -Path $Frames | Out-Null
         $Start=[DateTime]::UtcNow
-        if ($Scene -eq 'Creek' -and !$Tank) { $Options+='-WaterRipple' }
         $Selected=if ($SampleFrames.Count) { @($SampleFrames | Sort-Object -Unique) } else { 0..479 }
         if ($SampleFrames.Count) {
             $Options+="-WaterReelSamples=$($Selected -join ':')"

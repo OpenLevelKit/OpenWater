@@ -45,7 +45,9 @@ private:
     EShowcase Showcase=EShowcase::Lab;
     ERun Playback=ERun::Play;
     bool IsCoast() const { return Showcase==EShowcase::Shore || Showcase==EShowcase::Inlet || Showcase==EShowcase::Survey; }
-    bool IsReel() const { return Playback==ERun::Reel; }
+    bool bFilmCamera=false;
+    bool UsesFilmTimeline() const { return Playback==ERun::Reel || bFilmCamera; }
+    int32 ShowcaseFilmIndex() const;
     int32 PrerollFrames() const { return IsCoast() && Showcase!=EShowcase::Survey ? 150 : 0; }
     const TCHAR* ShowcaseName() const;
     void SelectPlayback();

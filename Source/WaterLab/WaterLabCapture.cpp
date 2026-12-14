@@ -57,6 +57,7 @@ void AWaterLabHUD::SelectPlayback()
     else if (FParse::Param(Args,TEXT("WaterCapture")))
     {
         Playback=ERun::Capture;
+        bFilmCamera=FParse::Param(Args,TEXT("WaterFilmCamera"));
         if (FParse::Value(Args,TEXT("WaterClipFrames="),ClipFrames))
             ClipFrames=FMath::Clamp(ClipFrames,1,480);
         if (FParse::Value(Args,TEXT("WaterPathSamples="),PathSamples))
@@ -64,10 +65,21 @@ void AWaterLabHUD::SelectPlayback()
     }
 }
 
+int32 AWaterLabHUD::ShowcaseFilmIndex() const
+{
+    // Four 150-step shots each include 30 unrecorded steps after the cut.
+    const int32 Step=Frames-PrerollFrames()-1;
+    if (Step<0 || Step>=600 || Step%150<30) return INDEX_NONE;
+    return (Step/150)*120+Step%150-30;
+}
+
 void AWaterLabHUD::RecordShowcase()
 {
-    if (++Frames==(bPortable && Playback==ERun::Capture ? CaptureFrame : 90))
+    if (++Frames==((bPortable || bFilmCamera) && Playback==ERun::Capture ? CaptureFrame : 90))
     {
+        if (bFilmCamera)
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Film index=%d step=%d camera=%d sunset=%d"),
+                ShowcaseFilmIndex(),Frames,Shot,bSunset);
         if (bDive) UE_LOG(LogTemp,Display,TEXT("WaterLab: Dive z=%.3f view=%d"),DiveHeight,Domain->IsUnderwaterViewActive());
         if (bDive) UE_LOG(LogTemp,Display,TEXT("WaterLab: Bed reflection=%d tile=%.3f gain=%.3f"),
             Domain->UnderwaterBed!=nullptr,Domain->BedTileMetres,Domain->BedBrightness);
@@ -141,16 +153,15 @@ void AWaterLabHUD::RecordShowcase()
     }
     else if (Playback==ERun::Reel)
     {
-        const int32 Frame=Frames-PrerollFrames();
-        if (Frame>0 && Frame<=600 && (Frame-1)%150>=30)
+        const int32 Index=ShowcaseFilmIndex();
+        if (Index!=INDEX_NONE)
         {
             // Play the entire timeline so waves and camera history stay in sync.
-            if (FilmSamples.IsEmpty() || FilmSamples.Contains(FilmFrame))
+            if (FilmSamples.IsEmpty() || FilmSamples.Contains(Index))
                 FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
-                    FString::Printf(TEXT("%sFilm/Frame%04d.png"),bDive ? TEXT("Dive") : ShowcaseName(),FilmFrame),false,false);
-            ++FilmFrame;
+                    FString::Printf(TEXT("%sFilm/Frame%04d.png"),bDive ? TEXT("Dive") : ShowcaseName(),Index),false,false);
         }
-        if (Frame>610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
+        if (Frames>PrerollFrames()+610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }
     else if (Playback==ERun::Profile)
     {
@@ -174,7 +185,8 @@ void AWaterLabHUD::RecordShowcase()
         }
         // DrawHUD queues the tank update after this view has been submitted.
         // Its side readout and the next rendered view refer to the same step.
-        const int32 Index=Frames-(Tank ? 1 : 0);
+        // Film stills use the same submission step as the full reel.
+        const int32 Index=Frames-(Tank && !bFilmCamera ? 1 : 0);
         if (Index>=CaptureFrame && Index<CaptureFrame+ClipFrames)
         {
             const FString File=ClipFrames>1 ?

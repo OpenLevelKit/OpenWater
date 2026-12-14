@@ -322,7 +322,7 @@ void AWaterLabHUD::FrameTank()
         {{101,-235,55},{-10,0,36},{-92,59,-33},43,0}};
     Shot=FMath::Clamp(Shot,0,3);
     const FShot& Camera=CatchTank ? Paired[Shot] : Shots[Shot];
-    const double T=IsReel() ? FMath::SmoothStep(0.,1.,(Frames%150-30)/119.) : 0;
+    const double T=UsesFilmTimeline() ? FMath::SmoothStep(0.,1.,(Frames%150-30)/119.) : 0;
     const FVector Center=FMath::Lerp(Bench.GetLocation(),Tank->GetActorLocation(),double(Camera.Follow));
     const FVector Eye=Center+Bench.TransformVector(Camera.Eye+T*Camera.Travel);
     const FVector Target=Center+Bench.TransformVector(Camera.Target);

@@ -50,8 +50,6 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill)
         Air=World->SpawnActor<ASkyAtmosphere>()->GetComponent();
         Sky=World->SpawnActor<ASkyLight>()->GetLightComponent();
         Sky->SetMobility(EComponentMobility::Movable);
-        // The offline camera can see the lighting cube itself through the trees.
-        if (bVisibleSky) Sky->CubemapResolution=1024;
         auto* Light=World->SpawnActor<ADirectionalLight>(FVector(0,0,1400),Setting.Direction);
         Sun=CastChecked<UDirectionalLightComponent>(Light->GetLightComponent());
         Sun->SetMobility(EComponentMobility::Movable);
@@ -59,6 +57,9 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill)
         Fog=World->SpawnActor<AExponentialHeightFog>()->GetComponent();
         Fog->SetFogHeightFalloff(.16f);
     }
+    // The path tracer sees this cube directly, including when a beach reel
+    // switches the existing skylight to sunset before a still.
+    if (bVisibleSky) Sky->CubemapResolution=1024;
     Air->SetSkyLuminanceFactor(Setting.SkyScale);
     // On the mobile coast the sky is the main reflection on open water.
     // Sample above the pool, excluding nearby waves and the camera rocks.
