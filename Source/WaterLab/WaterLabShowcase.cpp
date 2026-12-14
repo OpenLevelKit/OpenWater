@@ -313,9 +313,11 @@ void AWaterLabHUD::SelectOptics(int32 Index)
         return;
     }
     // The mobile forward path blends transmitted scene light with one opacity.
-    // Use a clearer, blue-green stream preset under the warm forest sky.
     if (bPortable && GetWorld()->GetFeatureLevel()<ERHIFeatureLevel::SM5 && Optics==0)
-        Domain->SetWaterOptics(FLinearColor(.020f,.006f,.0033f),FLinearColor(.00016f,.00135f,.00178f));
+    {
+        if (IsCoast()) Domain->SetWaterOptics(FLinearColor(.0136f,.0045f,.0031f),FLinearColor(.00105f,.00321f,.00336f));
+        else Domain->SetWaterOptics(FLinearColor(.020f,.006f,.0033f),FLinearColor(.00016f,.00135f,.00178f));
+    }
     else if (IsCoast() && Optics==0)
         Domain->SetWaterOptics(FLinearColor(.009f,.003f,.0022f),FLinearColor(.00031f,.0012f,.0014f));
     else Domain->SetWaterOptics(Absorption[Optics],Scattering[Optics]);

@@ -66,11 +66,14 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill)
     Sky->SetSourceCubemapAngle(Angle);
     if (bVisibleSky)
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Path sky resolution=%d angle=%.0f"),Sky->CubemapResolution,Angle);
-    Sky->SetIntensity(Setting.SkyIntensity);
+    // The mobile forward path lacks the desktop indirect shadows.
+    // Reduce skylight fill in the cove to keep contact shadows visible.
+    const bool bMobileBeach=Preset==EWaterLabSky::Beach && World->GetFeatureLevel()<ERHIFeatureLevel::SM5;
+    Sky->SetIntensity(bMobileBeach ? .407f : Setting.SkyIntensity);
     Sky->RecaptureSky();
     // Directional light actors have a default relative pitch on their light component.
     Sun->SetWorldRotation(Setting.Direction);
-    Sun->SetIntensity(Setting.SunIntensity);
+    Sun->SetIntensity(bMobileBeach ? 6.54f : Setting.SunIntensity);
     Sun->SetLightColor(Setting.SunColor);
     Sun->SetLightSourceAngle(bSunset ? 2.3f : 1.6f);
     Fog->SetFogDensity(bSunset ? .012f : .024f);
