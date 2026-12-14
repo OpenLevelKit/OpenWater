@@ -31,12 +31,14 @@ try {
     function Test-PortableLog([string]$Body,[bool]$Expected) {
         Set-Content -LiteralPath $LogFile.FullName -Value $Body -Encoding utf8
         $Passed=$true
-        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Creek -Portable -MobilePreview }
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Creek -Portable -MobilePreview -FixedView }
         catch { $Passed=$false }
         if ($Passed -ne $Expected) { throw "Incorrect portable renderer result for $Body" }
     }
     $PortableTrace=@"
 $Mobile
+WaterLab reset view at tick 64
+WaterLab first view ready at tick 192 after 160 steady frames
 WaterLab: View Creek 1920 x 1080,
 WaterLab: Nanite wet instances 0/369, resident=0
 WaterLab: Nanite pines 0/92
@@ -44,6 +46,9 @@ WaterLab: Grid 64 x 48
 WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 error=-0.025
 "@
     Test-PortableLog $PortableTrace $true
+    Test-PortableLog ($PortableTrace.Replace('reset view','no reset')) $false
+    Test-PortableLog ($PortableTrace.Replace('tick 192','tick 193')) $false
+    Test-PortableLog ($PortableTrace.Replace('tick 192','tick 193').Replace('tick 64','tick 65')) $false
     Test-PortableLog ($PortableTrace.Replace('active=1','active=0')) $false
     Test-PortableLog ($PortableTrace.Replace('gpu=0','gpu=1')) $false
     Test-PortableLog ($PortableTrace.Replace('4.500000','3.000000')) $false

@@ -31,6 +31,7 @@ function Assert-WaterLabRender {
         [switch]$Portable,
         [switch]$MobilePreview,
         [int]$CaptureFrame=135,
+        [switch]$FixedView,
         [switch]$Sunset,
         [switch]$Reel,
         [double]$DiveHeight,
@@ -45,6 +46,17 @@ function Assert-WaterLabRender {
     )
     Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan -MobilePreview:$MobilePreview
     $Trace=Get-Content -LiteralPath $Log -Raw
+    if ($FixedView) {
+        $Reset=[regex]::Matches($Trace,'WaterLab reset view at tick (\d+)')
+        $Start=[regex]::Match($Trace,'WaterLab first view ready at tick (\d+)')
+        if (!$Reset.Count -or !$Start.Success) { throw "Missing view warm-up in $Log" }
+        $Tick=[int]$Reset[-1].Groups[1].Value
+        if ($Tick%64 -or [int]$Start.Groups[1].Value -ne $Tick+128) { throw "Unexpected view history in $Log" }
+        if ($Scene -eq 'Survey') {
+            if ($Tick -lt 320) { throw "Early Survey view reset in $Log" }
+            if ($Variant -eq 'Clear' -and $Trace -notmatch '-WaterDelay=256\b') { throw "Missing delayed repeat in $Log" }
+        }
+    }
     $Width=[int]($Height*16/9)
     $Instances=@{Shore=385; Survey=385; Falls=454; Creek=369; Inlet=442}[$Scene]
     $Pines=@{Shore=30; Survey=30; Falls=92; Creek=92; Inlet=94}[$Scene]

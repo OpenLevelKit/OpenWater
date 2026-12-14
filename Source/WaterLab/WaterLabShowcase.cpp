@@ -13,6 +13,8 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Misc/CommandLine.h"
 #include "ContentStreaming.h"
+#include "Engine/LocalPlayer.h"
+#include "RenderingThread.h"
 #include "ShaderPipelineCache.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
@@ -154,7 +156,12 @@ void AWaterLabHUD::BuildShowcase()
     SelectOptics(Optics);
     FParse::Value(FCommandLine::Get(),TEXT("WaterCamera="),Shot);
     bRipple=FParse::Param(FCommandLine::Get(),TEXT("WaterRipple"));
-    if (Playback==ERun::Capture) FParse::Value(FCommandLine::Get(),TEXT("WaterPickY="),PickY);
+    if (Playback==ERun::Capture)
+    {
+        FParse::Value(FCommandLine::Get(),TEXT("WaterPickY="),PickY);
+        FParse::Value(FCommandLine::Get(),TEXT("WaterDelay="),CaptureDelay);
+        CaptureDelay=FMath::Clamp(CaptureDelay,0,1024);
+    }
     if (Playback==ERun::Play)
     {
         PlayerOwner->bShowMouseCursor=true;
@@ -279,7 +286,14 @@ void AWaterLabHUD::PickWater()
         FVector Direction;
         if (!PlayerOwner->DeprojectScreenPositionToWorld(X,Y,Segment.StartCm,Direction)) return;
         Segment.EndCm=Segment.StartCm+Direction*10000.;
-        PickTicket=Domain->RequestWaterTraces({Segment});
+        // Apply directly on the active backend. Only the regression also
+        // requests a report to measure contact and readback latency.
+        if (bTest) PickTicket=Domain->RequestWaterTraces({Segment});
+        if (!Domain->AddWaterImpulseAlongSegment(Segment,.86f,1.5f))
+        {
+            if (bTest) UE_LOG(LogTemp,Error,TEXT("WaterLab pick impulse rejected"));
+            return;
+        }
         if (!PickTicket) return;
         PickFrame=Frames;
         PickPixel=FVector2D(X,Y);
@@ -292,15 +306,11 @@ void AWaterLabHUD::PickWater()
     PickTicket=0;
     if (State!=EOpenWaterProbeState::Ready || Hits.Num()!=1 || !Hits[0].bHit) return;
     const auto& Hit=Hits[0];
-    if (!Domain->AddWaterImpulse(float(Hit.SurfaceUV.X),float(Hit.SurfaceUV.Y),.86f,1.5f)) return;
-    if (bTest)
-    {
-        FVector2D Pixel;
-        if (!PlayerOwner->ProjectWorldLocationToScreen(Hit.PositionCm,Pixel)) return;
-        UE_LOG(LogTemp,Display,TEXT("WaterLab pick age=%d time=%.6f z=%.6f depth=%.6f uv=%.6f,%.6f error=%.6f"),
-            Frames-PickFrame,Seconds,Hit.PositionCm.Z-Domain->GetActorLocation().Z,Hit.DepthMetres,
-            Hit.SurfaceUV.X,Hit.SurfaceUV.Y,(Pixel-PickPixel).Size());
-    }
+    FVector2D Pixel;
+    if (!PlayerOwner->ProjectWorldLocationToScreen(Hit.PositionCm,Pixel)) return;
+    UE_LOG(LogTemp,Display,TEXT("WaterLab pick age=%d time=%.6f z=%.6f depth=%.6f uv=%.6f,%.6f error=%.6f"),
+        Frames-PickFrame,Seconds,Hit.PositionCm.Z-Domain->GetActorLocation().Z,Hit.DepthMetres,
+        Hit.SurfaceUV.X,Hit.SurfaceUV.Y,(Pixel-PickPixel).Size());
 }
 
 bool AWaterLabHUD::ReadyForCapture()
@@ -315,6 +325,7 @@ bool AWaterLabHUD::ReadyForCapture()
     Assets=FAssetCompilingManager::Get().GetNumRemainingAssets();
 #endif
     const int32 Tick=CaptureTicks++;
+    if (Tick<CaptureDelay) return false;
     // A cold tree or rock changes both the incident light and its reflection.
     // Give the streamer a few frames of the actual camera before draining
     // visible resource requests. This path only runs for automated captures.
@@ -338,8 +349,26 @@ bool AWaterLabHUD::ReadyForCapture()
         return false;
     }
 
-    // Let temporal lighting settle in every scene, on the same jitter phase.
-    if (CaptureWarmup++<150 || Tick%64!=0) return false;
+    // A multiple of 64 alone does not align a view whose shaders arrived
+    // late. Restart its sample sequence, then render two complete cycles.
+    constexpr int32 ResetAt=32;
+    if (CaptureWarmup==ResetAt)
+    {
+        // A bright wake in Survey also depends on global frame history
+        // outside the local player's view state. Include the delayed control
+        // in the same launch window on both RHIs.
+        if (Tick%64 || (Showcase==EShowcase::Survey && Tick<320)) return false;
+        FlushRenderingCommands();
+        ULocalPlayer* Local=PlayerOwner->GetLocalPlayer();
+        if (!Local || !Local->Exec(GetWorld(),TEXT("r.ResetViewState"),*GLog))
+        {
+            UE_LOG(LogTemp,Error,TEXT("Could not reset WaterLab capture view"));
+            FPlatformMisc::RequestExit(false);
+            return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("WaterLab reset view at tick %d"),Tick);
+    }
+    if (CaptureWarmup++<ResetAt+128) return false;
     UE_LOG(LogTemp,Display,TEXT("WaterLab first view ready at tick %d after %d steady frames"),Tick,CaptureWarmup-1);
     return true;
 }

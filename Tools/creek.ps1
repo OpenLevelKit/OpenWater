@@ -330,6 +330,8 @@ try {
     if ($Action -eq 'Effects') {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterOptics=*'})
         $Cases=[ordered]@{Clear=@();Ripple=@('-WaterRipple');Tannins=@('-WaterOptics=1');Coffee=@('-WaterOptics=2')}
+        # Exercise mismatched startup lengths in every Survey comparison.
+        if ($Scene -eq 'Survey') { $Cases['Clear']=@('-WaterDelay=256') }
     }
     if ($Action -eq 'Compare') {
         if (!$Caustics) { $Cases['Caustics']=@('-WaterCaustics') }
@@ -359,7 +361,7 @@ try {
             $Settings.NoLoad=$Extra -contains '-WaterNoLoad' -or $NoLoad
             $Settings.NoSpray=$Extra -contains '-WaterNoSpray' -or $NoSpray
         }
-        Assert-WaterLabRender @Settings -Log $Log -Variant $Name
+        Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
     }

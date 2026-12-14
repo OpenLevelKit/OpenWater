@@ -68,6 +68,7 @@ private:
     double CaptureWaitStart=0;
     int32 CaptureTicks=0;
     int32 CaptureWarmup=0;
+    int32 CaptureDelay=0;
     void CheckDelivery();
     int32 ProbeTicket=0;
     double ProbeTime=0;
