@@ -342,6 +342,7 @@ void AOpenWaterDomain::ReleaseSurface()
     SurfaceHistory=nullptr;
     BreakerMID=nullptr;
     BreakField=nullptr;
+    PortableBreakField=nullptr;
     CausticField=nullptr;
 }
 
@@ -622,6 +623,7 @@ bool AOpenWaterDomain::SetBreakingWaves(bool Enabled,bool DrawSpray)
         RebuildBreakerMesh();
         Resident->Advance(Grid,0,0,GetWaterOutput());
     }
+    else if (Enabled) RebuildBreakerMesh();
     else RetireBreakers();
     return true;
 }
@@ -632,7 +634,7 @@ void AOpenWaterDomain::RetireBreakers()
     // A delayed zero from before the last launch cannot retire the buffer.
     if (Resident ? (Latest.Seconds<=StopBreakingAt || Latest.FlyingParcels>0) : Grid.breakers.Count()>0) return;
     Grid.breakers={};
-    if (Resident) RebuildBreakerMesh();
+    RebuildBreakerMesh();
 }
 
 void AOpenWaterDomain::SetSurfaceReconstruction(bool Enabled)
@@ -746,7 +748,7 @@ FOpenWaterStats AOpenWaterDomain::GetWaterStats() const
     Info.bWaterSidesActive=SideMID!=nullptr;
     Info.bReconstructSurface=Grid.reconstructSurface;
     Info.bBreakingWaves=Grid.breakers.emitting;
-    Info.bBreakerSprayActive=BreakField!=nullptr;
+    Info.bBreakerSprayActive=BreakerMID!=nullptr;
     Info.bBroken=Grid.broken;
     const auto& Wake=Grid.wake;
     Info.bWakeActive=Wake.Pending(Info.Seconds) && Info.Seconds>=Wake.start;
@@ -925,5 +927,13 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
         RebuildBreakerMesh();
         if (bWaterSides) RebuildWaterSides();
     }
-    else UpdatePourMesh(Grid.time);
+    else
+    {
+        UpdatePourMesh(Grid.time);
+        if (PortableBreakField)
+        {
+            CSV_SCOPED_TIMING_STAT(OpenWater,CPUBreakerUpload);
+            UploadPortableBreakers();
+        }
+    }
 }

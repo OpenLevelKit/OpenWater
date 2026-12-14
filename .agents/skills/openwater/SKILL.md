@@ -33,6 +33,8 @@ Use `./Tools/creek.ps1 Buoyancy -SkipBuild` for CPU and GPU drops and two free d
 
 Use [StartWaterWake](../../../Docs/Automation.md) with a paused 64-cell lake in resident mode. Start at (0.25,0.5), end at (0.75,0.5) and use a two-second duration, 2.4 m length, 1 m beam and 0.24 m head. Check wakeProgress and wakeUV after advancing. Use a beam of at least four cells. Only one track can be pending per domain.
 
+Use `./Tools/creek.ps1 Breakers -SkipBuild` for [airborne crests](../../../Docs/Breakers.md). Repeat with `-Portable` and `-MobilePreview`. Check that both crests change while the ledger agrees with hidden spray. Read `bBreakerSprayActive` through `SetBreakingWaves` or `InspectWater` on either backend.
+
 Use `./Tools/creek.ps1 Wake -SkipBuild` to compare the [survey launch](../../../Docs/Wakes.md) with pressure disabled and with spray disabled. Review `build/Survey/wake.json`. Use `-Scene Survey` with Compare and Effects, then run `python Tools/check_render.py --scene Survey`.
 
 ## Checking the shore

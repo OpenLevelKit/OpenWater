@@ -1,4 +1,5 @@
 """Test a physical breaker against hidden spray and a still cove."""
+import argparse
 import json
 from pathlib import Path
 import statistics
@@ -8,7 +9,7 @@ from check_render import ROOT, patch, read_frame
 from unreal_log import read_log, telemetry
 
 
-def meter(log, draw, rolling):
+def meter(log, draw, rolling, portable=False):
     samples = list(telemetry(log, "Breakers", ("draw","time","parcels","air","litres","error")))
     if len(samples)!=1:
         raise ValueError(f"Expected one breaker report, got {len(samples)}")
@@ -17,9 +18,10 @@ def meter(log, draw, rolling):
     if (m["draw"]!=draw or abs(m["time"]-211/30)>.001 or count!=m["parcels"] or
         not 290000<m["litres"]<300000 or abs(m["error"])>.1):
         raise ValueError(f"Unexpected breaker report {m}")
-    # At 0.0625 m spacing, a parcel removes 655 increments of 1/131072 m.
-    litres = count * (655/131072) * (.0625**2) * 1000
-    if abs(litres-m["air"])>1.e-5 or not (100<=count<=2000 if rolling else count==0):
+    # At 25 cm spacing each parcel reaches the cap of 768 increments.
+    pitch,units,low,high = (.25,768,8,60) if portable else (.0625,655,100,2000)
+    litres = count * (units/131072) * pitch**2 * 1000
+    if abs(litres-m["air"])>1.e-5 or not (low<=count<=high if rolling else count==0):
         raise ValueError(f"Wrong airborne volume for {count} parcels {m['air']}")
     return m
 
@@ -39,18 +41,23 @@ def compare(visible, hidden, change):
 
 
 def main():
-    folder = ROOT / "Shore" / "Breakers" / "Check"
-    stats = {name:meter(read_log(folder/f"{name}.log"), name!="Hidden", name!="Quiet")
-             for name in ("Lumen","Hidden","Quiet")}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder",type=Path,nargs="?",default=ROOT/"Shore"/"Breakers"/"Check")
+    parser.add_argument("--portable",action="store_true",help="Check the 96 × 72 CPU grid")
+    args = parser.parse_args()
+    folder = args.folder
+    base = "Base" if args.portable else "Lumen"
+    stats = {name:meter(read_log(folder/f"{name}.log"), name!="Hidden", name!="Quiet",args.portable)
+             for name in (base,"Hidden","Quiet")}
     images = {name:read_frame(folder/f"{name}.png") for name in stats}
-    delta = difference(images["Lumen"],images["Hidden"])
-    live = stats["Lumen"]
+    delta = difference(images[base],images["Hidden"])
+    live = stats[base]
     stats["contrast"] = compare(live,stats["Hidden"],delta)
     if statistics.mean(difference(images["Quiet"],images["Hidden"]))<3:
         raise ValueError("The calm cove looks the same as the breaking wave")
     (folder/"breakers.json").write_text(json.dumps(stats,indent=2)+"\n",encoding="utf-8")
     template = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")
-    config = dict(title="Tidepool Cove",label="Breaking waves",file="Lumen",focus="51% 46%",
+    config = dict(title="Tidepool Cove",label="Breaking waves",file=base,focus="51% 46%",
                   modes={"Hidden":"Spray hidden","Quiet":"Wave maker off"},
                   description=f"{int(live['parcels'])} parcels carry {live['air']:.2f} litres above the surface. "
                   "Hiding the spray leaves the same water in flight.")

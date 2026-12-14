@@ -1,6 +1,7 @@
 #include "OpenWaterDomain.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Editor.h"
+#include "Components/MeshComponent.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
@@ -73,6 +74,19 @@ bool FWaterBreakerDrawTest::RunTest(const FString&)
     }
     TestEqual(TEXT("All active parcels drawn"),Found.Num(),Before.FlyingParcels);
     TestEqual(TEXT("Visibility preserves volume"),Pool->GetWaterStats().BreakerLitres,Before.BreakerLitres);
+    if (!TestTrue(TEXT("Hand live parcels to CPU"),Pool->SetPortableSurface(true))) return false;
+    TestTrue(TEXT("Portable spray active"),Pool->GetWaterStats().bBreakerSprayActive);
+    TestNull(TEXT("Release resident target on handoff"),Pool->BreakField.Get());
+    TestEqual(TEXT("Portable parcel count"),Pool->GetWaterStats().FlyingParcels,Before.FlyingParcels);
+    TestTrue(TEXT("Hide portable spray"),Pool->SetBreakingWaves(true,false) &&
+        !Pool->GetWaterStats().bBreakerSprayActive);
+    TestTrue(TEXT("Show portable spray while paused"),Pool->SetBreakingWaves(true,true) &&
+        Pool->GetWaterStats().bBreakerSprayActive);
+    TestEqual(TEXT("Visibility preserves airborne water on CPU"),Pool->GetWaterStats().BreakerLitres,Before.BreakerLitres);
+    if (!TestTrue(TEXT("Return parcels to GPU"),Pool->SetResidentSurface(true) && Pool->SyncWaterSnapshot())) return false;
+    TestNotNull(TEXT("Rebuild resident target"),Pool->BreakField.Get());
+    TestEqual(TEXT("Handoff preserves airborne water"),Pool->GetWaterStats().BreakerLitres,Before.BreakerLitres);
+    Pool->SetPortableSurface(false);
     TestTrue(TEXT("Stop new launches"),Pool->SetBreakingWaves(false));
     for (int32 I=0;I<24;++I) Pool->AdvanceResident(.05f);
     if (!Pool->SyncWaterSnapshot()) return false;
@@ -82,10 +96,23 @@ bool FWaterBreakerDrawTest::RunTest(const FString&)
     TestTrue(TEXT("Retire slots"),Pool->GetGrid().breakers.slots.empty());
     TestTrue(TEXT("Re-enable after retirement"),Pool->SetBreakingWaves(true) && Pool->SyncWaterSnapshot());
     TestTrue(TEXT("Closed ledger after restart"),FMath::Abs(Pool->GetWaterStats().ErrorLitres)<.1);
+    auto* Surface=CastChecked<UMeshComponent>(Pool->GetRootComponent());
+    const int32 SpraySlot=Surface->GetNumMaterials()-1;
+    TestNotNull(TEXT("Breaker material installed"),Surface->GetMaterial(SpraySlot));
     Pool->ResetWater();
+    TestNull(TEXT("Diagnostic mesh releases old spray and its texture"),Surface->GetMaterial(SpraySlot));
     TestTrue(TEXT("Reset keeps the preference and clears flight state"),
         Pool->GetWaterStats().bBreakingWaves && !Pool->GetWaterStats().bBreakerSprayActive &&
         Pool->GetWaterStats().FlyingParcels==0 && Pool->GetWaterStats().BreakerLitres==0);
+    if (!Pool->SetPortableSurface(true) || !Pool->AddWaterImpulse(.5f,.5f,1.5f,4)) return false;
+    for (int32 I=0;I<4;++I) Pool->AdvanceWater(.05);
+    TestTrue(TEXT("CPU launches spray"),Pool->GetWaterStats().FlyingParcels>0 && Pool->GetWaterStats().bBreakerSprayActive);
+    TestTrue(TEXT("Keep rendering during last flight"),Pool->SetBreakingWaves(false) &&
+        Pool->GetWaterStats().bBreakerSprayActive);
+    for (int32 I=0;I<24;++I) Pool->AdvanceWater(.05);
+    TestTrue(TEXT("Retire portable spray after landing"),Pool->GetGrid().breakers.slots.empty() &&
+        !Pool->GetWaterStats().bBreakerSprayActive);
+    TestNull(TEXT("Release portable material"),Surface->GetMaterial(SpraySlot));
     return true;
 }
 #endif

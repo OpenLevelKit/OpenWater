@@ -80,9 +80,9 @@ try {
         throw 'ClipFrames needs a real-time Capture and a starting Frame.'
     }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
-    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery','Swash','Exchange' -or $Vulkan -or
+    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery','Swash','Exchange','Breakers' -or $Vulkan -or
         $Caustics -or $Underwater -or $LayerMode)) {
-        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery, Swash, Exchange and Profile, without Vulkan, Caustics, LayerMode or Underwater.'
+        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery, Swash, Exchange, Breakers and Profile, without Vulkan, Caustics, LayerMode or Underwater.'
     }
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
@@ -110,8 +110,8 @@ try {
     }
     if ($HideBreakers) { $Breakers=$true }
     if ($Breakers -and !$PSBoundParameters.ContainsKey('Scene')) { $Scene='Shore' }
-    if ($Breakers -and ($Scene -notin 'Shore','Inlet' -or $Action -notin 'Play','Capture','Profile','Reel' -or $Portable)) {
-        throw 'Breakers use a resident Shore or Inlet scene with Play, Capture, Profile or Reel.'
+    if ($Breakers -and ($Scene -notin 'Shore','Inlet' -or $Action -notin 'Play','Capture','Profile','Reel')) {
+        throw 'Breakers use Shore or Inlet with Play, Capture, Profile or Reel.'
     }
     if ($NoLoad -and $NoSpray) { throw 'NoLoad already disables spray.' }
     if (($NoLoad -or $NoSpray) -and ($Scene -ne 'Survey' -or $Action -notin 'Play','Profile','Capture')) { throw 'NoLoad and NoSpray require Survey with Play, Capture or Profile.' }
@@ -439,7 +439,8 @@ try {
         }
         return
     }
-    $Cases=[ordered]@{Lumen=@()}
+    $BaseView=if ($Portable) { 'Base' } else { 'Lumen' }
+    $Cases=[ordered]@{$BaseView=@()}
     if ($PathSamples) {
         $Mode="Path$PathSamples"
         if ($FlatControl) { $Mode+='-Flat' }
@@ -448,7 +449,7 @@ try {
     }
     if ($Action -eq 'Breakers') {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterWaves=*'})
-        $Cases=[ordered]@{Lumen=@('-WaterWaves=Rolling');Hidden=@('-WaterWaves=Rolling','-WaterHideBreakers');Quiet=@('-WaterWaves=Off')}
+        $Cases=[ordered]@{$BaseView=@('-WaterWaves=Rolling');Hidden=@('-WaterWaves=Rolling','-WaterHideBreakers');Quiet=@('-WaterWaves=Off')}
     }
     if ($Action -eq 'Drain') {
         $Options=@($Options | Where-Object {$_ -notlike '-WaterCamera=*' -and $_ -notlike '-WaterOptics=*'})
@@ -486,7 +487,6 @@ try {
             $Cases[$Test]=@("-WaterTransmission=$Test")
         }
     }
-    if ($Portable) { $Cases=[ordered]@{Base=@()} }
     if ($Action -in 'Dive','Precision') { $Options+=@('-WaterDive','-WaterNoWind') }
     if ($Action -eq 'Precision') {
         $Options+='-WaterDiveZ=0.375'
@@ -570,7 +570,9 @@ try {
         if ($LASTEXITCODE) { throw 'Check submerged layers' }
     }
     if ($Action -eq 'Breakers') {
-        python Tools/check_breakers.py
+        $Check=@($OutputDir)
+        if ($Portable) { $Check+='--portable' }
+        python Tools/check_breakers.py @Check
         if ($LASTEXITCODE) { throw 'Check breaking crests' }
     }
     if ($Action -eq 'Pick') {

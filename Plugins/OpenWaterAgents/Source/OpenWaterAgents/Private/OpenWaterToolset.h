@@ -220,7 +220,7 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetSurfaceReconstruction(const FString& Id,bool Enabled);
 
-    /** Enable free flight on steep fronts. DrawSpray controls the resident display. Disable to stop new launches while existing parcels land. */
+    /** Enable free flight on steep fronts. DrawSpray controls resident and portable surfaces. Disable to stop new launches while existing parcels land. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetBreakingWaves(const FString& Id, bool Enabled, bool DrawSpray=true);
 

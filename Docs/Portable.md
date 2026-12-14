@@ -34,6 +34,8 @@ Run these after building WaterLab. Substitute `-Portable` for `-MobilePreview` t
 
 Use `./Tools/creek.ps1 Swash -MobilePreview -SkipBuild` to measure the [moving shoreline](Shore.md#wave-detail-and-cost) or `./Tools/creek.ps1 Exchange -MobilePreview -SkipBuild` to check the [river mouth](Ocean.md) across three tides. The beach switches on limited reconstruction so that waves reach the sand on the smaller grid.
 
+[Breaking waves](Breakers.md#portable-display) add airborne water at steep, compressing wave fronts. Use `./Tools/creek.ps1 Breakers -MobilePreview -SkipBuild` to compare visible and hidden spray against a calm cove. For a live view use `./Tools/creek.ps1 Play -Scene Shore -Camera 1 -MobilePreview -Breakers -SkipBuild`.
+
 The three coasts use 96 × 72 cells over 24 × 18 m. The creek uses 64 × 48 over the same footprint. [WaterLab](../Source/WaterLab/WaterLabOffshore.cpp) extends the coast to the horizon with a second mesh. Ten rows of triangles follow the live edge and blend to a stationary continuation. Only the 1,760 near vertices need updates. The first 72 points share positions, normals, field coordinates and colors with the water. The continuation adds no water or gameplay probes. The [inlet](Ocean.md) still accounts for tidal exchange at the edge.
 
 At the coast, one bilinear 96 × 72 RGBA half-float texture carries depth, wetness, a recent high-water mark and bed height for the sand and stones. This costs 54 KiB per upload. The CPU maintains the history in float and makes a copy for the render thread. The marks retreat at 1.8 cm/s and wetness falls by 0.14 per second when dry. A film on the sand retains a soft edge as it drains. This extra texture belongs to the sample host.

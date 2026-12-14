@@ -236,7 +236,7 @@ public:
     /** RGBA16F = advected foam, wetness, recent local high water in metres, internal time offset. */
     UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater")
     TObjectPtr<class UTextureRenderTarget2D> SurfaceHistory;
-    /** Two RGBA32F texels per visible jet. Local position (m) and age (s), then velocity (m/s) and seed.
+    /** Resident target with two RGBA32F texels per visible jet. Local position (m) and age (s), then velocity (m/s) and seed.
      *  Positive age marks a live record. Draw order can change every frame. */
     UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater|Breakers")
     TObjectPtr<UTextureRenderTarget2D> BreakField;
@@ -341,7 +341,7 @@ public:
     /** Separate water from steep, advancing wave fronts and return it on impact. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Breakers")
     bool bBreakingWaves=false;
-    /** Show the airborne crest on resident surfaces. The exchange still runs when hidden. */
+    /** Show the airborne crest on resident or portable surfaces. The exchange still runs when hidden. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Breakers")
     bool bShowBreakerSpray=true;
     /** DrawSpray controls visibility when enabling. Turning off launches lets airborne water land. */
@@ -453,8 +453,12 @@ private:
     TObjectPtr<UMaterialInterface> BreakerMaterial;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> BreakerMID;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> PortableBreakField;
+    int32 PortableBreakerRows=0;
     double StopBreakingAt=0;
     void RebuildBreakerMesh();
+    void UploadPortableBreakers();
     void RetireBreakers();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> SheetMaterial;

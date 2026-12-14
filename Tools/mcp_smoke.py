@@ -383,10 +383,11 @@ assert water("SetBreakingWaves",id=key,enabled=True)["stats"]["bBreakerSprayActi
 water("SetBreakingWaves",id=key,enabled=False)
 carry = water("ControlWater",id=key,action="portable")["stats"]
 assert not carry["bBreakingWaves"] and carry["breakerLitres"]==spray["breakerLitres"]
-assert carry["litres"]==spray["litres"]
+assert carry["litres"]==spray["litres"] and carry["bBreakerSprayActive"]
 for _ in range(20):
     settled = water("ControlWater",id=key,action="step",seconds=.05)["stats"]
 assert settled["flyingParcels"]==0 and settled["breakerLitres"]==0 and abs(settled["errorLitres"])<.1
+assert not settled["bBreakerSprayActive"]
 print("Breaker handoff",spray["flyingParcels"],spray["breakerLitres"],settled["errorLitres"])
 water("ControlWater",id=key,action="diagnostic")
 water("ConfigureWater",id=key,scenario="lake",width=64)

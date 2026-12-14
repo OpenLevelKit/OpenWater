@@ -44,7 +44,7 @@ def profile(path, width, projected=False, buoy=False, breakers=False, layer=Fals
     if layer:
         names += ("GPU/OpenWaterDepth",)
     if breakers:
-        names += ("GPU/OpenWaterBreakers",)
+        names += ("OpenWater/GameThread/CPUBreakerUpload" if portable else "GPU/OpenWaterBreakers",)
     if projected:
         names += ("GPU/OpenWaterCaustics",)
     if buoy:
@@ -247,7 +247,8 @@ if __name__ == "__main__":
                           mobile=settings.get("rhi",("", ""))[1]=="ES3_1",
                           projected=any(k in settings for k in ("caustic_strength","tank","paired")),
                           outlet="paired" in settings and not settings["paired"]["closed"],
-                          buoy="buoy" in settings, breakers="breaker_spray" in settings,
+                          buoy="buoy" in settings, breakers=(settings.get("breaker_spray",False)
+                              if settings.get("portable") else "breaker_spray" in settings),
                           layer=settings.get("transmission") in ("Layer", "PosedLayer", "Faint"))
         if log:
             summary["settings"] = settings

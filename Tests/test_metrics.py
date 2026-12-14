@@ -163,7 +163,7 @@ class ValidationTests(unittest.TestCase):
             self.assertIn("Survey",survey)
             self.assertIn("Profile",commands[backend+"-profile"])
             mode = "-MobilePreview" if backend=="mobile" else "-Portable"
-            for action in ("Delivery","Swash","Exchange"):
+            for action in ("Delivery","Swash","Exchange","Breakers"):
                 self.assertEqual(commands[backend+"-"+action.lower()][-3:], [action,mode,"-SkipBuild"])
             self.assertEqual(commands[backend+"-survey-unloaded"],survey+["-NoLoad"])
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
@@ -511,12 +511,14 @@ class CaptureTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError,"SingleLayerWater"):
                 profile(path,64,portable=True)
             capture((*names,coast,"OpenWater/GameThread/Buoyancy",
-                     "OpenWater/GameThread/CPUFoam","OpenWater/GameThread/CPUUpload"))
-            data=profile(path,96,portable=True,coast=True,mobile=True,buoy=True)
+                     "OpenWater/GameThread/CPUFoam","OpenWater/GameThread/CPUUpload","OpenWater/GameThread/CPUBreakerUpload"))
+            data=profile(path,96,portable=True,coast=True,mobile=True,buoy=True,breakers=True)
             self.assertEqual(data["height"],72)
             self.assertEqual(data["milliseconds"][integration],{"median":.2195,"p95":.327})
             self.assertEqual(data["milliseconds"][coast]["median"],.08)
             self.assertNotIn("GPU/OpenWaterProbes",data["milliseconds"])
+            self.assertNotIn("GPU/OpenWaterBreakers",data["milliseconds"])
+            self.assertEqual(data["milliseconds"]["OpenWater/GameThread/CPUBreakerUpload"]["median"],.08)
             self.assertEqual(data["milliseconds"]["OpenWater/GameThread/CPUUpload"]["median"],.08)
             capture(names[1:])
             with self.assertRaisesRegex(RuntimeError,"CPUIntegration"):
@@ -756,6 +758,18 @@ class CaptureTests(unittest.TestCase):
             breaker_compare(live,control,bytes([14])*len(quiet))
         with self.assertRaisesRegex(ValueError,"litres"):
             breaker_compare(live,{**control,"litres":live["litres"]+1},local)
+
+    def test_portable_breaking_crest(self):
+        record = "WaterLab: Breakers draw=1 time=7.033334 parcels=18 air=6.591797 litres=296400.17 error=-.004"
+        live = breaker_meter(record,True,True,portable=True)
+        self.assertEqual(live["parcels"],18)
+        for bad in (record.replace("6.591797","6.111"),record.replace("draw=1","draw=0")):
+            with self.assertRaises(ValueError):
+                breaker_meter(bad,True,True,portable=True)
+        with self.assertRaises(ValueError):
+            breaker_meter(record,True,True)
+        with self.assertRaisesRegex(ValueError,"visible spray"):
+            breaker_compare(live,{**live,"draw":0},bytes(320*180*3))
 
     def test_water_pick(self):
         log = "WaterLab pick age=3 time=10.90 z=-7.6 depth=1.1 uv=0.4,0.52 error=0.013"

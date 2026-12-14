@@ -1,12 +1,48 @@
 #include "OpenWaterDomain.h"
 #include "OpenWaterGPU.h"
+#include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "OpenWaterSurfaceComponent.h"
+#include "RHITypes.h"
+#include "Misc/App.h"
 
 namespace
 {
 constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5, SideSection=6;
+
+// Same compact pairs as FlightCS. Keep positions in float even on the
+// portable path, since a local surface may be far above the vertical origin.
+struct FPortableBreakerFrame
+{
+    TArray<FLinearColor> Texels;
+    FUpdateTextureRegion2D Region;
+
+    int32 Pack(const OpenWater::Grid& Grid,int32 Width,int32 Rows,int32 PreviousRows)
+    {
+        const auto& Jets=Grid.breakers;
+        Texels.Reserve(PreviousRows*Width);
+        for (int32 Slot=0;Slot<int32(Jets.slots.size()) && Texels.Num()<Width*Rows;++Slot)
+        {
+            const auto& P=Jets.slots[Slot];
+            if (P.age<=0) continue;
+            const int32 I=Jets.Site(Slot,Grid.width);
+            const float VX=P.mx/Jets.units,VY=P.my/Jets.units;
+            const float Rise=Jets.Rise(FMath::Sqrt(VX*VX+VY*VY));
+            const float X=(I%Grid.width+.5f-.5f*Grid.width)*Grid.dx+VX*P.age;
+            const float Y=(I/Grid.width+.5f-.5f*Grid.height)*Grid.dx+VY*P.age;
+            Texels.Emplace(X,Y,P.level+P.age*(Rise-.5f*OpenWater::Gravity*P.age),P.age);
+            Texels.Emplace(VX,VY,Rise-OpenWater::Gravity*P.age,FMath::Frac(Slot*.61803399f));
+        }
+        // Clear every previously occupied record that has landed. Idle
+        // frames then have no dirty region and need no render command.
+        const int32 Active=FMath::DivideAndRoundUp(Texels.Num(),Width);
+        const int32 Dirty=FMath::Max(Active,PreviousRows);
+        Texels.SetNumZeroed(Width*Dirty);
+        Region=FUpdateTextureRegion2D(0,0,0,0,Width,Dirty);
+        return Active;
+    }
+};
 
 struct FWaterGeometry
 {
@@ -313,29 +349,59 @@ bool AOpenWaterDomain::RebuildWaterSides()
     return false;
 }
 
+void AOpenWaterDomain::UploadPortableBreakers()
+{
+    const int32 Width=PortableBreakField->GetSizeX();
+    const auto Frame=MakeShared<FPortableBreakerFrame,ESPMode::ThreadSafe>();
+    PortableBreakerRows=Frame->Pack(Grid,Width,PortableBreakField->GetSizeY(),PortableBreakerRows);
+    if (Mesh->IsMeshSectionVisible(BreakerSection)!=(PortableBreakerRows>0))
+        ShowSection(BreakerSection,PortableBreakerRows>0);
+    if (Frame->Texels.IsEmpty()) return;
+    // The region and its source must both survive until the RHI has consumed them.
+    PortableBreakField->UpdateTextureRegions(0,1,&Frame->Region,Width*sizeof(FLinearColor),
+        sizeof(FLinearColor),reinterpret_cast<uint8*>(Frame->Texels.GetData()),
+        [Frame](uint8*,const FUpdateTextureRegion2D*){});
+}
+
 void AOpenWaterDomain::RebuildBreakerMesh()
 {
-    if (!Resident || !BreakerMaterial || !bShowBreakerSpray || Grid.breakers.slots.empty())
+    const bool Portable=PortableMID && FApp::CanEverRender() && GPixelFormats[PF_A32B32G32R32F].Supported;
+    if ((!Resident && !Portable) || !BreakerMaterial || !bShowBreakerSpray || Grid.breakers.slots.empty())
     {
-        if (Mesh->GetProcMeshSection(BreakerSection))
-        {
-            Mesh->ClearMeshSection(BreakerSection);
-            Mesh->SetMaterial(BreakerSection,nullptr);
-        }
+        if (Mesh->GetProcMeshSection(BreakerSection)) Mesh->ClearMeshSection(BreakerSection);
+        // ClearAllMeshSections leaves material overrides alive on a backend switch.
+        if (Mesh->GetMaterial(BreakerSection)) Mesh->SetMaterial(BreakerSection,nullptr);
         RefreshRaySection(BreakerSection);
         BreakField=nullptr;
+        PortableBreakField=nullptr;
         BreakerMID=nullptr;
         return;
     }
     if (BreakerMID && Mesh->GetProcMeshSection(BreakerSection)) return;
 
-    // Pack two texels per visible parcel. The GPU appends only live
-    // particles, so this draw call has a bounded cost on large grids.
+    // Two texels per visible parcel. Both paths append only live
+    // particles, with a bounded draw call even on large grids.
     constexpr int32 Columns=128;
     const int32 Rows=FMath::Min(64,FMath::DivideAndRoundUp(int32(Grid.breakers.slots.size()),Columns));
-    BreakField=MakeWaterTarget(PF_A32B32G32R32F,FIntPoint(2*Columns,Rows));
+    BreakField=nullptr;
+    PortableBreakField=nullptr;
+    if (Resident)
+        BreakField=MakeWaterTarget(PF_A32B32G32R32F,FIntPoint(2*Columns,Rows));
+    else
+    {
+        PortableBreakField=UTexture2D::CreateTransient(2*Columns,Rows,PF_A32B32G32R32F);
+        if (!PortableBreakField) { BreakerMID=nullptr; return; }
+        PortableBreakField->SRGB=false;
+        PortableBreakField->NeverStream=true;
+        PortableBreakField->Filter=TF_Nearest;
+        PortableBreakField->AddressX=TA_Clamp;
+        PortableBreakField->AddressY=TA_Clamp;
+        PortableBreakField->UpdateResource();
+        PortableBreakerRows=Rows; // Initialize the entire texture once.
+    }
     BreakerMID=UMaterialInstanceDynamic::Create(BreakerMaterial,this);
-    BreakerMID->SetTextureParameterValue(TEXT("BreakField"),BreakField);
+    UTexture* Field=BreakField ? static_cast<UTexture*>(BreakField.Get()) : PortableBreakField.Get();
+    BreakerMID->SetTextureParameterValue(TEXT("BreakField"),Field);
     BreakerMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
     FWaterGeometry Particles(Grid);
     for (int32 J=0;J<Rows*Columns;++J)
@@ -344,11 +410,48 @@ void AOpenWaterDomain::RebuildBreakerMesh()
         Particles.Billboard(FVector::ZeroVector,FColor::White,Record);
     }
     Particles.Commit(*Mesh,BreakerSection,BreakerMID);
+    if (PortableBreakField) UploadPortableBreakers();
     RefreshRaySection(BreakerSection);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPortableBreakerFrameTest,"OpenWater.Simulation.PortableBreakerFrame",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FPortableBreakerFrameTest::RunTest(const FString&)
+{
+    OpenWater::Grid Grid;
+    Grid.Reset(OpenWater::Scene::Custom,65);
+    Grid.dx=.25f;
+    auto& Jets=Grid.breakers;
+    Jets.Enable(Grid.width,Grid.height,Grid.dx,true);
+    // Deliberate gaps in slot order, on an odd-width grid.
+    for (int32 Slot : {0,4,11,19,32})
+        Jets.slots[Slot]={768,-1536,500.25f,.125f};
+    FPortableBreakerFrame Full;
+    TestEqual(TEXT("Four draw slots span two rows"),Full.Pack(Grid,4,2,0),2);
+    TestEqual(TEXT("Draw limit leaves physics intact"),Jets.Count(),5);
+    if (!TestEqual(TEXT("Two texels per visible record"),Full.Texels.Num(),8)) return false;
+    const float Rise=.46f*FMath::Sqrt(5.f);
+    TestTrue(TEXT("Cell centre, signed drift and full elevation"),Full.Texels[0].Equals(
+        FLinearColor(-8.f+.125f,-5.875f-.25f,500.25f+.125f*(Rise-4.905f*.125f),.125f),1.e-5f));
+    TestTrue(TEXT("Ballistic velocity and site seed"),Full.Texels[1].Equals(
+        FLinearColor(1,-2,Rise-9.81f*.125f,0),1.e-5f));
+    for (int32 Slot : {0,4,19,32}) Jets.slots[Slot]={};
+    FPortableBreakerFrame Sparse;
+    TestEqual(TEXT("Last flight fits in one row"),Sparse.Pack(Grid,4,2,2),1);
+    if (!TestEqual(TEXT("Also upload the vacated row"),Sparse.Texels.Num(),8)) return false;
+    TestEqual(TEXT("Compaction keeps the site seed"),Sparse.Texels[1].A,Full.Texels[5].A);
+    for (int32 I=2;I<8;++I)
+        TestTrue(TEXT("Landed slots cleared"),Sparse.Texels[I]==FLinearColor::Transparent);
+    Jets.slots[11]={};
+    FPortableBreakerFrame Last,Idle;
+    TestTrue(TEXT("Clear final row once"),Last.Pack(Grid,4,2,1)==0 && Last.Texels.Num()==4);
+    TestTrue(TEXT("Skip idle upload"),Idle.Pack(Grid,4,2,0)==0 && Idle.Texels.IsEmpty());
+    return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterSidesTest,"OpenWater.Simulation.TankSides",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
 bool FWaterSidesTest::RunTest(const FString&)

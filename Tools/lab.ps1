@@ -99,7 +99,20 @@ try {
     Assert-WaterLabBackend -Log build/automation.log -Vulkan:$Vulkan -SM5:$SM5
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
-    foreach ($Required in 'OpenWater.GPU.Caustics','OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Motion','OpenWater.GPU.Ocean','OpenWater.GPU.Outlet','OpenWater.GPU.Pour','OpenWater.GPU.Breakers','OpenWater.GPU.BreakerDraw','OpenWater.GPU.Swash','OpenWater.GPU.SurfaceReconstruction','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.GPU.Traces','OpenWater.GPU.SurfaceImpulse','OpenWater.Editor.Traces','OpenWater.Editor.Tools','OpenWater.Editor.Portable','OpenWater.Editor.Buoyancy','OpenWater.Editor.Layers','OpenWater.Editor.Checkpoints','OpenWater.Editor.SubmergedMeshes','OpenWater.Editor.RaySurface','OpenWater.Simulation.Conservation','OpenWater.Simulation.SprayAnchors') {
+    $RequiredTests=@(
+        'OpenWater.GPU.Caustics', 'OpenWater.GPU.Parity', 'OpenWater.GPU.Ledger',
+        'OpenWater.GPU.Motion', 'OpenWater.GPU.Ocean', 'OpenWater.GPU.Outlet',
+        'OpenWater.GPU.Pour', 'OpenWater.GPU.Breakers', 'OpenWater.GPU.BreakerDraw',
+        'OpenWater.GPU.Swash', 'OpenWater.GPU.SurfaceReconstruction', 'OpenWater.GPU.Wake',
+        'OpenWater.GPU.Resident', 'OpenWater.GPU.Probes', 'OpenWater.GPU.Traces',
+        'OpenWater.GPU.SurfaceImpulse',
+        'OpenWater.Editor.Traces', 'OpenWater.Editor.Tools', 'OpenWater.Editor.Portable',
+        'OpenWater.Editor.Buoyancy', 'OpenWater.Editor.Layers', 'OpenWater.Editor.Checkpoints',
+        'OpenWater.Editor.SubmergedMeshes', 'OpenWater.Editor.RaySurface',
+        'OpenWater.Simulation.Conservation', 'OpenWater.Simulation.SprayAnchors', 'OpenWater.Simulation.TankSides',
+        'OpenWater.Simulation.PortableBreakerFrame'
+    )
+    foreach ($Required in $RequiredTests) {
         if (!($Results.tests | Where-Object { $_.fullTestPath -eq $Required -and $_.state -eq 'Success' })) {
             throw "Missing or failed $Required in $Report"
         }

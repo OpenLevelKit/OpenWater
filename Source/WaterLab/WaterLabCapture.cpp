@@ -155,7 +155,7 @@ void AWaterLabHUD::RecordShowcase()
                 if (!Domain->SyncWaterSnapshot()) UE_LOG(LogTemp,Error,TEXT("Breaker snapshot failed"));
                 const auto Stats=Domain->GetWaterStats();
                 UE_LOG(LogTemp,Display,TEXT("WaterLab: Breakers draw=%d time=%.6f parcels=%d air=%.6f litres=%.6f error=%.6f"),
-                    Domain->bShowBreakerSpray,Stats.Seconds,Stats.FlyingParcels,Stats.BreakerLitres,Stats.Litres,Stats.ErrorLitres);
+                    Stats.bBreakerSprayActive,Stats.Seconds,Stats.FlyingParcels,Stats.BreakerLitres,Stats.Litres,Stats.ErrorLitres);
             }
         }
         // DrawHUD queues the tank update after this view has been submitted.

@@ -1,6 +1,6 @@
 # Breaking waves
 
-A steep wave can throw water ahead of the crest, briefly leaving air between that water and the surface below. OpenWater tracks small groups of droplets in flight. You can turn on this exchange on a CPU or a resident GPU. The spray material needs a resident surface. The feature is opt-in.
+A steep wave can throw water ahead of the crest, briefly leaving air between that water and the surface below. OpenWater tracks small groups of droplets in flight. You can turn on this exchange on a CPU or a resident GPU. Both the resident and portable surfaces draw the spray. The feature is opt-in.
 
 ![Water thrown past the reef and across two wave fronts in Tidepool Cove](tidepool-breakers.jpg)
 
@@ -15,6 +15,15 @@ Run these from the project root with the UE 5.9 Windows toolchain. The first com
 ```
 
 Open `build/Shore/Breakers/Check/index.html`. Switch to **Spray hidden** to isolate just the airborne material. Both views contain the same water at the same clock. **Wave maker off** keeps the same beach and wind with the physical driver at rest. The 16-second reel is in `build/Shore/Breakers/OpenWaterShore.mp4`.
+
+For the CPU renderer run the same comparison with either command below. The [portable water](Portable.md) check uses the same positions, volume accounting and image regions. At a grid spacing of 25 cm each parcel carries 0.3662 L. The number of parcels and trajectories differ from those on a 6.25 cm grid.
+
+```powershell
+./Tools/creek.ps1 Breakers -MobilePreview -SkipBuild
+./Tools/creek.ps1 Breakers -Portable -SkipBuild
+```
+
+Open `build/Shore/MobilePreview/Breakers/Check/index.html` or `build/Shore/Portable/Breakers/Check/index.html` and compare the two crests against **Spray hidden**.
 
 Use `-Breakers` with Shore or Inlet in Play, Capture, Reel or Profile. `-HideBreakers` keeps the physics active without allocating a display texture. Omit both switches to run the original height field. The showcase settings belong to WaterLab.
 
@@ -45,6 +54,16 @@ This captures detached whitewater, including flight above a lower surface. The g
 - `OpenWater.GPU.BreakerDraw` reads the two-texel records after hiding and restoring the display and matches each position and velocity to a simulated parcel. It checks retirement and restart.
 - `./Tools/lab.ps1 MCP -SkipBuild` hands an active resident lake to the CPU. In the reference run 31 parcels carried 2.838 L and returned to the lake within one second.
 - [The image check](../Tools/check_breakers.py) tests both breaking crests, the unchanged sky and sand, the paired volumes and the quiet cove. The reference shot had 535 parcels carrying 10.44 L. The hidden and visible ledgers agreed. The quiet case launched none.
+
+## Portable display
+
+The CPU packs the same pairs of local position, age, velocity and seed into a transient RGBA32F texture with point sampling. This requires a renderer with float vertex texture sampling. The existing translucent material orients the streaks towards the camera. There is no GPU simulation or readback on this path. The Blueprint `BreakField` render target belongs to the resident path. Use `bBreakerSprayActive` to check the renderer in either mode.
+
+At 96 × 72 the texture reserves 14 rows of 128 records, 56 KiB in total. We initialize the full texture once and then send only the rows containing live or recently landed parcels. Both a single parcel and the reference crest use one 4 KiB update. A calm interval needs no upload after the last row clears. `OpenWater.Simulation.PortableBreakerFrame` checks positions at high bed levels, record compaction, the draw limit and clearing. `OpenWater.GPU.BreakerDraw` also checks switching backends during flight, hiding and showing paused water, and the final landing after turning off launches.
+
+In UE 5.9.0 build 61469031 on Windows, desktop GPU, 1920 × 1080, frame 211, both portable modes measured 18 parcels and 6.591797 L airborne, unchanged when hidden. Total water was 296,400.173021 L with a −0.004313 L residual. The quiet run launched none. On D3D11 ES3.1 preview the mean absolute RGB changes in the near and far regions measured 5.21 and 3.14 levels on the 8-bit scale. On D3D12 SM6 with CPU water they measured 5.65 and 3.74. A Windows preview does not establish device compatibility.
+
+Three interleaved launches per setting measured 240 frames after 100 warm-up frames in the same ES3.1 preview. The median of the three run medians for `CPUBreakerUpload` was 0.0048 ms and the median of their p95s was 0.0075 ms. This interval includes packing and submitting the texture on the game thread. It excludes the render thread and GPU. With spray visible and hidden respectively the full GPU medians were 1.385 and 1.391 ms. Individual run medians ranged from 1.233 to 1.933 ms, so these timings cannot establish a difference in whole-frame cost. Repeat with `./Tools/creek.ps1 Profile -Scene Shore -Camera 1 -MobilePreview -Breakers -SkipBuild` and change `-Breakers` to `-HideBreakers` for the control.
 
 ## GPU cost
 

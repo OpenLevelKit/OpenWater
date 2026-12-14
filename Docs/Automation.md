@@ -92,7 +92,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | SetUnderwaterView | Set enabled to request the [underwater pass](Underwater.md). Inspect underwaterEnabled for the preference and underwaterActive for the registered pass |
 | SetUnderwaterBed | Give texturePath as the object path of a wrapping, non-virtual sRGB Texture2D or an empty string for ambient light. Set tileMetres (0.01 to 1000) and brightness (0 to 4) |
 | SetOceanEdge | Set enabled, meanMetres (±10,000 m), amplitudeMetres (0–100 m) and periodSeconds (0.5–86,400 s) on local −X. Disable it to restore a wall |
-| SetBreakingWaves | Set enabled to launch water from [breaking crests](Breakers.md). Use drawSpray to control display on resident surfaces. Disabling launches keeps water in flight until contact |
+| SetBreakingWaves | Set enabled to launch water from [breaking crests](Breakers.md). Use drawSpray to control display on resident or portable surfaces. Disabling launches keeps water in flight until contact |
 | SetSurfaceReconstruction | Set enabled to preserve more wave amplitude between wet cells. Read stats.bReconstructSurface. Applies to subsequent CPU and GPU submissions and persists through actor reset and checkpoint restore. See [limited reconstruction](Numerics.md#limited-surface-reconstruction) |
 | SetWaveMaker | Supply peakAcceleration in [0,8] m/s², periodSeconds in [0.5,30], bandMetres from two cells to half the grid width, and phaseLag in [−2π,2π] radians across Y. Zero acceleration stops the forcing |
 | PaintFlow | Set u,v,radius and metresPerSecond for a temporary source or drain |
