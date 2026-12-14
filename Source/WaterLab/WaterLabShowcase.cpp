@@ -139,6 +139,14 @@ void AWaterLabHUD::BuildShowcase()
     {
         FParse::Value(FCommandLine::Get(),TEXT("WaterDiveZ="),DiveHeight);
         Domain->SetUnderwaterView(!FParse::Param(FCommandLine::Get(),TEXT("WaterNoView")));
+        if (FParse::Param(FCommandLine::Get(),TEXT("WaterFar")))
+        {
+            // Exercise sub-centimetre near-plane precision beyond the
+            // range of a single float. Keep yaw fixed for paired views.
+            if (!Domain->SetWaterPose(FVector(5000000.125,-11000000.25,12500000.375),0))
+                UE_LOG(LogTemp,Error,TEXT("WaterLab: Failed to move distant water"));
+            UE_LOG(LogTemp,Display,TEXT("WaterLab: Far origin %s"),*Domain->GetActorLocation().ToString());
+        }
     }
     FParse::Value(FCommandLine::Get(),TEXT("WaterOptics="),Optics);
     SelectOptics(Optics);
@@ -159,7 +167,7 @@ void AWaterLabHUD::FrameShowcase()
     if (bDive && !IsReel())
     {
         View->GetCameraComponent()->FieldOfView=92;
-        View->SetActorLocationAndRotation(FVector(-510,44,DiveHeight),
+        View->SetActorLocationAndRotation(Domain->GetActorLocation()+FVector(-510,44,DiveHeight),
             FRotator(2+6*FMath::Clamp(-DiveHeight/65.f,0.f,1.f),10,0));
         return;
     }

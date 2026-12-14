@@ -12,6 +12,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+from check_dive import check_precision, waterline_row
 from check_dive import check as check_views, check_entry, check_reel, check_reflection, compare as view_change
 from check_float import drop, response
 from check_falls import FRAMES, ledger
@@ -89,6 +90,17 @@ class CaptureTests(unittest.TestCase):
             response(wake.replace("load=1","load=0"),False)
         with self.assertRaisesRegex(ValueError,"clock"):
             response(wake.replace("seconds=0.","seconds=50."),True)
+
+    def test_subcentimetre_waterline(self):
+        control = bytes(320*180*3)
+        def line(i):
+            return waterline_row(control,bytes(320*i*3)+bytes([70])*320*(180-i)*3)
+        self.assertEqual(check_precision(line(102),line(103))["shift_rows"],1)
+        for x,y in [(102,118),(102,99),(87,87)]:
+            with self.assertRaisesRegex(ValueError,"Waterline"):
+                check_precision(line(x),line(y))
+        with self.assertRaises(ValueError):
+            waterline_row(control,control)
 
     def test_motion_and_waterline(self):
         # A large and lasting change during a dive should pass. A flash,
@@ -168,12 +180,12 @@ class CaptureTests(unittest.TestCase):
                 profile(path,384,buoy=True)
             with path.open("w",newline="") as stream:
                 writer = csv.writer(stream)
-                writer.writerow([*names,"OpenWater/Buoyancy","GPU/OpenWaterProbes"])
+                writer.writerow([*names,"OpenWater/GameThread/Buoyancy","GPU/OpenWaterProbes"])
                 for index in range(340):
                     writer.writerow([1]*len(names)+[.012,.008 if index%3==0 else 0])
             times = profile(path,384,buoy=True)["milliseconds"]
             self.assertEqual(times["GPU/OpenWaterProbes"], {"median":.008,"p95":.008,"active_frames":80})
-            self.assertEqual(times["OpenWater/Buoyancy"]["median"],.012)
+            self.assertEqual(times["OpenWater/GameThread/Buoyancy"]["median"],.012)
 
     def test_matched_runs(self):
         normal = {"settings":{"scene":"Shore","output":[2560,1440]},

@@ -74,6 +74,14 @@ On Win64 UE 5.9.0, D3D12 SM6, desktop GPU, the following 2560 × 1440 runs used 
 
 The previous version spent 0.0787 ms above and 0.14465 ms underwater. Skipping wind evaluation when the camera is well above the surface reduced the former. These initial runs predate the optional seabed reflection and near-camera refinements. These measurements do not predict the cost of the entire frame.
 
+### Water at distant world coordinates
+
+Run `./Tools/creek.ps1 Precision -SkipBuild` for four native 1920 × 1080 renders. The camera looks up two degrees from 3.75 mm above a still surface. The second pair moves both camera and domain by (50,000.00125, −110,000.0025, 125,000.00375) m. The extreme altitude intentionally changes the sky and lighting. Each view gets a separate control with the post-process disabled.
+
+The [near-plane shader](../Tools/ViewRay.hlsl) subtracts the [split domain origin](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterView.cpp) from the view's camera origin in Unreal's [DoubleFloat representation](https://dev.epicgames.com/documentation/en-us/unreal-engine/large-world-coordinates-rendering-in-unreal-engine-5). Only the local difference is converted to ordinary floats. Converting each absolute coordinate first rounded away part of the separation and left a dry strip below the water.
+
+The [regression](../Tools/check_dive.py) reduces each frame to 320 × 180, takes the per-row mean absolute RGB change from its own control and finds the first row reaching half the mean change in rows 125–169. The near result must lie in rows 99–104. The distant one must match within one reduced row. On Windows, UE 5.9.0 build 61469031, desktop GPU D3D12 SM6, the old transition moved from row 102 to row 118. Both measured row 102 after the change. See `build/Shore/Dive/Off/Precision/precision.json`. This tests the waterline mask only. Absolute-world scenery textures, large-world lighting and off-domain water have separate precision limits.
+
 ### Incremental bed reflection cost
 
 With the same GPU and resolution, camera 65 cm below the surface, the updated crossing shader ran eight times in ABBA BAAB order. A used `-NoBed` and B used the 1.54 m sand tile. Virtual shadows were active with [non-Nanite HZB disabled](Rendering.md#shadow-diagnostics). The median of the four 240-frame medians for the whole post-processing stage was 0.1561 ms with ambient light and 0.1580 ms with sand. The median of run p95s was 0.1737 and 0.4562 ms respectively. Total GPU run medians varied from 3.57 to 6.79 ms and the solver p95 also varied widely (0.046 to 1.54 ms) on the shared workstation. The profiles do not establish a reliable whole-frame cost.

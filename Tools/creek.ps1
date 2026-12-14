@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy')][string]$Action='Play',
+    [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision')][string]$Action='Play',
     [ValidateSet('Creek','Shore','Falls','Inlet','Survey')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
     [switch]$Sunset,
@@ -39,7 +39,7 @@ try {
     }
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
     if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
-    $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
+    $Regression=@{Swash='Shore'; Delivery='Falls'; Dive='Shore'; Precision='Shore'; Exchange='Inlet'; Wake='Survey'; Buoyancy='Survey'}[$Action]
     if ($Regression -and $Caustics) { throw 'Caustics supports Play, Capture, Reel, Compare, Effects and Profile.' }
     if ($Regression -and $Vulkan) { throw 'Vulkan supports Play, Capture, Reel, Compare, Effects and Profile. Use lab.ps1 Test -Vulkan for solver checks.' }
     if ($Regression) {
@@ -63,7 +63,7 @@ try {
     if (!$Coast -and $NeedsBeach) { throw 'Sunset, Underwater and Waves require a coast.' }
     $DefaultWaves=if ($Scene -eq 'Inlet') { 'Gentle' } elseif ($Scene -eq 'Survey') { 'Off' } else { 'Rolling' }
     if (!$PSBoundParameters.ContainsKey('Waves')) { $Waves=$DefaultWaves }
-    if ($Action -eq 'Dive') { $Waves='Off'; $Frame=180 }
+    if ($Action -in 'Dive','Precision') { $Waves='Off'; $Frame=180 }
     if ($Height -ne 1080 -and $Action -notin 'Profile','Play','Capture') { throw 'Only Profile, Capture and Play take custom heights.' }
     # Normalize case for log checks and keep custom runs away from reference images.
     $Scene=@('Shore','Creek','Falls','Inlet','Survey') -eq $Scene | Select-Object -First 1
@@ -122,7 +122,7 @@ try {
     if ($Record) { $OutputDir+='/Film' }
     if ($NoLoad) { $OutputDir+='/NoLoad' }
     if ($NoSpray) { $OutputDir+='/NoSpray' }
-    if ($Action -eq 'Dive') { $OutputDir+='/Dive' }
+    if ($Action -in 'Dive','Precision') { $OutputDir+='/Dive' }
     if ($Underwater) {
         $OutputDir+="/Dive"
         if ($Action -ne 'Reel') { $OutputDir+="/Eye$EyeCM" }
@@ -131,6 +131,7 @@ try {
     }
     if ($Sunset) { $OutputDir+='/Sunset' }
     if ($Waves -ne $DefaultWaves) { $OutputDir+="/$Waves" }
+    if ($Action -eq 'Precision') { $OutputDir+='/Precision' }
     if ($TsrHistory) { $OutputDir+="/TSR$TsrHistory" }
     if ($Height -ne 1080) { $OutputDir+="/${Height}p" }
     if ($Action -eq 'Capture') {
@@ -305,8 +306,13 @@ try {
     }
     $Cases=[ordered]@{Lumen=@()}
     if ($Portable) { $Cases=[ordered]@{Base=@()} }
+    if ($Action -in 'Dive','Precision') { $Options+=@('-WaterDive','-WaterNoWind') }
+    if ($Action -eq 'Precision') {
+        $Options+='-WaterDiveZ=0.375'
+        $Cases=[ordered]@{Near=@(); 'Near-Control'=@('-WaterNoView')
+            Far=@('-WaterFar'); 'Far-Control'=@('-WaterFar','-WaterNoView')}
+    }
     if ($Action -eq 'Dive') {
-        $Options+=@('-WaterDive','-WaterNoWind')
         $Cases=[ordered]@{}
         foreach ($Z in 54,0,-65) {
             $Cases["Eye$Z"]=@("-WaterDiveZ=$Z")
@@ -337,8 +343,9 @@ try {
         $Start=[DateTime]::UtcNow
         & "$Bin\UnrealEditor-Cmd.exe" @Options @Extra -WaterCapture > $Log 2>&1
         if ($LASTEXITCODE -or (Get-Item Saved/$Scene.png).LastWriteTimeUtc -lt $Start) { throw "Check $Log" }
-        if ($Action -eq 'Dive') {
-            $Settings.DiveHeight=[int]($Extra[0].Split('=')[1])
+        if ($Action -in 'Dive','Precision') {
+            $Settings.DiveHeight=if ($Action -eq 'Precision') { 0.375 } else { [int]($Extra[0].Split('=')[1]) }
+            $Settings.Far=$Extra -contains '-WaterFar'
             $Settings.NoView=$Extra -contains '-WaterNoView'
         }
         if ($Scene -eq 'Survey') {
@@ -349,9 +356,11 @@ try {
         Copy-Item Saved/$Scene.png "$OutputDir/$Name.png"
         Write-Output "Verified $Name"
     }
-    if ($Action -eq 'Dive') {
-        python Tools/check_dive.py
-        if ($LASTEXITCODE) { throw 'Check the underwater controls in build/Shore/Dive/Off' }
+    if ($Action -in 'Dive','Precision') {
+        $Check=@()
+        if ($Action -eq 'Precision') { $Check+='--precision' }
+        python Tools/check_dive.py @Check
+        if ($LASTEXITCODE) { throw "Check the underwater controls in $OutputDir" }
     }
     if ($Action -eq 'Compare') {
         $Titles=@{Creek='Forest Creek'; Falls='Fern Falls'; Inlet='Driftwood Inlet'; Survey='Survey Launch'; Shore='Tidepool Cove'}

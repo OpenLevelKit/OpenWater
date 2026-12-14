@@ -445,7 +445,7 @@ def underwater():
     clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0.)
     axis=vector("DomainX",(1,0,0))
     near=custom("Near plane in simulation coordinates",shader("ViewRay"),
-        Axis=axis,Origin=vector("DomainOrigin",(0,0,0)),Eye=node("CameraPositionWS"),
+        Axis=axis,Origin=vector("DomainOrigin",(0,0,0)),OriginLow=vector("DomainOriginLow",(0,0,0)),
         ToEye=node("CameraVectorWS"),Field=field,Pitch=pitch)
     wind=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.)
     image=custom("Waterline and extinction",shader("Underwater"),

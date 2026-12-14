@@ -20,6 +20,30 @@ def compare(control, treated):
                 bottom=statistics.mean(rows[105:]), changed_rows=sum(d>5 for d in rows))
 
 
+def waterline_row(control, treated):
+    """First scanline reaching half the underwater contrast, in a 320 x 180 reduction."""
+    change = difference(control, treated)
+    rows = [statistics.mean(patch(change,0,y,320,1)) for y in range(180)]
+    reference = statistics.mean(rows[125:170])
+    if reference < 15 or statistics.mean(rows[:80]) > 1.5:
+        raise ValueError("Expected a dry upper view and a visible submerged region")
+    return next(i for i,level in enumerate(rows) if level >= reference*.5)
+
+
+def check_precision(near, far):
+    # A level plane with the eye 3.75 mm above it and a two-degree
+    # upward pitch places the transition around row 101.
+    if not 99 <= near <= 104 or abs(near-far) > 1:
+        raise ValueError(f"Waterline at near row {near}, distant row {far}")
+    return dict(near=near,far=far,shift_rows=far-near)
+
+
+def precision(folder):
+    def measure(name):
+        return waterline_row(read_frame(folder/(name+"-Control.png")),read_frame(folder/(name+".png")))
+    return check_precision(measure("Near"),measure("Far"))
+
+
 def check(views):
     if views[54]["frame"] > 1.5:
         raise ValueError("Visible change above the water")
@@ -85,10 +109,17 @@ def check_reel(bottom, surfacing, submerged):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--precision",action="store_true")
     mode.add_argument("--reel",action="store_true")
     mode.add_argument("--reflection",action="store_true")
     args = parser.parse_args()
     dive = ROOT / "Shore" / "Dive"
+    if args.precision:
+        folder = dive / "Off" / "Precision"
+        result = precision(folder)
+        (folder/"precision.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+        print("Waterline precision passed",result)
+        return
     if args.reflection:
         frame = Path("Samples/Frame0082.png")
         result = check_reflection(read_frame(dive/"NoBed"/frame),read_frame(dive/frame))

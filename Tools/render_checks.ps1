@@ -33,7 +33,8 @@ function Assert-WaterLabRender {
         [int]$CaptureFrame=135,
         [switch]$Sunset,
         [switch]$Reel,
-        [int]$DiveHeight,
+        [double]$DiveHeight,
+        [switch]$Far,
         [switch]$NoView,
         [switch]$NoBed,
         [int]$TsrHistory,
@@ -71,7 +72,10 @@ function Assert-WaterLabRender {
     if ($Caustics) { $Checks+='Caustics projected=1 strength=0.820' }
     elseif ($Trace -like '*WaterLab: Caustics projected=1*') { throw "Unexpected projected caustics in $Log" }
     if ($PSBoundParameters.ContainsKey('DiveHeight')) {
-        $Checks+="Dive z=$DiveHeight.000 view=$([int](!$NoView))"
+        $Z=$DiveHeight.ToString('F3',[CultureInfo]::InvariantCulture)
+        $Checks+="Dive z=$Z view=$([int](!$NoView))"
+        if ($Far) { $Checks+='Far origin X=5000000.125 Y=-11000000.250 Z=12500000.375' }
+        elseif ($Trace.Contains('WaterLab: Far origin')) { throw "Unexpected world offset in $Log" }
         if (!$NoView) { $Checks+="Bed reflection=$([int](!$NoBed))" }
     }
     if ($Scene -eq 'Falls') { $Checks+='Falls flow=' }

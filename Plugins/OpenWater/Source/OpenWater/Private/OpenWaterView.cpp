@@ -1,5 +1,6 @@
 #include "OpenWaterDomain.h"
 #include "OpenWaterGPU.h"
+#include "Math/DoubleFloat.h"
 #include "Components/PostProcessComponent.h"
 #include "Engine/Texture2D.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -43,9 +44,10 @@ void AOpenWaterDomain::ReleaseView()
 
 void AOpenWaterDomain::UpdateViewTransform()
 {
-    const FVector Origin=GetActorLocation();
+    const FDFVector3 Origin(GetActorLocation());
     const FVector Forward=GetActorForwardVector();
-    UnderwaterMID->SetVectorParameterValue(TEXT("DomainOrigin"),FLinearColor(Origin.X,Origin.Y,Origin.Z));
+    UnderwaterMID->SetVectorParameterValue(TEXT("DomainOrigin"),FLinearColor(Origin.High.X,Origin.High.Y,Origin.High.Z));
+    UnderwaterMID->SetVectorParameterValue(TEXT("DomainOriginLow"),FLinearColor(Origin.Low.X,Origin.Low.Y,Origin.Low.Z));
     UnderwaterMID->SetVectorParameterValue(TEXT("DomainX"),FLinearColor(Forward.X,Forward.Y,0));
 }
 
