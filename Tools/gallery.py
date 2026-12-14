@@ -43,9 +43,15 @@ def comparison_files(view):
     key, clip = view["key"], view["clip"]
     panels = clip.get("panels", 2)
     images = [view["file"], *view["modes"]]
+    available = len(images)
+    if "bed" in view:
+        bed = view["bed"]
+        if not isinstance(bed, dict) or set(bed) != {"revised", "original"}:
+            raise ValueError(f"Expected a pair of bed stills for {key}")
+        images.extend([bed["revised"], bed["original"]])
     if (not re.fullmatch("[a-z-]+", key) or clip["file"] != f"../Docs/{key}-pair.mp4" or
             not all(type(n) is int for n in (panels, clip["first"], clip["key"])) or
-            not 2 <= panels <= len(images) or len(set(images)) != len(images) or
+            not 2 <= panels <= available or len(set(images)) != len(images) or
             not all(re.fullmatch(rf"\.\./Docs/{key}-[a-z-]+", path) for path in images) or
             clip["count"] != LENGTH or not 0 <= clip["first"] <= clip["key"] < clip["first"] + LENGTH):
         raise ValueError(f"Invalid comparison {key}")

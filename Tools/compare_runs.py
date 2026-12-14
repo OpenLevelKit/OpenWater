@@ -13,7 +13,7 @@ CAMERAS = {
     "Eye343": ("Tidepool Cove · waterline", "26% 83%",
                "Frame 343. Look for repeating ripples, the shape of the submerged rock and the reflected sky beside it."),
     "Creek": ("Forest Creek", "51% 75%",
-              "Inspect the sun glints, the bed through moving water and the shadows beside the bank."),
+              "Follow the top of the stone below center. Compare its outline, the sun glints and the shadows beside the bank."),
     "Shore": ("Tidepool Cove · beach", "56% 62%",
               "Follow the foam from the crest to the edge of the wet sand."),
     "Falls": ("Fern Falls", "53% 57%",

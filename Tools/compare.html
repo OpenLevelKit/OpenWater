@@ -85,6 +85,7 @@ a {color:#82dac5}
     "clip":{"file":"../Docs/ledge-pair.mp4","first":0,"key":0,"count":120},
     "label":"Revised ledge", "focus":"28% 63%", "split":25,
     "modes":{"../Docs/ledge-original":"Original ledge"},
+    "bed":{"revised":"../Docs/ledge-dry-revised","original":"../Docs/ledge-dry-original"},
     "description":"At frame 0, follow the dark edge down from the rock on the left. Drag across it to see the sand and smaller stones in the same spot."
   },{
     "key":"waterline", "title":"Tidepool Cove · waterline", "file":"../Docs/waterline-revised",
@@ -134,6 +135,13 @@ a {color:#82dac5}
     "label":"Curved wind waves", "focus":"53% 43%", "split":48,
     "modes":{"../Docs/crest-original":"Straight wind waves"},
     "description":"Watch the sky reflected just above the breaking wave. In frame 266, drag the divider across the repeating diamonds. Both views use the same simulation and camera."
+  },{
+    "key":"stone", "title":"Forest Creek · submerged stone", "file":"../Docs/stone-revised",
+    "clip":{"file":"../Docs/stone-pair.mp4","first":0,"key":30,"count":120},
+    "label":"Revised creek", "focus":"58% 52%", "split":46,
+    "modes":{"../Docs/stone-original":"Earlier creek","../Docs/stone-shader":"Refraction fix alone"},
+    "bed":{"revised":"../Docs/stone-dry-revised","original":"../Docs/stone-dry-original"},
+    "description":"Look just right of center, below the small rock that breaks the surface. Follow the flat cut through the stone as the water moves."
   }]
 }
 </script>
@@ -168,6 +176,7 @@ function selectScene(){
   document.title=config.title+' · WaterLab';
   mode.replaceChildren();
   for(const [file,label] of Object.entries(config.modes)) mode.add(new Option(label,file));
+  if(config.bed) mode.add(new Option('Both beds, surface hidden','bed'));
   el('modeLabel').hidden=mode.hidden=mode.length===1;
   zoom.hidden=!config.focus;
   frame.style.setProperty('--focus',config.focus||'center');
@@ -183,8 +192,12 @@ zoom.onclick=()=>{
 };
 el('reference').onload=({target})=>{el('size').textContent=target.naturalWidth+' × '+target.naturalHeight};
 function images(){
-  const files=[config.file,mode.value], labels=[config.label,mode.selectedOptions[0].textContent];
-  el('description').textContent=mode.value.endsWith('/Clear')
+  const bed=config.bed && mode.value==='bed';
+  const files=bed ? [config.bed.revised,config.bed.original] : [config.file,mode.value];
+  const labels=bed ? ['Revised bed','Earlier bed'] : [config.label,mode.selectedOptions[0].textContent];
+  el('description').textContent=bed
+    ? 'Frame '+config.clip.key+' with the surface hidden on both sides. Drag the divider to see how the stones sit on the bed.'
+    : mode.value.endsWith('/Clear')
     ? 'The CPU grid uses 64 × 48 cells and conventional meshes. The mobile preview changes lighting and optics too. Both renders were made on Windows.'
     : config.description;
   if(flipped){files.reverse();labels.reverse()}
@@ -284,7 +297,7 @@ el('still').onclick=still;
 linkedScene();
 mode.addEventListener('change',()=>{
   images();
-  if(clip?.panels>2)drawPair(video.currentTime);
+  if(clip?.panels>2 && mode.selectedIndex+1<clip.panels)drawPair(video.currentTime);
   else configureClip();
 });
 el('swap').onclick=()=>{flipped=!flipped;images();drawPair(video.currentTime)};

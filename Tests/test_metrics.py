@@ -118,6 +118,8 @@ class GalleryTests(unittest.TestCase):
             self.assertEqual(w*9,h*16)
         view = entries["ledge"]
         for bad in ({"file":"../Docs/*"},{"key":".."},{"modes":{view["file"]:"Same image"}},
+                    {"bed":{"original":view["file"]}},
+                    {"bed":{"revised":"../Docs/ledge-dry","original":"../Docs/wrong-view"}},
                     {"clip":dict(view["clip"],panels=3)},{"clip":dict(view["clip"],key=120)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 comparison_files({**view,**bad})
