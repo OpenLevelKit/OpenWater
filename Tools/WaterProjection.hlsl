@@ -27,7 +27,16 @@ float2 BendRay(float3 I,float3 Up,float3 N,float SurfaceZ,float Depth,float Amou
     float2 bent=(wave.xy-straight*wave.z)*depthCm/max(2,z*max(.3,-dot(wave,Up))+depthCm*wave.z);
     float2 variation=bent-base;
     variation*=rsqrt(1+dot(variation,variation)/(RippleLimit*RippleLimit));
-    float2 angle=(FlatShift*base+1.64*variation)*(saturate(Amount)/.069);
+
+    // At grazing incidence the projected bed can skip a nearer rock.
+    // For thin, distant water, transfer the flat offset's weight to the
+    // ripple deflection. Keep the full offset at depth or looking down.
+    const float cosine=saturate(-dot(I,Up));
+    const float relativeDepth=depthCm/z;
+    const float weight=smoothstep(.04,.16,cosine*cosine+2*relativeDepth*relativeDepth);
+    const float2 bedOffset=FlatShift*weight*base;
+    const float rippleWeight=1.64+FlatShift*(1-weight);
+    float2 angle=(bedOffset+rippleWeight*variation)*(saturate(Amount)/.069);
 
     // Limit each component in the actual direction of travel. Keep the
     // established look of the cove at its original 8/11 render fraction.
