@@ -221,16 +221,26 @@ int32 AOpenWaterDomain::ProbeCell(float U,float V) const
 
 TSharedPtr<FWaterProbeJob,ESPMode::ThreadSafe> AOpenWaterDomain::QueueWaterProbes(const TArray<FVector2D>& Points)
 {
-    if (!Resident || Points.IsEmpty() || Points.Num()>MaxProbeCount) return {};
+    if (Grid.cells.empty() || Pending || Points.IsEmpty() || Points.Num()>MaxProbeCount) return {};
+    for (const FVector2D& Point : Points)
+        if (!(Point.X>=0 && Point.X<=1 && Point.Y>=0 && Point.Y<=1)) return {};
+
+    auto Job=MakeShared<FWaterProbeJob,ESPMode::ThreadSafe>();
+    if (!Resident)
+    {
+        // Snapshot now, even if the caller polls after another CPU step.
+        Job->Seconds=Grid.time;
+        Job->Result.Reserve(Points.Num());
+        for (const FVector2D& Point : Points)
+            Job->Result.Add(SampleWater(float(Point.X),float(Point.Y)));
+        Job->Ready.Store(true);
+        return Job;
+    }
     TArray<uint32> ProbeIndices;
     ProbeIndices.Reserve(Points.Num());
     for (const FVector2D& Point : Points)
-    {
-        if (!(Point.X>=0 && Point.X<=1 && Point.Y>=0 && Point.Y<=1)) return {};
         ProbeIndices.Add(ProbeCell(float(Point.X),float(Point.Y)));
-    }
     if (Resident->bDirty) Resident->Advance(Grid,0,0,GetWaterOutput());
-    auto Job=MakeShared<FWaterProbeJob,ESPMode::ThreadSafe>();
     Job->Dispatch(Resident,MoveTemp(ProbeIndices));
     return Job;
 }
@@ -361,6 +371,7 @@ void AOpenWaterDomain::AdvanceResidentSlice(float Seconds,float SurfaceSeconds)
     if (!Resident)
     {
         CancelWaterTraces();
+        CancelWaterProbes();
         Pending.Reset();
         Backlog=0;
         WaterField=MakeWaterTarget(PF_A32B32G32R32F);

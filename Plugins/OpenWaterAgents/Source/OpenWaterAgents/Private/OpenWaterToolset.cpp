@@ -198,7 +198,7 @@ FWaterProbeReport UOpenWaterToolset::ProbeWater(const FString& Id,int32 Ticket,f
     if (!Ticket)
     {
         R.Ticket=Actor->RequestWaterProbes({FVector2D(U,V)});
-        if (!R.Ticket) R.Error=TEXT("Enable resident, check UV or finish the prior probe.");
+        if (!R.Ticket) R.Error=TEXT("Check UV, finish the prior probe or wait for a pending diagnostic step.");
         return R;
     }
     R.Ticket=Ticket;

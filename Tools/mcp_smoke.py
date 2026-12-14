@@ -214,9 +214,16 @@ driven = water("InspectWater",id=key,u=.09,v=.5)
 assert driven["velocityX"]>.1 and abs(driven["stats"]["errorLitres"])<.1
 assert not water("SetBreakingWaves",id=key,enabled=False)["stats"]["bBreakingWaves"]
 assert water("SetWaveMaker",id=key,peakAcceleration=0)["waveAcceleration"]==0
+queued = water("ProbeWater",id=key,u=.09,v=.5)["ticket"]
+assert queued>0
 water("PaintFlow",id=key,u=0.2,v=0.5,radius=0.05,metresPerSecond=0.1)
 result = water("ControlWater",id=key,action="step",seconds=0.05)
 assert result["stats"]["addedLitres"] > 0
+earlier = water("ProbeWater",id=key,ticket=queued)
+assert earlier["ready"] and abs(earlier["seconds"]-.12)<1.e-6
+for field in ("depthMetres","velocityX","velocityY","bedMetres"):
+    assert abs(earlier[field]-driven[field])<1.e-6, (field,earlier,driven)
+print("MCP CPU probe",earlier["seconds"],"polled at",result["stats"]["seconds"],flush=True)
 # One physical brush on both grids. Edit after the resident upload too.
 for width in (64,96):
     water("ConfigureWater",id=key,scenario="lake",width=width)

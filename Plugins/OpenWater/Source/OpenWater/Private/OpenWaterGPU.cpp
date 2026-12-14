@@ -689,6 +689,7 @@ void FWaterProbeJob::Dispatch(TSharedPtr<FWaterResident,ESPMode::ThreadSafe> Own
 {
     Count=Indices.Num();
     Seconds=Owner->Scheduled;
+    Readback.Emplace(TEXT("OpenWater.Probes"));
     ENQUEUE_RENDER_COMMAND(OpenWaterProbes)(
         [Job=AsShared(),Owner,Indices=MoveTemp(Indices)](FRHICommandListImmediate& Cmd)
         {
@@ -702,7 +703,7 @@ void FWaterProbeJob::Dispatch(TSharedPtr<FWaterResident,ESPMode::ThreadSafe> Own
                 P->ProbeIndices=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("OpenWater.ProbeIndices"),Indices));
                 P->ProbeValues=Graph.CreateUAV(Values);
                 FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Probes"),TShaderMapRef<FWaterProbeCS>(GetGlobalShaderMap(GMaxRHIFeatureLevel)),P,FIntVector(1,1,1));
-                AddEnqueueCopyPass(Graph,&Job->Readback,Values,(Job->Count+1)*sizeof(FVector4f));
+                AddEnqueueCopyPass(Graph,&Job->Readback.GetValue(),Values,(Job->Count+1)*sizeof(FVector4f));
             }
             Graph.Execute();
         });
@@ -717,12 +718,13 @@ void FWaterProbeJob::DispatchTraces(TSharedPtr<FWaterResident,ESPMode::ThreadSaf
     for (int32 I=0;I<Paths.Num();++I) PackSegment(Paths[I],Endpoints.GetData()+2*I);
     Count=Endpoints.Num();
     Seconds=Owner->Scheduled;
+    Readback.Emplace(TEXT("OpenWater.Probes"));
     ENQUEUE_RENDER_COMMAND(OpenWaterTraces)(
         [Job=AsShared(),Owner,Endpoints=MoveTemp(Endpoints),GridSize,Pitch](FRHICommandListImmediate& Cmd)
         {
             FRDGBuilder Graph(Cmd);
             auto* Values=TraceSegments(Graph,Graph.RegisterExternalBuffer(Owner->State),Endpoints,GridSize,Pitch);
-            AddEnqueueCopyPass(Graph,&Job->Readback,Values,(Job->Count+1)*sizeof(FVector4f));
+            AddEnqueueCopyPass(Graph,&Job->Readback.GetValue(),Values,(Job->Count+1)*sizeof(FVector4f));
             Graph.Execute();
         });
 }
@@ -735,18 +737,18 @@ bool FWaterProbeJob::Collect()
         ENQUEUE_RENDER_COMMAND(OpenWaterCollectProbes)(
             [Job=AsShared()](FRHICommandListImmediate&)
             {
-                if (!Job->Readback.IsReady())
+                if (!Job->Readback->IsReady())
                 {
                     Job->PollQueued.Store(false);
                     return;
                 }
                 const uint32 Bytes=(Job->Count+1)*sizeof(FVector4f);
-                if (const auto* Data=static_cast<const FVector4f*>(Job->Readback.Lock(Bytes)))
+                if (const auto* Data=static_cast<const FVector4f*>(Job->Readback->Lock(Bytes)))
                 {
                     Job->Seconds+=Data[0].X;
                     Job->Result.Reserve(Job->Count);
                     for (int32 I=1;I<=Job->Count;++I) Job->Result.Emplace(Data[I]);
-                    Job->Readback.Unlock();
+                    Job->Readback->Unlock();
                 }
                 Job->Ready.Store(true);
             });

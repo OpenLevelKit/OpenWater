@@ -238,7 +238,7 @@ public:
      *  Positive age marks a live record. Draw order can change every frame. */
     UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater|Breakers")
     TObjectPtr<UTextureRenderTarget2D> BreakField;
-    /** Queue 1-64 resident samples at normalized UVs. Zero means unavailable or busy. */
+    /** Sample 1-64 normalized UVs on CPU or resident GPU. CPU results are ready immediately. Zero means unavailable or busy. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Probes")
     int32 RequestWaterProbes(const TArray<FVector2D>& Points);
     /** Poll without waiting. Ready consumes the ticket and returns depth, X/Y velocity, bed in SI units. */

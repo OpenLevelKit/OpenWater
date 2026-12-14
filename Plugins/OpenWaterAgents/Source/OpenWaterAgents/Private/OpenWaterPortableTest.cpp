@@ -43,12 +43,35 @@ bool FWaterPortableTest::RunTest(const FString&)
     auto* Surface=Cast<UMaterialInstanceDynamic>(Mesh->GetMaterial(1));
     if (!TestNotNull(TEXT("Dynamic water material"),Surface)) return false;
     TestTrue(TEXT("Material clock"),FMath::Abs(Surface->K2_GetScalarParameterValue(TEXT("WaterTime"))-.2f)<.0001f);
+    TArray<FVector4> Probes;
+    double Time=-1;
+    const TArray<FVector2D> Sites={FVector2D(1,1),FVector2D(.33,.25),FVector2D(0,0)};
+    TArray<FVector4> Before;
+    for (const auto& Site:Sites) Before.Add(Pool->SampleWater(float(Site.X),float(Site.Y)));
+    const int32 Ticket=Pool->RequestWaterProbes(Sites);
+    TestTrue(TEXT("Portable ticket reserves a batch"),Ticket>0 && !Pool->RequestWaterProbes(Sites));
+    TestTrue(TEXT("Invalid ticket preserves stored samples"),
+        Pool->PollWaterProbes(Ticket+1,Probes,Time)==EOpenWaterProbeState::Unavailable);
     TestTrue(TEXT("CPU step"),FMath::Abs(Pool->AdvanceWater(.025)-.025)<1.e-6);
     const auto After=Pool->GetWaterStats();
     TestTrue(TEXT("Still draining"),After.RemovedLitres>CPU.RemovedLitres && After.Litres<CPU.Litres);
     TestTrue(TEXT("Material follows simulation"),FMath::Abs(Surface->K2_GetScalarParameterValue(TEXT("WaterTime"))-.225f)<.0001f);
+    TestTrue(TEXT("CPU probes snapshot the completed clock and ordered samples"),
+        Pool->PollWaterProbes(Ticket,Probes,Time)==EOpenWaterProbeState::Ready &&
+        FMath::Abs(Time-CPU.Seconds)<1.e-6 && Probes==Before);
+    TestTrue(TEXT("CPU tickets are single-use"),
+        Pool->PollWaterProbes(Ticket,Probes,Time)==EOpenWaterProbeState::Unavailable);
+    TestTrue(TEXT("Invalid CPU point rejects the entire batch"),
+        !Pool->RequestWaterProbes({Sites[1],FVector2D(0,1.01)}));
+    const int32 Cancelled=Pool->RequestWaterProbes(Sites);
+    Pool->CancelWaterProbes();
+    TestTrue(TEXT("Cancelled CPU ticket"),
+        Cancelled>0 && Pool->PollWaterProbes(Cancelled,Probes,Time)==EOpenWaterProbeState::Unavailable);
+    const int32 Last=Pool->RequestWaterProbes(Sites);
     const auto State=Pool->GetGrid().cells;
     if (!TestTrue(TEXT("Resume resident"),Pool->SetResidentSurface(true) && Pool->SyncWaterSnapshot())) return false;
+    TestTrue(TEXT("New resident grid discards any CPU ticket"),
+        Last>0 && Pool->PollWaterProbes(Last,Probes,Time)==EOpenWaterProbeState::Unavailable);
     const auto Back=Pool->GetWaterStats();
     TestTrue(TEXT("Portable released"),Back.bResident && !Pool->IsPortableSurfaceActive());
     TestTrue(TEXT("Clock and ledger unchanged"),FMath::Abs(After.Seconds-Back.Seconds)<.00001 &&

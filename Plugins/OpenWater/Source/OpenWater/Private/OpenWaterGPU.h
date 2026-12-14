@@ -77,7 +77,8 @@ struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSaf
 // on the game thread once Ready is published. One in-flight batch per actor.
 struct FWaterProbeJob : public TSharedFromThis<FWaterProbeJob,ESPMode::ThreadSafe>
 {
-    FRHIGPUBufferReadback Readback{TEXT("OpenWater.Probes")};
+    // A completed CPU batch has no RHI resources.
+    TOptional<FRHIGPUBufferReadback> Readback;
     TAtomic<bool> PollQueued{false};
     TAtomic<bool> Ready{false};
     TArray<FVector4> Result;

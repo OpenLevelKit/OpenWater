@@ -135,7 +135,7 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
     static FWaterReport InspectWater(const FString& Id, float U=0.5f, float V=0.5f);
 
-    /** With ticket=0 queue a resident sample at normalized U,V. Poll the returned ticket until ready. */
+    /** With ticket=0 request a CPU or resident GPU sample at normalized U,V. Poll the returned ticket until ready. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
     static FWaterProbeReport ProbeWater(const FString& Id, int32 Ticket=0, float U=0.5f, float V=0.5f);
 
