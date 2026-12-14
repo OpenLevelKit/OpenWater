@@ -82,6 +82,16 @@ bool FWaterRayMeshTest::RunTest(const FString&)
     TestEqual(TEXT("Only procedural geometry remains"),Parts().Num(),0);
     TestTrue(TEXT("Re-enable"),Pool->SetRayTracingSurface(true));
     TestEqual(TEXT("Restore live effects without duplicates"),Parts().Num(),Active.Num());
+    TArray<uint8> Checkpoint;
+    if (!TestTrue(TEXT("Save a moving surface"),Pool->CaptureWaterCheckpoint(Checkpoint))) return false;
+    const double SavedTime=Pool->GetWaterStats().Seconds;
+    const auto Previous=Parts();
+    TestTrue(TEXT("Advance past save"),Pool->AdvanceResident(.1f));
+    if (!TestTrue(TEXT("Restore moving surface"),Pool->RestoreWaterCheckpoint(Checkpoint))) return false;
+    for (auto* Part : Previous) TestFalse(TEXT("Previous ray geometry released"),Part->IsRegistered());
+    const auto Loaded=Pool->GetWaterStats();
+    TestTrue(TEXT("Rebuild ray scene at saved time"),Loaded.Seconds==SavedTime && Loaded.bRayTracingSurface &&
+        Loaded.bWakeActive && Loaded.PourAirborneLitres>0 && Parts().Num()==Active.Num());
     Pool->ResetWater();
     TestEqual(TEXT("Release all parts on reset"),Parts().Num(),0);
     TestFalse(TEXT("Reset releases the mesh"),Pool->GetWaterStats().bRayTracingSurface);

@@ -23,9 +23,8 @@ log = Path("build/mcp.log")
 with log.open("wb") as output:
     process = subprocess.Popen(
         [editor, project, *ray_args, "-unattended", "-NoCrashDialog", "-RenderOffscreen", "-nosound",
-         "-NoLiveCoding", "-ModelContextProtocolStartServer", "-stdout", "-FullStdOutLogOutput", f"-ModelContextProtocolPort={port}",
-         "-ExecCmds=Automation RunTests OpenWater.Simulation.Conservation",
-         "-TestExit=Automation Test Queue Empty"],
+         "-NoLiveCoding", "-ModelContextProtocolStartServer", "-stdout", "-FullStdOutLogOutput",
+         f"-ModelContextProtocolPort={port}"],
         stdout=output, stderr=subprocess.STDOUT,
     )
 
@@ -38,7 +37,7 @@ def cleanup():
 deadline = time.monotonic() + 240
 while time.monotonic() < deadline and process.poll() is None:
     trace = log.read_text(errors="replace")
-    if f"Starting MCP server on port {port}" in trace and "Cmd: Automation RunTests" in trace:
+    if f"Starting MCP server on port {port}" in trace and "Completed OnFilesLoaded.Broadcast" in trace:
         break
     time.sleep(0.2)
 else:
@@ -69,8 +68,30 @@ def request(method,params):
 init = request("initialize",dict(protocolVersion="2025-06-18",capabilities={},clientInfo=dict(name="WaterLab",version=VERSION)))
 headers["MCP-Protocol-Version"]=init["protocolVersion"]
 request("notifications/initialized",{})
+
+# Only edit a session tied to the disposable child. Keep the same session for
+# the entire run, including shutdown, regardless of how long the calls take.
+session = headers["Mcp-Session-Id"]
+for _ in range(50):
+    if process.poll() is not None:
+        raise RuntimeError("Disposable editor exited during MCP startup")
+    if f"Session initialized: {session}" in log.read_text(errors="replace"):
+        break
+    time.sleep(.1)
+else:
+    raise RuntimeError("Cannot confirm the MCP session in the disposable editor log")
+
 def call(name, **kwargs):
-    return request("tools/call",dict(name=name,arguments=kwargs))
+    if process.poll() is not None or headers.get("Mcp-Session-Id")!=session:
+        raise RuntimeError("Lost the disposable editor session")
+    for _ in range(25):
+        reply = request("tools/call",dict(name=name,arguments=kwargs))
+        # The server explicitly declined the call before executing it.
+        if not (reply.get("isError") and "running a slow task" in str(reply) and
+                "This call made no changes" in str(reply)):
+            return reply
+        time.sleep(.2)
+    raise RuntimeError("Editor still busy")
 
 toolset = "OpenWaterAgents.OpenWaterToolset"
 def water(name, **args):
@@ -80,15 +101,7 @@ def water(name, **args):
     if isinstance(value,dict) and value.get("error"): raise RuntimeError(value)
     return value
 
-for _ in range(20):
-    try:
-        water("ListWater")
-        break
-    except RuntimeError as exc:
-        if "slow task" not in str(exc): raise
-        time.sleep(0.2)
-else:
-    raise RuntimeError("Editor busy")
+water("ListWater")
 actor = water("CreateWater",scenario="sink",width=64)
 key = actor["id"]
 # Use ordinary scene objects created through the editor's native toolset.
@@ -418,5 +431,9 @@ try:
 finally:
     packet.unlink(missing_ok=True)
 print(json.dumps(dict(spill=spill,layer=below,source=result,resident=gpu,probe=probe,traces=measured,delivery=delivery,tide=tide,wake=wake),indent=2))
+closed = call("call_tool",toolset_name="EditorToolset.EditorAppToolset",tool_name="ExitEditor",
+              arguments={"bDiscardUnsavedChanges":True})
+if closed.get("isError"):
+    raise RuntimeError(closed)
 if process.wait(timeout=90):
     raise RuntimeError("Unreal exited with an error, see build/mcp.log")
