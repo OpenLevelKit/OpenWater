@@ -108,6 +108,12 @@ const data=raw.startsWith('__') ? {
     label:'Simplified water', focus:'46% 67%',
     modes:{'../Docs/mobile-full':'Full water','../Docs/mobile-bend':'Simplified with refraction'},
     description:'Watch the right edge of the submerged rock at frame 211. Switch comparisons at the same frame. Only full water reflects the island in this Windows mobile preview.'
+  },{
+    key:'spray', title:'Fern Falls · spray', file:'../Docs/spray-revised',
+    clip:{file:'../Docs/spray-pair.mp4',first:360,key:421,count:120},
+    label:'Revised spray', focus:'61% 37%', split:53,
+    modes:{'../Docs/spray-original':'Original spray'},
+    description:'At frame 421, follow the water down past the fern. Watch the falling strands separate and the drops turn in the mist.'
   }]
 } : JSON.parse(raw);
 const views=data.views||[data];
