@@ -272,12 +272,21 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("Drain",commands["drain"])
         self.assertIn("-Outlet",commands["outlet-frame"][-1])
         self.assertIn("--packaged",commands["cooked-outlet"])
-        for scene,folder,checks in (("opening","Dive",("ledge","descent")),("sunset","Breakers",("crest","ripples"))):
-            self.assertIn("-Packaged",commands[f"cooked-{scene}-frames"][-1])
-            self.assertLess(list(commands).index("cooked"),list(commands).index(f"cooked-{scene}-frames"))
-            for step in checks:
-                self.assertEqual(commands[f"cooked-{scene}-{step}"],
-                                 commands[f"{scene}-{step}"]+[f"build/Shore/Packaged/{folder}/Samples"])
+
+    def test_cove_sequences_match_the_desktop_control(self):
+        commands = dict(plan([*SUITES,"rays"]))
+        for prefix,mode in (("dxr","RayTracing"),("vulkan","Vulkan"),("cooked","Packaged")):
+            for scene,folder,checks in (("opening","Dive",("ledge","descent")),("sunset","Breakers",("crest","ripples"))):
+                job=f"{prefix}-{scene}-frames"
+                capture=commands[job][-1]
+                base=commands[f"{scene}-frames"][-1]
+                expected=base.replace("-SkipBuild","-Packaged") if prefix=="cooked" else base+" -"+mode
+                self.assertEqual(capture,expected)
+                if prefix=="cooked":
+                    self.assertLess(list(commands).index("cooked"),list(commands).index(job))
+                for step in checks:
+                    self.assertEqual(commands[f"{prefix}-{scene}-{step}"],
+                                     commands[f"{scene}-{step}"]+[f"build/Shore/{mode}/{folder}/Samples"])
 
     def test_dxr_is_optional(self):
         self.assertNotIn("dxr-tests",dict(plan(SUITES)))

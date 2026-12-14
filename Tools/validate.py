@@ -26,39 +26,45 @@ def plan(suites, skip_build=False):
     creek = ps + ["Tools/creek.ps1"]
     python = [sys.executable]
 
+    def cove_capture(view, frames, mode, height=1080):
+        host="-Packaged" if mode=="Packaged" else "-SkipBuild"
+        capture=f"./Tools/creek.ps1 Reel {view} {host} -SampleFrames {frames}"
+        if mode and mode!="Packaged":
+            capture+=" -"+mode
+        if height!=1080:
+            capture+=f" -Height {height}"
+        return ps[:-1]+["-Command",capture]
+
     def opening(name, height=1080, mode="", *, descent=False):
         last=DESCENT_FRAMES[-1] if descent else OPENING_FRAMES[-1]
         frames=f"({OPENING_FRAMES.start}..{last})"
-        host="-Packaged" if mode=="Packaged" else "-SkipBuild"
-        capture=f"./Tools/creek.ps1 Reel -Underwater {host} -SampleFrames {frames}"
         check=python+["Tools/check_ripples.py","--opening"]
         source=[]
-        if mode and mode!="Packaged":
-            capture+=" -"+mode
         if mode=="MobilePreview":
             check+=["--mobile"]
-        elif mode in ("RayTracing","Packaged"):
+        elif mode in ("RayTracing","Vulkan","Packaged"):
             size=f"{height}p/" if height!=1080 else ""
             source=[f"build/Shore/{mode}/Dive/{size}Samples"]
             check+=source
         elif mode:
             raise ValueError(f"Unknown opening renderer {mode}")
         if height!=1080:
-            capture+=f" -Height {height}"
             check+=["--height",str(height)]
-        yield name+"-frames", ps[:-1]+["-Command",capture]
+        yield name+"-frames", cove_capture("-Underwater",frames,mode,height)
         yield name+"-ledge", check
         if descent:
             yield name+"-descent", python+["Tools/check_ripples.py","--descent"]+source
 
-    def sunset_reel(name, *, packaged=False):
+    def sunset_reel(name, mode=""):
         frames=",".join(map(str,(*CREST_FRAMES,*SUNSET_FRAMES)))
-        source=["build/Shore/Packaged/Breakers/Samples"] if packaged else []
-        host="-Packaged" if packaged else "-SkipBuild"
-        yield name+"-frames", ps[:-1]+["-Command",
-            f"./Tools/creek.ps1 Reel -Scene Shore -Breakers {host} -SampleFrames {frames}"]
+        source=[f"build/Shore/{mode}/Breakers/Samples"] if mode else []
+        yield name+"-frames", cove_capture("-Scene Shore -Breakers",frames,mode)
         yield name+"-crest", python+["Tools/check_ripples.py","--crest"]+source
         yield name+"-ripples", python+["Tools/check_ripples.py","--sunset"]+source
+
+    def cove_controls(name, mode):
+        yield from opening(name+"-opening",mode=mode,descent=True)
+        yield from sunset_reel(name+"-sunset",mode)
 
     def crossing(name,options="",folder=None,reflection=False):
         samples = (*OPENING_FRAMES,*PORTABLE_FRAMES) if folder else DIVE_FRAMES
@@ -104,6 +110,7 @@ def plan(suites, skip_build=False):
         vk = suite == "vulkan"
         if vk:
             yield "vulkan-sm6", lab + ["Test", "-Vulkan", "-SkipBuild"]
+            yield from cove_controls("vulkan","Vulkan")
         for scene in ("Survey",) if vk else SCENES:
             name = f"{suite}-{scene.lower()}"
             for mode in ("Compare", "Effects"):
@@ -191,7 +198,7 @@ def plan(suites, skip_build=False):
     if "rays" in suites:
         yield "dxr-tests", lab + ["Test", "-RayTracing", "-SkipBuild"]
         yield "dxr-mcp", lab + ["MCP", "-RayTracing", "-SkipBuild"]
-        yield from opening("dxr-opening",mode="RayTracing")
+        yield from cove_controls("dxr","RayTracing")
         still = creek + ["Capture", "-Scene", "Shore", "-SkipBuild"]
         path = ["-PathSamples", "96"]
         for title, shot in RAY_CAMERAS.items():
@@ -210,8 +217,7 @@ def plan(suites, skip_build=False):
         yield "cooked", ps + ["Tools/standalone.ps1", "-SkipBuild"]
         for case in ("tank","outlet"):
             yield "cooked-"+case, python + [f"Tools/check_{case}.py", "--packaged"]
-        yield from opening("cooked-opening",mode="Packaged",descent=True)
-        yield from sunset_reel("cooked-sunset",packaged=True)
+        yield from cove_controls("cooked","Packaged")
 
 
 def run(steps, folder):
