@@ -83,6 +83,23 @@ We repeated the test with distortion on, on the same machine and shot. The old c
 
 The CPU upload took less time on both paths. The p95 frame time on forward increased by 0.09 ms and timings varied between launches. Measure the full pass cost with the effect on and off on your device.
 
+### Keeping the near wave in front
+
+Mobile forward and deferred fallback both blend Single Layer Water in translucency. A distant wave could draw a thin, bright diagonal over a nearer crest. Turning off temporal antialiasing, wind detail or camera effect cannot fix the order of the surfaces. The [simplified renderer](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterMobileSurface.cpp) visits rows from both edges toward the eye, and columns in each row the same way. A straight ray moves monotonically along each horizontal axis. This gives a back-to-front traversal in one pass without a distance sort. Each view gets an index buffer. The vertices and UVs are shared. The full water pass still uses its own depth tests.
+
+The CPU views expose a read-only C++ `GetPortableSurface()` for the current positions in local centimetres, normals, UVs, vertex colors and water material. Consume it on the game thread before stepping, rebuilding or changing backend. The offshore strip uses this view to match the nearest column. The traversal orders waves within one grid. It cannot order arbitrary intersecting translucent meshes from other actors.
+
+Here is the cost at Shore camera 1 on the same Windows machine, grid and resolution as above, without distortion. We alternated the two methods in the same build, running four launches per method and renderer. Times are median / p95 in milliseconds, each the median across launches after the same 100-frame warm-up and 240 measured frames. CPU upload includes preparing the moving vertices and queuing their transfer. GPU translucency includes other translucent draws in the scene.
+
+| Renderer and order | CPU upload | GPU translucency | GPU time, whole frame | Frame time |
+| --- | ---: | ---: | ---: | ---: |
+| Forward, fixed | 0.189 / 0.318 | 0.059 / 0.065 | 2.114 / 4.491 | 3.565 / 4.579 |
+| Forward, per view | 0.044 / 0.063 | 0.059 / 0.066 | 2.545 / 3.835 | 2.912 / 3.815 |
+| DeferredFallback, fixed | 0.191 / 0.314 | 0.060 / 0.071 | 2.201 / 5.029 | 3.525 / 4.708 |
+| DeferredFallback, per view | 0.043 / 0.060 | 0.060 / 0.068 | 2.577 / 4.079 | 2.887 / 3.826 |
+
+The median frame was about 18% shorter on both paths. The GPU translucency measurements were nearly unchanged. The whole-frame GPU median increased by 0.38–0.43 ms while its p95 decreased. An individual GPU pass and the whole frame answer different performance questions. Check both on hardware.
+
 ## Fern Falls
 
 Run `./Tools/creek.ps1 Play -Scene Falls -MobilePreview -SkipBuild` to watch the 3.42 m drop hit a 96 × 72 pool. For a controlled release, use `./Tools/creek.ps1 Delivery -MobilePreview -SkipBuild`. [The delivery check](Falls.md) follows a known supply through the air into the pool and compares six frames against the empty lip. Use `-Portable` for D3D12 desktop lighting.
