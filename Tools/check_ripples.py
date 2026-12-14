@@ -98,21 +98,28 @@ def rim_frame(path):
     return result
 
 
-def check_opening(frames):
+def check_opening(frames, *, mobile=False):
     if set(frames)!=set(OPENING_FRAMES):
         raise ValueError("Expected the first second of the dive")
+    # A mobile sky capture fills the shadow. Full mobile water also reflects
+    # the front of the island. Expect a softer edge and a darker reflection.
+    rows,average,contrast,light = (90,60,5.5,3) if mobile else (115,82,10,18)
     for n,sample in frames.items():
-        if sample["rows"]>115:
+        if sample["rows"]>rows:
             raise ValueError(f"Straight submerged ledge in frame {n} ({sample})")
-        if not (10<sample["contrast"]<32 and sample["face"]>10 and
-                sample["reflection"]>18 and 3<sample["sand"]<18):
+        if not (contrast<sample["contrast"]<32 and sample["face"]>10 and
+                sample["reflection"]>light and 3<sample["sand"]<18):
             raise ValueError(f"Check exposed rock, shadow and sand in frame {n} ({sample})")
     mean = statistics.fmean(sample["rows"] for sample in frames.values())
-    if mean>82:
+    reflection = statistics.fmean(s["reflection"] for s in frames.values())
+    if mobile and reflection<12:
+        raise ValueError(f"Check the reflected sky across the opening ({reflection:.1f} levels)")
+    if mean>average:
         raise ValueError(f"Persistent vertical edge under the rock ({mean:.1f} rows)")
     if max(s["sand"] for s in frames.values())-min(s["sand"] for s in frames.values())<1:
         raise ValueError("Check for a frozen wave over the sand")
-    return dict(mean_rows=round(mean,2),worst_rows=max(s["rows"] for s in frames.values()),frames=frames)
+    return dict(mean_rows=round(mean,2),worst_rows=max(s["rows"] for s in frames.values()),
+                mean_reflection=round(reflection,2),frames=frames)
 
 
 def check_ledge(sand, shelf, face):
@@ -214,15 +221,21 @@ def main():
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
     mode.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
+    parser.add_argument("--mobile",action="store_true",help="Use ES3.1 lighting bounds with --opening")
     args = parser.parse_args()
+    if args.mobile and not args.opening:
+        parser.error("--mobile requires --opening")
     if args.scale:
         folder = args.source or ROOT / "Shore" / "Dive" / "Eye0" / "Frame343"
         out = check_scale(*(read_frame(folder / f"Input{p}" / "Lumen.png") for p in (50, 100)))
         path = folder / "scale.json"
         print("Submerged stone passed", out)
     elif args.opening:
-        folder = args.source or ROOT/"Shore"/"Dive"/"Samples"
-        out = check_opening({n:rim_frame(folder/f"Frame{n:04d}.png") for n in OPENING_FRAMES})
+        base = ROOT/"Shore"
+        if args.mobile:
+            base = base/"MobilePreview"
+        folder = args.source or base/"Dive"/"Samples"
+        out = check_opening({n:rim_frame(folder/f"Frame{n:04d}.png") for n in OPENING_FRAMES},mobile=args.mobile)
         path = folder/"opening.json"
         print("Opening ledge passed", {k:v for k,v in out.items() if k!="frames"})
     elif args.ledge:

@@ -237,7 +237,9 @@ function Assert-WaterLabRender {
     }
     if ($Scene -in 'Shore','Inlet','Survey') {
         $Checks+="Waves $Waves, sunset=$([int]$Sunset.IsPresent)"
-        if (!$Sunset) { $Checks+='Sky /Game/WaterLab/Scans/secluded_beach' }
+        if (!$Sunset) {
+            $Checks+=if ($MobilePreview) { 'Sky Captured coast' } else { 'Sky /Game/WaterLab/Scans/secluded_beach' }
+        }
         if ($Sunset -or $Reel) { $Checks+='Sky /Game/WaterLab/Scans/qwantani_sunset_puresky' }
     }
     foreach ($Check in $Checks) {

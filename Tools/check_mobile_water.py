@@ -20,7 +20,7 @@ ROCK = (350,96,850,452)
 
 def shot_log(path,deferred,fallback,distortion):
     log = read_log(path)
-    for field in ("View Shore 1920 x 1080, camera=1, optics=0","Waves Rolling, sunset=0",
+    for field in ("View Shore 1920 x 1080, camera=1, optics=0","Waves Rolling, sunset=0","Sky Captured coast",
                   f"Mobile deferred={deferred} fetch=0 fallback={fallback} hdr=1",
                   f"Mobile distortion enabled={distortion} active={distortion}"):
         if "WaterLab: "+field not in log:
@@ -149,10 +149,13 @@ def inspect_water(control, full, *, distortion=False):
             raise ValueError("Mobile distortion affected the distant sea")
         return result
     reflection = reflection_detail(full["mirror"],360)
-    gain = mean(full["mirror"])-mean(control["mirror"])
-    if not 12 < gain < 65 or not 14 < reflection["contrast"] < 44 or reflection["residual"] > 8:
-        raise ValueError(f"Expected a visible island reflection ({gain:.2f}, {reflection})")
-    return dict(**result,reflection_gain=round(gain,2),reflection=reflection)
+    # The fallback sees the captured sky here. The island should darken it
+    # only where the full water pass can trace a screen-space reflection.
+    sky = mean(control["mirror"])
+    gain = mean(full["mirror"])-sky
+    if not 150 < sky < 230 or not -65 < gain < -12 or not 14 < reflection["contrast"] < 44 or reflection["residual"] > 8:
+        raise ValueError(f"Expected a visible island reflection (sky {sky:.2f}, change {gain:.2f}, {reflection})")
+    return dict(**result,sky_luma=round(sky,2),reflection_gain=round(gain,2),reflection=reflection)
 
 
 def sample(folder, deferred, fallback, distortion=0):

@@ -86,12 +86,13 @@ WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 er
     Test-PortableLog ($PortableTrace.Replace('40000.00','0')) $false
     Test-PortableLog ($PortableTrace.Replace('64 x 48','32 x 24')) $false
     $ShoreTrace=$PortableTrace.Replace('Creek','Shore').Replace('FirstOrder','Limited').Replace('0/369','0/390').Replace('0/92','0/30').Replace('64 x 48','96 x 72')+@"
-`nWaterLab: Sky /Game/WaterLab/Scans/secluded_beach
+`nWaterLab: Sky Captured coast
 WaterLab: Waves Rolling, sunset=0
 WaterLab: Portable bed wet=5122 damp=33 cells=6912 seconds=4.5 receivers=3
 WaterLab: Portable horizon matched=72/72 vertices=1760
 "@
     Test-PortableLog $ShoreTrace $true Shore
+    Test-PortableLog ($ShoreTrace.Replace('Captured coast','/Game/WaterLab/Scans/secluded_beach')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('Limited','FirstOrder')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('receivers=3','receivers=0')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('cells=6912','cells=6144')) $false Shore

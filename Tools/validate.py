@@ -26,12 +26,15 @@ def plan(suites, skip_build=False):
     python = [sys.executable]
 
     def crossing(name,options="",folder=None,reflection=False):
-        samples = PORTABLE_FRAMES if folder else DIVE_FRAMES
+        samples = (*OPENING_FRAMES,*PORTABLE_FRAMES) if folder else DIVE_FRAMES
         ids = ",".join(map(str,samples))
         yield name+"-frames", ps[:-1]+["-Command",
                 f"./Tools/creek.ps1 Reel -Underwater -SkipBuild {options} -SampleFrames {ids}"]
         flag = ["--portable","--folder","build/Shore/"+folder+"/Dive"] if folder else []
         yield name+"-crossing", python+["Tools/check_dive.py","--samples"]+flag
+        if folder:
+            mobile = ["--mobile"] if folder.startswith("MobilePreview") else []
+            yield name+"-opening", python+["Tools/check_ripples.py","--opening","build/Shore/"+folder+"/Dive/Samples"]+mobile
         if reflection:
             yield name+"-ambient", ps[:-1]+["-Command",
                 f"./Tools/creek.ps1 Reel -Underwater -SkipBuild {options} -NoBed -SampleFrames 82"]
@@ -131,6 +134,8 @@ def plan(suites, skip_build=False):
                 for path in ("Forward","Deferred"):
                     yield from crossing("mobile-dive-"+path.lower(),"-MobilePath "+path,"MobilePreview/"+path)
                 yield from crossing("mobile-dive-bend","-MobileDistortion","MobilePreview/Distortion")
+                yield from crossing("mobile-dive-forward-bend","-MobilePath Forward -MobileDistortion",
+                                    "MobilePreview/Forward/Distortion")
                 yield "mobile-survey-shade", survey+["-NoShallows"]
                 yield "mobile-falls-frames", ps[:-1]+["-Command",
                         f"./Tools/creek.ps1 Reel -Scene Falls -MobilePreview -SkipBuild -SampleFrames {falls}"]

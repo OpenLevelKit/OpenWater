@@ -191,8 +191,13 @@ class ValidationTests(unittest.TestCase):
         for group,folder in (("portable-dive","Portable"),("mobile-dive","MobilePreview"),
                              ("mobile-dive-forward","MobilePreview/Forward"),
                              ("mobile-dive-deferred","MobilePreview/Deferred"),
-                             ("mobile-dive-bend","MobilePreview/Distortion")):
-            self.assertIn(",".join(map(str,PORTABLE_FRAMES)),commands[group+"-frames"][-1])
+                             ("mobile-dive-bend","MobilePreview/Distortion"),
+                             ("mobile-dive-forward-bend","MobilePreview/Forward/Distortion")):
+            self.assertIn(",".join(map(str,(*OPENING_FRAMES,*PORTABLE_FRAMES))),commands[group+"-frames"][-1])
+            opening=commands[group+"-opening"]
+            self.assertIn("--opening",opening)
+            self.assertIn(f"build/Shore/{folder}/Dive/Samples",opening)
+            self.assertEqual("--mobile" in opening,folder!="Portable")
             args=commands[group+"-crossing"]
             self.assertEqual(args[-4:],["--samples","--portable","--folder",f"build/Shore/{folder}/Dive"])
         self.assertIn("-NoBed",commands["mobile-dive-ambient"][-1])
@@ -430,6 +435,16 @@ class CaptureTests(unittest.TestCase):
         for key,v in (("rows",96),("sand",6)):
             with self.assertRaises(ValueError):
                 check_opening({i:{**s,key:v} for i,s in series.items()})
+        mobile = {i:dict(s,contrast=7,reflection=6+.7*i) for i,s in series.items()}
+        check_opening(mobile,mobile=True)
+        with self.assertRaises(ValueError):
+            check_opening(mobile)
+        for key,v in (("rows",95),("contrast",5),("reflection",1),("sand",2)):
+            with self.assertRaises(ValueError):
+                check_opening({**mobile,1:dict(mobile[1],**{key:v})},mobile=True)
+        for key,v in (("rows",70),("reflection",8)):
+            with self.assertRaises(ValueError):
+                check_opening({i:dict(s,**{key:v}) for i,s in mobile.items()},mobile=True)
         del series[0]
         with self.assertRaises(ValueError):
             check_opening(series)
@@ -720,9 +735,15 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         self.assertEqual(straight_edge(bytes(x//2 for x in range(350))*64,350),1)
         with self.assertRaises(ValueError):
             straight_edge(rock[:-1],350)
-        simple = dict(rock=rock,sand=bytes([160]*40),island=bytes([50]*80),mirror=bytes([100]*360*28))
+        simple = dict(rock=rock,sand=bytes([160]*40),island=bytes([50]*80),mirror=bytes([180]*360*28))
         full = dict(simple,rock=cliff(28),mirror=bytes(105+x//5 for x in range(360))*28)
-        self.assertEqual(inspect_water(simple,full)["full_edge"],0)
+        result = inspect_water(simple,full)
+        self.assertEqual(result["full_edge"],0)
+        self.assertEqual(result["reflection_gain"],-39.5)
+        for sky,base in ((100,105),(119,55),(176,169),(245,161)):
+            with self.assertRaisesRegex(ValueError,"reflection"):
+                inspect_water(dict(simple,mirror=bytes([sky])*360*28),
+                              dict(full,mirror=bytes(base+x//5 for x in range(360))*28))
         with self.assertRaisesRegex(ValueError,"straight"):
             inspect_water(simple,dict(full,rock=rock))
         with self.assertRaisesRegex(ValueError,"localized"):

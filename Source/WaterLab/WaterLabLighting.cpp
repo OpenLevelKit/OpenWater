@@ -38,8 +38,9 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill)
     const bool bVisibleSky=bPathStill && Preset!=EWaterLabSky::Beach;
     const FSkySetting& Setting=bSunset ? SunsetSky : Preset==EWaterLabSky::Beach ? BeachSky :
         Preset==EWaterLabSky::Falls ? FallsSky : CreekSky;
-    auto* Environment=LoadObject<UTextureCube>(nullptr,Setting.Environment);
-    if (!Environment)
+    const bool bMobileBeach=Preset==EWaterLabSky::Beach && World->GetFeatureLevel()<ERHIFeatureLevel::SM5;
+    auto* Environment=bMobileBeach ? nullptr : LoadObject<UTextureCube>(nullptr,Setting.Environment);
+    if (!bMobileBeach && !Environment)
     {
         UE_LOG(LogTemp,Error,TEXT("Missing sky %s"),Setting.Environment);
         return;
@@ -49,7 +50,6 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill)
         Air=World->SpawnActor<ASkyAtmosphere>()->GetComponent();
         Sky=World->SpawnActor<ASkyLight>()->GetLightComponent();
         Sky->SetMobility(EComponentMobility::Movable);
-        Sky->SourceType=SLS_SpecifiedCubemap;
         // The offline camera can see the lighting cube itself through the trees.
         if (bVisibleSky) Sky->CubemapResolution=1024;
         auto* Light=World->SpawnActor<ADirectionalLight>(FVector(0,0,1400),Setting.Direction);
@@ -60,17 +60,21 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill)
         Fog->SetFogHeightFalloff(.16f);
     }
     Air->SetSkyLuminanceFactor(Setting.SkyScale);
+    // On the mobile coast the sky is the main reflection on open water.
+    // Sample above the pool, excluding nearby waves and the camera rocks.
+    // Restore the original light when the same component switches to sunset.
+    Sky->SourceType=bMobileBeach ? SLS_CapturedScene : SLS_SpecifiedCubemap;
+    Sky->SkyDistanceThreshold=bMobileBeach ? 450.f : GetDefault<USkyLightComponent>()->SkyDistanceThreshold;
+    Sky->SetWorldLocation(bMobileBeach ? FVector(-145,0,128) : FVector::ZeroVector);
+    const FLinearColor Bounce(.0615f,.072f,.082f);
+    Sky->SetLowerHemisphereColor(bMobileBeach ? Bounce : FLinearColor::Black);
     Sky->SetCubemap(Environment);
     // Face the forest canopy in the gap above the falls.
     const float Angle=bSunset ? 207 : bVisibleSky && Preset==EWaterLabSky::Falls ? 225 : 0;
     Sky->SetSourceCubemapAngle(Angle);
     if (bVisibleSky)
         UE_LOG(LogTemp,Display,TEXT("WaterLab: Path sky resolution=%d angle=%.0f"),Sky->CubemapResolution,Angle);
-    // The mobile forward path lacks the desktop indirect shadows.
-    // Reduce skylight fill in the cove to keep contact shadows visible.
-    const bool bMobileBeach=Preset==EWaterLabSky::Beach && World->GetFeatureLevel()<ERHIFeatureLevel::SM5;
-    Sky->SetIntensity(bMobileBeach ? .407f : Setting.SkyIntensity);
-    Sky->RecaptureSky();
+    Sky->SetIntensity(bMobileBeach ? 1.f : Setting.SkyIntensity);
     // Directional light actors have a default relative pitch on their light component.
     Sun->SetWorldRotation(Setting.Direction);
     Sun->SetIntensity(bMobileBeach ? 6.54f : Setting.SunIntensity);
@@ -82,7 +86,8 @@ void FWaterLabLighting::Apply(UWorld* World,EWaterLabSky Preset,bool bPathStill)
     Fog->SetFogInscatteringColor(bSunset ? FLinearColor(.62f,.34f,.19f) : FLinearColor(.33f,.49f,.58f));
     if (bSunset && !SkyBox.IsValid()) AddSunsetSky(World);
     if (SkyBox.IsValid()) SkyBox->SetVisibility(bSunset);
-    UE_LOG(LogTemp,Display,TEXT("WaterLab: Sky %s"),Setting.Environment);
+    Sky->RecaptureSky();
+    UE_LOG(LogTemp,Display,TEXT("WaterLab: Sky %s"),bMobileBeach ? TEXT("Captured coast") : Setting.Environment);
 }
 
 FVector FWaterLabLighting::SunTravel() const
