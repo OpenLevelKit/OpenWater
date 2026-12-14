@@ -1,6 +1,7 @@
 #include "OpenWaterGrid.h"
 #include "OpenWaterBuoyancy.h"
 #include "OpenWaterTrace.h"
+#include "../Source/WaterLab/WaterLabStroke.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -539,6 +540,44 @@ static void containerMotion(int n)
     std::printf("sloshing %d  tilt %.6f expected %.6f  return %.6f  rotating drift %.2g\n",n,drop,head,reverse,drift);
 }
 
+static void spill(double duration)
+{
+    using namespace WaterLab::Slide;
+    // Add a two-centimetre raised rim and a dry catch tray while preserving
+    // the same cell centres as the viewing window in WaterLab.
+    Grid g;
+    g.Reset(Scene::Custom,124);
+    g.dx=Pitch;
+    constexpr float tray=-.18f;
+    for (int i=0;i<int(g.cells.size());++i)
+    {
+        const double d=Distance(i%g.width,i/g.width,g.width,g.height);
+        g.cells[i].bed=d<Radius ? -Fill : d<Radius+2 ? Rim : tray;
+        g.cells[i].h=d<Radius ? Fill : 0.f;
+    }
+    g.initial=g.Volume();
+    check(std::abs(g.initial-.1266608)<1.e-7,"tank fill");
+    double caught=0,peak=0;
+    for (int frame=0;frame<270;++frame)
+    {
+        const FStroke motion((frame+.5)/30.,duration);
+        check(g.SetContainerMotion({motion.Acceleration,0,0,0}),"carriage acceleration");
+        g.Advance(1./30.);
+        double outside=0;
+        for (const auto& c:g.cells)
+        {
+            if (c.bed==tray) outside+=c.h;
+            else if (c.bed<0) peak=std::max(peak,double(c.h));
+        }
+        caught=std::max(caught,1000*outside*Pitch*Pitch);
+        check(std::abs(g.Volume()-g.initial)<g.initial*1.e-5,"overtopping conserves mass");
+    }
+    check(g.added==0 && g.removed==0 && g.time>8.99,"closed tank and catch tray");
+    if (duration==1.8) check(peak>.29 && peak<.33 && caught==0,"no spill on a gentle stroke");
+    else check(peak>Fill+Rim && caught>.08 && caught<.25,"fast stroke sends water over both rim cells");
+    std::printf("stroke %.2f s  crest depth %.5f m  caught %.6f L\n",duration,peak,caught);
+}
+
 static void buoyancy()
 {
     constexpr double pi=std::numbers::pi, r=.2, sphere=4*pi*r*r*r/3;
@@ -688,6 +727,8 @@ int main(int argc, char** argv)
     if (argc==1)
     {
         for (int n : {32,65,96}) containerMotion(n);
+        spill(1.8);
+        spill(1.5);
         surfaceTraces();
         buoyancy();
         convergence();
