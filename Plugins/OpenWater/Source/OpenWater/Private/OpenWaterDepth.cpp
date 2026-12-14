@@ -5,6 +5,8 @@
 #include "StereoRendering.h"
 #include "RenderUtils.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "TextureResource.h"
+#include "SceneView.h"
 #include "SceneViewExtension.h"
 #include "GlobalShader.h"
 #include "RenderTargetPool.h"

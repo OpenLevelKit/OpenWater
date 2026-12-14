@@ -11,6 +11,7 @@
 #include "MeshElementCollector.h"
 #include "PrimitiveSceneProxy.h"
 #include "PrimitiveUniformShaderParametersBuilder.h"
+#include "SceneInterface.h"
 #include "SceneManagement.h"
 #include "SceneView.h"
 #include "StaticMeshResources.h"
