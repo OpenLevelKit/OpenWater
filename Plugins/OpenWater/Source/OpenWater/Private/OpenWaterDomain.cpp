@@ -31,6 +31,9 @@ AOpenWaterDomain::AOpenWaterDomain()
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Underwater(
             TEXT("/OpenWater/Materials/M_OpenWaterUnderwater.M_OpenWaterUnderwater"));
         UnderwaterMaterial=Underwater.Object;
+        static ConstructorHelpers::FObjectFinder<UMaterialInterface> Submerged(
+            TEXT("/OpenWater/Materials/M_OpenWaterSubmerged.M_OpenWaterSubmerged"));
+        SubmergedMaterial=Submerged.Object;
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Sheet(
             TEXT("/OpenWater/Materials/M_OpenWaterSheet.M_OpenWaterSheet"));
         static ConstructorHelpers::FObjectFinder<UMaterialInterface> Spray(
@@ -70,7 +73,8 @@ void AOpenWaterDomain::EndPlay(const EEndPlayReason::Type EndPlayReason)
 void AOpenWaterDomain::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (UnderwaterMID) UpdateViewTransform();
+    if (SubmergedDepth) RetireSubmergedMeshes();
+    if (UnderwaterMID || SubmergedDepth) UpdateViewTransform();
     if (bResidentSurface && bUseGPU && CanUseGPU(true))
     {
         if (bRunning || !Resident || Resident->bDirty)
@@ -118,12 +122,16 @@ bool AOpenWaterDomain::SetWaterOptics(FLinearColor InAbsorption,FLinearColor InS
     Scattering=InScattering;
     UpdatePourTint();
     for (auto* Instance : {WaterMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
-    {
-        if (!Instance) continue;
-        Instance->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Absorption);
-        Instance->SetVectorParameterValue(TEXT("ScatteringCoefficients"),Scattering);
-    }
+        if (Instance) BindOptics(Instance);
+    for (auto& Binding : SubmergedMeshes)
+        if (Binding.Layer) BindOptics(Binding.Layer);
     return true;
+}
+
+void AOpenWaterDomain::BindOptics(UMaterialInstanceDynamic* Instance) const
+{
+    Instance->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Absorption);
+    Instance->SetVectorParameterValue(TEXT("ScatteringCoefficients"),Scattering);
 }
 
 bool AOpenWaterDomain::SetWindWaves(float MaxHeightMetres)
@@ -295,6 +303,7 @@ void AOpenWaterDomain::ReleaseSurface()
     CancelWaterTraces();
     Buoyancy->InvalidateSamples();
     Resident.Reset();
+    ReleaseSubmergedMeshes();
     ReleaseView();
     WaterMID=nullptr;
     WaterField=nullptr;
@@ -336,6 +345,11 @@ bool AOpenWaterDomain::AdvanceResident(float Seconds)
         Resident=MakeShared<FWaterResident,ESPMode::ThreadSafe>();
         Resident->Scheduled=Grid.time;
         if (bUnderwaterView) SetUnderwaterView(true);
+        if (GetWorld()->IsGameWorld() && !SubmergedMeshes.IsEmpty())
+        {
+            for (auto& Binding : SubmergedMeshes) ApplySubmergedMesh(Binding);
+            RetireSubmergedMeshes();
+        }
         Refresh(true);
     }
     FWaterMeterSample Report;
@@ -425,7 +439,7 @@ bool AOpenWaterDomain::SetWaterPose(FVector WorldCm,double YawDegrees)
 
     // The solver stays in local metres. Reproject the world light even
     // on a paused domain, without moving the fluid or reading it back.
-    if (UnderwaterMID) UpdateViewTransform();
+    if (UnderwaterMID || SubmergedDepth) UpdateViewTransform();
     if (Resident && CausticField) Resident->Advance(Grid,0,0,GetWaterOutput());
     return true;
 }

@@ -44,11 +44,20 @@ void AOpenWaterDomain::ReleaseView()
 
 void AOpenWaterDomain::UpdateViewTransform()
 {
+    if (ViewTransform.Equals(GetActorTransform())) return;
+    ViewTransform=GetActorTransform();
+    if (UnderwaterMID) BindViewTransform(UnderwaterMID);
+    for (auto& Binding : SubmergedMeshes)
+        if (Binding.Layer) BindViewTransform(Binding.Layer);
+}
+
+void AOpenWaterDomain::BindViewTransform(UMaterialInstanceDynamic* Instance) const
+{
     const FDFVector3 Origin(GetActorLocation());
     const FVector Forward=GetActorForwardVector();
-    UnderwaterMID->SetVectorParameterValue(TEXT("DomainOrigin"),FLinearColor(Origin.High.X,Origin.High.Y,Origin.High.Z));
-    UnderwaterMID->SetVectorParameterValue(TEXT("DomainOriginLow"),FLinearColor(Origin.Low.X,Origin.Low.Y,Origin.Low.Z));
-    UnderwaterMID->SetVectorParameterValue(TEXT("DomainX"),FLinearColor(Forward.X,Forward.Y,0));
+    Instance->SetVectorParameterValue(TEXT("DomainOrigin"),FLinearColor(Origin.High.X,Origin.High.Y,Origin.High.Z));
+    Instance->SetVectorParameterValue(TEXT("DomainOriginLow"),FLinearColor(Origin.Low.X,Origin.Low.Y,Origin.Low.Z));
+    Instance->SetVectorParameterValue(TEXT("DomainX"),FLinearColor(Forward.X,Forward.Y,0));
 }
 
 bool AOpenWaterDomain::SetUnderwaterBed(UTexture2D* Texture,float TileMetres,float Brightness)
@@ -87,7 +96,7 @@ bool AOpenWaterDomain::SetUnderwaterView(bool Enabled)
     UnderwaterMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     if (UnderwaterBed && !SetUnderwaterBed(UnderwaterBed,BedTileMetres,BedBrightness))
         UE_LOG(LogTemp,Warning,TEXT("Invalid OpenWater bed texture or scale. Using ambient reflection."));
-    UpdateViewTransform();
+    BindViewTransform(UnderwaterMID);
     SetWaterOptics(Absorption,Scattering);
     SetWindWaves(WindHeightMetres);
     BindCaustics();

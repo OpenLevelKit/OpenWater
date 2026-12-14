@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "PixelFormat.h"
 #include "OpenWaterGrid.h"
+#include "OpenWaterTranslucency.h"
 #include "OpenWaterDomain.generated.h"
 
 class UOpenWaterSurfaceComponent;
@@ -181,6 +182,15 @@ public:
     bool SetUnderwaterView(bool Enabled);
     UFUNCTION(BlueprintPure, Category="OpenWater|Optics")
     bool IsUnderwaterViewActive() const { return UnderwaterMID!=nullptr; }
+    /** Assign a translucent RGBA card to this domain. Tint.A is opacity, Texture is optional sRGB.
+     *  UVScale > 1 leaves room on the card to refract the image. The resident pass is game-only. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool SetSubmergedMesh(UMeshComponent* Component,int32 Slot,FLinearColor Tint,UTexture2D* Texture=nullptr,float UVScale=1.f);
+    /** Restore the material override if the slot still belongs to this domain. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool RemoveSubmergedMesh(UMeshComponent* Component,int32 Slot=0);
+    UFUNCTION(BlueprintPure, Category="OpenWater|Optics")
+    bool HasSubmergedMesh(UMeshComponent* Component,int32 Slot=0,bool ActiveOnly=false) const;
     /** Optional repeating sRGB bottom color for reflections outside the screen. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
     TObjectPtr<class UTexture2D> UnderwaterBed;
@@ -362,6 +372,19 @@ private:
     TObjectPtr<class UPostProcessComponent> UnderwaterPass;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> UnderwaterMID;
+    UPROPERTY()
+    TObjectPtr<UMaterialInterface> SubmergedMaterial;
+    UPROPERTY()
+    TArray<FOpenWaterSubmergedMesh> SubmergedMeshes;
+    UPROPERTY(Transient,DuplicateTransient)
+    TObjectPtr<UTextureRenderTarget2D> SubmergedDepth;
+    bool ApplySubmergedMesh(FOpenWaterSubmergedMesh& Binding);
+    void ReleaseSubmergedMeshes();
+    void RetireSubmergedMeshes();
+    void ReleaseSubmergedDepth();
+    void BindViewTransform(UMaterialInstanceDynamic* Instance) const;
+    void BindOptics(UMaterialInstanceDynamic* Instance) const;
+    FTransform ViewTransform=FTransform::Identity;
     void UpdateViewTransform();
     void ReleaseView();
     FWaterOutput GetWaterOutput();
