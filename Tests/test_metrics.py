@@ -27,6 +27,7 @@ from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, la
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
+from check_portable import GLARE_FRAMES, check_glare, check_glints, glint_axes
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
@@ -173,6 +174,9 @@ class ValidationTests(unittest.TestCase):
                 self.assertEqual(commands[backend+"-"+action.lower()][-3:], [action,mode,"-SkipBuild"])
             self.assertEqual(commands[backend+"-survey-unloaded"],survey+["-NoLoad"])
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
+            self.assertEqual(commands[backend+"-glare-frames"],survey+["-Frame","166","-ClipFrames","30"])
+            self.assertIn("--glare",commands[backend+"-glare-check"])
+            self.assertEqual("--mobile" in commands[backend+"-glare-check"],backend=="mobile")
         self.assertIn(f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})",commands["mobile-falls-frames"][-1])
         self.assertIn("--landing-motion",commands["mobile-falls-contact"])
         for path in ("Forward","DeferredFallback","Deferred"):
@@ -804,6 +808,37 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             check_launch(loaded,ctrl)
         with self.assertRaisesRegex(ValueError,"deck"):
             check_launch(bytearray(320*180*3),ctrl)
+
+    def test_crosshatched_highlights(self):
+        def ridges(angle,count):
+            # Regular ridges at right angles form a grid in any orientation.
+            # Three balanced directions give a control with similar contrast.
+            dirs=[angle+i*math.pi/count for i in range(count)]
+            pixels=bytes(round(158+30*sum(math.cos(.48*(x*math.cos(t)+y*math.sin(t))) for t in dirs))
+                         for y in range(96) for x in range(96))
+            return glint_axes(pixels,96)
+        for angle in (0,.44,math.pi/4):
+            with self.assertRaisesRegex(ValueError,"Crosshatched"):
+                check_glints(ridges(angle,2),90)
+            control=check_glints(ridges(angle,3),90)
+            self.assertLess(control["axes"],.05)
+        for bad in (glint_axes(bytes(96*96),96),dict(control,detail=22),dict(control,contrast=4)):
+            with self.assertRaisesRegex(ValueError,"highlights"):
+                check_glints(bad,90)
+        with self.assertRaises(ValueError):
+            glint_axes(bytes(17),5)
+        frames={n:dict(control,change=8) for n in GLARE_FRAMES}
+        check_glare(frames)
+        for change in (0,32):
+            with self.assertRaisesRegex(ValueError,"flickering"):
+                check_glare({**frames,180:dict(control,change=change)})
+        with self.assertRaisesRegex(ValueError,"Crosshatched"):
+            check_glare({**frames,180:ridges(.7,2)})
+        with self.assertRaisesRegex(ValueError,"Repeated"):
+            check_glare({n:dict(sample,axes=.20) for n,sample in frames.items()})
+        del frames[177]
+        with self.assertRaises(ValueError):
+            check_glare(frames)
 
     def test_portable_shallows(self):
         def band(contrast,peak):

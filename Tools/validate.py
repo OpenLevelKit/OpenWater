@@ -10,6 +10,7 @@ import time
 from check_dive import DIVE_FRAMES, PORTABLE_FRAMES
 from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
+from check_portable import GLARE_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, SUNSET_FRAMES
 from openwater_version import ROOT, VERSION
@@ -130,6 +131,8 @@ def plan(suites, skip_build=False):
             survey=creek+["Capture",mode,"-Scene","Survey","-SkipBuild"]
             yield name+"-survey-unloaded", survey+["-NoLoad"]
             yield name+"-survey-buoy", survey+["-Buoy"]
+            yield name+"-glare-frames", survey+["-Frame",str(GLARE_FRAMES.start),"-ClipFrames",str(len(GLARE_FRAMES))]
+            yield name+"-glare-check", check+["--glare"]
             if mode=="-MobilePreview":
                 for path in ("Forward","Deferred"):
                     yield from crossing("mobile-dive-"+path.lower(),"-MobilePath "+path,"MobilePreview/"+path)

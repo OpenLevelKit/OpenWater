@@ -1,11 +1,15 @@
 """Verify CPU water in the creek and along the coast at the 1080p reference views."""
 import argparse
 import json
+import math
 import statistics
 import struct
 
 from check_render import ROOT, check_deck, image, luma, metrics, patch, read_frame, require_native_frame
 from check_ripples import check as check_ripples, sample
+
+GLARE_FRAMES = range(166,196)
+GLINT_WIDTH, GLINT_HEIGHT = 264,202
 
 
 def check(report):
@@ -87,6 +91,73 @@ def check_launch(loaded,control):
                 response=round(response,3),offshore=round(away,3))
 
 
+def glint_axes(pixels,width):
+    """Measure the concentration of sun glints along perpendicular axes."""
+    if width<3 or len(pixels)<3*width or len(pixels)%width:
+        raise ValueError("Invalid sun patch")
+    # Taper the patch to exclude the boat and the edge of the wake.
+    height=len(pixels)//width
+    col=[math.sin(math.pi*x/(width-1))**4 for x in range(width)]
+    aa=bb=ab=weight=0.
+    for y in range(width,len(pixels)-width,width):
+        row=math.sin(math.pi*(y//width)/(height-1))**4
+        for i in range(y+1,y+width-1):
+            # Twice (Ixx-Iyy, 2 Ixy). This vector flips sign when the
+            # ridge turns 90 degrees. Squaring it as a complex number
+            # makes both directions count toward the same grid.
+            a=2*(pixels[i+1]+pixels[i-1]-pixels[i-width]-pixels[i+width])
+            b=pixels[i-width-1]+pixels[i+width+1]-pixels[i-width+1]-pixels[i+width-1]
+            k=row*col[i-y]
+            weight+=k
+            aa+=k*a*a
+            bb+=k*b*b
+            ab+=k*a*b
+    return dict(axes=round(math.hypot(aa-bb,2*ab)/max(aa+bb,1.e-8),4),
+                detail=round(math.sqrt((aa+bb)/weight),3),
+                contrast=round(statistics.pstdev(pixels),2))
+
+
+def glint_patch(path):
+    require_native_frame(path)
+    w,h=GLINT_WIDTH,GLINT_HEIGHT
+    # Give the filter 12 pixels on each side of the measurement.
+    graph=f"crop={w+24}:{h+24}:578:558,gblur=sigma=1.7:steps=3,crop={w}:{h}:12:12"
+    return luma(path,graph,w*h)
+
+
+def check_glints(sample,frame):
+    if sample["axes"]>.24:
+        raise ValueError(f"Crosshatched sun reflection at frame {frame} ({sample})")
+    if not (6<sample["detail"]<18 and 24<sample["contrast"]<68):
+        raise ValueError(f"Missing or noisy highlights at frame {frame} ({sample})")
+    return sample
+
+
+def check_glare(frames):
+    if set(frames)!=set(GLARE_FRAMES):
+        raise ValueError("Expected the full second of Survey highlights")
+    for n,sample in frames.items():
+        check_glints(sample,n)
+    axes=statistics.mean(v["axes"] for v in frames.values())
+    changes=[v["change"] for n,v in frames.items() if n!=GLARE_FRAMES.start]
+    if axes>.17 or min(changes)<2 or max(changes)>20:
+        raise ValueError(f"Repeated, frozen or flickering glints ({axes:.3f}, {min(changes)}..{max(changes)})")
+    return dict(axes=round(axes,4),frames=frames)
+
+
+def glare_frames(folder):
+    frames={}
+    previous=None
+    for n in GLARE_FRAMES:
+        pixels=glint_patch(folder/f"Frame{n:04d}.png")
+        sample=glint_axes(pixels,GLINT_WIDTH)
+        if previous is not None:
+            sample["change"]=round(statistics.fmean(abs(a-b) for a,b in zip(previous,pixels)),2)
+        frames[n]=sample
+        previous=pixels
+    return frames
+
+
 def check_shallows(lit,control):
     """Catch a repeating, disabled or permanently enabled pattern on the sand."""
     return dict(sun=check_ripples(lit,low=1.7,high=6,limit=.26),
@@ -122,7 +193,10 @@ def check_coast(mode):
     report["ripples"]=check_ripples(patches,low=1.8,high=6,limit=.395 if mode=="MobilePreview" else .45)
     survey=ROOT/"Survey"/mode
     base=survey/"Base.png"
-    report["launch"]=check_launch(read_frame(base),read_frame(survey/"NoLoad"/"Base.png"))
+    unloaded=survey/"NoLoad"/"Base.png"
+    report["launch"]=check_launch(read_frame(base),read_frame(unloaded))
+    report["highlights"]={name:check_glints(glint_axes(glint_patch(path),GLINT_WIDTH),f"90 {name}")
+                          for name,path in (("loaded",base),("unloaded",unloaded))}
     if mode=="MobilePreview":
         report["shallows"]=check_shallows(sample(base,966,788),sample(survey/"NoShallows"/"Base.png",966,788))
         report["shoreline"]=check_wet_edge(shore)
@@ -134,9 +208,17 @@ def check_coast(mode):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mobile", action="store_true", help="Use the Windows ES3.1 preview captures")
-    parser.add_argument("--coast", action="store_true", help="Check Shore, Inlet and Survey, including the wet edge and mobile shallows")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--glare", action="store_true", help="Check the moving sun reflection as the launch turns")
+    checks.add_argument("--coast", action="store_true", help="Check Shore, Inlet and Survey, including the wet edge and mobile shallows")
     args = parser.parse_args()
     mode = "MobilePreview" if args.mobile else "Portable"
+    if args.glare:
+        folder=ROOT/"Survey"/mode/f"Frame{GLARE_FRAMES.start}"/f"Clip{len(GLARE_FRAMES)}"
+        report=check_glare(glare_frames(folder))
+        (folder/"glare.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
+        print("Sun reflection verified",folder,report["axes"])
+        return
     if args.coast:
         check_coast(mode)
         return
