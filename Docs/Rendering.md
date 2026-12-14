@@ -97,6 +97,8 @@ Set Water Optics takes linear RGB coefficients in inverse centimetres. Increasin
 
 For an optional [underwater view](Underwater.md), the plugin registers a post-process material that samples the same surface and history textures. It runs after the water shading pass. The camera can cross a wave without requesting a GPU readback.
 
+For an image on a mesh that should remain visible below the water, use a [submerged layer](Transmission.md). The marker test checks alpha, refraction and solid occlusion independently.
+
 ## Local measurements
 
 The Forest Creek test compares the solver at `d3ab0cc` to the fused reduction at `228be52`. The scene, solver timestep budget and visual features were unchanged. Win64 UE 5.9.0 Development editor in game mode, D3D12 SM6, desktop GPU, offscreen 1920 × 1080, camera 0, Lumen and Nanite. These measurements isolate the kernel change before adding the wave maker.

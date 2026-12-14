@@ -10,6 +10,7 @@
 - [Survey Launch, boat pressure, wakes and spray controls](Docs/Wakes.md)
 - [Driftwood Inlet, river discharge and an open tidal boundary](Docs/Ocean.md)
 - [GPU caustics, sunlight controls and measurements](Docs/Caustics.md)
+- [Viewing submerged translucent meshes through the water](Docs/Transmission.md)
 - [Underwater views, light and waterline crossings](Docs/Underwater.md)
 - [Fern Falls, GPU waterfall, finite pours and delivery regression](Docs/Falls.md)
 - [Breaking crests, GPU spray, volume tests and limits](Docs/Breakers.md)

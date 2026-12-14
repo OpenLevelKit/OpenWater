@@ -89,6 +89,7 @@ On Windows, run `python Tools/validate.py` for the portable checks or `python To
 | `./Tools/lab.ps1 MCP -SkipBuild` | Exercise the native protocol in a disposable editor with Python 3 |
 | `./Tools/creek.ps1 Wake -SkipBuild` | Compare the launch against a pressure-free control. Verify field checksums with spray on and off |
 | `./Tools/creek.ps1 Exchange -SkipBuild` | Verify river discharge, tidal reversal, the simulation clock, volume and images over three cycles |
+| `./Tools/creek.ps1 Transmission -SkipBuild` | Check [submerged translucent meshes](Docs/Transmission.md) against an opaque reference, a solid bar and a marker in air |
 | `./Tools/creek.ps1 Dive -SkipBuild` | Compare the same camera above, below and at the surface with and without underwater optics |
 | `./Tools/creek.ps1 Delivery -SkipBuild` | Start and stop Fern Falls, verify six frames and compare measured pool volume to the released supply |
 | `./Tools/creek.ps1 Pick -SkipBuild` | Check that clicks from above and below a wave return to the selected pixel and produce a visible response |
