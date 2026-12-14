@@ -15,9 +15,9 @@ To catch a vertical wall anywhere under the rock, start at (92, 743) and measure
 | First 30 frames | Frame 0 | Mean rows | Most rows | Frames over 115 |
 | --- | ---: | ---: | ---: | ---: |
 | Original | 184 | 209.43 | 222 | 30 |
-| Revised | 49 | 54.80 | 81 | 0 |
+| Revised | 55 | 64.30 | 94 | 0 |
 
-All 30 counts decreased. The original strongest edge at frame 0 ran through column 340. This measurement is specific to the framing and daylight exposure. It does not classify real rock shapes in other scenes. See `build/Shore/Dive/Samples/opening.json` for individual frames. The comparison used Windows UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1920 × 1080, Lumen, Nanite scenery and a 384 × 288 grid. The original used revision `8887374` with capture instrumentation. The revised view uses `5b51217` and includes changes to lighting on the stone, surface shading and temporal antialiasing. [Follow the same shot beneath the crest](../Tools/compare.html#dive).
+All 30 counts decreased. The original strongest edge at frame 0 ran through column 340. This measurement is specific to the framing and daylight exposure. It does not classify real rock shapes in other scenes. See `build/Shore/Dive/Samples/opening.json` for individual frames. The comparison used Windows UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1920 × 1080, Lumen, Nanite scenery and a 384 × 288 grid. The original used revision `8887374` with capture instrumentation. The revised view uses `e9a2736` and includes changes to the rock, lighting, wind, surface shading and temporal antialiasing. Counts here come from the two 120-frame recordings. Separate runs can differ by a few rows. [Follow the same shot beneath the crest](../Tools/compare.html#dive).
 
 The descent test keeps measuring the same patch in frames 30–85. The rock face moves out of view, so it checks only the edge counts and contrast in the shadow. The same limits of 115 rows per frame and 82 rows on average apply. In the older film, all of frames 0–61 exceeded 115. Frame 34 reached 245. In the revised film all 86 frames stayed below the limit. The second interval peaked at 112. See `descent.json` in the same folder.
 
@@ -40,11 +40,11 @@ On the same Windows system as the opening comparison, each row covers 30 frames.
 
 | Renderer | Native height | Mean rows | Most rows |
 | --- | ---: | ---: | ---: |
-| Software Lumen | 720p | 53.07 | 81 |
-| Software Lumen | 1080p | 55.03 | 81 |
-| Software Lumen | 1440p | 55.40 | 81 |
-| Software Lumen | 2160p | 57.73 | 83 |
-| Hardware Lumen | 1080p | 55.07 | 78 |
+| Software Lumen | 720p | 62.63 | 95 |
+| Software Lumen | 1080p | 64.10 | 94 |
+| Software Lumen | 1440p | 65.57 | 96 |
+| Software Lumen | 2160p | 67.27 | 96 |
+| Hardware Lumen | 1080p | 64.17 | 97 |
 | Mobile preview | 720p | 25.53 | 54 |
 
 ## Beside the same rock at water level
@@ -107,9 +107,9 @@ The [motion check](../Tools/check_ripples.py) inspects the same three patches as
 | Same 69 frames, 1920 × 1080 | Mean peak correlation | Worst frame | Mean RMS contrast | Frames above 0.38 |
 | --- | ---: | --- | ---: | ---: |
 | Original water and reef | 0.267 | 0.449 at 343 | 3.055 | 3 |
-| Revised water and reef | 0.177 | 0.316 at 356 | 2.758 | 0 |
+| Revised water and reef | 0.174 | 0.316 at 334 | 2.710 | 0 |
 
-We rendered two 120-frame clips starting at 283, then measured the same interval in both. The original used revision `8887374` with capture instrumentation and the sample's Enhanced Input class settings. Both runs used the 384 × 288 resident grid, D3D12 SM6, Lumen, a Windows test system and UE 5.9.0 build 61469031. We changed rendering, scenery and antialiasing between builds. The later table isolates some of those effects. Small differences between runs are expected.
+We rendered two 120-frame clips starting at 283, then measured the same interval in both. The original used revision `8887374` with capture instrumentation and the sample's Enhanced Input class settings. The revision with curved wind crests used `e9a2736`. Both runs used the 384 × 288 resident grid, D3D12 SM6, Lumen, a Windows test system and UE 5.9.0 build 61469031. We changed rendering, scenery and antialiasing between builds. The later table isolates some of those effects. Small differences between runs are expected.
 
 Repetition fell in 64 of the 69 frames. Reject a series if any peak exceeds 0.38, the mean exceeds 0.23, or mean contrast falls below 2.3 levels. Per-frame contrast can vary from 1.2 to 7 as water crosses the camera. Median frame-to-frame change in contrast must be at least 0.025 levels. Repeating the same still cannot pass.
 
