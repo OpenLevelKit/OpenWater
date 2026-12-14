@@ -4,6 +4,7 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "OpenWaterSurfaceComponent.h"
+#include "OpenWaterMobileSurface.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "RenderUtils.h"
@@ -13,7 +14,7 @@
 
 namespace
 {
-constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5, SideSection=6, BendSection=7;
+constexpr int32 SheetSection=2, SpraySection=3, WakeSection=4, BreakerSection=5, SideSection=6;
 
 // One upload per field. Keep both pointers alive until the RHI is
 // through with the frame, even if the domain changes backend in between.
@@ -43,24 +44,6 @@ void UploadPortableFrame(UTexture2D* Field,const TSharedRef<FPortableFrame,ESPMo
         sizeof(FLinearColor),reinterpret_cast<uint8*>(Frame->Texels.GetData()),
         [Frame](uint8*,const FUpdateTextureRegion2D*){});
 }
-
-// The distortion pass needs only height and three vertex color channels.
-// Keep the same 8-bit depth and current as the lit mesh, including dry cells.
-struct FPortableBendFrame : FPortableFrame
-{
-    void Pack(int32 Width,const TArray<FVector>& Vertices,const TArray<FColor>& Colors,float OriginCM)
-    {
-        check(Width>0 && Vertices.Num()==Colors.Num() && Vertices.Num()%Width==0);
-        Region=FUpdateTextureRegion2D(0,0,0,0,Width,Vertices.Num()/Width);
-        Texels.Reserve(Vertices.Num());
-        constexpr float K=1.f/255.f;
-        for (int32 I=0;I<Vertices.Num();++I)
-        {
-            const FColor C=Colors[I];
-            Texels.Emplace(C.R*K,C.G*K,C.B*K,float(Vertices[I].Z)-OriginCM);
-        }
-    }
-};
 
 // Same compact pairs as FlightCS. Keep positions in float even on the
 // portable path, since a local surface may be far above the vertical origin.
@@ -401,12 +384,12 @@ void AOpenWaterDomain::SetMobileDistortion(bool Enabled)
 {
     if (bMobileDistortion==Enabled) return;
     bMobileDistortion=Enabled;
-    if (PortableMID) UpdateMobileDistortion(true);
+    if (PortableMID) UpdateMobileDistortion(false);
 }
 
 static bool SupportsMobileDistortion(const UWorld* World)
 {
-    if (!World || !FApp::CanEverRender() || !GPixelFormats[PF_A32B32G32R32F].Supported) return false;
+    if (!World) return false;
     const auto Platform=GetFeatureLevelShaderPlatform(World->GetFeatureLevel());
     if (!IsMobilePlatform(Platform) || !IsMobileHDR() || !IsUsingSingleLayerWaterFallback(Platform))
         return false;
@@ -420,42 +403,19 @@ static bool SupportsMobileDistortion(const UWorld* World)
 
 void AOpenWaterDomain::UpdateMobileDistortion(bool Rebuild)
 {
-    if (!bMobileDistortion || !PortableMID || !BendMaterial || !SupportsMobileDistortion(GetWorld()))
+    if (!MobileSurface || !bMobileDistortion || !BendMaterial || !SupportsMobileDistortion(GetWorld()))
     {
-        if (BendMID)
-        {
-            if (Mesh->GetProcMeshSection(BendSection)) Mesh->ClearMeshSection(BendSection);
-            Mesh->SetMaterial(BendSection,nullptr);
-            BendMID=nullptr;
-            BendField=nullptr;
-        }
+        if (MobileSurface && BendMID) MobileSurface->SetMaterial(1,nullptr);
+        BendMID=nullptr;
         return;
     }
-    // The moving opaque mesh already supplies the bounds. Build a flat
-    // companion once and move its vertices with a single point sample.
     if (Rebuild || !BendMID)
     {
-        if (!BendField || BendField->GetSizeX()!=Grid.width || BendField->GetSizeY()!=Grid.height)
-            BendField=MakePortableField(Grid.width,Grid.height);
-        if (!BendField)
-        {
-            if (BendMID) Mesh->SetMaterial(BendSection,nullptr);
-            BendMID=nullptr;
-            return;
-        }
         if (!BendMID) BendMID=UMaterialInstanceDynamic::Create(BendMaterial,this);
         BendMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(Grid.width*Grid.dx,Grid.height*Grid.dx,0));
         BendMID->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
-        BendMID->SetTextureParameterValue(TEXT("BendField"),BendField);
-        TArray<FVector> Plane=Vertices;
-        BendOriginCM=float(Vertices[(Grid.height/2)*Grid.width+Grid.width/2].Z);
-        for (auto& P : Plane) P.Z=BendOriginCM;
-        Mesh->CreateMeshSection(BendSection,Plane,Indices,{},UVs,{},{},false);
-        Mesh->SetMaterial(BendSection,BendMID);
+        MobileSurface->SetMaterial(1,BendMID);
     }
-    const auto Frame=MakeShared<FPortableBendFrame,ESPMode::ThreadSafe>();
-    Frame->Pack(Grid.width,Vertices,Colors,BendOriginCM);
-    UploadPortableFrame(BendField,Frame);
     BendMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));
 }
 
@@ -516,31 +476,6 @@ void AOpenWaterDomain::RebuildBreakerMesh()
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
-
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPortableBendFrameTest,"OpenWater.Simulation.PortableBendFrame",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
-
-bool FPortableBendFrameTest::RunTest(const FString&)
-{
-    // A non-square grid catches a row pitch or UV transposition. The two
-    // surfaces must meet even at a high local datum and an oblique current.
-    const TArray<FVector> V={{0,0,50025},{1,0,50060.25},{2,0,50024.5},
-                            {0,1,50040},{1,1,50037},{2,1,50005}};
-    const TArray<FColor> C={{0,128,128,0},{255,65,213,245},{0,128,128,0},
-                            {100,186,189,171},{81,25,219,127},{192,255,1,201}};
-    FPortableBendFrame F;
-    F.Pack(3,V,C,50037);
-    if (!TestTrue(TEXT("Full rectangle"),F.Region.Width==3 && F.Region.Height==2 && F.Texels.Num()==6))
-        return false;
-    for (int32 I=0;I<V.Num();++I)
-    {
-        const FLinearColor T=F.Texels[I];
-        if (!TestTrue(TEXT("Vertex position"),50037+T.A==float(V[I].Z)) ||
-            !TestTrue(TEXT("Depth and both currents"),FMath::RoundToInt(T.R*255)==C[I].R &&
-                FMath::RoundToInt(T.G*255)==C[I].G && FMath::RoundToInt(T.B*255)==C[I].B)) return false;
-    }
-    return true;
-}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPortableBreakerFrameTest,"OpenWater.Simulation.PortableBreakerFrame",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)

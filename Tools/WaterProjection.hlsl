@@ -13,21 +13,21 @@ float Column(float Depth,float2 Coord,float2 Cells,float Pitch)
 }
 
 float2 BendRay(float3 I,float3 Up,float3 N,float SurfaceZ,float Depth,float Amount,
-               float2 Lens,float2 UV)
+               float2 Lens,float2 UV,float FlatShift,float RippleLimit)
 {
     const float depthCm=100*max(Depth,0);
     const float2 straight=I.xy/max(.2,I.z);
 
-    // Project two Snell rays to a horizontal bed. Keep some of the flat
-    // surface shift and more of the changing displacement around it.
+    // Project two Snell rays to a horizontal bed. Only passes sampling
+    // opaque color can also apply the shift due to the flat interface.
     const float3 flat=refract(I,Up,1/1.333);
     const float3 wave=refract(I,N,1/1.333);
     const float z=max(2,SurfaceZ);
     float2 base=(flat.xy-straight*flat.z)*depthCm/max(2,z*max(.3,-dot(flat,Up))+depthCm*flat.z);
     float2 bent=(wave.xy-straight*wave.z)*depthCm/max(2,z*max(.3,-dot(wave,Up))+depthCm*wave.z);
     float2 variation=bent-base;
-    variation*=rsqrt(1+dot(variation,variation)/(.095*.095));
-    float2 angle=(.42*base+1.64*variation)*(saturate(Amount)/.069);
+    variation*=rsqrt(1+dot(variation,variation)/(RippleLimit*RippleLimit));
+    float2 angle=(FlatShift*base+1.64*variation)*(saturate(Amount)/.069);
 
     // Limit each component in the actual direction of travel. Keep the
     // established look of the cove at its original 8/11 render fraction.

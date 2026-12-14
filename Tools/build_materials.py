@@ -250,18 +250,23 @@ def interface(title,source,foam=None,**inputs):
     detail.set_editor_property("additional_outputs",[bend])
     normal=custom("Ripple normal","return D.xyz;",D=detail)
     link(normal,mp.MP_NORMAL)
-    mat.set_editor_property("refraction_method",u.RefractionMode.RM_2D_OFFSET)
-    offset=custom("Bed projection",shader("Refraction"),2,Bend=(detail,"WaterBend"),
-                  ToEye=node("CameraVectorWS"),Z=node("PixelDepth"),
-                  TankEdges=tank_edges() if source=="WaterNormal" else constant(0),
-                  Field=inputs["Field"],Coord=inputs["Coord"],Pitch=inputs["Pitch"],
-                  Amount=refraction_strength(),Size=node("ViewSize"))
-    link(offset,mp.MP_REFRACTION)
+    project_bed((detail,"WaterBend"),
+        TankEdges=tank_edges() if source=="WaterNormal" else constant(0),
+        Field=inputs["Field"],Coord=inputs["Coord"],Pitch=inputs["Pitch"])
     # The material roughness is the square root of the GGX width. Transfer
     # a fraction of lost slope variance into the squared width.
     rough=custom("Filtered microsurface",
         "return sqrt(sqrt(.000019+.28*D.w))+.42*F;",1,D=detail,F=foam or constant(0))
     link(rough,mp.MP_ROUGHNESS)
+
+def project_bed(bend,composited=False,**inputs):
+    mat.set_editor_property("refraction_method",u.RefractionMode.RM_2D_OFFSET)
+    code=shader("Refraction")
+    if composited:
+        code="#define OPENWATER_COMPOSITED 1\n"+code+"\n#undef OPENWATER_COMPOSITED"
+    offset=custom("Bed projection",code,2,Bend=bend,ToEye=node("CameraVectorWS"),
+                  Z=node("PixelDepth"),Amount=refraction_strength(),Size=node("ViewSize"),**inputs)
+    link(offset,mp.MP_REFRACTION)
 
 def portable_refraction(normal,depth):
     # Match the same screen fraction at different resolutions. Single Layer
@@ -313,15 +318,7 @@ def portable(distortion=False):
     else:
         mat.set_editor_property("blend_mode",u.BlendMode.BLEND_MASKED)
     uv=node("TextureCoordinate")
-    if distortion:
-        field=node("TextureObjectParameter",parameter_name="BendField",
-            texture=lib.load_asset(plugin+"/RT_Field"),sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-        surface=custom("Surface per vertex","return Texture2DSampleLevel(Field,FieldSampler,UV,0);",
-            4,Field=field,UV=uv)
-        link(custom("Water height in cm","return float3(0,0,S.w);",S=surface),mp.MP_WORLD_POSITION_OFFSET)
-        state=link(custom("Depth and flow","return S.rgb;",S=surface),node("VertexInterpolator"))
-    else:
-        state=node("VertexColor")
+    state=node("VertexColor")
     detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,
         Memory=constant(0) if distortion else (state,"A"),UV=uv,
         Extent=node("VectorParameter",parameter_name="ExtentMetres",default_value=u.LinearColor(16,12,0,1)),
@@ -332,12 +329,13 @@ def portable(distortion=False):
     normal=custom("Ripple normal","return D.xyz;",D=detail)
     link(normal,mp.MP_NORMAL)
     depth=custom("Water depth","return .5*S.r;",1,S=state)
-    portable_refraction(normal,depth)
     if distortion:
+        project_bed(normal,composited=True,Depth=depth)
         link(constant(0),mp.MP_OPACITY)
         link(constant((0,0,0)),mp.MP_EMISSIVE_COLOR)
         finish()
         return
+    portable_refraction(normal,depth)
     film=custom("Continuous film","return smoothstep(.0002,.034,Depth);",1,Depth=depth)
     link(custom("Foam tint","return D.w*float3(.34,.408,.423);",D=detail),mp.MP_BASE_COLOR)
     link(custom("Surface opacity","return .022*F+.71*D.w;",1,D=detail,F=film),mp.MP_OPACITY)

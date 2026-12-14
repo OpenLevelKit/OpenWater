@@ -50,6 +50,7 @@ class FMobileWaterProxy final : public FPrimitiveSceneProxy
     FLocalVertexFactory Factory;
     FMaterialRelevance Relevance;
     const FMaterialRenderProxy* Material;
+    const FMaterialRenderProxy* Distortion=nullptr;
     FIntPoint Size;
     double Pitch;
 
@@ -62,6 +63,7 @@ public:
         , Size(Grid.width,Grid.height)
         , Pitch(Grid.dx*100.)
     {
+        if (const auto* Layer=Water->GetMaterial(1)) Distortion=Layer->GetRenderProxy();
         TArray<FDynamicMeshVertex> Points;
         Points.Reserve(Mesh.Positions.Num());
         for (int32 I=0;I<Mesh.Positions.Num();++I)
@@ -128,24 +130,31 @@ public:
             if (Max<=MAX_uint16) WriteGrid(reinterpret_cast<uint16*>(Order.Buffer),Size,Eye);
             else WriteGrid(reinterpret_cast<uint32*>(Order.Buffer),Size,Eye);
 
-            auto& Draw=Collector.AllocateMesh();
-            Draw.MaterialRenderProxy=Material;
-            Draw.VertexFactory=&Factory;
-            Draw.Type=PT_TriangleList;
-            Draw.ReverseCulling=IsLocalToWorldDeterminantNegative();
-            Draw.DepthPriorityGroup=SDPG_World;
-            Draw.bCanApplyViewModeOverrides=false;
-            auto& Batch=Draw.Elements[0];
-            Batch.IndexBuffer=Order.IndexBuffer;
-            Batch.FirstIndex=Order.FirstIndex;
-            Batch.MaxVertexIndex=Max;
-            Batch.NumPrimitives=Count/3;
             auto& Parameters=Collector.AllocateOneFrameResource<FDynamicPrimitiveUniformBuffer>();
             FPrimitiveUniformShaderParametersBuilder Builder;
             BuildUniformShaderParameters(Builder);
             Parameters.Set(Collector.GetRHICommandList(),Builder);
-            Batch.PrimitiveUniformBufferResource=&Parameters.UniformBuffer;
-            Collector.AddMesh(I,Draw);
+
+            // The optional refraction draw reuses the geometry, order and bounds.
+            auto Submit=[&](const FMaterialRenderProxy* Pass)
+            {
+                auto& Draw=Collector.AllocateMesh();
+                Draw.MaterialRenderProxy=Pass;
+                Draw.VertexFactory=&Factory;
+                Draw.Type=PT_TriangleList;
+                Draw.ReverseCulling=IsLocalToWorldDeterminantNegative();
+                Draw.DepthPriorityGroup=SDPG_World;
+                Draw.bCanApplyViewModeOverrides=false;
+                auto& Batch=Draw.Elements[0];
+                Batch.IndexBuffer=Order.IndexBuffer;
+                Batch.FirstIndex=Order.FirstIndex;
+                Batch.MaxVertexIndex=Max;
+                Batch.NumPrimitives=Count/3;
+                Batch.PrimitiveUniformBufferResource=&Parameters.UniformBuffer;
+                Collector.AddMesh(I,Draw);
+            };
+            Submit(Material);
+            if (Distortion) Submit(Distortion);
         }
     }
 

@@ -13,7 +13,7 @@ class UOpenWaterMobileSurface final : public UMeshComponent
     GENERATED_BODY()
 public:
     void UpdateGrid(const FOpenWaterPortableSurface& Surface);
-    virtual int32 GetNumMaterials() const override { return 1; }
+    virtual int32 GetNumMaterials() const override { return GetMaterial(1) ? 2 : 1; }
     virtual FPrimitiveSceneProxy* CreateSceneProxy() override;
     virtual FBoxSphereBounds CalcBounds(const FTransform& Transform) const override
     {

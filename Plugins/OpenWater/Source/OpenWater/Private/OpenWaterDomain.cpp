@@ -956,7 +956,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             Mesh->UpdateMeshSection(Layer,Vertices,Normals,{},Colors,{});
         }
     }
-    if (bMobileDistortion || BendMID)
+    if (BendMID || (MobileSurface && bMobileDistortion))
     {
         CSV_SCOPED_TIMING_STAT(OpenWater,CPUDistortion);
         UpdateMobileDistortion(Rebuild);
