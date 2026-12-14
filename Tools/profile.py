@@ -22,9 +22,10 @@ def profile(path, width, projected=False, buoy=False, breakers=False):
                  "GPU/LumenReflections", "GPU/NaniteVisBuffer", "GPU/NaniteBasePass", "GPU/ShadowDepths",
                  "GPU/ShadowProjection", "GPU/Postprocessing", "GPUTime", "FrameTime",
                  "GameThreadTime", "RenderThreadTime", "RHIThreadTime")
-    # Available on desktop even when no spray is drawn. Include both
-    # lighting and shading so a matched control can separate their cost.
-    names += tuple(key for key in ("GPU/Translucency", "GPU/TranslucentLighting") if key in rows[0])
+    # A masked waterfall and its translucent spray touch different passes.
+    # Include the available whole-scene timings for matched comparisons.
+    optional = ("GPU/Prepass", "GPU/Basepass", "GPU/Translucency", "GPU/TranslucentLighting")
+    names += tuple(key for key in optional if key in rows[0])
     if breakers:
         names += ("GPU/OpenWaterBreakers",)
     if projected:

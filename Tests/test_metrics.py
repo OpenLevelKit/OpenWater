@@ -296,11 +296,13 @@ class CaptureTests(unittest.TestCase):
                 profile(path,384,buoy=True)
             with path.open("w",newline="") as stream:
                 writer = csv.writer(stream)
-                writer.writerow([*names,"OpenWater/GameThread/Buoyancy","GPU/OpenWaterProbes","GPU/OpenWaterBreakers","GPU/Translucency","GPU/TranslucentLighting"])
+                writer.writerow([*names,"OpenWater/GameThread/Buoyancy","GPU/OpenWaterProbes","GPU/OpenWaterBreakers","GPU/Translucency","GPU/TranslucentLighting","GPU/Prepass","GPU/Basepass"])
                 for index in range(340):
-                    writer.writerow([1]*len(names)+[.012,.008 if index%3==0 else 0,.019,.023,.027])
+                    writer.writerow([1]*len(names)+[.012,.008 if index%3==0 else 0,.019,.023,.027,.12,.32])
             times = profile(path,384,buoy=True,breakers=True)["milliseconds"]
             self.assertEqual(times["GPU/OpenWaterBreakers"]["median"],.019)
+            self.assertEqual(times["GPU/Prepass"]["median"],.12)
+            self.assertEqual(times["GPU/Basepass"]["median"],.32)
             self.assertEqual(times["GPU/Translucency"]["median"],.023)
             self.assertEqual(times["GPU/TranslucentLighting"]["median"],.027)
             self.assertEqual(times["GPU/OpenWaterProbes"], {"median":.008,"p95":.008,"active_frames":80})
