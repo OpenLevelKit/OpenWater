@@ -1,4 +1,5 @@
 #include "OpenWaterGrid.h"
+#include "OpenWaterBuoyancy.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -395,10 +396,55 @@ static void wakePass(int n)
     check(g.Volume()==0 && g.time>2.49,"no dry wake");
 }
 
+static void buoyancy()
+{
+    constexpr double pi=std::numbers::pi, r=.2, sphere=4*pi*r*r*r/3;
+    auto near=[](double a,double b) { return std::abs(a-b)<1.e-13; };
+    check(ImmersedVolume(r,1,0)==0 && ImmersedVolume(r,1,.7)==0,"dry support");
+    check(ImmersedVolume(r,-.3,1)==0 && ImmersedVolume(0,0,1)==0,"support below bed or empty");
+    check(near(ImmersedVolume(r,.5,1),sphere),"fully immersed volume");
+    check(near(ImmersedVolume(r,.5,.5),sphere/2),"surface bisects sphere");
+    check(near(ImmersedVolume(r,0,1),sphere/2),"bed bisects sphere");
+    check(near(ImmersedVolume(r,.5,.4),pi*.01*(r-.1/3)),"shallow spherical cap");
+    check(near(ImmersedVolume(r,.05,.1),sphere-2*pi*.15*.15*(r-.15/3)),"thin water slice");
+    check(ImmersedVolume(r,.5,NAN)==0 && ImmersedVolume(r,INFINITY,1)==0,"nonfinite support");
+    check(SphereLoad(r,.5,1,1000,9.81,6,10,0).lift==0,"invalid force step");
+    check(SphereLoad(r,.5,1,1000,9.81,600,1,.1).drag<=10,"drag step bound");
+    auto moment=[](double angle)
+    {
+        double torque=0;
+        for (double y : {-.5,.5})
+        {
+            const auto load=SphereLoad(.2,1+y*std::sin(angle),1,1000,9.81,6,10,1./60.);
+            torque+=y*std::cos(angle)*load.lift;
+        }
+        return torque;
+    };
+    check(moment(0)==0 && moment(.1)<0 && near(moment(.1),-moment(-.1)),"restoring roll moment");
+    for (int hz : {30,60,120})
+    {
+        // Half-density sphere dropped from 30 cm above the surface.
+        const double dt=1./hz, mass=sphere*500, gravity=9.81;
+        double z=.5,vz=0,vx=-.5,lowest=1;
+        for (int i=0;i<6*hz;++i)
+        {
+            const auto f=SphereLoad(r,1+z,1,1000,gravity,6,mass,dt);
+            vz+=dt*((f.lift-vz*f.drag)/mass-gravity);
+            vx+=dt*(.75-vx)*f.drag/mass;
+            z+=dt*vz;
+            lowest=std::min(lowest,z);
+        }
+        check(lowest<-.08 && lowest>-.6 && std::abs(z)<1.e-5 && std::abs(vz)<1.e-4,"floating draft");
+        check(std::abs(vx-.75)<1.e-6,"entrainment in a current");
+        std::printf("float %d Hz  draft error %.6g m  minimum centre %.4f m  current %.5f m/s\n",hz,z,lowest,vx);
+    }
+}
+
 int main(int argc, char** argv)
 {
     if (argc==1)
     {
+        buoyancy();
         convergence();
         impulse();
         swash();
