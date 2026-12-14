@@ -159,7 +159,9 @@ class ValidationTests(unittest.TestCase):
             survey=commands[backend+"-survey"]
             self.assertIn("Survey",survey)
             self.assertIn("Profile",commands[backend+"-profile"])
-            self.assertIn("Delivery",commands[backend+"-delivery"])
+            mode = "-MobilePreview" if backend=="mobile" else "-Portable"
+            for action in ("Delivery","Swash","Exchange"):
+                self.assertEqual(commands[backend+"-"+action.lower()][-3:], [action,mode,"-SkipBuild"])
             self.assertEqual(commands[backend+"-survey-unloaded"],survey+["-NoLoad"])
             self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
         self.assertIn(",".join(map(str,LANDING_FRAMES)),commands["mobile-falls-frames"][-1])

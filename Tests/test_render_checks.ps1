@@ -40,6 +40,7 @@ try {
 $Mobile
 WaterLab reset view at tick 64
 WaterLab first view ready at tick 192 after 160 steady frames
+WaterLab: Solver FirstOrder
 WaterLab: View Creek 1920 x 1080,
 WaterLab: Nanite wet instances 0/369, resident=0
 WaterLab: Nanite pines 0/92
@@ -56,20 +57,21 @@ WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 er
     Test-PortableLog ($PortableTrace.Replace('-0.025','-50.000')) $false
     Test-PortableLog ($PortableTrace.Replace('40000.00','0')) $false
     Test-PortableLog ($PortableTrace.Replace('64 x 48','32 x 24')) $false
-    $ShoreTrace=$PortableTrace.Replace('Creek','Shore').Replace('0/369','0/390').Replace('0/92','0/30').Replace('64 x 48','96 x 72')+@"
+    $ShoreTrace=$PortableTrace.Replace('Creek','Shore').Replace('FirstOrder','Limited').Replace('0/369','0/390').Replace('0/92','0/30').Replace('64 x 48','96 x 72')+@"
 `nWaterLab: Sky /Game/WaterLab/Scans/secluded_beach
 WaterLab: Waves Rolling, sunset=0
 WaterLab: Portable bed wet=5122 damp=33 cells=6912 seconds=4.5 receivers=3
 WaterLab: Portable horizon matched=72/72 vertices=1760
 "@
     Test-PortableLog $ShoreTrace $true Shore
+    Test-PortableLog ($ShoreTrace.Replace('Limited','FirstOrder')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('receivers=3','receivers=0')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('cells=6912','cells=6144')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('72/72','71/72')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('wet=5122','wet=0')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('damp=33','damp=2100')) $false Shore
     Test-PortableLog ($ShoreTrace.Replace('6912 seconds=4.5','6912 seconds=4.4')) $false Shore
-    $LaunchTrace=$ShoreTrace.Replace('View Shore','View Survey').Replace('Waves Rolling','Waves Off').Replace('tick 64','tick 320').Replace('tick 192','tick 448')+@"
+    $LaunchTrace=$ShoreTrace.Replace('View Shore','View Survey').Replace('Limited','FirstOrder').Replace('Waves Rolling','Waves Off').Replace('tick 64','tick 320').Replace('tick 192','tick 448')+@"
 `nWaterLab: Launch load=1 length=2.440 beam=1.000 head=0.235 speed=4.000 spray=0
 WaterLab: Portable hull y=2.5000 z=-0.01260 pitch=3.2934 roll=-0.1729
 "@
@@ -79,6 +81,7 @@ WaterLab: Portable hull y=2.5000 z=-0.01260 pitch=3.2934 roll=-0.1729
     $RayTrace=@"
 $D3D
 LogRendererCore: Ray tracing is enabled.
+WaterLab: Solver FirstOrder
 WaterLab: View Shore 1920 x 1080,
 WaterLab: Nanite wet instances 390/390, resident=1
 WaterLab: Nanite pines 30/30

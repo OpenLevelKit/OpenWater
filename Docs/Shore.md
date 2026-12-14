@@ -66,3 +66,39 @@ python Tools/check_render.py --scene Shore
 - **Reel** produces `build/Shore/OpenWaterShore.mp4` using 480 frames at 1920 × 1080. The four shots last four seconds each. The last two switch to sunset. Pass `-Sunset` for sunset throughout. Allow about 2 GB for the intermediate PNGs in Saved/ShoreFilm.
 - **Capture** takes `-Camera 0` through `3`, `-Frame 90` through `3600` and output heights 1080, 1440 or 2160. Default frame 343 uses a fixed 1/30 s step. Custom captures use subdirectories under build/Shore.
 - **Profile** records native-resolution GPU timestamps over 240 frames per run. With multiple runs the summary includes all run statistics and the median of each statistic across matching runs. The script checks the viewport, lighting settings, resident state, Nanite instance count and completed time. See [benchmark criteria](ReferenceReview.md) before comparing results.
+
+## Wave detail and cost
+
+For the small [portable beach](Portable.md), WaterLab enables [limited surface reconstruction](Numerics.md) by default. It lets more of the wave reach the sand at 25 cm spacing. Other scenes and the 6.25 cm resident beach start with the first-order solver. The plugin itself still defaults to first order. Choose explicitly with `-Solver Limited` or `-Solver FirstOrder` for Play, Capture, Reel, Swash or Profile. Profile reports record the setting. The two choices write to separate subdirectories.
+
+```powershell
+./Tools/creek.ps1 Swash -MobilePreview -SkipBuild
+./Tools/creek.ps1 Swash -Portable -SkipBuild
+./Tools/creek.ps1 Swash -Solver Limited -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Solver FirstOrder -Widths 96,384 -Runs 3 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Solver Limited -Widths 96,384 -Runs 3 -SkipBuild
+```
+
+The same 22 s run-up test applies to both backends. Each run below completed 110 samples. We measured the last wet probe along the transect and counted complete cycles using the two thresholds above. The bright fraction is the share of the beach patch with all three channels above 190 in the 320 × 180 analysis image. A change of over two percentage points is required. The first row is a failing control from before the foam and wave changes.
+
+| WaterLab, Rolling waves | Grid | Front range | Cycles | Bright fraction |
+| --- | --- | --- | ---: | --- |
+| Earlier ES3.1 preview, first order | 96 × 72 | 16.16–17.92 m | 2 | 0% |
+| ES3.1 preview, limited | 96 × 72 | 15.84–18.24 m | 3 | 0.01–2.53% |
+| D3D12 CPU, limited | 96 × 72 | 15.84–18.24 m | 3 | 0.60–8.03% |
+| D3D12 GPU, first order | 384 × 288 | 15.68–18.72 m | 4 | 0.22–8.55% |
+| D3D12 GPU, limited | 384 × 288 | 15.68–18.72 m | 4 | 0.22–9.24% |
+
+Both resident modes produced the same extrema. The front changed at 28 of 110 sample times, with 8.49 cm RMS difference across the series. The two CPU paths agreed on the front at every sample. The [portable foam](Portable.md) affects brightness without moving the probes. Inspect the ten frames in `build/Shore/<mode>/Swash` and the adjacent `swash.json`.
+
+### Cost per frame
+
+Windows UE 5.9.0 build 61469031, desktop CPU and GPU, camera 0, 1920 × 1080 with 100% input. The CPU ran under the Windows D3D11 ES3.1 preview. The GPU ran under D3D12 SM6 with Lumen, Nanite scenery and 200% TSR history. We alternated first order and limited in the order A, B, B, A, A, B. For each launch, measure 240 frames after 100 warm-up frames. Each entry is the median of the three run medians and the median of their p95s, in milliseconds.
+
+| Solver interval | First order | Limited |
+| --- | ---: | ---: |
+| CPU integration, 96 × 72 | 0.4007 / 0.5486 | 0.4952 / 0.6553 |
+| GPU solver, 96 × 72 | 0.0104 / 0.0110 | 0.0110 / 0.0117 |
+| GPU solver, 384 × 288 | 0.0432 / 0.0454 | 0.0517 / 0.0548 |
+
+These intervals exclude the CPU mesh refresh, the GPU meter, surface preparation and rendering. At 384 × 288 the whole GPU frame went from 3.513 / 4.456 to 3.539 / 4.402 ms. The CPU and GPU measurements use different renderers and do not predict costs on a phone.

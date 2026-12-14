@@ -104,6 +104,11 @@ void AWaterLabHUD::BuildShowcase()
         Scene.BuildCreek(Showcase==EShowcase::Falls);
         if (Showcase==EShowcase::Falls) PulseU=.431f;
     }
+    const bool bFineByDefault=bPortable && Showcase==EShowcase::Shore;
+    const bool bLimited=FParse::Param(FCommandLine::Get(),TEXT("WaterReconstruct")) ||
+        (bFineByDefault && !FParse::Param(FCommandLine::Get(),TEXT("WaterFirstOrder")));
+    Domain->SetSurfaceReconstruction(bLimited);
+    UE_LOG(LogTemp,Display,TEXT("WaterLab: Solver %s"),bLimited ? TEXT("Limited") : TEXT("FirstOrder"));
     WetProps=MoveTemp(Scene.WetProps);
     Pines=MoveTemp(Scene.Pines);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);

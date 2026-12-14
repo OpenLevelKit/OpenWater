@@ -188,11 +188,11 @@ void AWaterLabHUD::CheckDelivery()
 
 void AWaterLabHUD::SampleShowcase()
 {
-    if (bPortable)
+    if (bPortable && Playback==ERun::Profile)
     {
         // CPU steps have already completed. Compare against the requested
         // wall clock, so a solver hitting the substep cap fails the profile.
-        if (Playback==ERun::Profile && Frames==365)
+        if (Frames==365)
             UE_LOG(LogTemp,Display,TEXT("WaterLab: Profile scheduled=%.6f seconds=%.6f slots=0"),
                 Frames/30.,Domain->GetGrid().time);
         return;
@@ -231,7 +231,7 @@ void AWaterLabHUD::SampleShowcase()
     if (Playback==ERun::Swash)
         for (int32 I=0;I<Count;++I) Points.Emplace((Start+Spacing*I)/24.,.5);
     else Points.Emplace(.5,.5);
-    ProbeTime=Domain->GetWaterStats().ScheduledSeconds;
+    ProbeTime=bPortable ? Frames/30. : Domain->GetWaterStats().ScheduledSeconds;
     ProbeTicket=Domain->RequestWaterProbes(Points);
     if (!ProbeTicket) UE_LOG(LogTemp,Error,TEXT("Could not request showcase probe"));
 }

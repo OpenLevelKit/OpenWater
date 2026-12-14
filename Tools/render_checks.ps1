@@ -66,6 +66,7 @@ function Assert-WaterLabRender {
         [switch]$NoSlosh,
         [switch]$NoLoad,
         [switch]$NoSpray,
+        [string]$Solver,
         [string]$Waves='Rolling'
     )
     Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan -MobilePreview:$MobilePreview
@@ -88,7 +89,9 @@ function Assert-WaterLabRender {
     $Expected=if ($Portable -or $Variant -eq 'Fallback') {0} else {$Instances}
     $Mode=if ($Variant -eq 'SSR') {3} elseif ($Variant -eq 'NoReflections') {0} else {1}
     $GI=if ($Variant -eq 'NoGI') {0} else {1}
+    if (!$Solver) { $Solver=if ($Portable -and $Scene -eq 'Shore') { 'Limited' } else { 'FirstOrder' } }
     $Checks=@(
+        "Solver $Solver",
         "View $Scene $Width x $Height,", "Nanite wet instances $Expected/$Instances, resident=$([int](!$Portable))",
         "Nanite pines $ExpectedPines/$Pines"
     )

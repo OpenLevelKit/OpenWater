@@ -1,6 +1,8 @@
 """Three tides with a continuous upstream source. Volumes in m³, discharge in m³/s."""
+import argparse
 import json
 import math
+from pathlib import Path
 import statistics
 
 from check_render import ROOT, patch, read_frame
@@ -62,8 +64,10 @@ def visible_motion(folder):
 
 
 if __name__ == "__main__":
-    folder = ROOT / "Inlet"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output",nargs="?",type=Path,default=ROOT/"Inlet")
+    folder = parser.parse_args().output
     report = analyse(read_log(folder/"Exchange.log"))
-    report["opposite_stage_differences"] = visible_motion(ROOT.parent/"Saved"/"InletSeries")
+    report["opposite_stage_differences"] = visible_motion(folder/"Exchange")
     (folder/"exchange.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
     print("Inlet exchange passed", {k:v for k,v in report.items() if k!="samples"})

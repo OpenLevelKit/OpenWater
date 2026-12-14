@@ -116,6 +116,8 @@ def metadata(path):
         if scene in ("Shore","Inlet","Survey"):
             receivers=int(match(r"WaterLab: Portable bed [^\r\n]+ receivers=(\d+)")[0])
             settings["shallow_receivers"]=receivers
+    if "WaterLab: Solver " in text:
+        settings["solver"] = match(r"WaterLab: Solver (FirstOrder|Limited)\b")[0]
     if "WaterLab: Paired basins " in text:
         from check_outlet import snapshot
         closed,ray=map(int,match(r"WaterLab: Paired basins 100 x 75 closed=([01]) sides=1 ray=([01])"))

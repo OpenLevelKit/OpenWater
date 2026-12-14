@@ -1,4 +1,5 @@
 """Verify the rendered cove, native probe telemetry and completed wave cycles."""
+import argparse
 import json
 from pathlib import Path
 import re
@@ -38,12 +39,12 @@ def analyse(rows):
                 max_relative_volume_error=max(abs(r["relativeError"]) for r in rows))
 
 
-def appearance():
+def appearance(folder):
     # One fixed camera, ten samples 1.5 seconds apart. Compare the beach
     # with a region of the headland that should barely change in this shot.
     series = []
     for index in range(180,586,45):
-        pixels = read_frame(ROOT / "Saved" / "ShoreSeries" / f"Frame{index:04d}.png")
+        pixels = read_frame(folder / f"Frame{index:04d}.png")
         swash, rocks = patch(pixels,55,90,156,77), patch(pixels,35,14,80,18)
         white = sum(min(swash[i:i+3])>190 for i in range(0,len(swash),3))
         series.append((swash,rocks,white/(156*77)))
@@ -56,15 +57,21 @@ def appearance():
 
 
 def main():
-    log = read_log(OUT / "Swash.log")
-    if ("WaterLab: Nanite wet instances 390/390, resident=1" not in log or
-        "WaterLab: Nanite pines 30/30" not in log or "WaterLab: Grid 384 x 288" not in log or
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output",nargs="?",type=Path,default=OUT)
+    folder = parser.parse_args().output
+    log = read_log(folder / "Swash.log")
+    cpu = "WaterLab: Portable active=1 gpu=0 resident=0 " in log
+    [solver] = re.findall(r"WaterLab: Solver (FirstOrder|Limited)\b", log)
+    props, pines, grid = (0,0,"96 x 72") if cpu else (390,30,"384 x 288")
+    if (f"WaterLab: Nanite wet instances {props}/390, resident={int(not cpu)}" not in log or
+        f"WaterLab: Nanite pines {pines}/30" not in log or f"WaterLab: Grid {grid}" not in log or
         re.search(r"LogTemp: Error:|Failed to compile Material|Assertion failed|Ensure condition failed",log)):
-        raise RuntimeError("Check the shore render log and GPU configuration")
+        raise RuntimeError("Check the shore render log and backend configuration")
     rows = samples(log)
     result = analyse(rows)
-    result.update(appearance())
-    (OUT / "swash.json").write_text(json.dumps(dict(summary=result,probes=rows),indent=2)+"\n",encoding="utf-8")
+    result.update(solver=solver, portable=cpu, **appearance(folder/"Swash"))
+    (folder / "swash.json").write_text(json.dumps(dict(summary=result,probes=rows),indent=2)+"\n",encoding="utf-8")
     print(json.dumps(result,indent=2))
     checks = {
         "Run-up and retreat": result["cycles"]>=3 and 14<result["min_metres"]<16.8 and 18<result["max_metres"]<21,
@@ -75,7 +82,7 @@ def main():
     }
     failed = [name for name,ok in checks.items() if not ok]
     if failed:
-        raise SystemExit(f"Failed {failed}. Inspect build/Shore/swash.json and Saved/ShoreSeries.")
+        raise SystemExit(f"Failed {failed}. Inspect {folder}/swash.json and {folder}/Swash.")
     print("Shore checks passed")
 
 

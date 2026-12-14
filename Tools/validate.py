@@ -87,7 +87,8 @@ def plan(suites, skip_build=False):
             check = python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
             yield name+"-creek", creek + ["Effects", mode, "-SkipBuild"]
             yield name+"-creek-check", check
-            yield name+"-delivery", creek + ["Delivery",mode,"-SkipBuild"]
+            for action in ("Delivery","Swash","Exchange"):
+                yield name+"-"+action.lower(), creek + [action,mode,"-SkipBuild"]
             for scene in ("Shore","Inlet","Survey"):
                 yield name+"-"+scene.lower(), creek + ["Capture", mode, "-Scene", scene, "-SkipBuild"]
             survey=creek+["Capture",mode,"-Scene","Survey","-SkipBuild"]

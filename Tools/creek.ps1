@@ -3,6 +3,7 @@ param(
     [ValidateSet('Play','Compare','Reel','Capture','Profile','Effects','Swash','Delivery','Dive','Exchange','Wake','Buoyancy','Precision','Pick','Breakers','Transmission','Slosh','Drain')][string]$Action='Play',
     [ValidateSet('Creek','Shore','Falls','Inlet','Survey')][string]$Scene='Creek',
     [ValidateSet('Rolling','Oblique','Gentle','Short','Off')][string]$Waves='Rolling',
+    [ValidateSet('FirstOrder','Limited')][string]$Solver,
     [switch]$Sunset,
     [switch]$Underwater,
     [ValidateRange(-75,120)][int]$EyeCM=0,
@@ -71,10 +72,13 @@ try {
         throw 'Tank uses the resident Creek for Play, Capture, Profile, Effects and Reel.'
     }
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
+    if ($Solver -and $Action -notin 'Play','Capture','Reel','Profile','Swash') {
+        throw 'Solver comparisons use Play, Capture, Reel, Profile or Swash.'
+    }
     if ($SampleFrames.Count -and $Action -ne 'Reel') { throw 'SampleFrames only applies to Reel.' }
-    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery' -or $Vulkan -or
+    if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery','Swash','Exchange' -or $Vulkan -or
         $Caustics -or $Underwater -or $LayerMode)) {
-        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery and Profile, without Vulkan, Caustics, LayerMode or Underwater.'
+        throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery, Swash, Exchange and Profile, without Vulkan, Caustics, LayerMode or Underwater.'
     }
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
@@ -130,6 +134,10 @@ try {
             throw 'TsrHistory is for desktop Play, Profile and Capture.'
         }
         $Options+="-ini:Engine:[SystemSettings]:r.TSR.History.ScreenPercentage=$TsrHistory"
+    }
+    if ($Solver) {
+        $Solver=if ($Solver -eq 'Limited') { 'Limited' } else { 'FirstOrder' }
+        $Options+=if ($Solver -eq 'Limited') { '-WaterReconstruct' } else { '-WaterFirstOrder' }
     }
     if ($Portable) { $Options+='-WaterPortable' }
     if ($NoShallows) { $Options+='-WaterNoShallows' }
@@ -197,6 +205,7 @@ try {
     $OutputDir="build/$Scene"
     if ($MobilePreview) { $OutputDir+='/MobilePreview' }
     elseif ($Portable) { $OutputDir+='/Portable' }
+    if ($Solver) { $OutputDir+="/$Solver" }
     if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($RayTracing) { $OutputDir+='/RayTracing' }
     if ($Caustics) { $OutputDir+='/Projected' }
@@ -236,6 +245,7 @@ try {
     if ($InputPercent) { $OutputDir+="/Input$InputPercent" }
     New-Item -ItemType Directory -Force $OutputDir | Out-Null
     $Settings=@{Scene=$Scene; Height=$Height; Sunset=$Sunset; Waves=$Waves; Vulkan=$Vulkan; Caustics=$Caustics; Portable=$Portable; MobilePreview=$MobilePreview}
+    if ($Solver) { $Settings.Solver=$Solver }
     if ($RayTracing) {
         $Settings.RayTracing=$true
         $Settings.FlatControl=$FlatControl
@@ -245,7 +255,7 @@ try {
     }
     if ($Portable) {
         $Settings.NoShallows=$NoShallows
-        $Settings.CaptureFrame=if ($Action -in 'Reel','Profile','Delivery') { 90 } elseif ($Frame) { $Frame }
+        $Settings.CaptureFrame=if ($Action -in 'Reel','Profile','Delivery','Swash','Exchange') { 90 } elseif ($Frame) { $Frame }
             else { @{Creek=135; Falls=135; Shore=343; Inlet=486; Survey=90}[$Scene] }
     }
     $Options+='-ForceRes'
@@ -344,11 +354,13 @@ try {
         if ($LASTEXITCODE) { throw "See $Log" }
         Assert-WaterLabRender @Settings -Log $Log
         $Frames=if ($Action -eq 'Swash') { 4..13 | ForEach-Object { $_*45 } } else { 0..5 | ForEach-Object { 150+$_*270 } }
+        New-Item -ItemType Directory -Force "$OutputDir/$Action" | Out-Null
         foreach ($Index in $Frames) {
             $Path="$Series/Frame{0:D4}.png" -f $Index
             if ((Get-Item -LiteralPath $Path).LastWriteTimeUtc -lt $Start) { throw "Stale $Path" }
+            Copy-Item -LiteralPath $Path -Destination "$OutputDir/$Action"
         }
-        python "Tools/check_$($Scene.ToLowerInvariant()).py"
+        python "Tools/check_$($Scene.ToLowerInvariant()).py" $OutputDir
         if ($LASTEXITCODE) { throw "$Scene regression failed" }
         return
     }
