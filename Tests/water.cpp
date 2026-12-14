@@ -1,5 +1,6 @@
 #include "OpenWaterGrid.h"
 #include "OpenWaterBuoyancy.h"
+#include "OpenWaterTrace.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -440,10 +441,111 @@ static void buoyancy()
     }
 }
 
+// Independent exhaustive check in metres. Use cross products to solve for
+// the two barycentric weights and the distance along the entire segment.
+static double allTriangles(const Grid& g,TracePoint a,TracePoint b)
+{
+    using V=TracePoint;
+    auto sub=[](V p,V q){return V{p.x-q.x,p.y-q.y,p.z-q.z};};
+    auto cross=[](V p,V q){return V{p.y*q.z-p.z*q.y,p.z*q.x-p.x*q.z,p.x*q.y-p.y*q.x};};
+    auto dot=[](V p,V q){return p.x*q.x+p.y*q.y+p.z*q.z;};
+    const V d=sub(b,a);
+    const auto vertex=[&](int i)
+    {
+        const auto& c=g.cells[i];
+        return V{(i%g.width+.5-g.width*.5)*g.dx,(i/g.width+.5-g.height*.5)*g.dx,double(c.bed)+c.h};
+    };
+    double best=2;
+    const auto test=[&](int i,int j,int k)
+    {
+        const V p=vertex(i), e=sub(vertex(j),p), f=sub(vertex(k),p), v=sub(a,p);
+        const V r=cross(d,f), s=cross(v,e);
+        const double det=dot(e,r);
+        if (std::abs(det)<1.e-15) return;
+        const double u=dot(v,r)/det, w=dot(d,s)/det, t=dot(f,s)/det;
+        if (u<0 || w<0 || u+w>1 || t<0 || t>1 || t>=best) return;
+        if ((1-u-w)*g.cells[i].h+u*g.cells[j].h+w*g.cells[k].h>SurfaceDepth) best=t;
+    };
+    for (int y=0;y<g.height-1;++y)
+    for (int x=0;x<g.width-1;++x)
+    {
+        const int i=y*g.width+x;
+        test(i,i+g.width,i+1);
+        test(i+1,i+g.width,i+g.width+1);
+    }
+    return best>1 ? -1 : best;
+}
+
+static void surfaceTraces()
+{
+    Grid g;
+    g.width=g.height=2;
+    g.dx=.5f;
+    g.cells={{1,1,2,0},{1,2,0,.25f},{1,0,-2,.5f},{1,1,1,.75f}};
+    const auto cast=[&](TracePoint a,TracePoint b){return TraceSurface(g,ClipSurfacePath(g,a,b));};
+    auto hit=cast({-.125,-.125,2},{-.125,-.125,0});
+    check(hit.height==1.1875 && hit.depth==1 && hit.slopeX==.5 && hit.slopeY==1,"inclined plane");
+    check(hit.fraction==.40625 && hit.vx==1 && hit.vy==.5,"trace interpolation");
+    check(cast({.25,.25,0},{.25,.25,1.75}).fraction==1,"rising to final corner");
+    check(cast({-.25,-.25,1},{.25,.25,0}).fraction==0,"start on surface");
+    check(cast({0,0,0},{0,0,-1}).fraction<0,"underwater miss");
+    check(cast({.26,0,2},{.26,0,0}).fraction<0,"outside footprint");
+    check(cast({1,0,1.875},{-1,0,.875}).fraction<0,"coplanar ambiguity");
+    check(cast({.75,-.25,1.75},{-.25,.75,1.75}).fraction==.5,"single corner touch");
+    check(cast({.75,-.25,2},{-.25,.75,2}).fraction<0,"above corner");
+    check(cast({0,0,1},{0,0,1}).fraction<0,"zero segment");
+    check(cast({NAN,0,2},{0,0,0}).fraction<0,"NaN segment");
+    g.cells={{1},{2},{2},{1}};
+    hit=cast({.25,.25,1.5},{-.25,-.25,1.5});
+    check(hit.fraction==.25 && hit.slopeX==-2 && hit.slopeY==-2,"nearest of two crossings");
+    hit=cast({-1.e6,-1.e6,1.5},{1.e6,1.e6,1.5});
+    check(std::abs(hit.fraction-(1.e6-.125)/2.e6)<1.e-12 && hit.slopeX==2,"long clipped segment");
+    g.cells={{0},{0},{0},{SurfaceDepth}};
+    check(cast({.25,.25,1},{.25,.25,-1}).fraction<0,"dry film");
+    g.cells[3]={.5f,.25f,-.125f,3};
+    check(cast({-.1,-.1,5},{-.1,-.1,-1}).fraction<0,"dry face");
+    hit=cast({.125,.125,5},{.125,.125,-1});
+    check(hit.depth==.25 && hit.height==1.75 && hit.vx==.25 && hit.vy==-.125,"wet bank");
+
+    // Sloping dry banks, non-square grids, high relief, long horizontal
+    // segments, vertical samples and paths entering through every edge.
+    unsigned seed=8101;
+    const auto rng=[&]() { seed=seed*1664525u+1013904223u; return seed/4294967296.; };
+    int count=0;
+    for (int n : {16,25,48})
+    {
+        g.Reset(Scene::Lake,n);
+        for (auto& cell : g.cells)
+        {
+            cell.bed=float(4*rng()-2);
+            cell.h=rng()<.4 ? 0 : float(rng());
+        }
+        const auto point=[&]() {return TracePoint{(rng()-.5)*28,(rng()-.5)*22,rng()*8-4};};
+        for (int j=0;j<1200;++j)
+        {
+            const auto a=point();
+            auto b=point();
+            if (j%7==0) { b.x=a.x; b.y=a.y; }
+            else if (j%5==0) b.z=a.z;
+            const double ref=allTriangles(g,a,b);
+            hit=cast(a,b);
+            check(std::abs(ref-hit.fraction)<1.e-9,"trace versus exhaustive search");
+            if (hit.fraction>=0)
+            {
+                ++count;
+                check(std::abs(hit.height-std::lerp(a.z,b.z,ref))<1.e-8,"height at trace hit");
+            }
+        }
+    }
+    check(count>500,"trace stress coverage");
+    std::printf("traces 3600 paths  %d hits  exhaustive triangle agreement\n",count);
+}
+
 int main(int argc, char** argv)
 {
     if (argc==1)
     {
+        surfaceTraces();
         buoyancy();
         convergence();
         impulse();

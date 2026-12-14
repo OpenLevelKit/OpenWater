@@ -657,7 +657,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
         for (int32 I=0; I<N; ++I)
         {
             const auto C = Grid.cells[I];
-            const float Depth = C.h > 0.00015f ? C.h : -0.001f;
+            const float Depth = C.h > OpenWater::SurfaceDepth ? C.h : -0.001f;
             Vertices[I].Z = 100*(C.bed + (Layer ? Depth : 0));
         }
         for (int32 I=0; I<N; ++I)
