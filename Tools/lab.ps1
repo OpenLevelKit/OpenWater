@@ -89,7 +89,7 @@ try {
     Assert-WaterLabBackend -Log build/automation.log -Vulkan:$Vulkan -SM5:$SM5
     $Results=Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
     $Results.tests | Select-Object fullTestPath,state
-    foreach ($Required in 'OpenWater.GPU.Caustics','OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.Editor.Tools','OpenWater.Editor.Portable','OpenWater.Editor.Buoyancy','OpenWater.Simulation.Conservation') {
+    foreach ($Required in 'OpenWater.GPU.Caustics','OpenWater.GPU.Parity','OpenWater.GPU.Ledger','OpenWater.GPU.Ocean','OpenWater.GPU.Pour','OpenWater.GPU.Swash','OpenWater.GPU.Wake','OpenWater.GPU.Resident','OpenWater.GPU.Probes','OpenWater.Editor.Tools','OpenWater.Editor.Portable','OpenWater.Editor.Buoyancy','OpenWater.Editor.Layers','OpenWater.Simulation.Conservation') {
         if (!($Results.tests | Where-Object { $_.fullTestPath -eq $Required -and $_.state -eq 'Success' })) {
             throw "Missing or failed $Required in $Report"
         }

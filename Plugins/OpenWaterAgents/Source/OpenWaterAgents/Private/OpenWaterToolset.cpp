@@ -4,6 +4,7 @@
 #include "ScopedTransaction.h"
 #include "ToolsetRegistry/UToolsetRegistry.h"
 #include "Engine/Level.h"
+#include "Components/SceneComponent.h"
 #include "Engine/Texture2D.h"
 #include "Misc/PackageName.h"
 
@@ -52,6 +53,9 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.Width=Actor->Resolution;
     R.Scenario=UTF8_TO_TCHAR(OpenWater::Names[int(Actor->Preset)]);
     R.Running=Actor->bRunning;
+    R.WorldCm=Actor->GetActorLocation();
+    R.YawDegrees=Actor->GetActorRotation().Yaw;
+    R.SpacingMetres=Actor->GetGrid().dx;
     R.Stats=Actor->GetWaterStats();
     for (const auto& Entry:Actor->Buoyancy->GetBodies())
     {
@@ -119,6 +123,21 @@ FWaterReport UOpenWaterToolset::CreateWater(const FString& Scenario,int32 Width,
     if (!Actor) return Failure(TEXT("Cannot spawn domain."));
     Actor->bRunning=false;
     Actor->Configure(EOpenWaterPreset(Index),Width);
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::MoveWaterDomain(const FString& Id,FVector WorldCm,double YawDegrees)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Failure(TEXT("Unknown domain. Call ListWater."));
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Move","Move OpenWater domain"), !Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    Actor->GetRootComponent()->Modify();
+    if (!Actor->SetWaterPose(WorldCm,YawDegrees))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Check mobility, unit scale, world position in centimetres and yaw in degrees."));
+    }
     return Report(Actor);
 }
 
@@ -355,20 +374,27 @@ FWaterReport UOpenWaterToolset::SetWaterPreview(const FString& Id,bool UseGPU,fl
 
 FWaterReport UOpenWaterToolset::BakeWaterTerrain(const FString& Id,float Spacing,float Level,float HalfRange)
 {
+    return BakeWaterLayer(Id,Spacing,Level,-HalfRange,HalfRange,{});
+}
+
+FWaterReport UOpenWaterToolset::BakeWaterLayer(const FString& Id,float Spacing,float Level,
+    float BottomMetres,float TopMetres,const TArray<AActor*>& IgnoredActors)
+{
     auto* Actor=FindWater(Id);
-    if (!Actor || !(Spacing>=0.01f && Spacing<=10 && FMath::Abs(Level)<=10000 && HalfRange>0 && HalfRange<=1000))
-        return Failure(TEXT("Check domain, spacing [0.01,10], level and trace range (0,1000]."));
+    if (!Actor || !(Spacing>=.01f && Spacing<=10 && FMath::Abs(Level)<=10000 &&
+        BottomMetres>=-1000 && TopMetres<=1000 && BottomMetres<TopMetres))
+        return Failure(TEXT("Check domain, spacing [0.01,10], level and increasing local Z limits within [-1000,1000] metres."));
     FScopedTransaction Edit(NSLOCTEXT("OpenWater","Terrain","Bake water terrain"), !Actor->GetWorld()->IsGameWorld());
     Actor->Modify();
     const float OldSpacing=Actor->CellMetres, OldLevel=Actor->WaterLevelMetres;
     Actor->CellMetres=Spacing;
     Actor->WaterLevelMetres=Level;
-    if (!Actor->SampleTerrain(HalfRange))
+    if (!Actor->SampleTerrainLayer(BottomMetres,TopMetres,IgnoredActors))
     {
         Actor->CellMetres=OldSpacing;
         Actor->WaterLevelMetres=OldLevel;
         Edit.Cancel();
-        return Failure(TEXT("Incomplete collision coverage. Move the domain or change spacing/range."));
+        return Failure(TEXT("Check collision coverage, ignored actors, unit scale, upright Z and width up to 256. Start traces above the floor."));
     }
     return Report(Actor);
 }

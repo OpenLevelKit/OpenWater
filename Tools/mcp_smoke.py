@@ -89,14 +89,18 @@ else:
     raise RuntimeError("Editor busy")
 actor = water("CreateWater",scenario="sink",width=64)
 key = actor["id"]
-# Exercise a scene actor supplied by the engine's editor toolset.
-created = call("call_tool",toolset_name="EditorToolset.LevelToolset",tool_name="AddToSceneFromAsset",
-               arguments=dict(assetPath="/Engine/BasicShapes/Sphere.Sphere",name="WaterLabFloat",
-                              xform=dict(rotation=dict(pitch=0,yaw=0,roll=0),translation=dict(x=0,y=0,z=135),
-                                         scale3D=dict(x=.4,y=.4,z=.4))))
-if created.get("isError"):
-    raise RuntimeError(created)
-path = created["structuredContent"]["returnValue"]["refPath"]
+# Use ordinary scene objects created through the editor's native toolset.
+def place(shape,name,position,scale,yaw=0):
+    created = call("call_tool",toolset_name="EditorToolset.LevelToolset",tool_name="AddToSceneFromAsset",
+                   arguments=dict(assetPath=f"/Engine/BasicShapes/{shape}.{shape}",name="WaterLab"+name,
+                                  xform=dict(rotation=dict(pitch=0,yaw=yaw,roll=0),
+                                             translation=position,scale3D=scale)))
+    if created.get("isError"):
+        raise RuntimeError(created)
+    return created["structuredContent"]["returnValue"]["refPath"]
+
+
+path = place("Sphere","Float",dict(x=0,y=0,z=135),dict(x=.4,y=.4,z=.4))
 sphere = dict(offsetCm=dict(x=0,y=0,z=0),radiusMetres=.2)
 bound = water("SetWaterBuoyancy",id=key,actorPath=path,spheres=[sphere])
 [body] = bound["buoyancy"]
@@ -116,6 +120,25 @@ water("ControlWater",id=key,action="break")
 water("ControlWater",id=key,action="step",seconds=0.25)
 spill = water("InspectWater",id=key,u=0.64,v=0.5)
 assert spill["depthMetres"] > 0 and spill["stats"]["bBroken"]
+
+# Moving the flooded domain must carry the breach and clock. The new bed
+# beneath a bridge only replaces it after every cell has collision coverage.
+origin = dict(x=2700.25,y=-4070.5,z=82000.125)
+moved = water("MoveWaterDomain",id=key,worldCm=origin,yawDegrees=37)
+assert moved["worldCm"]==origin and abs(moved["yawDegrees"]-37)<.001
+assert moved["stats"]["seconds"]==spill["stats"]["seconds"] and moved["stats"]["bBroken"]
+def slab(name,top):
+    return place("Cube",name,{**origin,"z":origin["z"]+top-10},dict(x=9,y=7,z=.2),37)
+
+
+slab("Floor",-125)
+bridge = slab("Bridge",90)
+layer = dict(id=key,spacing=.1,level=0,bottomMetres=-2,topMetres=2)
+above = water("BakeWaterLayer",**layer,ignoredActors=[])
+assert abs(above["bedMetres"]-.9)<.001 and above["depthMetres"]==0
+below = water("BakeWaterLayer",**layer,ignoredActors=[dict(refPath=bridge)])
+assert abs(below["depthMetres"]-1.25)<.001 and abs(below["spacingMetres"]-.1)<1.e-5
+assert below["stats"]["seconds"]==0
 water("ConfigureWater",id=key,scenario="lake",width=64)
 maker = water("SetWaveMaker",id=key,peakAcceleration=2.0,periodSeconds=4.0,bandMetres=3.0,phaseLag=.5)
 assert maker["waveAcceleration"] == 2.0 and maker["wavePeriodSeconds"] == 4.0
@@ -222,6 +245,6 @@ for _ in range(20):
 wake = water("ControlWater",id=key,action="sync")["stats"]
 assert abs(wake["wakeProgress"]-.5)<1.e-5 and abs(wake["errorLitres"])<.1
 assert wake["addedLitres"]==wake["removedLitres"]==0
-print(json.dumps(dict(spill=spill,source=result,resident=gpu,probe=probe,delivery=delivery,tide=tide,wake=wake),indent=2))
+print(json.dumps(dict(spill=spill,layer=below,source=result,resident=gpu,probe=probe,delivery=delivery,tide=tide,wake=wake),indent=2))
 if process.wait(timeout=90):
     raise RuntimeError("Unreal exited with an error, see build/mcp.log")

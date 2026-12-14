@@ -394,23 +394,51 @@ bool AOpenWaterDomain::LoadTerrain(int32 Width,float Spacing,float Level,const T
     return true;
 }
 
+bool AOpenWaterDomain::SetWaterPose(FVector WorldCm,double YawDegrees)
+{
+    if (WorldCm.ContainsNaN() || !FMath::IsFinite(YawDegrees) ||
+        !GetActorScale3D().Equals(FVector::OneVector)) return false;
+    const FRotator Pose(0,FRotator::NormalizeAxis(YawDegrees),0);
+    if (!SetActorLocationAndRotation(WorldCm,Pose,false,nullptr,ETeleportType::TeleportPhysics)) return false;
+
+    // The solver stays in local metres. Reproject the world light even
+    // on a paused domain, without moving the fluid or reading it back.
+    if (UnderwaterMID) UpdateViewTransform();
+    if (Resident && CausticField) Resident->Advance(Grid,0,0,GetWaterOutput());
+    return true;
+}
+
 bool AOpenWaterDomain::SampleTerrain(float HalfRangeMetres)
 {
-    if (!GetWorld() || !(HalfRangeMetres>0 && HalfRangeMetres<=1000) ||
+    return SampleTerrainLayer(-HalfRangeMetres,HalfRangeMetres,{});
+}
+
+bool AOpenWaterDomain::SampleTerrainLayer(float BottomMetres,float TopMetres,const TArray<AActor*>& IgnoredActors)
+{
+    if (!GetWorld() || !(BottomMetres>=-1000 && TopMetres<=1000 && BottomMetres<TopMetres) ||
+        !(CellMetres>=.01f && CellMetres<=10.f && FMath::Abs(WaterLevelMetres)<=10000.f) ||
         Resolution<MinResolution || Resolution>256) return false;
-    const int32 W=Resolution,H=W*3/4;
     const FTransform Transform=GetActorTransform();
-    const FCollisionQueryParams Query(SCENE_QUERY_STAT(OpenWaterTerrain),false,this);
+    if (!Transform.GetScale3D().Equals(FVector::OneVector) || GetActorUpVector().Z<.99999) return false;
+
+    FCollisionQueryParams Query(SCENE_QUERY_STAT(OpenWaterTerrain),false,this);
+    for (AActor* Actor : IgnoredActors)
+    {
+        if (!IsValid(Actor) || Actor->GetWorld()!=GetWorld()) return false;
+        Query.AddIgnoredActor(Actor);
+    }
+
+    const int32 W=Resolution,H=W*3/4;
+    const FVector Start(0,0,TopMetres*100.),End(0,0,BottomMetres*100.);
     TArray<float> Data;
     Data.Reserve(W*H);
     for (int32 Y=0;Y<H;++Y)
     for (int32 X=0;X<W;++X)
     {
         const FVector XY((X+0.5-W*0.5)*CellMetres*100,(Y+0.5-H*0.5)*CellMetres*100,0);
-        const FVector Extent(0,0,HalfRangeMetres*100);
         FHitResult Hit;
-        if (!GetWorld()->LineTraceSingleByChannel(Hit,Transform.TransformPosition(XY+Extent),
-            Transform.TransformPosition(XY-Extent),ECC_Visibility,Query)) return false;
+        if (!GetWorld()->LineTraceSingleByChannel(Hit,Transform.TransformPosition(XY+Start),
+            Transform.TransformPosition(XY+End),ECC_Visibility,Query) || Hit.bStartPenetrating || Hit.Time<=0) return false;
         Data.Add(float(Transform.InverseTransformPosition(Hit.ImpactPoint).Z*0.01));
     }
     return LoadTerrain(W,CellMetres,WaterLevelMetres,Data);

@@ -204,6 +204,13 @@ public:
     /** Sample first visibility collision along local Z, ignoring this actor. Requires complete coverage. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
     bool SampleTerrain(float HalfRangeMetres = 20);
+    /** Carry the local bed, water and active sources to a new upright pose, without resampling. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
+    bool SetWaterPose(FVector WorldCm,double YawDegrees);
+
+    /** Bake one floor per cell within a local Z interval. Skip explicit overhead actors. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain", meta=(AutoCreateRefTerm="IgnoredActors"))
+    bool SampleTerrainLayer(float BottomMetres,float TopMetres,const TArray<AActor*>& IgnoredActors);
 
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     void Configure(EOpenWaterPreset Scenario, int32 Width = 64);

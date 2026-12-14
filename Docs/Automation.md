@@ -20,8 +20,31 @@ For gameplay, call **Request Water Probes** with 1 to 64 normalized XY pairs on 
 
 1. Place the domain with local Z along gravity's opposite direction. Use width 64 and Cell Metres 0.25 for a 16 × 12 m footprint.
 2. Synchronous collision sampling is limited to width 256. For data import, call Load Terrain with width, cell spacing, local water level and row-major float elevations in metres. Use index y × width + x. Any cell below the water plane starts wet. A wrong array size or invalid value fails without replacing the previous state.
-3. For collision, call Sample Terrain in Blueprint or BakeWaterTerrain through MCP. The first simple visibility hit from above wins, including unintended roofs and props. Every sample must hit. One missing point cancels the entire bake. The brush ignores the domain itself. This is a synchronous setup operation, up to 65,536 traces. Keep it out of Tick.
+3. For collision, call Sample Terrain in Blueprint or BakeWaterTerrain through MCP. The first simple visibility hit from above wins, including unintended roofs and props. Every sample must hit. One missing point cancels the entire bake. The brush ignores the domain itself. This is a synchronous setup operation, up to 49,152 traces. Keep it out of Tick.
 4. Inspect the result at several points. A flat bed at −0.25 m and level 0 gives 0.25 m of water. Save the actor only when the edit is wanted. Re-bake after changing resolution or geometry. Custom with missing or mismatched samples starts dry. Hiding the bed assumes the actual geometry occludes the recessed dry mesh.
+
+### Bridges, caves and moving domains
+
+**Select the bed before starting the flow.** A visibility trace from open sky normally chooses the first deck or roof. Call **Sample Terrain Layer** in Blueprint or `BakeWaterLayer` over MCP. Start between floor and roof, or ignore a separate bridge actor. Limits are local heights in metres, increasing from `bottomMetres` to `topMetres`, both within ±1,000 m. Use `ignoredActors: []` for the interval alone. An actor reference uses the `refPath` from an editor scene query. Excluding a building also excludes any floor that belongs to it.
+
+For a deck 0.90 m above the origin, a clear opening below 0.5 m and a channel floor 1.25 m below the origin, the following MCP arguments place the surface at zero. Replace the example ID with an actual domain ID.
+
+```json
+{
+  "id": "OpenWaterDomain_0",
+  "spacing": 0.12,
+  "level": 0,
+  "bottomMetres": -2,
+  "topMetres": 0.5,
+  "ignoredActors": []
+}
+```
+
+Alternatively, raise the top to 2 and pass `"ignoredActors": [{"refPath": "<bridge actor path>"}]`. The [MCP smoke test](../Tools/mcp_smoke.py) and [editor test](../Plugins/OpenWaterAgents/Source/OpenWaterAgents/Private/OpenWaterLayerTest.cpp) check both outcomes. The ordinary trace selects the deck and returns a dry bed. The lower interval or explicit exclusion gives 1.25 m of water. Incomplete coverage, invalid actors and a trace starting in a solid fail without replacing the previous water. Each cell still holds only one free surface. This works for open channels inside a cave, without ceiling pressure or automatic exchange with another floor.
+
+**Move a filled container.** Use **Set Water Pose** or `MoveWaterDomain` with `worldCm` as an XYZ vector in Unreal centimetres and `yawDegrees` in degrees. A unit-scale upright domain carries its bed, water, local sources and solver clock to the new pose. It can stay GPU-resident. The same normalized sample continues to refer to the same local water. World-space rigid bodies keep their own transforms. The operation introduces no acceleration-driven slosh. To follow a new section of landscape, resample it explicitly and expect a reset. Reports include `worldCm`, `yawDegrees` and `spacingMetres`.
+
+The Win64 D3D12 editor regression rotates a box floor and a bridge by 37° about 50 km from the world origin. A second test in the same fixture checks a local bed at 500.25 m with 0.50 m of water through a resident step, a move during an outstanding probe and a synchronized handoff. For shallow flows, use a nearby vertical origin to preserve precision.
 
 ## Unreal MCP
 
@@ -43,6 +66,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | --- | --- |
 | ListWater | Enumerate domains in PIE when active, otherwise in the editor world |
 | CreateWater | Spawn paused at world centimetres |
+| MoveWaterDomain | Carry the local field to worldCm and yawDegrees |
 | ConfigureWater | Set scenario and width, resetting state |
 | InspectWater | Read stats and sample u,v in [0,1] |
 | ControlWater | Use step, reset, play, pause, break, resident, gpu_step, sync, portable, diagnostic or cancel_probe. Play needs a ticking game world |
@@ -61,6 +85,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | PaintFlow | Set u,v,radius and metresPerSecond for a temporary source or drain |
 | SetWaterPreview | Set useGPU and linear red, green, blue in [0,1] |
 | BakeWaterTerrain | Supply spacing, level and optional halfRange in local metres |
+| BakeWaterLayer | Supply spacing, level, bottomMetres, topMetres and ignoredActors |
 
 Set Wind Waves adds short waves to the rendered surface. They do not change simulated depth or velocity. The default is zero in the runtime plugin.
 
@@ -98,7 +123,7 @@ To switch to [shaded CPU water](Portable.md), send `ControlWater` with action `p
 
 Pause for a repeatable experiment. Use `step` for CPU work in (0,1] seconds. For live GPU data call `resident`, then repeat `gpu_step` with seconds=0.05. Use ProbeWater for a point without a full copy. Only use `sync` if an exact full-field snapshot is needed, then `diagnostic` to return to the diagnostic renderer. Check the simulated clock and stop if progress stalls. Compare stats.scheduledSeconds with seconds to see how far the latest report is behind. That gap includes readback latency. Use the timestamp of a probe queued after stepping to measure the completed simulation time more precisely. The bGPUActive flag describes the configured backend, bResident describes a live persistent field.
 
-Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, verifies a finite supply before and after landing, breaks the wall, measures the spill, switches to a lake, starts and stops a wave maker, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. It also checks the underwater pass across changes of backend and tests tidal inflow, the reported sea level and a moving pressure field. The client also checks projected sunlight and the optional seabed texture before and after a CPU handoff. The native automation suite additionally checks baking against a known collision box.
+Run `./Tools/lab.ps1 MCP` on Windows with Python 3 to test against a separate disposable editor. [The smoke client](../Tools/mcp_smoke.py) uses an ephemeral loopback port and no third-party Python packages. It creates an unsaved sink, edits the preview, verifies a finite supply before and after landing, breaks the wall, measures the spill, switches to a lake, starts and stops a wave maker, adds a source, drains on the resident GPU, changes optics, compares a probe with a snapshot, applies a pulse and checks CPU handoff volume. It also checks the underwater pass across changes of backend and tests tidal inflow, the reported sea level and a moving pressure field. The client also checks projected sunlight and the optional seabed texture before and after a CPU handoff. It moves the flooded domain and selects the riverbed beneath a bridge. The native automation suite checks incomplete terrain coverage and high elevations.
 
 See [Epic's UE 5.9 release notes](https://dev.epicgames.com/documentation/unreal-engine/unreal-engine-5-9-release-notes) for the wider editor toolset system. Treat this integration as experimental.
 

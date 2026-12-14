@@ -24,6 +24,9 @@ struct FWaterReport
     UPROPERTY() FString Scenario;
     UPROPERTY() int32 Width = 0;
     UPROPERTY() bool Running = false;
+    UPROPERTY() FVector WorldCm=FVector::ZeroVector;
+    UPROPERTY() double YawDegrees=0;
+    UPROPERTY() float SpacingMetres=0;
     UPROPERTY() FOpenWaterStats Stats;
     UPROPERTY() TArray<FWaterBodyReport> Buoyancy;
     UPROPERTY() bool UnderwaterEnabled = false;
@@ -81,6 +84,10 @@ public:
     /** Create a paused domain at world centimetres. Scenario is sink, drain, breach, beach, river, lake or dam. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport CreateWater(const FString& Scenario, int32 Width=64, float X=0, float Y=0, float Z=0);
+
+    /** Carry a unit-scale domain to world centimetres with an upright yaw. Retains water, bed, clock and local sources. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport MoveWaterDomain(const FString& Id,FVector WorldCm,double YawDegrees);
 
     /** Reset an existing domain to a preset and width (32 to 512). Clears runtime edits. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
@@ -158,4 +165,9 @@ public:
     /** Bake complete visibility collision below the grid into a custom preset. Units are local metres. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport BakeWaterTerrain(const FString& Id, float Spacing, float Level, float HalfRange=20);
+
+    /** Bake a floor between two local Z limits in metres. Ignore bridge actors with their scene references. Resets water on success. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write",AutoCreateRefTerm="IgnoredActors"),Category="OpenWater")
+    static FWaterReport BakeWaterLayer(const FString& Id,float Spacing,float Level,
+        float BottomMetres,float TopMetres,const TArray<AActor*>& IgnoredActors);
 };
