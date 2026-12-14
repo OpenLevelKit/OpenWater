@@ -85,19 +85,25 @@ const raw=el('config').textContent.trim();
 const data=raw.startsWith('__') ? {
   title:'Water at close range',
   views:[{
-    title:'Tidepool Cove · waterline', file:'../Docs/waterline-revised',
+    key:'ledge', title:'Tidepool Cove · near rock', file:'../Docs/ledge-revised',
+    clip:{file:'../Docs/ledge-pair.mp4',first:0,key:0,count:120},
+    label:'Revised ledge', focus:'28% 63%', split:25,
+    modes:{'../Docs/ledge-original':'Original ledge'},
+    description:'At frame 0, follow the dark edge down from the rock on the left. Drag across it to see the sand and smaller stones in the same spot.'
+  },{
+    key:'waterline', title:'Tidepool Cove · waterline', file:'../Docs/waterline-revised',
     clip:{file:'../Docs/waterline-pair.mp4',first:283,key:343,count:120},
     label:'Revised water and reef', focus:'42% 73%',
     modes:{'../Docs/waterline-original':'Original water and reef','../Docs/waterline-early':'First surface fix, original reef'},
     description:'Compare the ripples beside the rock in frame 343. Choose the first fix to keep the original rock.'
   },{
-    title:'Fern Falls · foam', file:'../Docs/foam-revised',
+    key:'foam', title:'Fern Falls · foam', file:'../Docs/foam-revised',
     clip:{file:'../Docs/foam-pair.mp4',first:360,key:421,count:120},
     label:'Revised foam', focus:'64% 48%',
     modes:{'../Docs/foam-original':'Original foam','../Docs/foam-early':'First fix, coarse foam'},
     description:'Look for straight cuts across the foam at frame 421. Choose the first fix to isolate the effect of the small bubbles.'
   },{
-    title:'Tidepool Cove · mobile', file:'../Docs/mobile-fallback',
+    key:'mobile', title:'Tidepool Cove · mobile', file:'../Docs/mobile-fallback',
     clip:{file:'../Docs/mobile-pair.mp4',first:151,key:211,count:120,panels:3},
     label:'Simplified water', focus:'46% 67%',
     modes:{'../Docs/mobile-full':'Full water','../Docs/mobile-bend':'Simplified with refraction'},
@@ -109,7 +115,20 @@ const scene=el('scene'), zoom=el('zoom');
 let config;
 for(const [i,view] of views.entries()) scene.add(new Option(view.title,i));
 scene.hidden=views.length===1;
-scene.onchange=selectScene;
+function linkedScene(){
+  const index=views.findIndex(view=>view.key===location.hash.slice(1));
+  scene.selectedIndex=Math.max(0,index);
+  selectScene();
+}
+scene.onchange=()=>{
+  selectScene();
+  if(config.key && window===window.top){
+    const url=new URL(location.href);
+    url.hash=config.key;
+    history.replaceState(null,'',url);
+  }
+};
+window.addEventListener('hashchange',linkedScene);
 function selectScene(){
   config=views[scene.selectedIndex];
   el('title').textContent=data.title;
@@ -119,6 +138,8 @@ function selectScene(){
   el('modeLabel').hidden=mode.hidden=mode.length===1;
   zoom.hidden=!config.focus;
   frame.style.setProperty('--focus',config.focus||'center');
+  range.value=config.split??50;
+  split();
   images();
   configureClip();
 }
@@ -219,11 +240,15 @@ play.onclick=()=>{
 };
 scrub.oninput=()=>seek(+scrub.value);
 el('speed').onchange=e=>{video.playbackRate=+e.target.value};
-el('prev').onclick=()=>seek(+scrub.value-1);
-el('next').onclick=()=>seek(+scrub.value+1);
+function step(delta){
+  const index=+scrub.value-clip.first;
+  seek(clip.first+(index+delta+clip.count)%clip.count);
+}
+el('prev').onclick=()=>step(-1);
+el('next').onclick=()=>step(1);
 el('still').onclick=still;
 
-selectScene();
+linkedScene();
 mode.addEventListener('change',()=>{
   images();
   if(clip?.panels>2)drawPair(video.currentTime);

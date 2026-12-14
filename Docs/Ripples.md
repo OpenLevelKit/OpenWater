@@ -1,10 +1,30 @@
 # Keeping the solver grid out of reflections
 
-[Drag across the waterline in the offline comparison](../Tools/compare.html). The [original](waterline-original.png), [first surface fix](waterline-early.png) and [revised water and reef](waterline-revised.png) are native crops from our own UE renders. Each shows the same 1280 × 720 area starting at (112, 360) of a 1920 × 1080 capture. The intermediate view keeps the original reef so you can separate the change to the water from the change to the near rock.
+## The straight edge below the near rock
 
-Choose **Original water and reef**, **Original foam** or the **mobile** view to use the motion controls. **Play** starts a four-second loop at 30 frames/s. Drag the divider during playback, lower the speed, or use **−1** and **+1** to pause and step. **Still** returns to the native PNGs. The player decodes all versions of a shot from the same video frame. The compressed clips show motion. We measure the uncompressed engine frames.
+[Open Tidepool Cove at frame 0](../Tools/compare.html#ledge). Drag the divider across the near rock. The dark wall below it came from the shape of the reef. Changing the water alone left the silhouette visible. The [original](ledge-original.png) and [revised](ledge-revised.png) pictures are 1024 × 576 native crops starting at (0, 492) in two WaterLab renders, before the camera starts its descent. The four-second clip follows all 120 frames of the first shot.
 
-In **Tidepool Cove · mobile**, start with [simplified water](mobile-fallback.png). The ripples move, but the submerged rock still has a straight edge. Compare with [full water](mobile-full.png) or [simplified water with refraction](mobile-bend.png). Switch comparisons during playback or while paused to keep the same frame. All three use the same rocks, camera, solver, light and mobile deferred renderer on Windows. The 1088 × 612 crops start at (604, 110). The still shows frame 211. To regenerate the three stills and synchronized video, record the [mobile motion controls](Portable.md#mobile-water-paths) and run `python Tools/check_mobile_water.py --export` with FFmpeg and FFprobe installed.
+```powershell
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29)
+python Tools/check_ripples.py --opening
+```
+
+To catch a vertical wall anywhere under the rock, start at (92, 743) and measure a 368 × 300 patch. At each column, count how many rows become brighter by more than 12 levels when moving 14 pixels to the right. Keep the highest count in each frame. The [test](../Tools/check_ripples.py) allows up to 115 rows in one frame and 82 on average. It also checks contrast at the exposed face, under the ledge and on the sand, and tracks change across the first second.
+
+| First 30 frames | Frame 0 | Mean rows | Most rows | Frames over 115 |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 184 | 209.43 | 222 | 30 |
+| Revised | 49 | 54.93 | 81 | 0 |
+
+All 30 counts decreased. The original strongest edge at frame 0 ran through column 340. This measurement is specific to the framing and daylight exposure. It does not classify real rock shapes in other scenes. See `build/Shore/Dive/Samples/opening.json` for individual frames. The comparison used Windows UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, 1920 × 1080, Lumen, Nanite scenery and a 384 × 288 grid. The original used revision `8887374` with capture instrumentation. The revision also changes lighting on the stone, surface shading and temporal antialiasing.
+
+## Beside the same rock at water level
+
+[Drag across the waterline](../Tools/compare.html#waterline). The [original](waterline-original.png), [first surface fix](waterline-early.png) and [revised water and reef](waterline-revised.png) are native crops from our own UE renders. Each shows the same 1280 × 720 area starting at (112, 360) of a 1920 × 1080 capture. The intermediate view keeps the original reef so you can separate the change to the water from the change to the near rock.
+
+Choose **Original ledge**, **Original water and reef**, **Original foam** or the **mobile** view to use the motion controls. **Play** starts a four-second loop at 30 frames/s. Drag the divider during playback, lower the speed, or use **−1** and **+1** to pause and step. **Still** returns to the native PNGs. The player decodes all versions of a shot from the same video frame. The compressed clips show motion. We measure the uncompressed engine frames.
+
+In [Tidepool Cove · mobile](../Tools/compare.html#mobile), start with [simplified water](mobile-fallback.png). The ripples move, but the submerged rock still has a straight edge. Compare with [full water](mobile-full.png) or [simplified water with refraction](mobile-bend.png). Switch comparisons during playback or while paused to keep the same frame. All three use the same rocks, camera, solver, light and mobile deferred renderer on Windows. The 1088 × 612 crops start at (604, 110). The still shows frame 211. To regenerate the three stills and synchronized video, record the [mobile motion controls](Portable.md#mobile-water-paths) and run `python Tools/check_mobile_water.py --export` with FFmpeg and FFprobe installed.
 
 ## Reproduce the waterline
 
@@ -57,7 +77,7 @@ The test requires a fraction between 0.18 and 0.49, variation in the darker area
 
 ## Straight cuts through foam
 
-Choose **Fern Falls · foam** in the [offline comparison](../Tools/compare.html). Look at the right edge and the middle of the foam raft. The [original](foam-original.png), [first correction](foam-early.png) and [detailed surface](foam-revised.png) show the same 640 × 360 pixels at (1272, 654) of frame 421. We changed only the pool surface material between shots. These are native crops of our own UE 5.9 renders.
+Choose **Fern Falls · foam** in the [offline comparison](../Tools/compare.html#foam). Look at the right edge and the middle of the foam raft. The [original](foam-original.png), [first correction](foam-early.png) and [detailed surface](foam-revised.png) show the same 640 × 360 pixels at (1272, 654) of frame 421. We changed only the pool surface material between shots. These are native crops of our own UE 5.9 renders.
 
 The cuts persisted when we turned off the local drift of the foam texture. [Value noise](../Tools/ValueNoise.hlsl) interpolates four random values at the corners of a square. Adjacent squares must agree at their two shared corners. Reordering a calculation like `(b+1)*scale` into `b*scale+scale` can introduce a rounding difference. The hash amplifies a tiny difference into a jump in brightness. Marking just the two scaled corner coordinates `precise` restored continuity in this view. A separate integer hash also removed the discontinuities but moved the larger patches.
 

@@ -25,6 +25,7 @@ ALLOWED = [
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini", "Config/DefaultInput.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/gallery.html", "Docs/breach.png",
+    "Docs/ledge-original.png", "Docs/ledge-revised.png", "Docs/ledge-pair.mp4",
     "Docs/waterline-original.png", "Docs/waterline-early.png", "Docs/waterline-revised.png",
     "Docs/waterline-pair.mp4", "Docs/foam-pair.mp4",
     "Docs/mobile-fallback.png", "Docs/mobile-full.png", "Docs/mobile-bend.png", "Docs/mobile-pair.mp4",
