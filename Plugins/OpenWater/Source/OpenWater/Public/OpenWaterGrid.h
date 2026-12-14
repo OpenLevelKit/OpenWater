@@ -346,10 +346,10 @@ private:
     {
         for (int y=int(pour.y0); y<pour.y1; ++y)
         {
-            const float dy=std::min(float(y+1),pour.y1)-std::max(float(y),pour.y0);
+            const float dy=Pour::Overlap(y,pour.y0,pour.y1);
             for (int x=int(pour.x0); x<pour.x1; ++x)
             {
-                const float span=std::min(float(x+1),pour.x1)-std::max(float(x),pour.x0);
+                const float span=Pour::Overlap(x,pour.x0,pour.x1);
                 const float depth=pour.depthRate*seconds*dy*span;
                 Cell& c=scratch[y*width+x];
                 c.h+=depth;

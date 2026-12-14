@@ -1,4 +1,5 @@
 #include "OpenWaterGrid.h"
+#include "OpenWaterFoam.h"
 #include "OpenWaterOutlet.h"
 #include "OpenWaterCheckpoint.h"
 #include "OpenWaterBuoyancy.h"
@@ -905,6 +906,63 @@ static void surfaceTraces()
     std::printf("traces 3600 paths  %d hits  exhaustive triangle agreement\n",count);
 }
 
+static void portableFoam()
+{
+    Grid g;
+    g.Reset(Scene::Lake,32);
+    PortableFoam foam;
+    // A fast, uniform sheet does not turn white just because it is fast.
+    const Cell sheet{.12f,.24f,0,0};
+    std::fill(g.cells.begin(),g.cells.end(),sheet);
+    const int i=g.height/2*g.width+g.width/2;
+    foam.Reset(g);
+    g.time=.4;
+    foam.Update(g);
+    for (int j=0;j<int(g.cells.size());++j) check(foam[j]==0,"clear uniform current");
+
+    // Compress one crest. Foam is advected independently of the momentum.
+    g.cells[i+1].qx=-sheet.qx;
+    g.time+=.1;
+    const auto state=Checkpoint::Encode(g);
+    foam.Update(g);
+    check(Checkpoint::Encode(g)==state,"foam must not alter water state");
+    const float crest=foam[i];
+    check(crest>.2f && crest<=1 && foam[i+1]==0,"local whitecap");
+    foam.Update(g);
+    check(foam[i]==crest,"no foam change on pause");
+    g.cells[i+1]=sheet;
+    g.time+=.5*g.dx/2;
+    foam.Update(g);
+    const float carried=crest*.5f*std::exp2(-1.25f*(.5f*g.dx/2));
+    check(std::abs(foam[i+1]-carried)<2.e-6f,"half-cell foam transport");
+    std::fill(g.cells.begin(),g.cells.end(),Cell{.25f,0,0,0});
+    g.cells[i].h=0;
+    g.time+=.8;
+    foam.Update(g);
+    check(foam[i]==0 && std::abs(foam[i+1]-.5f*carried)<2.e-6f,"dry cutoff and half life");
+    g.time=0;
+    foam.Update(g);
+    check(foam[i+1]==0,"no stale foam on rewind");
+
+    // A partial-cell pour does not foam before its leading edge lands.
+    g.Reset(Scene::Lake,64);
+    std::fill(g.cells.begin(),g.cells.end(),Cell{.25f,0,0,0});
+    check(g.StartPour({.5f,.5f,.8f,1,.08f,.01f,.1f}),"narrow pour");
+    foam.Reset(g);
+    g.time=g.pour.FirstImpact();
+    foam.Update(g);
+    const int impact=(g.height/2)*g.width+int(g.pour.x0)+1;
+    check(foam[impact]==0,"no early foam");
+    g.time+=.25;
+    foam.Update(g);
+    const float dose=.1f*5*g.pour.signal*std::min(1.f,g.pour.depthRate)*.04f/g.dx;
+    check(std::abs(foam[impact]-(1-std::exp2(-dose)))<1.e-6f &&
+          foam[impact-g.width]==foam[impact] && foam[impact+g.width]==0,"space-time foam footprint");
+    foam.Reset(g);
+    check(foam[impact]==0,"reset clears foam");
+    std::printf("foam   crest %.3f  transported %.3f  impact dose %.3f\n",crest,carried,dose);
+}
+
 static void checkpointBench(int width)
 {
     using namespace Checkpoint;
@@ -945,6 +1003,7 @@ int main(int argc, char** argv)
         for (int n : {32,65,96}) containerMotion(n);
         spill(1.8);
         spill(1.5);
+        portableFoam();
         surfaceTraces();
         buoyancy();
         checkpoints();

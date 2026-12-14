@@ -26,6 +26,11 @@ struct Pour
     float x0=0, y0=0, x1=0, y1=0;
     float depthRate=0, signal=0;
 
+    static float Overlap(int cell,float lo,float hi)
+    {
+        return std::max(0.f,std::min(float(cell+1),hi)-std::max(float(cell),lo));
+    }
+
     double FirstImpact() const { return start+flight; }
     double LastImpact() const { return FirstImpact()+source.seconds; }
     bool Pending(double now) const { return source.flow>0 && now<LastImpact(); }
