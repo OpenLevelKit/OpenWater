@@ -132,6 +132,19 @@ We reproduced a diagonal quilt across the reflection with wind displacement disa
 
 WaterLab uses [Temporal Super Resolution](https://dev.epicgames.com/documentation/unreal-engine/temporal-super-resolution-in-unreal-engine) on desktop. The surface materials flag pixel animation so Unreal can treat highlights that move independently of geometry. The [sample host](../Config/DefaultEngine.ini) enables Single Layer Water reflection denoising, the depth prepass and filtered virtual shadow maps. Rebuilding the shader permutations can take time after changing the settings. The plugin leaves the renderer configuration of other projects alone.
 
+### Check the shadow separately
+
+To reproduce the sample's real-time desktop settings, compare the following values with the `WaterLab:` lines in a fresh capture log. The [render checks](../Tools/render_checks.ps1) require all four for the resident real-time comparison. The depth prepass and virtual shadow map settings go together in this host. Compiling support for the filter and turning it on at runtime are separate steps. A different project may have a different renderer or budget.
+
+```ini
+r.Water.SingleLayer.DepthPrepass=1
+r.Water.SingleLayer.ShadersSupportVSMFiltering=1
+r.Water.SingleLayer.VSMFiltering=1
+r.Water.SingleLayer.Reflection.Denoising=1
+```
+
+These flags confirm the requested rendering path. A geometric edge still casts a shadow. To isolate that case, change the obstacle while keeping the lens, wave, sunlight and time fixed. Check the exposed face as well as the submerged shadow, as in the [east ledge test](#look-through-the-water-at-the-east-ledge).
+
 ## Regression
 
 [The image test](../Tools/check_ripples.py) takes three adjacent 256 × 192 crops from a native 1920 × 1080 PNG. It subtracts two Gaussian-filtered luminance images to isolate ripple detail. It measures how well the interior of each patch matches itself at nonzero shifts larger than 16 pixels. A repeated lattice gives a high normalized correlation. A perfectly flat surface has little contrast.

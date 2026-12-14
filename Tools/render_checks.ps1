@@ -155,6 +155,12 @@ function Assert-WaterLabRender {
     }
     else {
         $Checks+=@("r.Shadow.Virtual.Enable=1","r.Shadow.Virtual.NonNanite.UseHZB=0")
+        # A screenshot with the wrong shader permutations can look like a
+        # surface regression. Check both compile support and runtime filtering.
+        if (!$PathSamples) {
+            $Checks+=@("r.Water.SingleLayer.ShadersSupportVSMFiltering=1","r.Water.SingleLayer.VSMFiltering=1",
+                "r.Water.SingleLayer.DepthPrepass=1","r.Water.SingleLayer.Reflection.Denoising=1")
+        }
         $Checks+=@("r.DynamicGlobalIlluminationMethod=1","r.Nanite=1","r.Lumen.DiffuseIndirect.Allow=$GI",
             "r.Water.SingleLayer.Reflection=$Mode","r.Lumen.Reflections.Allow=1","r.ReflectionMethod=1")
     }

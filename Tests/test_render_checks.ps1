@@ -121,6 +121,10 @@ WaterLab: r.DynamicGlobalIlluminationMethod=1
 WaterLab: r.Nanite=1
 WaterLab: r.Lumen.DiffuseIndirect.Allow=1
 WaterLab: r.Water.SingleLayer.Reflection=1
+WaterLab: r.Water.SingleLayer.Reflection.Denoising=1
+WaterLab: r.Water.SingleLayer.ShadersSupportVSMFiltering=1
+WaterLab: r.Water.SingleLayer.VSMFiltering=1
+WaterLab: r.Water.SingleLayer.DepthPrepass=1
 WaterLab: r.Lumen.Reflections.Allow=1
 WaterLab: r.ReflectionMethod=1
 WaterLab: r.PathTracing.EnableReferenceAtmosphere=1
@@ -144,6 +148,10 @@ WaterLab: Outlet seconds=16.0000008 travel=1.0000 balance=0.00000000 stale=0
         if ($Passed -ne $Expected) { throw "Incorrect outlet check for $Body" }
     }
     Test-OutletLog $Pair $true
+    foreach ($Setting in 'ShadersSupportVSMFiltering','VSMFiltering','DepthPrepass','Reflection.Denoising') {
+        $Flag="r.Water.SingleLayer.$Setting"
+        Test-OutletLog ($Pair.Replace("$Flag=1","$Flag=0")) $false
+    }
     Test-OutletLog $Pair $false -Closed
     Test-OutletLog ($Pair.Replace('closed=0','closed=1').Replace('travel=1','travel=0')) $true -Closed
     foreach ($Value in 'Paired basins','sides=1','Outlet seconds=','stale=0') {
