@@ -24,7 +24,7 @@ from check_falls import FRAMES, check_strands, ledger, strands
 from check_film import LENGTH, check as check_film, shot
 from check_inlet import analyse as exchange
 from check_pick import picked
-from check_portable import check as check_portable, coast_metrics, wet_edge
+from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_deck, check_water, glints
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
@@ -154,6 +154,12 @@ class ValidationTests(unittest.TestCase):
         for pct in (50, 100):
             self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
         self.assertIn("--scale", commands["waterline-scale"])
+        for backend in ("mobile","portable"):
+            survey=commands[backend+"-survey"]
+            self.assertIn("Survey",survey)
+            self.assertEqual(commands[backend+"-survey-unloaded"],survey+["-NoLoad"])
+            self.assertEqual(commands[backend+"-survey-buoy"],survey+["-Buoy"])
+        self.assertEqual(commands["mobile-survey-shade"],commands["mobile-survey"]+["-NoShallows"])
         self.assertIn("Transmission",commands["transmission"])
         self.assertIn("Slosh",commands["slosh"])
         self.assertIn("Drain",commands["drain"])
@@ -505,6 +511,37 @@ class CaptureTests(unittest.TestCase):
                 fill(wrong,156,89,27,13,lambda i: (80,99,124))
             with self.assertRaisesRegex(ValueError,"whitewater"):
                 coast_metrics(shore,wrong)
+
+    def test_portable_launch(self):
+        def paint(frame,rect,fill):
+            x,y,w,h=rect
+            for j in range(y,y+h):
+                i=3*(320*j+x)
+                frame[i:i+3*w]=fill*w
+
+        ctrl=bytearray([55,130,128]*320*180)
+        white=bytes([225]*3)
+        paint(ctrl,(93,71,46,19),white)
+        loaded=ctrl.copy()
+        paint(loaded,(154,71,18,44),white)
+        self.assertGreater(check_launch(loaded,ctrl)["response"],20)
+        for same in (ctrl,loaded):
+            with self.assertRaisesRegex(ValueError,"white wake"):
+                check_launch(same,same)
+        paint(loaded,(182,25,40,26),white)
+        with self.assertRaisesRegex(ValueError,"localized"):
+            check_launch(loaded,ctrl)
+        with self.assertRaisesRegex(ValueError,"deck"):
+            check_launch(bytearray(320*180*3),ctrl)
+
+    def test_portable_shallows(self):
+        def band(contrast,peak):
+            return [dict(rms=contrast,peak=peak)]*3
+        lit,off=band(3.4,.134),band(.88,.083)
+        self.assertEqual(check_shallows(lit,off)["control"]["contrast"],.88)
+        for on,control in ((off,off),(lit,lit),(band(2.18,.472),off)):
+            with self.assertRaises(ValueError):
+                check_shallows(on,control)
 
     def test_cpu_shading(self):
         def changed(delta, rgb):
