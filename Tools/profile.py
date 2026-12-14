@@ -10,7 +10,7 @@ import sys
 
 from unreal_log import read_log
 
-def profile(path, width, projected=False, buoy=False, breakers=False, layer=False):
+def profile(path, width, projected=False, buoy=False, breakers=False, layer=False, outlet=False):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
@@ -26,6 +26,8 @@ def profile(path, width, projected=False, buoy=False, breakers=False, layer=Fals
     # Include the available whole-scene timings for matched comparisons.
     optional = ("GPU/Prepass", "GPU/Basepass", "GPU/Translucency", "GPU/TranslucentLighting")
     names += tuple(key for key in optional if key in rows[0])
+    if outlet:
+        names += ("GPU/OpenWaterOutlet",)
     if layer:
         names += ("GPU/OpenWaterDepth",)
     if breakers:
@@ -91,6 +93,13 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    if "WaterLab: Paired basins " in text:
+        from check_outlet import snapshot
+        closed,ray=map(int,match(r"WaterLab: Paired basins 100 x 75 closed=([01]) sides=1 ray=([01])"))
+        data = snapshot(text,380,closed)
+        if not closed and not 48<data["out"]<54:
+            raise ValueError("Unexpected outlet flow during profiling")
+        settings["paired"] = dict(width=100,height=75,closed=bool(closed),ray=bool(ray))
     if "WaterLab: Tank " in text:
         w,h,drive,ray=map(int,match(r"WaterLab: Tank (\d+) x (\d+) drive=([01]) sides=1 ray=([01])"))
         seconds,error=map(float,match(r"WaterLab: Stroke seconds=([\d.]+) [^\r\n]*?error=([-\d.]+) stale=0"))
@@ -205,7 +214,9 @@ if __name__ == "__main__":
     else:
         capture, width, output, *log = sys.argv[1:]
         settings = metadata(Path(log[0])) if log else {}
-        summary = profile(Path(capture), int(width), projected="caustic_strength" in settings or "tank" in settings,
+        summary = profile(Path(capture), int(width),
+                          projected=any(k in settings for k in ("caustic_strength","tank","paired")),
+                          outlet="paired" in settings and not settings["paired"]["closed"],
                           buoy="buoy" in settings, breakers="breaker_spray" in settings,
                           layer=settings.get("transmission") in ("Layer", "PosedLayer", "Faint"))
         if log:

@@ -145,6 +145,7 @@ UMeshComponent* AWaterLabHUD::BuildOutlet(UMaterialInterface* Paint,bool bTrace)
 
 void AWaterLabHUD::StepOutlet(float Seconds)
 {
+    if (!(Seconds>0)) return;
     const double Start=Tank->GetWaterStats().ScheduledSeconds;
     const bool Open=!bValveClosed && Start+.5*Seconds>=Pipe::OpenAfter;
     const float Previous=ValveTravel;
@@ -152,9 +153,11 @@ void AWaterLabHUD::StepOutlet(float Seconds)
     if (Previous!=ValveTravel)
         ValveWheel->SetRelativeRotation(FRotator(-225*FMath::SmoothStep(0.f,1.f,ValveTravel),0,0));
     const float Position=FMath::SmoothStep(0.f,1.f,.5f*(Previous+ValveTravel));
+    // A full frame's discharge taken at once can fold the refracted
+    // image of the grate. Interleave at 120 Hz, light the final surface.
+    const int Parts=FMath::Clamp(FMath::CeilToInt(Seconds*120.f-.00001f),1,16);
     const FVector2D P(Pipe::U,Pipe::V);
-    if ((Position>0 && !Tank->DrainWaterTo(CatchTank,P,P,Seconds,Pipe::Sill,Pipe::Diameter,.61f*Position)) ||
-        !Tank->AdvanceResident(Seconds) || !CatchTank->AdvanceResident(Seconds))
+    if (!Tank->DrainWaterTo(CatchTank,P,P,Seconds,Pipe::Sill,Pipe::Diameter,.61f*Position,Parts))
         UE_LOG(LogTemp,Error,TEXT("WaterLab outlet advance failed at %.8f s"),Start);
 }
 

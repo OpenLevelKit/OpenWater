@@ -256,7 +256,8 @@ bool AWaterLabHUD::BuildTank()
         if (!Pool) return nullptr;
         Pool->bRunning=false;
         Pool->bShowBed=false;
-        Pool->MaxResidentSteps=32;
+        // Paired basins split each 30 Hz interval into four shorter calls.
+        Pool->MaxResidentSteps=bPipe ? 8 : 32;
         if (!Pool->LoadTerrain(Width,Pitch,Level,Bed) || !Pool->SetWaterPose(Position,90) ||
             !Pool->SetWaterSides(true) || !Pool->SetResidentSurface(true) ||
             (bTrace && !Pool->SetRayTracingSurface(true)) ||
