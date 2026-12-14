@@ -75,6 +75,26 @@ python Tools/check_ripples.py --sunset
 
 The sunset test uses three adjacent patches starting at (552, 872). For each frame it requires a mean contrast of 3.5–32 levels and a mean peak correlation no higher than 0.44. The average across the five frames must be at most 0.31. The last wave catches the sun and has substantially higher contrast. A test with an alternative set of wave directions passed at the waterline (0.235) but failed across the sunset (0.327). Removing the fine slopes dropped the contrast below one level in the first three sunset frames. These limits apply to the specified cameras and exposure.
 
+## Wind waves behind the breaking crest
+
+[Compare the moving reflection](../Tools/compare.html#crest) in the third shot of Tidepool Cove with breakers. Start at frame 266. The [earlier render](crest-original.png) shows a line of blue diamonds behind the crest. The [new render](crest-revised.png) covers the same 768 × 432 pixels, starting at (1152, 284). The loop covers frames 240–359 at 30 fps.
+
+Turning off wind removed the diamonds but also took away much of the moving reflection. Six straight waves could line up in both the vertical displacement and its slope. The [wind shader](../Plugins/OpenWater/Shaders/OpenWaterWind.ush) keeps the two longest waves and curves each of the four shorter crests independently. It differentiates the curve when calculating the normal. The grid filter uses the shortest local wavelength along each front. The original height bound still applies. The water, offshore transition, tank sides, submerged layers, view below the surface and projected sunlight use the same displacement. The solver, spray, volume and gameplay queries are unchanged.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Shore -Breakers -SkipBuild -SampleFrames (248..276)
+python Tools/check_ripples.py --crest
+```
+
+The test measures 29 consecutive native 1920 × 1080 frames. It subtracts two Gaussian blurs, with standard deviations of 2.55 and 12.5 pixels, to isolate the size of the visible pattern. For a patch starting at (1365, 440), it compares the same pixels with offsets along both diagonals. The stronger peak measures repetition along either direction. A high score for the weaker peak means a pattern repeats along both diagonals.
+
+| Wind | Mean stronger peak | Mean weaker peak | Mean RMS contrast |
+| --- | ---: | ---: | ---: |
+| Straight crests | 0.597 | 0.466 | 9.78 |
+| Curved short crests | 0.354 | 0.294 | 9.41 |
+
+These are matched Windows UE 5.9.0 renders with D3D12 SM6, software Lumen, Nanite scenery, 200% TSR history, a 384 × 288 resident grid and a high-end desktop GPU. The mean limits are 0.50 and 0.38 and the single-frame limits are 0.64 and 0.53. Contrast must stay within 5–18 levels in each frame and average at least 8. The median absolute change in contrast must reach 0.04. Measurements use the uncompressed frames from the two loops. The original sequence first fails at frame 253. Inspect the motion too. A trial with a shared phase distortion broke up the diamonds but produced curved stripes.
+
 ## Watch a wave pass the lens
 
 ```powershell

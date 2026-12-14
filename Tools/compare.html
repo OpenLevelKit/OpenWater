@@ -132,6 +132,12 @@ const data=raw.startsWith('__') ? {
     label:'Revised reflection', focus:'63% 37%', split:56,
     modes:{'../Docs/channel-original':'Original reflection'},
     description:'Look just to the right of the far rock at frame 217. Watch for pieces of rock in the wave and speckles on the ripples below. Both Windows mobile previews use full water.'
+  },{
+    key:'crest', title:'Tidepool Cove · wind waves', file:'../Docs/crest-revised',
+    clip:{file:'../Docs/crest-pair.mp4',first:240,key:266,count:120},
+    label:'Curved wind waves', focus:'53% 43%', split:48,
+    modes:{'../Docs/crest-original':'Straight wind waves'},
+    description:'Watch the sky reflected just above the breaking wave. In frame 266, drag the divider across the repeating diamonds. Both views use the same simulation and camera.'
   }]
 } : JSON.parse(raw);
 const views=data.views||[data];
