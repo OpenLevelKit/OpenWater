@@ -117,7 +117,7 @@ try {
     # Readback usage and barrier errors can be logged even if Unreal exits successfully.
     Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan -SM5:$SM5
     $RequiredTests=@(
-        'OpenWater.GPU.Caustics', 'OpenWater.GPU.Parity', 'OpenWater.GPU.Ledger',
+        'OpenWater.GPU.Caustics', 'OpenWater.GPU.Parity', 'OpenWater.GPU.Ledger', 'OpenWater.GPU.GridSize',
         'OpenWater.GPU.Motion', 'OpenWater.GPU.Ocean', 'OpenWater.GPU.Outlet',
         'OpenWater.GPU.Pour', 'OpenWater.GPU.Breakers', 'OpenWater.GPU.BreakerDraw',
         'OpenWater.GPU.Swash', 'OpenWater.GPU.SurfaceReconstruction', 'OpenWater.GPU.Wake',

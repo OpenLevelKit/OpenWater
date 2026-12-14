@@ -68,7 +68,8 @@ int Landing(inout float4 p,int2 site,float dt)
 }
 
 // A launch debits its source. Many landings can credit the same cell.
-// At 512x384 there are at most 49152 contributions of magnitude <=4416.
+// At 1024x1024 each of 262144 slots contributes at most 4609 units per
+// component (including restored parcels), within a signed 32-bit sum.
 void Scatter(int i,int depth,int2 momentum)
 {
     InterlockedAdd(Exchange[i].x,depth);

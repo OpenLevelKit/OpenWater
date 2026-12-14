@@ -136,8 +136,13 @@ class OPENWATER_API AOpenWaterDomain : public AActor
     GENERATED_BODY()
 public:
     static constexpr int32 MinResolution = 32;
-    static constexpr int32 MaxResolution = 512;
-    static bool IsValidResolution(int32 Width) { return Width>=MinResolution && Width<=MaxResolution; }
+    static constexpr int32 MinRows = OpenWater::Grid::DefaultHeight(MinResolution);
+    static constexpr int32 MaxResolution = OpenWater::Grid::MaxExtent;
+    static constexpr int32 MaxTerrainTraces = 256*192;
+    static bool IsValidResolution(int32 Width,int32 Rows=0)
+    {
+        return Width>=MinResolution && Width<=MaxResolution && (Rows==0 || (Rows>=MinRows && Rows<=MaxResolution));
+    }
 
     AOpenWaterDomain();
     static constexpr int32 MaxProbeCount=64;
@@ -151,8 +156,11 @@ public:
 
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater")
     EOpenWaterPreset Preset = EOpenWaterPreset::Breach;
-    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater", meta=(ClampMin="32",ClampMax="512"))
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater", meta=(ClampMin="32",ClampMax="1024"))
     int32 Resolution = 64;
+    /** Number of rows along local Y. Zero keeps the original floor(3*Resolution/4). */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater", meta=(ClampMin="0",ClampMax="1024"))
+    int32 ResolutionRows = 0;
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
     bool bRunning = true;
     /** Use asynchronous compute batches during play on supported SM5+ devices. */
@@ -306,9 +314,9 @@ public:
     UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="OpenWater|Terrain")
     TArray<float> BedMetres;
 
-    /** Replace terrain and reset water. Height must be floor(3*Width/4). */
+    /** Import Width times Rows elevations. Omit Rows for the original 4:3 footprint. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
-    bool LoadTerrain(int32 Width, float Spacing, float Level, const TArray<float>& Elevations);
+    bool LoadTerrain(int32 Width, float Spacing, float Level, const TArray<float>& Elevations, int32 Rows=0);
     /** Sample first visibility collision along local Z, ignoring this actor. Requires complete coverage. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Terrain")
     bool SampleTerrain(float HalfRangeMetres = 20);
@@ -327,7 +335,10 @@ public:
     bool SampleTerrainLayer(float BottomMetres,float TopMetres,const TArray<AActor*>& IgnoredActors);
 
     UFUNCTION(BlueprintCallable, Category="OpenWater")
-    void Configure(EOpenWaterPreset Scenario, int32 Width = 64);
+    void Configure(EOpenWaterPreset Scenario, int32 Width = 64, int32 Rows = 0);
+    /** Live columns and rows, including the resolved automatic height. */
+    UFUNCTION(BlueprintPure, Category="OpenWater")
+    FIntPoint GetWaterResolution() const { return FIntPoint(Grid.width,Grid.height); }
     UFUNCTION(BlueprintCallable, CallInEditor, Category="OpenWater")
     void ResetWater();
     UFUNCTION(BlueprintCallable, Category="OpenWater")
@@ -414,6 +425,9 @@ private:
     void CreateResidentSection();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> PreviewMaterial;
+    /** A different shape can have the same cell count. Older assets used only 4:3. */
+    UPROPERTY()
+    int32 BedWidth = 0;
     OpenWater::Grid Grid;
     OpenWater::PortableFoam FoamHistory;
     TSharedPtr<struct FWaterGPUJob,ESPMode::ThreadSafe> Pending;

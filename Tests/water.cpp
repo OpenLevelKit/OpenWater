@@ -1124,6 +1124,44 @@ static void wakeFoam()
     check(foam[band]<.06f,"foam clears after the boat leaves");
 }
 
+static void narrowChannel()
+{
+    // Only dry bank cells are removed. Spacing, brush footprints and all
+    // wet faces must stay fixed when the domain is cropped about its center.
+    const auto channel=[](int rows,bool limited)
+    {
+        Grid g;
+        g.Reset(Scene::Custom,96,rows);
+        g.dx=.125f;
+        g.reconstructSurface=limited;
+        for (int y=0;y<rows;++y)
+        for (int x=0;x<g.width;++x)
+        {
+            Cell& c=g.cells[y*g.width+x];
+            c.bed=.04f*std::sin(x*.2f)+std::max(0,std::abs(2*y+1-rows)-12)*.09f;
+            c.h=std::max(0.f,.45f-c.bed);
+        }
+        g.initial=g.Volume();
+        check(PaintDischarge(g,.1f,.5f,.6f,.08) && PaintDischarge(g,.9f,.5f,.6f,-.08),"channel flow");
+        check(g.Impulse(.62f,.5f,.8f,.7f),"channel impulse");
+        for (int i=0;i<120;++i) g.Advance(1./60);
+        return g;
+    };
+    for (bool limited:{false,true})
+    {
+        const Grid full=channel(72,limited),narrow=channel(32,limited);
+        check(full.Volume()==narrow.Volume() && full.added==narrow.added && full.removed==narrow.removed &&
+              narrow.added>.15 && narrow.removed>.15,"cropped volume ledger");
+        const int offset=full.width*(full.height-narrow.height)/2;
+        for (size_t i=0;i<narrow.cells.size();++i)
+        {
+            const auto& a=full.cells[i+offset];
+            const auto& b=narrow.cells[i];
+            check(a.h==b.h && a.qx==b.qx && a.qy==b.qy && a.bed==b.bed,"cropped depth and momentum");
+        }
+    }
+}
+
 static void discharge()
 {
     constexpr double pi=3.141592653589793;
@@ -1246,6 +1284,7 @@ int main(int argc, char** argv)
         containerMotion(65,true);
         spill(1.8);
         spill(1.5);
+        narrowChannel();
         discharge();
         portableFoam();
         wakeFoam();

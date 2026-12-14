@@ -13,6 +13,18 @@ namespace
 {
 DECLARE_GPU_STAT_NAMED(OpenWaterCaustics,TEXT("OpenWaterCaustics"));
 
+// Four rays per light-map pixel. Bound the integer sum even if the entire
+// domain focuses onto a single bin. Normal grids keep 32 steps per axis.
+constexpr uint32 SplatSteps(uint64 Pixels)
+{
+    uint32 Steps=32;
+    while (4*Pixels*Steps*Steps>MAX_uint32) --Steps;
+    return Steps;
+}
+static_assert(SplatSteps(1024*768)==32);
+static_assert(SplatSteps(1024*1024)==31);
+static_assert(SplatSteps(2048*2048)==15);
+
 class FWaterRefractCS : public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FWaterRefractCS);
@@ -23,6 +35,7 @@ class FWaterRefractCS : public FGlobalShader
         SHADER_PARAMETER(float,WindHeight)
         SHADER_PARAMETER(FVector3f,Travel)
         SHADER_PARAMETER(FUintVector2,MapSize)
+        SHADER_PARAMETER(uint32,WeightSteps)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>,Water)
         SHADER_PARAMETER_SAMPLER(SamplerState,WaterSampler)
         SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<uint>,Energy)
@@ -42,6 +55,7 @@ class FWaterResolveCS : public FGlobalShader
         SHADER_PARAMETER(float,Pitch)
         SHADER_PARAMETER(FVector3f,Travel)
         SHADER_PARAMETER(FUintVector2,MapSize)
+        SHADER_PARAMETER(float,PowerScale)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>,Water)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>,Detail)
         SHADER_PARAMETER_SAMPLER(SamplerState,WaterSampler)
@@ -72,6 +86,8 @@ void FWaterOutput::ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGText
     Rays->WindHeight=WindHeight;
     Rays->Travel=SunTravel;
     Rays->MapSize=FUintVector2(Size.X,Size.Y);
+    const uint32 Steps=SplatSteps(uint64(Size.X)*Size.Y);
+    Rays->WeightSteps=Steps;
     Rays->Energy=Graph.CreateUAV(Energy);
     AddClearUAVPass(Graph,Rays->Energy,0u);
     FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Refract"),TShaderMapRef<FWaterRefractCS>(Map),Rays,
@@ -84,6 +100,7 @@ void FWaterOutput::ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGText
     Resolve->Pitch=Pitch;
     Resolve->Travel=SunTravel;
     Resolve->MapSize=Rays->MapSize;
+    Resolve->PowerScale=.25f/(Steps*Steps);
     Resolve->Received=Graph.CreateSRV(Energy);
     Resolve->Illumination=Graph.CreateUAV(Dest);
     FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Resolve"),TShaderMapRef<FWaterResolveCS>(Map),Resolve,

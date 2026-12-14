@@ -19,7 +19,7 @@ bool AOpenWaterDomain::RestoreWaterCheckpoint(const TArray<uint8>& Bytes)
     OpenWater::Grid Restored;
     OpenWater::Checkpoint::Levels Levels;
     if (!OpenWater::Checkpoint::Decode({Bytes.GetData(),size_t(Bytes.Num())},Restored,Levels,MaxResolution) ||
-        !IsValidResolution(Restored.width) || (Restored.scene==OpenWater::Scene::Custom && Restored.dx<.01f))
+        !IsValidResolution(Restored.width,Restored.height) || (Restored.scene==OpenWater::Scene::Custom && Restored.dx<.01f))
         return false;
 
     // No readback of the old field. Drop its outstanding tickets, meter and
@@ -31,12 +31,14 @@ bool AOpenWaterDomain::RestoreWaterCheckpoint(const TArray<uint8>& Bytes)
     Grid=MoveTemp(Restored);
     Preset=static_cast<EOpenWaterPreset>(Grid.scene);
     Resolution=Grid.width;
+    ResolutionRows=Grid.height==OpenWater::Grid::DefaultHeight(Grid.width) ? 0 : Grid.height;
     bReconstructSurface=Grid.reconstructSurface;
     bBreakingWaves=Grid.breakers.emitting;
     PourPlaneMetres=Levels.receiver;
     if (Preset==EOpenWaterPreset::Custom)
     {
         CellMetres=Grid.dx;
+        BedWidth=Grid.width;
         WaterLevelMetres=Levels.still;
         BedMetres.SetNumUninitialized(int32(Grid.cells.size()));
         for (int32 I=0;I<BedMetres.Num();++I) BedMetres[I]=Grid.cells[I].bed;

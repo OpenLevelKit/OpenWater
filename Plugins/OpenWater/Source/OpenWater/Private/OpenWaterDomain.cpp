@@ -458,10 +458,11 @@ void AOpenWaterDomain::AdvanceResidentSlice(float Seconds,float SurfaceSeconds)
     UpdateWakeSpray();
 }
 
-void AOpenWaterDomain::Configure(EOpenWaterPreset Scenario, int32 Width)
+void AOpenWaterDomain::Configure(EOpenWaterPreset Scenario, int32 Width, int32 Rows)
 {
     Preset = Scenario;
-    Resolution = FMath::Clamp(Width,MinResolution,MaxResolution);
+    Resolution = Width;
+    ResolutionRows = Rows;
     ResetWater();
 }
 
@@ -470,11 +471,14 @@ void AOpenWaterDomain::ResetWater()
     ReleaseSurface();
     Pending.Reset();
     Backlog = 0;
-    Grid.Reset(static_cast<OpenWater::Scene>(Preset), FMath::Clamp(Resolution,MinResolution,MaxResolution));
+    Resolution=FMath::Clamp(Resolution,MinResolution,MaxResolution);
+    if (ResolutionRows!=0) ResolutionRows=FMath::Clamp(ResolutionRows,MinRows,MaxResolution);
+    Grid.Reset(static_cast<OpenWater::Scene>(Preset),Resolution,ResolutionRows);
     if (Preset==EOpenWaterPreset::Custom)
     {
         Grid.dx = FMath::Clamp(CellMetres,0.01f,10.f);
-        if (BedMetres.Num()==int32(Grid.cells.size()))
+        const bool MatchingWidth=BedWidth ? BedWidth==Grid.width : Grid.height==OpenWater::Grid::DefaultHeight(Grid.width);
+        if (MatchingWidth && BedMetres.Num()==int32(Grid.cells.size()))
         {
             for (int32 I=0;I<BedMetres.Num();++I)
             {
@@ -489,16 +493,17 @@ void AOpenWaterDomain::ResetWater()
     Refresh(true);
 }
 
-bool AOpenWaterDomain::LoadTerrain(int32 Width,float Spacing,float Level,const TArray<float>& Elevations)
+bool AOpenWaterDomain::LoadTerrain(int32 Width,float Spacing,float Level,const TArray<float>& Elevations,int32 Rows)
 {
-    if (!IsValidResolution(Width) || Elevations.Num()!=Width*(3*Width/4) ||
+    if (!IsValidResolution(Width,Rows) || Elevations.Num()!=Width*(Rows ? Rows : OpenWater::Grid::DefaultHeight(Width)) ||
         !(Spacing>=0.01f && Spacing<=10.f && FMath::Abs(Level)<=10000.f)) return false;
     for (float Z : Elevations)
         if (!(FMath::Abs(Z)<=10000.f)) return false;
     BedMetres=Elevations;
+    BedWidth=Width;
     CellMetres=Spacing;
     WaterLevelMetres=Level;
-    Configure(EOpenWaterPreset::Custom,Width);
+    Configure(EOpenWaterPreset::Custom,Width,Rows);
     return true;
 }
 
@@ -539,7 +544,9 @@ bool AOpenWaterDomain::SampleTerrainLayer(float BottomMetres,float TopMetres,con
 {
     if (!GetWorld() || !(BottomMetres>=-1000 && TopMetres<=1000 && BottomMetres<TopMetres) ||
         !(CellMetres>=.01f && CellMetres<=10.f && FMath::Abs(WaterLevelMetres)<=10000.f) ||
-        Resolution<MinResolution || Resolution>256) return false;
+        !IsValidResolution(Resolution,ResolutionRows)) return false;
+    const int32 W=Resolution,H=ResolutionRows ? ResolutionRows : OpenWater::Grid::DefaultHeight(W);
+    if (W*H>MaxTerrainTraces) return false;
     const FTransform Transform=GetActorTransform();
     if (!Transform.GetScale3D().Equals(FVector::OneVector) || GetActorUpVector().Z<.99999) return false;
 
@@ -550,7 +557,6 @@ bool AOpenWaterDomain::SampleTerrainLayer(float BottomMetres,float TopMetres,con
         Query.AddIgnoredActor(Actor);
     }
 
-    const int32 W=Resolution,H=W*3/4;
     const FVector Start(0,0,TopMetres*100.),End(0,0,BottomMetres*100.);
     TArray<float> Data;
     Data.Reserve(W*H);
@@ -563,7 +569,7 @@ bool AOpenWaterDomain::SampleTerrainLayer(float BottomMetres,float TopMetres,con
             Transform.TransformPosition(XY+End),ECC_Visibility,Query) || Hit.bStartPenetrating || Hit.Time<=0) return false;
         Data.Add(float(Transform.InverseTransformPosition(Hit.ImpactPoint).Z*0.01));
     }
-    return LoadTerrain(W,CellMetres,WaterLevelMetres,Data);
+    return LoadTerrain(W,CellMetres,WaterLevelMetres,Data,ResolutionRows);
 }
 
 void AOpenWaterDomain::SetLiquidTint(FLinearColor Tint)
