@@ -95,9 +95,18 @@ void FWaterLabScene::BuildCreek(bool bFalls)
         Place(Trees[0],Bark,FVector(Rand(-3100,-2000),Rand(-1900,1900),Height*.5-260),
             FRotator(0,Rand(0,360),0),FVector(Scale*.72,Scale*.72,Scale),EGroup::Pine,Tips);
     }
-    const int32 W=GridWidth(bFalls ? 288 : 192,bFalls ? 96 : 64),H=W*3/4;
+    const int32 W=GridWidth(bFalls ? 288 : 192,bFalls ? 96 : 64);
+    int32 Rows=0;
+    if (!bFalls) FParse::Value(FCommandLine::Get(),TEXT("WaterRows="),Rows);
+    if (!AOpenWaterDomain::IsValidResolution(W,Rows))
+    {
+        UE_LOG(LogTemp,Error,TEXT("Invalid creek grid %d x %d"),W,Rows);
+        return;
+    }
+    const int32 H=Rows ? Rows : OpenWater::Grid::DefaultHeight(W);
     const float Dx=24.f/W;
     TArray<float> Bed;
+    Bed.Reserve(W*H);
     for (int32 Y=0;Y<H;++Y)
     for (int32 X=0;X<W;++X)
     {
@@ -113,7 +122,11 @@ void FWaterLabScene::BuildCreek(bool bFalls)
         Bed.Add(Z*.01);
     }
     Domain->BedMaterial=Material(TEXT("river_small_rocks"));
-    Domain->LoadTerrain(W,Dx,0,Bed);
+    if (!Domain->LoadTerrain(W,Dx,0,Bed,Rows))
+    {
+        UE_LOG(LogTemp,Error,TEXT("Could not load creek terrain"));
+        return;
+    }
     if (bFalls) AddFalls();
     else
     {

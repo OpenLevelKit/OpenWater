@@ -69,6 +69,9 @@ WaterLab: Grid 64 x 48, cell 0.375000 m
 WaterLab: Portable active=1 gpu=0 resident=0 seconds=4.500000 litres=40000.00 error=-0.025
 "@
     Test-PortableLog $PortableTrace $true
+    $Narrow=$PortableTrace.Replace('64 x 48','64 x 32')
+    Test-PortableLog $Narrow $false
+    Test-PortableLog $Narrow $true Creek @{PortableRows=32}
     $Bending=$PortableTrace.Replace('enabled=0 active=0','enabled=1 active=1')
     Test-PortableLog $Bending $false
     Test-PortableLog $Bending $true Creek @{MobileDistortion=$true}

@@ -86,6 +86,7 @@ function Assert-WaterLabRender {
         [ValidateSet('DeferredFallback','Deferred','Forward')][string]$MobilePath='DeferredFallback',
         [switch]$NoShallows,
         [int]$PortableWidth,
+        [int]$PortableRows,
         [int]$CaptureFrame=135,
         [switch]$FixedView,
         [switch]$RayTracing,
@@ -165,7 +166,7 @@ function Assert-WaterLabRender {
     }
     if ($Portable) {
         if (!$PortableWidth) { $PortableWidth=if ($Scene -eq 'Creek') {64} else {96} }
-        $Rows=[int][math]::Floor(3*$PortableWidth/4)
+        $Rows=if ($PortableRows) { $PortableRows } else { [int][math]::Floor(3*$PortableWidth/4) }
         $Cells=$PortableWidth*$Rows
         $Checks+="Grid $PortableWidth x $Rows,"
         if ($Scene -in 'Shore','Inlet','Survey') {

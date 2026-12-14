@@ -42,7 +42,8 @@ param(
     [ValidateRange(0,3)][int]$Camera=0,
     [ValidateRange(0,2)][int]$Optics=0,
     [ValidateRange(1,100)][int]$Runs=1,
-    [ValidateRange(32,512)][int[]]$Widths=@(64,128,192,256,512),
+    [ValidateRange(32,1024)][int[]]$Widths=@(64,128,192,256,512),
+    [ValidateRange(24,1024)][int]$GridRows,
     [switch]$Packaged,
     [switch]$SkipBuild
 )
@@ -153,6 +154,9 @@ try {
     }
     # Normalize case for log checks and keep custom runs away from reference images.
     $Scene=@('Shore','Creek','Falls','Inlet','Survey') -eq $Scene | Select-Object -First 1
+    if ($GridRows -and ($Action -ne 'Profile' -or $Scene -ne 'Creek' -or $Outlet -or $Tank)) {
+        throw 'Use GridRows with Profile -Scene Creek.'
+    }
     if ($Runs -ne 1 -and $Action -ne 'Profile') { throw 'Runs applies to Profile.' }
     $SizeX=[int]($Height*16/9)
     $Bin="$EngineRoot\Engine\Binaries\Win64"
@@ -457,7 +461,14 @@ try {
     }
     if ($Action -eq 'Profile') {
         $Options+='-ExecCmds=r.ScreenPercentage 100,r.DynamicRes.OperationMode 0'
+        if ($GridRows) {
+            $Options+="-WaterRows=$GridRows"
+            $OutputDir+="/Rows$GridRows"
+            New-Item -ItemType Directory -Force $OutputDir | Out-Null
+            if ($Portable) { $Settings.PortableRows=$GridRows }
+        }
         foreach ($Width in $Widths) {
+            $Rows=if ($GridRows) { $GridRows } else { [int][math]::Floor(3*$Width/4) }
             if ($Portable) { $Settings.PortableWidth=$Width }
             $Records=@()
             $Base="$OutputDir/profile-$Width"
@@ -471,7 +482,7 @@ try {
                 if ($Trace -notmatch 'WaterLab: Profile scheduled=([0-9.]+) seconds=([0-9.]+)' -or
                     [Math]::Abs([double]$Matches[1]-[double]$Matches[2]) -gt .001) { throw "Solver behind schedule in $Log" }
                 if (!$Trace.Contains("WaterLab: View $Scene $SizeX x $Height, camera=$Camera, optics=$Optics") -or
-                    !$Trace.Contains("WaterLab: Grid $Width x") -or
+                    !$Trace.Contains("WaterLab: Grid $Width x $Rows,") -or
                     $Trace -notmatch 'Writing CSV to file\s*:\s*([^\r\n]+\.csv)') { throw "Invalid capture in $Log" }
                 $File=$Matches[1].Trim()
                 if (![System.IO.Path]::IsPathRooted($File)) { $File=Join-Path $Bin $File }

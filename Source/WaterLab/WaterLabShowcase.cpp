@@ -116,6 +116,8 @@ void AWaterLabHUD::BuildShowcase()
         Scene.BuildCreek(Showcase==EShowcase::Falls);
         if (Showcase==EShowcase::Falls) PulseU=.431f;
     }
+    const auto& SimGrid=Domain->GetGrid();
+    UE_LOG(LogTemp,Display,TEXT("WaterLab: Grid %d x %d, cell %.6f m"),SimGrid.width,SimGrid.height,SimGrid.dx);
     const bool bFineByDefault=bPortable && Showcase==EShowcase::Shore;
     const bool bLimited=FParse::Param(FCommandLine::Get(),TEXT("WaterReconstruct")) ||
         (bFineByDefault && !FParse::Param(FCommandLine::Get(),TEXT("WaterFirstOrder")));

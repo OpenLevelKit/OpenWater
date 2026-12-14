@@ -85,11 +85,7 @@ int32 FWaterLabScene::GridWidth(int32 Default,int32 Portable) const
 {
     int32 W=Domain->bPortableSurface ? Portable : Default;
     FParse::Value(FCommandLine::Get(),TEXT("WaterWidth="),W);
-    W=FMath::Clamp(W,AOpenWaterDomain::MinResolution,AOpenWaterDomain::MaxResolution);
-    const int32 H=W*3/4;
-    const float Dx=24.f/W;
-    UE_LOG(LogTemp,Display,TEXT("WaterLab: Grid %d x %d, cell %.6f m"),W,H,Dx);
-    return W;
+    return FMath::Clamp(W,AOpenWaterDomain::MinResolution,AOpenWaterDomain::MaxResolution);
 }
 
 // Integrate the actual brush grid in cubic metres per second. Withdrawal

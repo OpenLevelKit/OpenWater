@@ -11,7 +11,7 @@ import sys
 from unreal_log import read_log
 
 def profile(path, width, projected=False, buoy=False, breakers=False, layer=False, outlet=False,
-            portable=False, coast=False, mobile=False, distortion=False, underwater=False):
+            portable=False, coast=False, mobile=False, distortion=False, underwater=False, grid_rows=None):
     csv.field_size_limit(64 * 1024 * 1024)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = list(islice(csv.DictReader(stream), 100, 340))
@@ -80,10 +80,17 @@ def profile(path, width, projected=False, buoy=False, breakers=False, layer=Fals
             raise RuntimeError(f"Insufficient {name} timings")
         results[name] = dict(median=round(statistics.median(active), 5),
                              p95=active[math.ceil(.95 * len(active)) - 1], active_frames=len(active))
-    return dict(width=width, height=width*3//4, cell_metres=24/width,
+    return dict(width=width, height=grid_rows if grid_rows is not None else width*3//4, cell_metres=24/width,
                 first_frame=100, sample_frames=len(rows), milliseconds=results)
 
-def metadata(path):
+def grid_height(text, width):
+    grid=re.search(r"WaterLab: Grid (\d+) x (\d+), cell ([\d.]+) m",text)
+    if (not grid or int(grid[1])!=width or not 32<=width<=1024 or
+            not 24<=int(grid[2])<=1024 or abs(float(grid[3])-24/width)>1.e-6):
+        raise ValueError("Missing or inconsistent simulation dimensions")
+    return int(grid[2])
+
+def metadata(path, width=None):
     text = read_log(path)
     def match(pattern):
         found = re.search(pattern,text)
@@ -117,6 +124,8 @@ def metadata(path):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    if width is not None:
+        settings["grid_rows"]=grid_height(text,width)
     if portable:
         settings["portable"]=True
         if settings["rhi"][1]=="ES3_1":
@@ -261,8 +270,9 @@ if __name__ == "__main__":
         summary = combine(captures)
     else:
         capture, width, output, *log = sys.argv[1:]
-        settings = metadata(Path(log[0])) if log else {}
+        settings = metadata(Path(log[0]),int(width)) if log else {}
         summary = profile(Path(capture), int(width),
+                          grid_rows=settings.pop("grid_rows",None),
                           portable=settings.get("portable",False), coast="shallow_receivers" in settings,
                           mobile=settings.get("rhi",("", ""))[1]=="ES3_1",
                           distortion=settings.get("mobile",{}).get("distortion",False),
