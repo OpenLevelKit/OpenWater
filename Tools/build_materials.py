@@ -602,6 +602,12 @@ def submerged():
         Scale=node("ScalarParameter",parameter_name="LayerUVScale",default_value=1.),
         Tint=water_vector("LayerTint",(1,1,1)),
         Opacity=node("ScalarParameter",parameter_name="LayerOpacity",default_value=.5))
+    # The depth extension only runs on desktop deferred. Select the whole
+    # branch here so a forward cook never compiles the world-normal input.
+    supported=node("ShadingPathSwitch")
+    link(custom("Inactive layer","return 0;",4),supported,"Default")
+    link(layer,supported,"Deferred")
+    layer=supported
     link(custom("Transmitted opacity","return L.w;",1,L=layer),mp.MP_OPACITY)
     link(custom("Attenuated color","return L.xyz;",3,L=layer),mp.MP_EMISSIVE_COLOR)
     finish()
@@ -640,8 +646,8 @@ def underwater():
         Axis=axis,Origin=water_vector("DomainOrigin",(0,0,0)),OriginLow=water_vector("DomainOriginLow",(0,0,0)),
         ToEye=node("CameraVectorWS"),Field=field,Pitch=pitch)
     wind=node("ScalarParameter",parameter_name="WindHeightMetres",default_value=0.)
-    image=custom("Waterline and extinction",shader("Underwater"),
-        Scene=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_POST_PROCESS_INPUT0),
+    scene=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_POST_PROCESS_INPUT0)
+    image=custom("Waterline and extinction",shader("Underwater"),Scene=scene,
         ZBuffer=node("SceneTexture",scene_texture_id=u.SceneTextureId.PPI_SCENE_DEPTH),
         ToEye=node("CameraVectorWS"),Axis=axis,Point=near,
         Grain=node("TextureObjectParameter",parameter_name="BedAlbedo",
@@ -651,7 +657,12 @@ def underwater():
         Field=field,History=water_texture("SurfaceHistory"),Pitch=pitch,WindHeight=wind,Clock=clock,
         Absorb=water_vector("AbsorptionCoefficients",(.008,.0037,.0047)),
         Scatter=water_vector("ScatteringCoefficients",(.00028,.00082,.00072)),**caustics())
-    link(image,mp.MP_EMISSIVE_COLOR)
+    # Unreal validates scene texture references in custom nodes even inside
+    # preprocessor guards. ES3.1 has no resident water pass or GBuffer lookup.
+    output=node("FeatureLevelSwitch")
+    link(image,output,"Default")
+    link(scene,output,"ES3_1")
+    link(output,mp.MP_EMISSIVE_COLOR)
     finish()
 
 def offshore():
