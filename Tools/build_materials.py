@@ -240,7 +240,7 @@ def refraction(normal,depth):
         1,N=normal,Depth=depth,Amount=amount,Size=node("ViewSize"))
     link(offset,mp.MP_REFRACTION)
 
-def finish_water(scatter,absorb,transmission):
+def finish_water(scatter,absorb,transmission,foam=None):
     # Build the inputs first. The editor compiles intermediate graphs and
     # rejects an empty Single Layer Water output even under Default Lit.
     def coefficient(name,value):
@@ -248,6 +248,16 @@ def finish_water(scatter,absorb,transmission):
     inputs=dict(ScatteringCoefficients=coefficient("ScatteringCoefficients",scatter),
                 AbsorptionCoefficients=coefficient("AbsorptionCoefficients",absorb),
                 ColorScaleBehindWater=transmission,PhaseG=constant(.24))
+    if foam is not None:
+        # The UE 5.9 path tracer treats the surface as a refractive medium.
+        # Use advected foam to scatter light near the crest in that pass.
+        base=inputs["ScatteringCoefficients"]
+        gain=node("ScalarParameter",parameter_name="PathFoamScatter",default_value=.045)
+        air=custom("Aerated water","return S+saturate(Gain)*F*F;",S=base,F=foam,Gain=gain)
+        switch=node("PathTracingQualitySwitch")
+        link(base,switch,"Normal")
+        link(air,switch,"PathTraced")
+        inputs["ScatteringCoefficients"]=switch
     output=node("SingleLayerWaterMaterialOutput")
     for pin,source in inputs.items():
         link(source,output,pin)
@@ -302,7 +312,7 @@ def water():
     axis=node("VectorParameter",parameter_name="DomainX",default_value=u.LinearColor(1,0,0,1))
     transmission=custom("Ripple focusing",shader("Caustic"),Base=color,S=state,Axis=axis,
                         ToEye=node("CameraVectorWS"),**params,**caustics())
-    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),transmission)
+    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),transmission,foam)
 
 def completed_age(parameter):
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",
