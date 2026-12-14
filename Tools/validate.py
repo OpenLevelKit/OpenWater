@@ -120,7 +120,8 @@ def plan(suites, skip_build=False):
         for path in ("DeferredFallback","Deferred"):
             yield "mobile-wave-"+path.lower(), clip+["-MobilePath",path]
         yield "mobile-wave-distortion", clip+["-MobilePath","DeferredFallback","-MobileDistortion"]
-        yield "mobile-wave-check", python + ["Tools/check_mobile_water.py","--motion"]
+        yield "portable-wave", clip+["-Portable"]
+        yield "mobile-wave-check", python + ["Tools/check_mobile_water.py","--motion","--portable"]
         for name,mode in (("portable", "-Portable"), ("mobile", "-MobilePreview")):
             check = python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
             yield name+"-creek", creek + ["Effects", mode, "-SkipBuild"]

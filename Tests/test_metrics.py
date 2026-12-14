@@ -191,7 +191,8 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("Tools/check_mobile_water.py",commands["mobile-water-check"])
         self.assertEqual(commands["mobile-wave-distortion"],commands["mobile-wave-deferredfallback"]+["-MobileDistortion"])
         self.assertEqual(commands["mobile-wave-deferred"][-6:],["-Frame","151","-ClipFrames","120","-MobilePath","Deferred"])
-        self.assertIn("--motion",commands["mobile-wave-check"])
+        self.assertEqual(commands["portable-wave"],commands["mobile-wave-deferred"][:-2]+["-Portable"])
+        self.assertEqual(commands["mobile-wave-check"][-2:],["--motion","--portable"])
         for group in ("portable","mobile"):
             self.assertIn("Dive",commands[group+"-dive"])
             self.assertIn("Precision",commands[group+"-precision"])
@@ -596,7 +597,8 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 path.write_text(body,encoding="utf-8")
                 return {"settings":metadata(path),"milliseconds":{}}
             base = read(trace)
-            full = read(trace.replace("fallback=1","fallback=0"))
+            camera = trace.replace("fallback=1","fallback=0")+"WaterLab: Mobile SSR camera roughness=0.350\n"
+            full = read(camera+"WaterLab: r.SSR.MaxRoughness=-1\n")
             enabled = trace+"WaterLab: Mobile distortion enabled=1 active=1"
             self.assertTrue(read(enabled)["settings"]["mobile"]["distortion"])
             with self.assertRaisesRegex(ValueError,"Unexpected mobile distortion"):
@@ -606,6 +608,10 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             self.assertFalse(mobile["water_fallback"])
             self.assertFalse(mobile["framebuffer_fetch"])
             self.assertEqual(mobile["r.Mobile.ScreenSpaceReflections.Intensity"],-1.)
+            self.assertEqual(mobile["r.SSR.MaxRoughness"],-1.)
+            self.assertEqual(mobile["camera_ssr_roughness"],.35)
+            with self.assertRaisesRegex(ValueError,"Mixed settings"):
+                combine([full,read(camera+"WaterLab: r.SSR.MaxRoughness=0.6\n")])
             with self.assertRaisesRegex(ValueError,"Mixed settings"):
                 combine([base,full])
             with self.assertRaisesRegex(ValueError,"Mobile"):
@@ -721,9 +727,20 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
 
     def test_moving_rock_edge(self):
         crown=dict(contrast=62,residual=7)
-        samples = {i:dict(edge=40 if i in EXPOSED else 2,contrast=25,change=3,crown=crown)
+        channel=dict(contrast=23,residual=6,peak_fraction=.015)
+        samples = {i:dict(edge=40 if i in EXPOSED else 2,contrast=25,change=3,crown=crown,channel=channel,fragments=2)
                    for i in (*EXPOSED,*COVERED)}
         self.assertEqual(check_rock_motion(samples,True)["covered"],2)
+        desktop={i:dict(s,change=8) for i,s in samples.items()}
+        desktop[210]["change"]=11
+        self.assertEqual(check_rock_motion(desktop,True,desktop=True)["max_change"],11)
+        with self.assertRaisesRegex(ValueError,"abrupt"):
+            check_rock_motion(desktop,True)
+        for jump in (1,14):
+            with self.assertRaisesRegex(ValueError,"abrupt"):
+                check_rock_motion({**desktop,210:dict(desktop[210],change=jump)},True,desktop=True)
+        with self.assertRaisesRegex(ValueError,"abrupt"):
+            check_rock_motion({**samples,210:dict(samples[210],change=7)},True)
         for frame,change in ((210,dict(edge=11)),(217,dict(change=0)),(215,dict(change=20)),(211,dict(contrast=1))):
             with self.assertRaises(ValueError):
                 check_rock_motion({**samples,frame:{**samples[frame],**change}},True)
@@ -734,6 +751,15 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         for bad in (dict(crown,residual=1.9),dict(crown,residual=19),dict(crown,contrast=10)):
             with self.assertRaisesRegex(ValueError,"dry rock"):
                 check_rock_motion({**samples,188:dict(samples[188],crown=bad)},True)
+        for bad in (dict(channel,contrast=15),dict(channel,residual=2),dict(channel,peak_fraction=.034)):
+            with self.assertRaisesRegex(ValueError,"behind the rock"):
+                check_rock_motion({i:dict(s,channel=bad) for i,s in samples.items()},True)
+        with self.assertRaisesRegex(ValueError,"Speckled"):
+            check_rock_motion({**samples,211:dict(samples[211],channel=dict(channel,peak_fraction=.12))},True)
+        with self.assertRaisesRegex(ValueError,"fragments"):
+            check_rock_motion({**samples,217:dict(samples[217],fragments=94)},True)
+        with self.assertRaisesRegex(ValueError,"fragments"):
+            check_rock_motion({i:dict(v,fragments=14) for i,v in samples.items()},True)
         simple = {i:dict(v,edge=10) if i in COVERED else v for i,v in samples.items()}
         self.assertEqual(check_rock_motion(simple,False)["peak"],10)
         with self.assertRaisesRegex(ValueError,"submerged"):

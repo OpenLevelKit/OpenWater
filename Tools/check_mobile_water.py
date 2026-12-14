@@ -17,21 +17,45 @@ EXPOSED = range(183,196)
 COVERED = range(209,231)
 ROCK = (350,96,850,452)
 CROWN = (80,46,978,424)
+CHANNEL = (150,42,1116,356)
+FAR_WAVE = (45,50,1215,305)
 
 
-def shot_log(path,deferred,fallback,distortion):
+def regions(path,rectangles):
+    """Decode one bounding box for the native luminance measurements."""
+    require_native_frame(path)
+    rects=rectangles.values()
+    left=min(x for w,h,x,y in rects)
+    top=min(y for w,h,x,y in rects)
+    width=max(x+w for w,h,x,y in rects)-left
+    height=max(y+h for w,h,x,y in rects)-top
+    crop=luma(path,f"crop={width}:{height}:{left}:{top}",width*height)
+    def extract(w,h,x,y):
+        i=(y-top)*width+x-left
+        return b"".join(crop[j:j+w] for j in range(i,i+width*h,width))
+    return {key:extract(*rect) for key,rect in rectangles.items()}
+
+
+def shot_log(path,deferred,fallback,distortion,*,desktop=False):
     log = read_log(path)
-    for field in ("View Shore 1920 x 1080, camera=1, optics=0","Waves Rolling, sunset=0","Sky Captured coast",
-                  f"Mobile deferred={deferred} fetch=0 fallback={fallback} hdr=1",
-                  f"Mobile distortion enabled={distortion} active={distortion}"):
+    fields=["View Shore 1920 x 1080, camera=1, optics=0","Waves Rolling, sunset=0",
+            "Grid 96 x 72,","Solver Limited","Portable active=1 gpu=0 resident=0"]
+    if desktop:
+        fields.append("Sky /Game/WaterLab/Scans/secluded_beach")
+        if "RHI D3D12 with Feature Level SM6 is supported and will be used" not in log:
+            raise ValueError(f"Missing D3D12 portable view at {path}")
+    else:
+        fields.extend(("Sky Captured coast",f"Mobile deferred={deferred} fetch=0 fallback={fallback} hdr=1",
+                       f"Mobile distortion enabled={distortion} active={distortion}"))
+    for field in fields:
         if "WaterLab: "+field not in log:
             raise ValueError(f"Expected {field} at {path}")
     return log
 
 
-def check_motion(samples, refracted):
+def check_motion(samples, refracted, *, desktop=False):
     if set(samples) != set(EXPOSED).union(COVERED):
-        raise ValueError("Missing mobile rock frames")
+        raise ValueError("Missing rock frames")
     face = median(samples[i]["edge"] for i in EXPOSED)
     submerged = [samples[i]["edge"] for i in COVERED]
     changes = [samples[i]["change"] for i in COVERED[1:]]
@@ -46,50 +70,78 @@ def check_motion(samples, refracted):
             raise ValueError(f"Blurred or noisy dry rock at frame {i} ({crown})")
     if refracted and (mean(submerged) > 3.0 or max(submerged) > 8):
         raise ValueError("Straight submerged edge returned during the wave")
-    if min(changes) < 1 or max(changes) > 10:
-        raise ValueError("Frozen water or abrupt jump at the rock")
+    # Desktop lighting makes the reflected rock brighter. Allow more
+    # continuous motion but reject a spike relative to the rest of the wave.
+    low,high = (3,13) if desktop else (1,10)
+    if min(changes)<low or max(changes)>min(high,1.65*median(changes)):
+        raise ValueError(f"Frozen water or abrupt jump at the rock ({min(changes):.2f}..{max(changes):.2f})")
+    # The moving wave behind the rock reflects the island. Abrupt SSR
+    # hits left a field of isolated dark points on the full water path.
+    channel=[s["channel"] for s in samples.values()]
+    peaks=[v["peak_fraction"] for v in channel]
+    detail=mean(v["contrast"] for v in channel)
+    residual=mean(v["residual"] for v in channel)
+    if mean(peaks)>.025 or max(peaks)>.055:
+        raise ValueError(f"Speckled reflection behind the rock ({mean(peaks):.2%} mean, {max(peaks):.2%} worst)")
+    if not 17<detail<36 or not 3.8<residual<9 or min(v["contrast"] for v in channel)<10:
+        raise ValueError(f"Lost ripple detail behind the rock ({detail:.2f} contrast, {residual:.2f} residual)")
+    fragments=[samples[i]["fragments"] for i in COVERED]
+    if max(fragments)>30 or mean(fragments)>10:
+        raise ValueError(f"Rock fragments on the far wave ({mean(fragments):.2f} mean, {max(fragments)} worst)")
     return dict(exposed=face,covered=round(mean(submerged),2),peak=max(submerged),
-                min_change=round(min(changes),2),max_change=round(max(changes),2))
+                fragments=dict(mean=round(mean(fragments),2),peak=max(fragments)),
+                min_change=round(min(changes),2),max_change=round(max(changes),2),
+                channel=dict(mean_peak=round(mean(peaks),5),worst_peak=max(peaks),
+                             contrast=round(detail,2),residual=round(residual,2)))
 
 
 def clip_dir(folder):
     return folder/"Breakers"/"Hidden"/"Camera1"/f"Frame{MOTION_START}"/f"Clip{MOTION_COUNT}"
 
 
-def motion(folder,fallback,distortion):
+def motion(folder,fallback,distortion,*,desktop=False):
     path = clip_dir(folder)
-    log = shot_log(path/"Base.log",1,fallback,distortion)
+    log = shot_log(path/"Base.log",1,fallback,distortion,desktop=desktop)
     ledger = list(telemetry(log,"Breakers",("draw","time","parcels","air","litres","error")))
     if len(ledger)!=1 or ledger[0]["draw"] or abs(ledger[0]["time"]-MOTION_START/30)>.001:
         raise ValueError(f"Wrong breaker control at {path}")
     samples = {}
-    w,h,x,y = ROCK
-    cw,ch,cx,cy = CROWN
     for period in (EXPOSED,COVERED):
         previous = None
         for i in period:
             file = path/f"Frame{i:04d}.png"
-            require_native_frame(file)
-            top=cy if i in EXPOSED else y
-            crop=luma(file,f"crop={w}:{h+y-top}:{x}:{top}",w*(h+y-top))
-            pixels=crop[-w*h:]
-            change = None if previous is None else mean(abs(a-b) for a,b in zip(previous,pixels,strict=True))
-            samples[i] = dict(edge=straight_edge(pixels,w), contrast=round(pstdev(pixels),2),change=change)
+            rects=dict(rock=ROCK,channel=CHANNEL)
             if i in EXPOSED:
-                crown=b"".join(crop[j+cx-x:j+cx-x+cw] for j in range(0,ch*w,w))
-                samples[i]["crown"]=reflection_detail(crown,cw)
+                rects["crown"]=CROWN
+            else:
+                rects["far"]=FAR_WAVE
+            areas=regions(file,rects)
+            pixels=areas["rock"]
+            change = None if previous is None else mean(abs(a-b) for a,b in zip(previous,pixels,strict=True))
+            samples[i] = dict(edge=straight_edge(pixels,ROCK[0]), contrast=round(pstdev(pixels),2),change=change,
+                              channel=reflection_detail(areas["channel"],CHANNEL[0]))
+            if i in EXPOSED:
+                samples[i]["crown"]=reflection_detail(areas["crown"],CROWN[0])
+            else:
+                # The far rock should stay attached to its silhouette.
+                # Track dark outliers in the water just beyond it.
+                far=areas["far"]
+                threshold=median(far)-40
+                samples[i]["fragments"]=sum(p<threshold for p in far)
             previous = pixels
-    stats = check_motion(samples, not fallback or distortion)
+    stats = check_motion(samples, not fallback or distortion,desktop=desktop)
     return ledger[0],dict(**stats,frames=samples)
 
 
-def moving_views(root):
+def moving_views(root,portable=False):
     report = {}
-    for name,folder,fallback,bend in (("simplified",root,1,0),("distortion",root/"Distortion",1,1),
-                                     ("full",root/"Deferred",0,0)):
-        ledger, report[name] = motion(folder,fallback,bend)
+    views=[("simplified",root,1,0),("distortion",root/"Distortion",1,1),("full",root/"Deferred",0,0)]
+    if portable:
+        views.append(("portable",root.parent/"Portable",0,0))
+    for name,folder,fallback,bend in views:
+        ledger, report[name] = motion(folder,fallback,bend,desktop=name=="portable")
         if report.setdefault("ledger",ledger)!=ledger:
-            raise ValueError("Water ledger changed during mobile comparison")
+            raise ValueError("Water ledger changed during renderer comparison")
         print(name,{k:v for k,v in report[name].items() if k!="frames"})
     (root/"rock-motion.json").write_text(json.dumps(report,indent=2)+"\n",encoding="utf-8")
 
@@ -173,26 +225,27 @@ def inspect_water(control, full, *, distortion=False):
 
 def sample(folder, deferred, fallback, distortion=0):
     path = folder/"Breakers"/"Hidden"/"Camera1"/"Frame211"/"Base.png"
-    require_native_frame(path)
     log = shot_log(path.with_suffix(".log"),deferred,fallback,distortion)
     ledger = meter(log,False,True,portable=True)
     rectangles = dict(rock=ROCK, mirror=(360,28,1284,220),
                       sand=(352,108,88,768), island=(270,40,1320,163))
-    return ledger, {name:luma(path,f"crop={w}:{h}:{x}:{y}",w*h)
-                    for name,(w,h,x,y) in rectangles.items()}
+    return ledger,regions(path,rectangles)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--motion",action="store_true",help="Compare the exposed and submerged rock over time")
+    parser.add_argument("--portable",action="store_true",help="Also check the matching CPU clip on D3D12")
     parser.add_argument("--export",action="store_true",help="Check motion and refresh the mobile comparison under Docs")
     root = ROOT/"Shore"/"MobilePreview"
     args = parser.parse_args()
     if args.motion or args.export:
-        moving_views(root)
+        moving_views(root,args.portable)
         if args.export:
             export_comparison(root)
         return
+    if args.portable:
+        parser.error("--portable requires --motion or --export")
     ledger, control = sample(root,1,1)
     forward, simple = sample(root/"Forward",0,1)
     deferred, full = sample(root/"Deferred",1,0)
