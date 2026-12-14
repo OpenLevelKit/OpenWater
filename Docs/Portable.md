@@ -1,4 +1,4 @@
-# Forest Creek on the CPU
+# Portable water on the CPU
 
 OpenWater is free under the [MIT license](Licensing.md), including for commercial use. The portable surface renders the same depth and flow data on a small CPU grid. It needs a graphics device for drawing but no compute shader for the simulation. The Windows preview below uses the mobile renderer.
 
@@ -16,6 +16,26 @@ Run these commands from the repository root on a Windows UE 5.9 development mach
 
 Press P or click the water to disturb it. C changes the camera and O cycles clear water, tannins and coffee. W adds wind detail. The Windows D3D12 path keeps desktop lighting. The Windows D3D11 ES3.1 path uses the mobile renderer and a separate clear-stream optical preset. Both paths use conventional geometry for the trees, logs and rocks. A change of backend affects lighting and materials as well as simulation resolution.
 
+## WaterLab on the coast
+
+Run these after building WaterLab. Substitute `-Portable` for `-MobilePreview` to keep the desktop renderer. Close the game between interactive runs.
+
+```powershell
+./Tools/creek.ps1 Play -Scene Inlet -MobilePreview -SkipBuild
+./Tools/creek.ps1 Capture -Scene Shore -Camera 3 -MobilePreview -SkipBuild
+./Tools/creek.ps1 Capture -Scene Survey -MobilePreview -SkipBuild
+./Tools/creek.ps1 Capture -Scene Survey -MobilePreview -NoLoad -SkipBuild
+./Tools/creek.ps1 Capture -Scene Survey -MobilePreview -NoShallows -SkipBuild
+```
+
+The three coasts use 96 × 72 cells over 24 × 18 m. The creek uses 64 × 48 over the same footprint. [WaterLab](../Source/WaterLab/WaterLabOffshore.cpp) extends the coast to the horizon with a second mesh. Ten rows of triangles follow the live edge and blend to a stationary continuation. Only the 1,760 near vertices need updates. The first 72 points share positions, normals, field coordinates and colors with the water. The continuation adds no water or gameplay probes. The [inlet](Ocean.md) still accounts for tidal exchange at the edge.
+
+At the coast, one bilinear 96 × 72 RGBA half-float texture carries depth, wetness, a recent high-water mark and bed height for the sand and stones. This costs 54 KiB per upload. The CPU maintains the history in float and makes a copy for the render thread. The marks retreat at 1.8 cm/s and wetness falls by 0.14 per second when dry. A film on the sand retains a soft edge as it drains. This extra texture belongs to the sample host.
+
+On the mobile renderer the [bed material](../Tools/PortableShallows.hlsl) shifts the sand grain and modulates sunlight on the sand and rock. It estimates how a bundle of sun rays spreads or contracts from six curved wave components. The pattern follows the sun and completed water time, with less detail at a distance. This approximation cannot move a rock silhouette or replace [resident projected light](Caustics.md). Use `-NoShallows` to compare the same view with this effect off. The switch keeps wetness and water optics.
+
+The [survey launch](Wakes.md) follows four wet triangle intersections on the CPU. The moving pressure patch still drives the solver. `-NoLoad` takes that pressure off the water, leaving the boat in view. `-Buoy` adds a separate floating test body. The boat in the sample follows a prescribed course. Airborne bow spray requires the resident renderer.
+
 ## Use in a project
 
 1. Add an Open Water Domain. Start with a width of 32 or 64. Select a built-in bed or load your own.
@@ -29,9 +49,11 @@ Through [Unreal MCP](Automation.md) call ControlWater with action `portable`. Ve
 
 ## What the material reads
 
-The [domain](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterDomain.cpp) updates one mesh section during an ordinary CPU step. The water vertices follow bed height plus depth. Vertex colors carry four normalized bytes. Red stores depth up to 0.5 m, green and blue store the two velocity components up to approximately ±4 m/s and alpha hides dry fragments. Quantization only affects shading. Samples, flow and volume calculations use the full simulation state.
+The [domain](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterDomain.cpp) updates one mesh section during an ordinary CPU step. The water vertices follow bed height plus depth. Vertex colors carry four normalized bytes. Red stores depth up to 0.5 m, green and blue store the two velocity components up to approximately ±4 m/s and the lower half of alpha describes the wet edge. The upper half carries the foam concentration in 128 increments. Quantization only affects shading. Samples, flow and volume calculations use the full simulation state.
 
-The [ripple expression](../Tools/PortableWater.hlsl) uses three directions in each of four dispersive wave bands, fades unresolved detail and drifts smaller ripples with the current. It repeats on a 32 s visual clock. The expression needs no texture samples. Single Layer Water and other parts of the scene still have rendering costs. Wind changes normals on this path. Foam follows local speed. The resident path adds field history, vertex displacement from the GPU, [projected sunlight](Caustics.md) and [underwater optics](Underwater.md).
+The [ripple expression](../Tools/PortableWater.hlsl) uses three directions in each of four dispersive wave bands, fades unresolved detail and drifts smaller ripples with the current. It repeats on a 32 s visual clock. Eight longer waves with curved fronts contribute to the wind normal. The expression samples no simulation textures. The wind changes normals while the simulated surface sets vertex height. Single Layer Water and the environment still have rendering costs.
+
+[Foam](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterFoam.h) forms at converging currents, eddies, falling water and moving hulls. A uniform fast current stays clear. The CPU carries the concentration downstream and fades it over a 0.8 s half-life. The two float buffers and a velocity cache total 16 bytes per cell, or 108 KiB at 96 × 72. Shallow water loses foam and dry cells clear it. This visual history resets when the surface is rebuilt. It does not change the ledger. The material adds moving bubbles where the concentration is high enough.
 
 ## Reproduce the checks
 
@@ -40,8 +62,23 @@ python Tools/validate.py --suite mobile --skip-build
 ./Tools/creek.ps1 Compare -SkipBuild
 ```
 
-The mobile suite runs seven diagnostic captures and four creek controls on each of the two CPU rendering paths. The comparison page in `build/Creek/compare.html` offers both CPU renders when their Clear.png files exist. Use [the image checker](../Tools/check_portable.py) on matching 1920 × 1080 views. It checks contrast, the position of a pulse and the relative colors and brightness of the liquids. It is a regression test for this scene.
+The mobile suite runs seven Windows ES3.1 diagnostics. Both renderers then run four creek controls, three coast views, the unloaded launch and a separate float. The mobile preview also checks the sunset shoreline at frame 340 and switches off the light pattern for a second look at the launch. The comparison page in `build/Creek/compare.html` offers both CPU renders when their Clear.png files exist. Use [the image checker](../Tools/check_portable.py) on matching 1920 × 1080 views. It checks contrast, the position of a pulse and the relative colors and brightness of the liquids. For the coast it writes a second report under `build/Shore/<mode>/coast.json`. Use the indicated cameras and frame numbers.
 
 On Windows UE 5.9.0 with a high-end desktop GPU, the two CPU paths agreed at 3.000000 s on a 64 × 48 grid over 24 × 18 m. The Windows ES3.1 image at frame 135 recorded 4.500000 s, 49,967.932604 L and a ledger residual of −0.00479768 L. The editor test `OpenWater.Editor.Portable` also checks queued GPU work during a mode switch, a CPU drain step and preservation of every cell on returning to the GPU.
+
+### What catches a regression
+
+On Windows UE 5.9.0 build 61469031, desktop GPU, at 1920 × 1080, the D3D11 ES3.1 preview gave these results. The [ripple check](Ripples.md) measures repetition and contrast together so a blurred image cannot pass by removing detail.
+
+| View | Earlier or disabled | Revised |
+| --- | --- | --- |
+| Inlet, peak correlation in three patches starting at (770,154) | 0.524 | 0.213 |
+| Inlet, RMS ripple contrast in 8-bit levels | 2.81 | 2.88 |
+| Sunset frame 340, sharp samples in a 240 × 256 patch at (16,794) | 2,204 | 571 |
+| Survey, sand correlation starting at (966,788) | 0.472 with straight wave fronts | 0.134 |
+| Survey, RMS contrast on the bed | 0.88 with light disabled | 3.42 |
+| Survey, share of bright pixels behind the launch | 0% without pressure | 24.45% |
+
+Lighting changes alone can trigger a pattern. The beach test counts luminance jumps of at least 22 levels over three pixels after a light Gaussian blur. The wake test uses area-filtered 320 × 180 views. Pressure changed the RGB channels by a mean 27.91 levels behind the stern and 0.025 levels offshore. The hull pitched 3.29° at 3 s. Removing pressure left it level. The D3D12 CPU scene gave a 25.61% wake, also zero with pressure disabled.
 
 [Unreal's mobile rendering paths](https://dev.epicgames.com/documentation/unreal-engine/rendering-features-reference) vary by platform and renderer. Windows ES3.1 emulation does not measure battery use, sustained frame time, hardware bandwidth or a phone's memory consumption. The full forest uses desktop-quality scans. Budget the environment independently when preparing a device build. Android, iOS and console builds remain untested.

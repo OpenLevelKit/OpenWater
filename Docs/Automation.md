@@ -163,7 +163,7 @@ python Tools/validate.py --suite all rays
 | `dynamics` | Shoreline probes, breaking crests, waterfall delivery, tidal exchange, launch controls, buoyancy, slosh, [paired basins](Outlets.md), waterline crossings and [cursor traces](Queries.md) |
 | `appearance` | Daylight camera 0 comparisons and effect checks across the five showcases, plus [ripple tests](Ripples.md) at the waterline and in a moving sunset shot |
 | `vulkan` | Windows Vulkan SM6 automation and Survey Launch image checks |
-| `mobile` | Seven Windows ES3.1 diagnostics and the [CPU creek](Portable.md) with desktop and mobile lighting, a pulse and three liquids |
+| `mobile` | Seven Windows ES3.1 diagnostics, the [CPU creek and coasts](Portable.md) with desktop and mobile lighting, three liquids, pulse and wake controls, a buoy, wet sand, ripple repetition and shallow light |
 | `rays` | Optional [D3D12 hardware ray tracing](RayTracing.md) tests, native MCP, seven cameras, material checks and wave controls. Invoke explicitly, even with `all` |
 | `distribution` | Isolated Win64 plugin build and ten cooked game captures including a forced CPU creek, a measured tank reversal and two connected water levels |
 
