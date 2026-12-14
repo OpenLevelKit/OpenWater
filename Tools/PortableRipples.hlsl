@@ -1,26 +1,31 @@
 float angle=Clock*(6.2831853/32);
 
-// Three directions in each of four bands. Integer temporal harmonics
+// Four directions in each of three bands. Integer temporal harmonics
 // close the 32 s visual loop. No simulation textures are required.
 float2 fine=0;
-float k=8.2;
-[unroll] for(int i=0;i<4;++i)
+[unroll] for(int i=0;i<3;++i)
 {
-    float2 bend=sin(float2(dot(p,float2(.17,.089)),dot(p,float2(-.13,.15)))*k
-                     -angle*float2(11+i,17-i)+i*1.16);
-    [unroll] for(int j=0;j<3;++j)
+    float k=8.2*exp2(i*4./3);
+    float2 u=float2(cos(1.37*i+.57),sin(1.37*i+.57));
+    float2 v=float2(-u.y,u.x);
+    float2 freq=float2(.19,.155);
+    float2 phase0=float2(dot(p,u),dot(p,v))*freq*k-angle*float2(11+i,17-i)+i*1.16;
+    float2 bend=sin(phase0);
+    [unroll] for(int j=0;j<4;++j)
     {
-        float n=i*3+j;
-        float theta=.83+2.4*n+.33*sin(3.7*n);
+        float n=i*4+j;
+        // Space crests 45 degrees apart within each band. Rotate
+        // the next band and stagger wavelengths to avoid a lattice.
+        float theta=.47+1.91*i+2.3561945*j+.101*sin(4.26*n);
         float2 dir=float2(cos(theta),sin(theta));
-        float q=k*(1+.31*j);
+        float q=k*exp2((j+.19+.21*sin(4.32*n))/3);
+        float2 axis=float2(cos(n*4.21),sin(n*4.21));
+        float phase=dot(p,dir)*q+dot(bend,axis)*2.04+n*7.21;
         float harmonic=round(sqrt(9.81*q+.000073*q*q*q)*(32/6.2831853));
         float span=max(abs(dot(ax,dir)),abs(dot(ay,dir)));
         float fade=1-smoothstep(.65,3.3,q*max(.26*pixel,span));
-        float phase=dot(p,dir)*q+dot(bend.yx,dir)*1.94+n*7.21-angle*harmonic;
-        fine+=dir*(fade*cos(phase)*(.57+.078*i));
+        fine+=dir*(fade*cos(phase-angle*harmonic)*(.575+.115*i));
     }
-    k*=2;
 }
 
 // Reset the displaced coordinates when their contribution reaches zero.
