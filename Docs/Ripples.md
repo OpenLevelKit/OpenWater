@@ -2,6 +2,8 @@
 
 [Drag across the waterline in the offline comparison](../Tools/compare.html). The [original](waterline-original.png), [first surface fix](waterline-early.png) and [revised water and reef](waterline-revised.png) are native crops from our own UE renders. Each shows the same 1280 × 720 area starting at (112, 360) of a 1920 × 1080 capture. The intermediate view keeps the original reef so you can separate the change to the water from the change to the near rock.
 
+Choose **Original water and reef** or **Original foam** to use the motion controls. **Play** starts a four-second loop at 30 frames/s. Drag the divider during playback, lower the speed, or use **−1** and **+1** to pause and step. **Still** returns to the native PNGs. Each pair uses one side-by-side video with a shared clock. The controls reveal the two halves at the same position. The compressed clips show motion. We measure the uncompressed engine frames.
+
 ## Reproduce the waterline
 
 Use WaterLab on Windows with UE 5.9, a D3D12 SM6 GPU and FFmpeg. This view uses the moving wave preset with the camera at zero centimetres above mean level.
@@ -58,6 +60,8 @@ python Tools/check_falls.py --foam build/Falls/Samples
 | 366 | 66 | 0 | 4 | 49.64 / 46.80 |
 | 400 | 150 | 0 | 0 | 46.81 / 42.20 |
 | 421 | 62 | 0 | 3 | 52.02 / 45.93 |
+
+The [foam comparison](../Tools/compare.html) plays reel frames 360 through 479. Its control uses the pool material from revision `807359f` in an isolated copy of the same WaterLab build. Over these 120 frames the mean count fell from 43.33 to 6.64. A total of 29 frames exceeded 80 aligned points in the control and none did in the revision. The camera passes a fern at the beginning, and the dense raft leaves the sample area towards the end. Contrast fell below 30 in both clips during the shot. The original three-frame test above uses times when the raft is visible.
 
 Small bubbles can line up by chance. Use this as a warning in this camera, then inspect motion and the original pixels. The test cannot establish photorealism.
 

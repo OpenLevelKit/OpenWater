@@ -7,6 +7,7 @@
 <style>
 :root { color-scheme:dark; font: 16px system-ui,sans-serif; background:#081614; color:#e2f2ed }
 body { max-width:clamp(740px,calc((100vh - 295px)*16/9),1640px); margin:auto; padding:clamp(12px,2vh,28px) clamp(12px,3vw,42px) 10px }
+body:has(#timeline:not([hidden])) {max-width:clamp(680px,calc((100vh - 369px)*16/9),1640px)}
 header,footer,.options { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px }
 header {margin-bottom:18px}
 .options {justify-content:flex-start}
@@ -18,8 +19,24 @@ h1 {font-size:clamp(23px,3vw,36px);font-weight:500;letter-spacing:-.04em;margin:
 small {color:#82dac5;letter-spacing:.12em;text-transform:uppercase}
 select,button {font:inherit;color:inherit;background:#15322e;padding:10px 14px;border:1px solid #36544b;border-radius:8px;max-width:100%}
 section {aspect-ratio:16/9;position:relative;touch-action:pan-y;cursor:ew-resize;overflow:hidden;border-radius:8px}
-section img {inset:0;width:100%;height:100%;position:absolute;user-select:none;pointer-events:none}
-section.enlarged img {transform:scale(2.25);transform-origin:var(--focus)}
+section img,section canvas {inset:0;width:100%;height:100%;position:absolute;user-select:none;pointer-events:none}
+section.enlarged img,section.enlarged canvas {transform:scale(2.25);transform-origin:var(--focus)}
+section canvas, section.moving img {display:none}
+section.moving canvas {display:block}
+#timeline {display:flex;align-items:center;gap:8px;margin:6px 0 12px}
+#timeline button,#timeline select {padding:7px 11px}
+#timeline #play {background:#83e4d0;color:#081614;min-width:74px}
+#scrub {flex:1;min-width:75px}
+#counter {white-space:nowrap;font-variant-numeric:tabular-nums}
+button:disabled {opacity:.55;cursor:default}
+@media(max-width:640px){
+  #timeline {flex-wrap:wrap;gap:6px}
+  #timeline button,#timeline select {padding:7px}
+  #counter {order:1}
+  #scrub {order:2}
+  #speed {margin-left:auto;width:auto}
+}
+@media(max-width:510px){#scrub {flex-basis:calc(100% - 114px)}}
 #front {position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split)) 0 0)}
 #divider {position:absolute;left:var(--split);height:100%;top:0;width:2px;background:white;box-shadow:0 0 4px #051413}
 #divider::before {content:"↔";position:absolute;left:0;top:50%;transform:translate(-50%,-50%);padding:.35em .55em;background:#112c25;color:#e3f6ef;border:1px solid;border-radius:40px}
@@ -39,13 +56,26 @@ a {color:#82dac5}
 <button type="button" id="zoom" aria-pressed="false" hidden>Detail</button>
 <button type="button" id="swap">Swap sides</button></div></header>
 <section id="frame" style="--split:50%">
-<img id="other" alt="">
-<div id="front"><img id="reference" alt=""></div>
+<img id="other" alt=""><canvas id="right"></canvas>
+<div id="front"><img id="reference" alt=""><canvas id="left"></canvas></div>
 <div id="divider"></div>
 </section>
 <footer><a id="a" target="_blank" rel="noopener"></a><a id="b" target="_blank" rel="noopener" aria-live="polite"></a></footer>
 <input id="position" type="range" aria-label="Image divider" min="0" max="100" value="50" step=".1">
-<p>Drag across the image or move the slider with the arrow keys. Open either label to see the full <span id="size"></span> render. <span id="description"></span></p>
+<div id="timeline" hidden>
+<button id="play" type="button">Play</button>
+<button id="prev" type="button" aria-label="Previous frame">−1</button>
+<button id="next" type="button" aria-label="Next frame">+1</button>
+<output id="counter" for="scrub"></output>
+<input id="scrub" type="range" aria-label="Video frame" step="1">
+<select id="speed" aria-label="Playback speed">
+<option value="0.25">¼×</option><option value="0.5">½×</option><option value="1" selected>1×</option>
+</select>
+<button id="still" type="button" disabled>Still</button>
+</div>
+<video id="video" preload="metadata" playsinline muted loop hidden></video>
+<p id="problem" role="status" hidden>Motion is unavailable. The lossless comparison is still here.</p>
+<p>Drag the divider or use the arrow keys. The labels open each <span id="size"></span> still. <span id="description"></span></p>
 <script id="config" type="application/json">__CONFIG__</script>
 <script>
 const el=id=>document.getElementById(id);
@@ -56,14 +86,16 @@ const data=raw.startsWith('__') ? {
   title:'Water at close range',
   views:[{
     title:'Tidepool Cove · waterline', file:'../Docs/waterline-revised',
+    clip:{file:'../Docs/waterline-pair.mp4',first:283,key:343,count:120},
     label:'Revised water and reef', focus:'42% 73%',
     modes:{'../Docs/waterline-original':'Original water and reef','../Docs/waterline-early':'First surface fix, original reef'},
-    description:'These are unscaled crops of frame 343. Look under the near rock and at the ripples to its right. The first surface fix keeps the original rock in place.'
+    description:'Compare the ripples beside the rock in frame 343. Choose the first fix to keep the original rock.'
   },{
     title:'Fern Falls · foam', file:'../Docs/foam-revised',
+    clip:{file:'../Docs/foam-pair.mp4',first:360,key:421,count:120},
     label:'Revised foam', focus:'64% 48%',
     modes:{'../Docs/foam-original':'Original foam','../Docs/foam-early':'First fix, coarse foam'},
-    description:'These are unscaled crops of frame 421. Look for straight cuts across the foam. The first fix keeps the large shapes and removes the seams. The revised foam also resolves small bubbles up close.'
+    description:'Look for straight cuts across the foam at frame 421. Choose the first fix to isolate the effect of the small bubbles.'
   }]
 } : JSON.parse(raw);
 const views=data.views||[data];
@@ -82,6 +114,7 @@ function selectScene(){
   zoom.hidden=!config.focus;
   frame.style.setProperty('--focus',config.focus||'center');
   images();
+  configureClip();
 }
 zoom.onclick=()=>{
   const enlarged=frame.classList.toggle('enlarged');
@@ -100,9 +133,93 @@ function images(){
   el('reference').alt=el('a').textContent=labels[0];
   el('other').alt=el('b').textContent=labels[1];
 }
+// Both versions occupy one video frame, so scrubbing cannot desynchronize them.
+const video=el('video'), play=el('play'), timeline=el('timeline'), scrub=el('scrub');
+const pair=[el('left'),el('right')];
+let clip, active=false;
+function still(){
+  video.pause();
+  active=false;
+  frame.classList.remove('moving');
+  el('still').disabled=true;
+  if(clip) current(clip.key);
+}
+function configureClip(){
+  clip=mode.selectedIndex===0 ? config.clip : null;
+  timeline.hidden=!clip;
+  if(video.hasAttribute('src')){video.removeAttribute('src');video.load()}
+  el('problem').hidden=true;
+  if(clip){
+    scrub.min=clip.first;
+    scrub.max=clip.first+clip.count-1;
+    video.src=clip.file;
+  }
+  still();
+}
+function current(index){
+  scrub.value=index;
+  el('counter').textContent='Frame '+scrub.value;
+}
+function drawPair(seconds){
+  if(!active || video.seeking || video.readyState<2)return;
+  const w=video.videoWidth/2, h=video.videoHeight;
+  for(const [i,target] of pair.entries()){
+    if(target.width!==w || target.height!==h){target.width=w;target.height=h}
+    const x=(flipped ? 1-i : i)*w;
+    target.getContext('2d',{alpha:false}).drawImage(video,x,0,w,h,0,0,w,h);
+  }
+  frame.classList.add('moving');
+  current(clip.first+Math.floor(seconds*30+.0001));
+}
+function seek(index){
+  video.pause();
+  active=true;
+  el('still').disabled=false;
+  current(index);
+  video.currentTime=(+scrub.value-clip.first+.25)/30;
+}
+function unavailable(){
+  still();
+  timeline.hidden=true;
+  el('problem').hidden=false;
+}
+video.onerror=()=>{if(clip && video.hasAttribute('src'))unavailable()};
+video.onloadedmetadata=()=>{
+  if(!clip)return;
+  if(Math.round(video.duration*30)!==clip.count || video.videoWidth*9!==video.videoHeight*32)unavailable();
+};
+video.onseeked=()=>drawPair(video.currentTime);
+video.onplay=()=>{play.textContent='Pause'};
+video.onpause=()=>{play.textContent='Play'};
+let scheduled=false;
+function display(time,info){
+  scheduled=false;
+  if(video.paused)return;
+  drawPair(info?.mediaTime ?? video.currentTime);
+  schedule();
+}
+function schedule(){
+  if(scheduled)return;
+  scheduled=true;
+  if(video.requestVideoFrameCallback)video.requestVideoFrameCallback(display);
+  else requestAnimationFrame(display);
+}
+video.onplaying=schedule;
+play.onclick=()=>{
+  if(!video.paused){video.pause();return}
+  if(!active)seek(+scrub.value);
+  video.playbackRate=+el('speed').value;
+  video.play().catch(e=>{if(e.name!=='AbortError')unavailable()});
+};
+scrub.oninput=()=>seek(+scrub.value);
+el('speed').onchange=e=>{video.playbackRate=+e.target.value};
+el('prev').onclick=()=>seek(+scrub.value-1);
+el('next').onclick=()=>seek(+scrub.value+1);
+el('still').onclick=still;
+
 selectScene();
-mode.addEventListener('change',images);
-el('swap').onclick=()=>{flipped=!flipped;images()};
+mode.addEventListener('change',()=>{images();configureClip()});
+el('swap').onclick=()=>{flipped=!flipped;images();drawPair(video.currentTime)};
 function split(){frame.style.setProperty('--split',range.value+'%')}
 range.oninput=split;
 function drag(e){const r=frame.getBoundingClientRect();range.value=100*(e.clientX-r.left)/r.width;split()}

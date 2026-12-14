@@ -26,6 +26,7 @@ ALLOWED = [
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/gallery.html", "Docs/breach.png",
     "Docs/waterline-original.png", "Docs/waterline-early.png", "Docs/waterline-revised.png",
+    "Docs/waterline-pair.mp4", "Docs/foam-pair.mp4",
     "Docs/foam-original.png", "Docs/foam-early.png", "Docs/foam-revised.png",
     "Docs/tidepool-sunset.jpg", "Docs/tidepool-breakers.jpg", "Docs/portable-creek.jpg",
     "Tests/*.cpp", "Tests/*.py", "Tests/*.ps1",
@@ -57,6 +58,11 @@ def manifest():
             files.add(path.relative_to(ROOT))
     for path in files:
         source = ROOT / path
+        if path.suffix == ".mp4":
+            with source.open("rb") as clip:
+                if clip.read(8)[4:] != b"ftyp" or source.stat().st_size < 1024:
+                    raise RuntimeError(f"Missing comparison video in {path}")
+            continue
         if path.suffix in (".jpg", ".png", ".webp", ".uasset"):
             if source.stat().st_size < 100:
                 raise RuntimeError(f"Empty asset {path}")
