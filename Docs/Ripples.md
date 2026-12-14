@@ -409,6 +409,18 @@ In the waterline shot, look for the smaller blue stone just to the right of the 
 
 These paired renders used the same camera, frame, Windows GPU and UE version as the cost comparison below. They check two fixed fractions. A changing resolution during play, stereo rendering and physical mobile hardware require their own checks.
 
+### Cost of the shallow-water correction
+
+We compared the water, offshore and submerged materials from `572e788` and `8d2420a` on the earlier creek bed. Only the materials changed. Each of the three views ran eight times, alternating versions in the order A B B A B A A B. Each launch recorded 240 frames starting at frame 100. The pairs below give the median of the four run medians and the median of the four p95s, in milliseconds. These are native 1920 × 1080, Windows UE 5.9.0 build 61469031, D3D12 SM6, software Lumen, Nanite scenery, desktop GPU.
+
+| View | Water before | Water after | GPU frame before | GPU frame after |
+| --- | ---: | ---: | ---: | ---: |
+| Forest Creek 192 × 144 | 0.2870 / 0.3916 | 0.2952 / 0.4446 | 4.1624 / 5.2675 | 4.2245 / 5.3479 |
+| Cove waterline 384 × 288 | 0.2325 / 0.3054 | 0.2287 / 0.3085 | 3.2077 / 4.0323 | 3.2237 / 4.0180 |
+| Survey Launch 384 × 288 | 0.5479 / 0.7932 | 0.5537 / 0.7932 | 3.6165 / 3.9697 | 3.6227 / 4.0718 |
+
+The largest increase in the median Single Layer Water pass was 0.0082 ms in the creek. Its p95 rose by 0.0530 ms. The median solver cost stayed within 0.0003 ms in every view. The 24 runs each completed 12.1667 simulated seconds. For a new GPU, repeat with `./Tools/creek.ps1 Profile -Scene Creek -Widths 192 -SkipBuild`, then change the scene to `Shore -Underwater -EyeCM 0` or `Survey` and the width to 384.
+
 ## Cost of projected refraction
 
 On the same Windows PC with UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, we compared the curved-highlight material against projected refraction plus grazing-angle filtering. Each entry is the median and p95 in milliseconds, taking the median of those statistics across three launches of 240 measured frames after 100 warm-up frames. The 1080p image, 100% input, 200% TSR history, camera 0, software Lumen and both reef profiles stayed fixed. Grid sizes describe the simulation.
