@@ -807,20 +807,27 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             const float Depth = C.h > OpenWater::SurfaceDepth ? C.h : -0.001f;
             Vertices[I].Z = 100*(C.bed + (Layer ? Depth : 0));
         }
-        for (int32 I=0; I<N; ++I)
+        const bool bPacked=Layer && PortableMID;
+        for (int32 Y=0,I=0;Y<H;++Y)
+        for (int32 X=0;X<W;++X,++I)
         {
-            const int32 X=I%W, Y=I/W;
             const double Dx=Vertices[X?I-1:I].Z-Vertices[X+1<W?I+1:I].Z;
             const double Dy=Vertices[Y?I-W:I].Z-Vertices[Y+1<H?I+W:I].Z;
             Normals[I]=FVector(Dx,Dy,2*Pitch).GetSafeNormal();
-            const auto C = Grid.cells[I];
-            if (Layer && PortableMID)
+            const auto& C=Grid.cells[I];
+            if (bPacked)
             {
+                // Dry cells have neither current nor a foam history.
+                if (C.h<=0)
+                {
+                    Colors[I]=FColor(0,128,128,0);
+                    continue;
+                }
                 // Reuse the vertex upload. Depth spans 0..0.5 m, both speed
                 // components span +/-4 m/s. Split alpha between the wet edge
                 // (0..127) and bubbles in deeper water (127..255).
                 const float Inv=C.h>OpenWater::Dry ? 1.f/C.h : 0;
-                const auto Pack=[](float V){return uint8(FMath::RoundToInt(FMath::Clamp(V,0.f,255.f)));};
+                const auto Pack=[](float V){return uint8(FMath::Clamp(V+.5f,0.f,255.f));};
                 Colors[I]=FColor(Pack(C.h*510),Pack(128+31.75f*C.qx*Inv),
                     Pack(128+31.75f*C.qy*Inv),Pack(127*FMath::Min(1.f,C.h*2000)+128*FoamHistory[I]));
                 continue;
@@ -876,7 +883,8 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
         else
         {
             CSV_SCOPED_TIMING_STAT(OpenWater,CPUUpload);
-            Mesh->UpdateMeshSection(Layer,Vertices,Normals,UVs,Colors,{});
+            // Topology and UVs only change on a rebuild.
+            Mesh->UpdateMeshSection(Layer,Vertices,Normals,{},Colors,{});
         }
     }
     if (Rebuild)
