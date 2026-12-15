@@ -82,6 +82,38 @@ For a separate reference we temporarily integrated **160 samples** over the same
 
 All errors use luma from the same crop, computed as 0.299 R + 0.587 G + 0.114 B on 8-bit channels. Four samples used quarter turns of (−0.19, 0.62). The eight-sample version preserved contrast. The standard deviation of green averaged 9.69 against 9.66 in the dense resident reference, and 21.47 against 21.37 in mobile preview.
 
+#### Cost of filtering under a wave
+
+We timed camera 0 in Tidepool Cove at mean water level and 65 cm below it. We changed only the underwater material. The one-sample version included the [portable clock correction](#light-at-the-32-second-boundary). The four- and eight-sample variants also filtered the light from outside the screen. We alternated the order of the three materials on successive passes. Each entry gives the median and p95 in milliseconds, aggregated separately by taking the median of four launches. Each launch measured 240 frames starting at frame 100.
+
+| Mode | Eye | Post, one | Post, four | Post, eight | GPU, one | GPU, eight |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Resident | 0 cm | 0.19617 / 0.22395 | 0.24340 / 0.26705 | 0.25487 / 0.27905 | 3.211 / 3.997 | 3.226 / 4.040 |
+| Resident | −65 cm | 0.19475 / 0.20045 | 0.24265 / 0.24935 | 0.25462 / 0.36195 | 3.017 / 3.903 | 3.070 / 3.958 |
+| Portable | 0 cm | 0.15335 / 0.17630 | 0.15573 / 0.18055 | 0.15402 / 0.18515 | 2.938 / 3.775 | 2.949 / 3.777 |
+| Portable | −65 cm | 0.18302 / 0.19800 | 0.18480 / 0.19990 | 0.18743 / 0.20360 | 2.840 / 3.669 | 2.822 / 3.690 |
+| Mobile preview | 0 cm | 0.08367 / 0.09305 | 0.08632 / 0.09815 | 0.08593 / 0.10335 | 1.848 / 2.333 | 1.842 / 2.356 |
+| Mobile preview | −65 cm | 0.09295 / 0.09915 | 0.09755 / 0.10420 | 0.10090 / 0.10830 | 1.852 / 2.386 | 1.844 / 2.475 |
+
+All 72 launches used rolling waves at native 1920 × 1080 on the same desktop GPU and Windows UE 5.9.0-61469031. D3D12 SM6 used first-order reconstruction on the 384 × 288 resident grid and limited reconstruction on the 96 × 72 portable grid. Windows D3D11 ES3.1 preview used the latter grid and mobile deferred fallback with HDR. Post includes all post-processing. GPU covers the whole GPU frame.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM -65 -Widths 384 -SkipBuild
+```
+
+Repeat with `-EyeCM 0` for the waterline. Use `-Widths 96` with either `-Portable` or `-MobilePreview` on the CPU grid. Keep the eye height fixed when comparing materials.
+
+Eight samples reduced the resident sampling error from 0.81 to 0.51 levels compared with four, for 0.01147–0.01197 ms of extra median post-processing in this run. The whole frame varies independently. Small negative changes in the portable and preview GPU times are within the spread of the runs.
+
+The higher resident post-processing p95 underwater warranted a repeat. One eight-sample run reached 1.002 ms there and another reached 1.410 ms at the waterline. We ran six more launches per resident setting, using each of the six possible material orders once per height. At −65 cm, all six eight-sample p95s fell between 0.2658 and 0.2680 ms. At the waterline at least one run of **each** material exceeded 1 ms at p95. We retained every run.
+
+| All ten launches per resident setting | Post, one → eight, median | Post, one → eight, p95 | GPU, one → eight, median | GPU, one → eight, p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Waterline | 0.19635 → 0.25528 | 0.22490 → 0.27945 | 3.22575 → 3.24602 | 4.01135 → 4.04480 |
+| −65 cm | 0.19507 → 0.25465 | 0.20025 → 0.26690 | 3.02458 → 3.08793 | 3.90135 → 3.95885 |
+
+Across all 2,400 measured frames per setting at the waterline, post-processing exceeded 0.4 ms in 84, 85 and 208 frames with one, four and eight samples respectively. At −65 cm the counts were 48, 60 and 104. These spikes clustered in a few launches. The median of run p95s hides those clusters. Check long captures on the target GPU before setting a frame budget.
+
 ## Adding the effect to a domain
 
 Use an upright actor with unit scale. Translation and yaw are supported. Call **Set Underwater View** in Blueprint or [SetUnderwaterView](Automation.md) through Unreal MCP. It is off by default. The actor registers a [post-process material](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-materials-in-unreal-engine) on a resident or supported portable surface. Check **Is Underwater View Active** after changing backend. A diagnostic mesh stores the preference without registering a pass. Disabling the effect removes the pass and clears the preference. Set Water Optics controls absorption and scattering above and below.
