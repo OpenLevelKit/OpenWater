@@ -24,13 +24,15 @@ try {
         python Tools/package_windows.py shipping $Root --unreal-pak $UnrealPak
         if ($LASTEXITCODE) { throw 'Win64 Shipping archive rejected.' }
         # Keep even the first launch's settings and screenshots outside the stage.
-        $UserDir="$PWD\build\shipping-check-$([DateTime]::UtcNow.Ticks)"
-        New-Item -ItemType Directory -Path $UserDir | Out-Null
-        $Options=$Common+@('-WaterShowcase',('-UserDir="'+$UserDir+'"'))
-        Invoke-WaterLabStaged -Root $Root -Options $Options -Log "$UserDir\player.log"
-        $Frame=Get-Item -LiteralPath "$UserDir\Saved\Creek.png"
-        if ($Frame.Length -lt 102400) { throw 'Incomplete Win64 Shipping capture.' }
-        Copy-Item -LiteralPath $Frame.FullName 'build/Creek/Shipping.png'
+        . "$PSScriptRoot/verification.ps1"
+        Invoke-WaterLabVerification -Purpose Shipping -Command {
+            param($UserDir)
+            $Options=$Common+@('-WaterShowcase',('-UserDir="'+$UserDir+'"'))
+            Invoke-WaterLabStaged -Root $Root -Options $Options -Log "$UserDir\player.log"
+            $Frame=Get-Item -LiteralPath "$UserDir\Saved\Creek.png"
+            if ($Frame.Length -lt 102400) { throw 'Incomplete Win64 Shipping capture.' }
+            Copy-Item -LiteralPath $Frame.FullName 'build/Creek/Shipping.png'
+        }
         Write-Output 'Verified Shipping launch and Forest Creek capture'
         return
     }

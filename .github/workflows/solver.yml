@@ -39,6 +39,8 @@ jobs:
         run: python Tests/test_release.py
       - name: Test temporary Win64 build paths
         run: ./Tests/test_windows_paths.ps1
+      - name: Test verification cleanup and release preservation
+        run: python Tests/test_verification.py
       - name: Check the Windows test executable
         run: python Tools/release_check.py build/water.exe
       - name: Check graphics backend validation
