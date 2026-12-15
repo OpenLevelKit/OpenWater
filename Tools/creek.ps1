@@ -106,8 +106,8 @@ try {
         throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery, Swash, Exchange, Breakers, Dive, Precision and Profile, without Vulkan, Caustics or LayerMode.'
     }
     if ($Stereo) {
-        if ($Action -notin 'Capture','Play' -or $Portable -or $Vulkan -or $RayTracing -or $Packaged) {
-            throw 'Stereo tests use the resident desktop D3D12 renderer in Play or Capture.'
+        if ($Action -notin 'Capture','Play','Profile' -or $Portable -or $Vulkan -or $RayTracing -or $Packaged) {
+            throw 'Stereo uses the resident desktop D3D12 renderer in Play, Capture or Profile.'
         }
         $Stereo=if ($Stereo -eq 'Instanced') { 'Instanced' } else { 'Separate' }
     }
@@ -341,6 +341,7 @@ try {
         $Settings.MobileDistortion=$MobileDistortion
     }
     if ($Solver) { $Settings.Solver=$Solver }
+    if ($Stereo) { $Settings.Stereo=$Stereo }
     if ($RayTracing) {
         $Settings.RayTracing=$true
         $Settings.FlatControl=$FlatControl
@@ -658,12 +659,6 @@ try {
             throw "Missing transmission fixture in $Log"
         }
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
-        if ($Stereo) {
-            $State=if ($Instanced) { 'Enabled' } else { 'Disabled' }
-            if (!(Select-String -LiteralPath $Log -Quiet -SimpleMatch "XR: Instanced Stereo Rendering is $State")) {
-                throw "Check stereo settings in $Log"
-            }
-        }
         if ($ClipFrames) {
             $Indices=$Frame..($Frame+$ClipFrames-1)
             Get-WaterLabSequence "$CaptureRoot/WaterClip" $Indices $Start $Log | Copy-Item -Destination $OutputDir

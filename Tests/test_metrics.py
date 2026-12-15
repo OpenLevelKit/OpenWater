@@ -48,7 +48,7 @@ from check_shore import analyse, samples
 from compare_runs import CAMERAS, page as review_page, snapshot, snapshot_paths
 from compare_runs import compare_renderers, RENDERERS, SHOTS as RENDER_SHOTS
 from profile import combine, compare, grid_height, metadata, profile
-from unreal_log import read_log
+from unreal_log import read_log, stereo_mode
 from validate import SUITES, plan, run
 from water_hlsl import shader
 
@@ -1186,6 +1186,19 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
             capture(names[1:])
             with self.assertRaisesRegex(RuntimeError,"CPUIntegration"):
                 profile(path,64,portable=True,mobile=True)
+
+    def test_stereo_mode(self):
+        launch = "LogInit: Command Line: -game -emulatestereo -Windowed\n"
+        xr = "LogInit: XR: Instanced Stereo Rendering is Enabled\n"
+        self.assertIsNone(stereo_mode(xr))
+        self.assertEqual(stereo_mode(launch+xr),"Instanced")
+        self.assertEqual(stereo_mode(launch+xr.replace("Enabled","Disabled")),"Separate")
+        layer = launch+xr+"WaterLab: Transmission Layer active=1\n"
+        copy = "OpenWater: stereo depth 1920 x 1080 instanced=1"
+        self.assertEqual(stereo_mode(layer+copy),"Instanced")
+        for invalid in (launch,layer,layer+copy.replace("instanced=1","instanced=0")):
+            with self.assertRaises(ValueError):
+                stereo_mode(invalid)
 
     def test_matched_runs(self):
         normal = {"settings":{"scene":"Shore","output":[2560,1440]},

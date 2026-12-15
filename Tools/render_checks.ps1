@@ -104,6 +104,7 @@ function Assert-WaterLabRender {
         [switch]$BedNormals,
         [int]$TsrHistory,
         [int]$InputPercent,
+        [ValidateSet('Separate','Instanced')][string]$Stereo,
         [switch]$Buoy,
         [switch]$Tank,
         [switch]$Outlet,
@@ -116,6 +117,13 @@ function Assert-WaterLabRender {
     )
     Assert-WaterLabBackend -Log $Log -Vulkan:$Vulkan -MobilePreview:$MobilePreview
     $Trace=Get-Content -LiteralPath $Log -Raw
+    if ($Stereo) {
+        $State=if ($Stereo -eq 'Instanced') { 'Enabled' } else { 'Disabled' }
+        if ($Trace -notmatch 'LogInit: Command Line:.*\s-emulatestereo(\s|$)' -or
+            !$Trace.Contains("XR: Instanced Stereo Rendering is $State")) {
+            throw "Check stereo settings in $Log"
+        }
+    }
     # The unattended editor host creates its meshes on the first game tick,
     # after engine startup. Cooked games do not use this delay.
     $Worker=$Trace.IndexOf("InternalLoadLibrary: 'AutomationWorker'")

@@ -8,7 +8,7 @@ from pathlib import Path
 import statistics
 import sys
 
-from unreal_log import read_log
+from unreal_log import read_log, stereo_mode
 
 def profile(path, width, projected=False, buoy=False, breakers=False, layer=False, outlet=False,
             portable=False, coast=False, mobile=False, distortion=False, underwater=False, grid_rows=None):
@@ -124,6 +124,9 @@ def metadata(path, width=None):
                     driver=match(r"LogRHI:\s+Driver Version: ([^\r\n]+)")[0].strip(),
                     rhi=match(r"LogRHI: RHI (\w+) with Feature Level (\w+) is supported and will be used"),
                     scheduled_seconds=scheduled,completed_seconds=completed)
+    stereo = stereo_mode(text)
+    if stereo:
+        settings["stereo"] = stereo
     if width is not None:
         settings["grid_rows"]=grid_height(text,width)
     if portable:

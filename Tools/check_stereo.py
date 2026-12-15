@@ -6,7 +6,7 @@ from statistics import mean
 from check_dive import difference
 from check_render import ROOT, patch, read_frame, read_rgb
 from check_transmission import red, red_mask, write_comparison
-from unreal_log import read_log
+from unreal_log import read_log, stereo_mode
 
 
 OUTPUT = ROOT/"Shore"/"Stereo"
@@ -80,14 +80,14 @@ def contact(wet, dry):
 def capture(mode, folder, signature, pct=100):
     path = OUTPUT/mode/folder/"Frame343"/f"Input{pct}"/"Lumen.png"
     log = read_log(path.with_suffix(".log"))
-    instanced = mode=="Instanced"
+    if stereo_mode(log)!=mode:
+        raise ValueError(f"Expected {mode} stereo for {path}")
     required = ["RHI D3D12 with Feature Level SM6 is supported and will be used",
-                "XR: Instanced Stereo Rendering is "+("Enabled" if instanced else "Disabled"),
                 "WaterLab: View Shore 1920 x 1080, camera=0, optics=0",
                 "WaterLab: Grid 384 x 288,", "WaterLab: Waves Off, sunset=0",
                 f"WaterLab: r.ScreenPercentage={pct}", "WaterLab: "+signature]
     if signature=="Transmission Layer active=1":
-        required.append(f"OpenWater: stereo depth 1920 x 1080 instanced={int(instanced)}")
+        required.append("OpenWater: stereo depth 1920 x 1080 ")
     for text in required:
         if text not in log:
             raise ValueError(f"Missing {text} for {path}")
