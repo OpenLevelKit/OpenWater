@@ -370,6 +370,27 @@ Open `build/review/second/index.html#opening`. Select a camera, press **Detail**
 
 The [snapshot tool](../Tools/compare_runs.py) checks the native dimensions and refuses to replace a saved directory. Each snapshot includes `inputs.json` with relative source paths, SHA-256 file hashes and whatever view, grid and graphics backend the associated launch logs recorded. The tool verifies saved hashes before making a comparison. Older snapshots without a manifest get dimension checks only. A matching hash establishes that the saved file is unchanged. Check the logs separately to confirm that both captures used the intended camera, settings and simulation time.
 
+## Compare a camera across renderers
+
+To tell whether a feature follows the camera, the renderer or the water surface, save the same shot from several paths. Start with a successful `appearance` run. Add only the other suites you ran from the same build. For example, after `python Tools/validate.py --suite all rays`, run
+
+```powershell
+python Tools/compare_runs.py build/review/renderers --renderers vulkan rays distribution mobile
+```
+
+Open `build/review/renderers/index.html#opening`. Drag the divider across the rock in the left third of the image, select **Detail** and change the comparison on the right. The reference uses D3D12 SM6 and software Lumen. All the PNGs are native 1920 × 1080 captures. The command checks dimensions before writing a new directory. It saves each source path and SHA-256 hash in `inputs.json`. Keep that file and the session logs to check the settings and capture times. An older file at the same path can still be a valid PNG.
+
+| Address | Film or capture frame | What to inspect |
+| --- | ---: | --- |
+| `#opening` | 0 | Submerged rock and its shadow |
+| `#entry` | 82 | Silhouette at the waterline |
+| `#crest` | 248 | Foam under the breaking crest |
+| `#sunset` | 469 | Glints near the wet edge |
+| `#creek` | 30 | Top of the submerged stone |
+| `#wake` | 90 | Reflected sun beside the launch |
+
+The `vulkan`, `rays` and `distribution` options add Windows Vulkan SM6, D3D12 hardware Lumen and the staged Windows game to all six views. The `rays` option also adds path-traced stills at the opening and the crest. The `mobile` option adds the 96 × 72 CPU grid with D3D12 and five Windows ES3.1 previews at the opening and entry. They share the camera with the 384 × 288 grid. Differences in surface height can shift the moment the lens enters the water. These previews cannot establish how a phone will perform.
+
 ## What was happening
 
 We reproduced a diagonal quilt across the reflection with wind displacement disabled and again with the underwater post-process disabled. Disabling reflections hid the pattern. Keeping reflections and removing just the old fine ripple slopes also removed it. The coarse solver was identical in these controls. A few regular waves with a common phase distortion remained conspicuous when the camera filtered the other frequencies. The submerged rock also remained perfectly sharp because the material had no refraction input.

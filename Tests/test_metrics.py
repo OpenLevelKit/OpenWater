@@ -44,6 +44,7 @@ from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, ch
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
 from check_shore import analyse, samples
 from compare_runs import CAMERAS, page as review_page, snapshot, snapshot_paths
+from compare_runs import compare_renderers, RENDERERS, SHOTS as RENDER_SHOTS
 from profile import combine, compare, grid_height, metadata, profile
 from unreal_log import read_log
 from validate import SUITES, plan, run
@@ -606,6 +607,56 @@ class CaptureTests(unittest.TestCase):
                 self.assertNotIn(mode+"Opening",page.read_text(encoding="utf-8"))
                 review_page(page,latest,latest,mode)
                 self.assertIn(mode+"Opening",page.read_text(encoding="utf-8"))
+
+    def test_renderer_page(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            def render(stem):
+                file = root/(stem+".png")
+                file.parent.mkdir(parents=True,exist_ok=True)
+                file.write_bytes(png_header()+stem.encode())
+
+            for key,(scene,stem,*_) in RENDER_SHOTS.items():
+                render(f"{scene}/{stem}")
+                for suite,variants in RENDERERS.items():
+                    if suite=="mobile" and key not in ("opening","entry"):
+                        continue
+                    for mode in variants:
+                        render(f"{scene}/{mode}/{stem}")
+
+            out = root/"combined"
+            # A missing path render must not be replaced by a real-time frame.
+            with self.assertRaises(FileNotFoundError):
+                compare_renderers(out,["rays"],root)
+            self.assertFalse(out.exists())
+            render("Shore/RayTracing/Dive/NoView/FilmFrame0/Path96")
+            render("Shore/RayTracing/Breakers/FilmFrame248/Path96")
+            page = compare_renderers(out,list(RENDERERS),root)
+            def load_views(path):
+                data = path.read_text(encoding="utf-8").split('id="config" type="application/json">')[1]
+                return {v["key"]:v for v in json.loads(data.split("</script>")[0])["views"]}
+
+            views = load_views(page)
+            self.assertEqual(set(views),{"opening","entry","crest","sunset","creek","wake"})
+            self.assertEqual(len(views["opening"]["modes"]),10)
+            self.assertIn("opening-path",views["opening"]["modes"])
+            self.assertNotIn("entry-path",views["entry"]["modes"])
+            self.assertEqual(len(views["crest"]["modes"]),4)
+            self.assertEqual(len(views["wake"]["modes"]),3)
+            inputs = json.loads((out/"inputs.json").read_text(encoding="utf-8"))
+            self.assertEqual(inputs["opening-MobilePreview.png"]["source"],
+                             "Shore/MobilePreview/Dive/Samples/Frame0000.png")
+            self.assertEqual(inputs["wake-Packaged.png"]["source"],
+                             "Survey/Packaged/Frame90/Clip120/Frame0090.png")
+            self.assertEqual(inputs["crest-path.png"]["source"],
+                             "Shore/RayTracing/Breakers/FilmFrame248/Path96.png")
+            for v in views.values():
+                for stem in (v["file"],*v["modes"]):
+                    self.assertTrue((out/(stem+".png")).is_file())
+            with self.assertRaises(FileExistsError):
+                compare_renderers(out,["vulkan"],root)
+            mobile = compare_renderers(root/"cpu",["mobile"],root)
+            self.assertEqual(set(load_views(mobile)),{"opening","entry"})
 
     def test_subcentimetre_waterline(self):
         control = bytes(320*180*3)

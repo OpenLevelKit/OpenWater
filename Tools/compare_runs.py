@@ -1,4 +1,4 @@
-"""Save matched desktop or CPU renders and compare two snapshots offline."""
+"""Compare native WaterLab shots across builds or renderers offline."""
 import argparse
 import hashlib
 import json
@@ -8,6 +8,7 @@ import re
 import shutil
 from urllib.parse import quote
 
+from check_rays import CAMERAS as RAY_CAMERAS
 from check_render import ROOT, require_native_frame
 from unreal_log import read_log
 
@@ -49,6 +50,8 @@ def recording(source, root):
     log = source.with_suffix(".log")
     if source.parent.name=="Samples":
         log = source.parent/"reel.log"
+    elif source.parent.name=="Clip120":
+        log = source.parent/"Lumen.log"
     elif source.parent.name=="Delivery":
         log = source.parent.with_suffix(".log")
     if log.is_file():
@@ -77,12 +80,16 @@ def snapshot(destination, root=ROOT, mode=""):
     opening = root/"Shore"/mode/"Dive"/"Samples"/"Frame0000.png"
     if opening.is_file():
         sources["Opening"] = opening
+    save_frames(destination,root,{mode+key:source for key,source in sources.items()})
+
+
+def save_frames(destination, root, sources):
     for source in sources.values():
         require_native_frame(source)
     destination.mkdir(parents=True,exist_ok=False)
     inputs = {}
     for key,source in sources.items():
-        file = destination/(mode+key+".png")
+        file = destination/(key+".png")
         shutil.copyfile(source,file)
         inputs[file.name] = dict(recording(source,root),sha256=hashlib.sha256(file.read_bytes()).hexdigest())
     (destination/"inputs.json").write_text(json.dumps(inputs,indent=2)+"\n",encoding="utf-8")
@@ -114,9 +121,69 @@ def page(output, before, after, mode=""):
         views.append(dict(key=key.lower(),title=title,focus=focus,description=description,label="Before",
                           split=25 if key=="Opening" else 50,
                           file=url(before[key]),modes={url(after[key]):"After"}))
-    config = json.dumps(dict(title=TITLES[mode],views=views),ensure_ascii=False)
+    return write_page(output,TITLES[mode],views)
+
+
+def write_page(output, title, views):
+    config = json.dumps(dict(title=title,views=views),ensure_ascii=False)
     template = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")
     output.write_text(template.replace("__CONFIG__",config),encoding="utf-8")
+    return output
+
+
+# The appearance, Vulkan, DXR and staged runs share the same film cameras.
+# Both CPU paths also capture the start of the dive and the first crossing.
+SHOTS = {
+    "opening": ("Shore","Dive/Samples/Frame0000",*OPENING),
+    "entry": ("Shore","Dive/Samples/Frame0082","Tidepool Cove · entering the water","47% 43%",
+              "Frame 82. Look for a second outline as the surface passes the camera."),
+    "crest": ("Shore","Breakers/Samples/Frame0248","Tidepool Cove · breaking wave","76% 72%",
+              "Frame 248. Follow the fine foam immediately below the crest."),
+    "sunset": ("Shore","Breakers/Samples/Frame0469","Tidepool Cove · sunset","59% 70%",
+               "Frame 469. Compare the shapes and brightness of the glints."),
+    "creek": ("Creek","Samples/Frame0030",*CAMERAS["Creek"][:2],"Frame 30. "+CAMERAS["Creek"][2]),
+    "wake": ("Survey","Frame90/Clip120/Frame0090","Survey Launch · wake","59% 69%",
+             "Frame 90. Compare the bands of reflected sunlight beside the hull."),
+}
+RENDERERS = {
+    "vulkan": {"Vulkan":"Vulkan · software Lumen"},
+    "rays": {"RayTracing":"D3D12 · hardware Lumen"},
+    "distribution": {"Packaged":"Staged Windows game"},
+    "mobile": {"Portable":"CPU · D3D12", "MobilePreview":"ES3.1 · simplified",
+               "MobilePreview/Distortion":"ES3.1 · simplified with distortion",
+               "MobilePreview/Deferred":"ES3.1 · full deferred",
+               "MobilePreview/Forward":"ES3.1 · forward",
+               "MobilePreview/Forward/Distortion":"ES3.1 · forward with distortion"},
+}
+
+
+def compare_renderers(destination, suites, root=ROOT):
+    """Archive native shots from the requested suites with D3D12 as the reference."""
+    views, sources = [], {}
+    for key,(scene,stem,title,focus,note) in SHOTS.items():
+        modes = {}
+        dive = key in ("opening","entry")
+        for suite in dict.fromkeys(suites):
+            if suite=="mobile" and not dive:
+                continue
+            for folder,label in RENDERERS[suite].items():
+                name = key+"-"+folder.replace("/","-")
+                sources[name] = root/scene/folder/(stem+".png")
+                modes[name] = label
+        if not modes:
+            continue
+        if key in ("opening","crest") and "rays" in suites:
+            path = RAY_CAMERAS[key].files()[0]
+            sources[key+"-path"] = root/"Shore"/"RayTracing"/(path+".png")
+            modes[key+"-path"] = "Path tracer · 96 samples"
+        if dive and "mobile" in suites:
+            note += (" CPU and ES3.1 use a coarser 96 × 72 grid, so the surface can move differently."
+                     " ES3.1 is a Windows preview.")
+        sources[key] = root/scene/(stem+".png")
+        views.append(dict(key=key,title=title,focus=focus,description=note,label="D3D12 · software Lumen",
+                          split=25 if key=="opening" else 50,file=key,modes=modes))
+    save_frames(destination,root,sources)
+    return write_page(destination/"index.html","Water renderers",views)
 
 
 def main():
@@ -128,7 +195,14 @@ def main():
                           help="Use the Windows ES3.1 preview from the mobile suite")
     renderer.add_argument("--portable",dest="mode",action="store_const",const="Portable",
                           help="Use the D3D12 CPU views from the mobile suite")
+    renderer.add_argument("--renderers",nargs="+",choices=tuple(RENDERERS),
+                          help="Compare the appearance suite with these completed suites")
     args = parser.parse_args()
+    if args.renderers:
+        if args.before:
+            parser.error("--before compares builds and cannot be used with --renderers")
+        print(compare_renderers(args.destination,args.renderers))
+        return
     mode = args.mode or ""
     if args.before:
         before = snapshot_paths(args.before,mode)

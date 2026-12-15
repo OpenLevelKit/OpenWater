@@ -92,4 +92,6 @@ For a [screenshot of a square or repeated highlights](../../../Docs/Ripples.md#c
 
 For a cross-scene comparison, run the appearance suite and save its seven views with [compare_runs.py](../../../Docs/Ripples.md#compare-changes-across-all-five-scenes). Use a fresh folder for each revision. Compare frame 0 at `index.html#opening`. Keep `inputs.json` with the PNGs so the next comparison can verify their hashes.
 
+To [compare renderers at one camera](../../../Docs/Ripples.md#compare-a-camera-across-renderers), run `python Tools/compare_runs.py build/review/renderers --renderers vulkan rays distribution mobile` after the corresponding suites. Keep the appearance reference and list only suites run against the same build. Use `#opening` for the rock, `#entry` for the waterline or `#crest` for the foam. Label ES3.1 results as Windows previews.
+
 Run `./Tools/test.ps1` for the portable suite. Run `./Tools/lab.ps1 Server` for the [headless spill, probes and one-hour channel replay](../../../Docs/Checkpoints.md#dedicated-server). Use `./Tools/lab.ps1 Test` for the Win64 editor, game and RHI checks, then `./Tools/lab.ps1 MCP -SkipBuild` for protocol changes. Consult [numerics](../../../Docs/Numerics.md) for units and thresholds. Report which configurations actually ran. Submit a minimal reproducible case with changes to wetting, mass accounting or timing.
