@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import statistics
 
-from check_render import ROOT, luma, patch, read_frame, require_native_frame
+from check_render import ROOT, luma, patch, read_frame, read_rgb, require_native_frame
 
 
 def difference(control, treated):
@@ -196,7 +196,43 @@ WINDOW_FRAMES = (95,97,99,100,103,105)
 ASCENT_FRAMES = range(417,423)
 COMMON_FRAMES = (82,*WINDOW_FRAMES,150,306,345)
 DIVE_FRAMES = (*COMMON_FRAMES,*ASCENT_FRAMES)
-PORTABLE_FRAMES = tuple(sorted(set(COMMON_FRAMES).union(CREST_ROWS,PORTABLE_EXIT)))
+
+# In these four crops, the red channel distinguishes reflected sand above
+# the wet edge from the blue-green view of the deeper water below. The
+# center follows the edge from a dense triangle walk on the same CPU grid.
+ENTRY_EDGE = {85:(1308,684), 86:(1176,673), 87:(948,659), 88:(978,645)}
+EDGE_WIDTH, EDGE_HEIGHT = 120, 48
+PORTABLE_FRAMES = tuple(sorted(set(COMMON_FRAMES).union(CREST_ROWS,PORTABLE_EXIT,ENTRY_EDGE)))
+
+
+def check_entry_edge(red, frame, *, earlier=False):
+    if len(red)!=EDGE_WIDTH*EDGE_HEIGHT or frame not in ENTRY_EDGE:
+        raise ValueError("Expected a native view of the moving reflection")
+    top = statistics.fmean(red[:10*EDGE_WIDTH])
+    bottom = statistics.fmean(red[-10*EDGE_WIDTH:])
+    if not 17<top<95 or bottom>6:
+        raise ValueError(f"Missing sand reflection or deep water at frame {frame} ({top:.1f}, {bottom:.1f})")
+
+    def last_warm(column):
+        return next((y for y in reversed(range(EDGE_HEIGHT)) if red[column+EDGE_WIDTH*y]>14), -1)
+
+    shift = statistics.median(last_warm(x) for x in range(EDGE_WIDTH))-EDGE_HEIGHT//2
+    if earlier:
+        if shift>=-6:
+            raise ValueError(f"Missing early cutoff in the original at frame {frame} ({shift} rows)")
+    elif abs(shift)>6:
+        raise ValueError(f"Broken reflection under the crest at frame {frame} (edge shifted {shift} rows)")
+    return shift
+
+
+def entry_edge(path, frame, *, cropped=False, earlier=False):
+    x,y = ENTRY_EDGE[frame]
+    if cropped:
+        # The preview pair preserves the 1024 x 576 area at (436,372).
+        x,y = x-436,y-372
+    crop = f"crop={EDGE_WIDTH}:{EDGE_HEIGHT}:{x-EDGE_WIDTH//2}:{y-EDGE_HEIGHT//2}"
+    red = read_rgb(path,crop,EDGE_WIDTH*EDGE_HEIGHT,height=576 if cropped else 1080)[::3]
+    return check_entry_edge(red,frame,earlier=earlier)
 
 
 def check_grazing(pixels):
@@ -262,6 +298,7 @@ def film_checks(frames,portable):
     if portable:
         require_native_frame(file(82))
         result["grazing_spikes"] = check_grazing(luma(file(82),"crop=930:96:945:718",930*96))
+        result["entry_edge_shift"] = {f:entry_edge(file(f),f) for f in ENTRY_EDGE}
         result["crest_spikes"] = {f:crest_frame(file(f),row) for f,row in CREST_ROWS.items()}
         result["exit_rows"] = {f:check_portable_exit(read_frame(file(f)),f) for f in PORTABLE_EXIT}
     else:

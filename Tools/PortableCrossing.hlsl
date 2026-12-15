@@ -5,7 +5,7 @@
 float3 rate=float3(dir.xy,dir.x+dir.y)/Pitch;
 float3 spacing=rcp(max(abs(rate),1.e-7));
 float3 crossing=spacing*(1-frac(sign(rate)*float3(grid,grid.x+grid.y)));
-[loop] for(int i=0;i<6;++i)
+[loop] for(int i=0;i<32;++i)
 {
     float t=min(crossing.z,min(crossing.x,crossing.y));
     float2 coord=uv+stepUV*t;
@@ -36,5 +36,9 @@ float3 crossing=spacing*(1-frac(sign(rate)*float3(grid,grid.x+grid.y)));
     last=t;
     if (t>=end) break;
     head=depth;
+    // Keep exact edge tests for upward rays looking through a crest.
+    // After six edges a descending ray more than two cell widths
+    // below the surface can hand off to the coarser search.
+    if (i>=5 && depth>2*Pitch && dir.z<0) break;
     crossing+=step(crossing,t+.000001)*spacing;
 }

@@ -192,7 +192,7 @@ The post-processing stage gained 0.02005 ms at the waterline and 0.01328 ms unde
 
 [Follow the rock through the wave](../Tools/compare.html#dive). In the original, a dark outline of the rock remains at the edge of the sky even as a second, refracted view moves across it. The earlier search scaled its sample positions by the distance to the scene behind the water. Neighboring rays marched through the same wave at different intervals depending on whether they ended on a rock or in the sky.
 
-The [new search](../Tools/ViewTravel.hlsl) doubles its step length from the eye and clips the last step to the visible distance. The first pair of wet and dry samples brackets an exit. Up to four midpoint tests narrow this interval, stopping early below 0.32 cell widths. Linear interpolation gives the crossing. The portable shader first visits the six nearest triangle boundaries, then uses six growing steps and the same refinement.
+The [new search](../Tools/ViewTravel.hlsl) doubles its step length from the eye and clips the last step to the visible distance. The first pair of wet and dry samples brackets an exit. Up to four midpoint tests narrow this interval, stopping early below 0.32 cell widths. Linear interpolation gives the crossing. The portable shader follows [triangle boundaries](#reflected-sand-at-a-shallow-angle), then uses up to six growing steps and the same refinement.
 
 To check the search against finer spacing we rendered 20 frames with a 4.5 cm reference step over the first 24 m. At 480 × 270 after area filtering, the full-frame mean absolute error in 8-bit luminance fell from 3.57 to 0.33 on the resident grid and from 1.36 to 0.10 on the desktop CPU grid. The portable pair kept the same earlier small waves to isolate the search change. The reference uses the same surface and optics. It estimates sampling error only.
 
@@ -228,7 +228,7 @@ For a desktop view with a CPU simulation use `-Portable`. For the Windows D3D11 
 ./Tools/creek.ps1 Play -Scene Shore -MobilePreview -Underwater -EyeCM -65 -SkipBuild
 ./Tools/creek.ps1 Dive -MobilePreview -SkipBuild
 ./Tools/creek.ps1 Precision -MobilePreview -SkipBuild
-./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -SampleFrames 82,95,97,99,100,103,105,150,298,306,345,418,419,420
+./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -SampleFrames 82,85,86,87,88,95,97,99,100,103,105,150,298,306,345,418,419,420
 ./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -NoView -SampleFrames 82,95,97,99,100,103,105
 ./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -NoBed -SampleFrames 82
 python Tools/check_dive.py --portable --folder build/Shore/MobilePreview/Dive --samples
@@ -239,7 +239,7 @@ Open `build/Shore/MobilePreview/Dive/compare.html`. Look along the underside of 
 
 The [portable view](../Tools/PortableUnderwater.hlsl) uses a single filtered texture for depth, two current components and surface height. The plugin allocates it on demand and releases it when the view is disabled. On mobile the view requires HDR and prefers RGBA16F. On desktop it prefers RGBA32F. Either format can serve as a fallback if the device can filter it. For a 96 × 72 grid these formats cost 54 and 108 KiB per update. Both leave the simulation in full precision. [Camera binding](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterView.cpp) shifts the vertical origin to the center cell's initial surface before packing height. This keeps a small wave on a high lake visible. Half precision still loses detail far from that local level.
 
-The eye test follows the visible triangle, including its diagonal. The ray visits the first six [triangle boundaries](../Tools/PortableCrossing.hlsl) and then uses up to six more widely spaced samples. The camera and surface use the same [ripple spectrum](../Tools/PortableRipples.hlsl). Wind changes the portable normals, while the mesh height follows the solver. At a grazing angle the projected reflection of the bed can collapse to a thin line. The shader widens the filter using the slope under the ray and gives the scene lookup less weight when the reflected and direct rays almost coincide. The portable view uses the bottom lighting already present in the image. The resident view can also use the projected caustic map.
+The eye test follows the visible triangle, including its diagonal. The ray visits up to 32 [triangle boundaries](../Tools/PortableCrossing.hlsl) and then uses up to six more widely spaced samples. The camera and surface use the same [ripple spectrum](../Tools/PortableRipples.hlsl). Wind changes the portable normals, while the mesh height follows the solver. At a grazing angle the projected reflection of the bed can collapse to a thin line. The shader widens the filter using the slope under the ray and gives the scene lookup less weight when the reflected and direct rays almost coincide. The portable view uses the bottom lighting already present in the image. The resident view can also use the projected caustic map.
 
 Some mobile renderers write depth at the face of a second wave. A narrow gap of air before that face can slip between height samples. If a ray ends at visible geometry within the first 24 m, the shader compares the height of the actual triangle there with scene depth. A match within roughly a pixel of the surface can recover the interface. An unrelated object very close to the surface may also pass this test.
 
@@ -247,7 +247,7 @@ Some mobile renderers write depth at the face of a second wave. A narrow gap of 
 
 At frame 82, look for a bright diagonal at the underside of the wave. In the 930 × 96 region at (945, 718), count a column if one of its pixels is over 24 levels brighter than both pixels five rows above and below. The limit is 200 columns. The check is sensitive to a narrow bright line and ignores a single broad edge. Comparing with the scene depth triangle brought the full mobile deferred count from 239 to 96 and the desktop count from 63 to zero.
 
-On Windows with UE 5.9.0 build 61469031, desktop GPU, 1920 × 1080, 96 × 72 Limited, these are the results of the [moving checks](../Tools/check_dive.py). The crest counts use separate 770-column strips on frames 298 and 306. Exit rows track the connected underwater region at 320 × 180 on frames 418–420.
+The following [moving checks](../Tools/check_dive.py) used the earlier six-edge search on Windows with UE 5.9.0 build 61469031, desktop GPU, 1920 × 1080, 96 × 72 Limited. See the [longer search](#reflected-sand-at-a-shallow-angle) for the current behavior. The crest counts use separate 770-column strips on frames 298 and 306. Exit rows track the connected underwater region at 320 × 180 on frames 418–420.
 
 | View | Bright columns at entry | Crest columns | Exit rows |
 | --- | ---: | ---: | ---: |
@@ -259,6 +259,51 @@ On Windows with UE 5.9.0 build 61469031, desktop GPU, 1920 × 1080, 96 × 72 Lim
 | Full mobile deferred | 59 | 18 / 0 | 79 / 114 / 153 |
 
 All six paths had zero sky samples through the rock and zero cyan leaks in the sunset test. The fallback reflection changed the underside by 3.50 levels and the open sky by zero. With forcing off, the resident, desktop CPU and mobile fallback views each changed 0, 87 and 180 rows at the three camera heights. All three found the transition at row 102 near the origin and 125 km higher. The mobile results use the Windows D3D11 ES3.1 preview.
+
+### Reflected sand at a shallow angle
+
+[Compare the Windows mobile preview at frame 87](../Tools/compare.html#trough/mobile). Follow the thin dark wedge that covers the bottom of the sand reflection in the earlier view. The two full mobile deferred stills show the same 1024 × 576 area at (436, 372). On the desktop GPU grid a [larger strip](#the-dark-strip-under-the-wave) appeared a few frames earlier.
+
+The CPU mesh uses two triangles per square cell. Testing only the first six triangle edges let a shallow ray skip a narrow gap of air before the next crest. Interpolating between the wrong samples moved the reflection up. Following only horizontal and vertical boundaries also missed crossings on the diagonal. The [edge walk](../Tools/PortableCrossing.hlsl) now checks up to 32 boundaries. A ray that heads down and reaches a depth greater than twice the cell width can switch to the longer steps after the sixth edge.
+
+For frames 85–88 the [moving test](../Tools/check_dive.py) follows the transition from warm sand to blue-green water through a 120 × 48 crop. The centers in the original 1920 × 1080 image are (1308, 684), (1176, 673), (948, 659) and (978, 645). In each column it finds the last row with red above 14. The median must lie within six rows of the center. The top and bottom ten rows must still show reflected sand and deep water. Read `entry_edge_shift` in `Dive/motion.json`. Negative values mean the reflection ends high.
+
+| View | Earlier offsets, pixels | Revised offsets, pixels |
+| --- | --- | --- |
+| Desktop CPU | −11, −13, −13, −9 | −4, 0, 1.5, 0 |
+| Full mobile deferred | −10, −9, −13, −7 | 3.5, 1, 3, 1 |
+| Mobile deferred fallback and forward, with or without distortion | −10, −14, −13, −8 | 3.5, 1, 3, 1 |
+
+We also compared 40 consecutive frames (80–119) with a longer search. To reproduce the reference for this camera, set the edge loop cap to 288 and remove the early handoff on descending rays. Set `$env:OPENWATER_MATERIALS='portableview'` for the [reference material build](Rendering.md#rebuild-art-assets) only. Restore the source and rebuild with `$env:OPENWATER_MATERIALS='underwater,portableview'` to keep both copies of the shared shader in sync. Clear the variable afterward. Keep the same 24 m search range. This reference follows the triangles on the same mesh. The differences measure sensitivity to the search with the same lighting and fluid equations.
+
+The trials used Tidepool Cove on Windows UE 5.9.0 build 61469031, desktop GPU, 96 × 72 Limited, 25 cm cells, rolling waves and reflected sand. Desktop used D3D12 SM6. The two Windows mobile previews used D3D11 ES3.1 with HDR. Each capture reported 296,720.300182 L at 3 s. For each pixel use 0.299 R + 0.587 G + 0.114 B, average each 4 × 4 block and compare at 480 × 270. The columns report mean absolute differences on a 0–255 scale across the whole frame. The motion test compares the change between adjacent frames with the same change in the reference.
+
+| View | Image before | Image after | Motion before | Motion after |
+| --- | ---: | ---: | ---: | ---: |
+| Desktop CPU | 0.2798 | 0.0306 | 0.4425 | 0.0436 |
+| Full mobile deferred | 0.4597 | 0.0081 | 0.7402 | 0.0124 |
+| Mobile deferred fallback | 0.4776 | 0.0085 | 0.7644 | 0.0128 |
+
+#### Time to find the reflection
+
+We compared the six-edge search in [f0f898f](https://github.com/devnull9090/OpenWater/commit/f0f898f9fa1b2f0ab0f5c852cd8ca01c67c3853b69ac9edcd19714cd878c1230) with the revised shader on the same Windows machine, scene and grid as the 40-frame comparison. We used native 1920 × 1080 with no dynamic resolution. The first camera stayed fixed at each eye height as the waves passed. All runs completed the scheduled 12.166667 seconds of simulation. This command measures full mobile deferred water at mean water level.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM 0 -Widths 96 -MobilePath Deferred -SkipBuild
+```
+
+Repeat at `-EyeCM -65`. Use `-MobilePreview` for deferred fallback or `-Portable` for desktop CPU water in place of `-MobilePath Deferred`. We alternated shader order on successive pairs of launches and rotated the order of the three renderers. Each of the 48 runs measured 240 frames after 100 warmup frames. Each cell gives the median of four run medians and the median of their p95s, in milliseconds.
+
+| View | Eye height | Post-processing before | Post-processing after | GPU frame before | GPU frame after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Desktop CPU | 0 cm | 0.12020 / 0.14240 | 0.15302 / 0.17655 | 2.9599 / 3.7152 | 2.9627 / 3.7013 |
+| Desktop CPU | −65 cm | 0.14285 / 0.14745 | 0.18345 / 0.19870 | 2.8134 / 3.5625 | 2.8436 / 3.6115 |
+| Full mobile deferred | 0 cm | 0.06772 / 0.07845 | 0.08290 / 0.09210 | 1.2360 / 2.6247 | 1.1735 / 2.5632 |
+| Full mobile deferred | −65 cm | 0.07355 / 0.07795 | 0.09148 / 0.09770 | 1.1126 / 2.5104 | 1.2634 / 2.5139 |
+| Mobile deferred fallback | 0 cm | 0.06807 / 0.07815 | 0.08277 / 0.09350 | 1.7991 / 2.2689 | 1.7961 / 2.3236 |
+| Mobile deferred fallback | −65 cm | 0.07425 / 0.07960 | 0.09185 / 0.09880 | 1.8230 / 2.3626 | 1.8325 / 2.4209 |
+
+The median cost of post-processing increased by 0.01470–0.01793 ms in mobile preview and by 0.03282–0.04060 ms on desktop. The full deferred preview showed wider variation in GPU frame time. At −65 cm the median increased by 0.151 ms. The four revised run medians ranged from 1.100 to 1.385 ms while the post-processing medians stayed between 0.0909 and 0.0918 ms. The total frame time in this case was 2.247 / 2.692 ms before and 2.230 / 2.687 ms after. Measure again on target hardware before setting a mobile performance budget.
 
 ### Measure the upload and camera pass
 
@@ -280,4 +325,4 @@ The post-processing stage increased by about 0.060 ms at the median. The other p
 
 ## Limits
 
-Transmission and the primary reflection use the visible screen. The optional bed tile cannot reproduce hidden rocks, shadows or overhangs. Hidden geometry, offscreen detail and some silhouettes can smear or disappear, particularly on steep crests. Rays can skip thin features between samples. Distant wind displacement is approximated during traversal. The effect treats a ray leaving the domain underwater as deep water. It does not simulate the offshore mesh or combine overlapping water domains. Ambient lighting and caustics are approximations. A single height per cell cannot represent a pocket of air under an overturning wave.
+Transmission and the primary reflection use the visible screen. The optional bed tile cannot reproduce hidden rocks, shadows or overhangs. Hidden geometry, offscreen detail and some silhouettes can smear or disappear, particularly on steep crests. Rays can miss thin features and wind displacement between height samples. The effect treats a ray leaving the domain underwater as deep water. It does not simulate the offshore mesh or combine overlapping water domains. Ambient lighting and caustics are approximations. A single height per cell cannot represent a pocket of air under an overturning wave.

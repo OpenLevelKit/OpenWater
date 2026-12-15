@@ -14,6 +14,7 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
+from check_dive import ENTRY_EDGE, check_entry_edge
 from check_dive import ASCENT_FRAMES, check_ascent, check_precision, waterline_row, check_portable_exit, check_crest, check_grazing, PORTABLE_FRAMES
 from check_dive import check_window, WINDOW_FRAMES
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
@@ -147,6 +148,8 @@ class GalleryTests(unittest.TestCase):
             self.assertEqual(len(sizes),1)
             w,h = sizes.pop()
             self.assertEqual(w*9,h*16)
+        for side in ("revised","original"):
+            self.assertIn(f"trough-mobile-{side}.png",comparison_files(entries["trough"]))
         wave = entries["face"]
         self.assertEqual(comparison_files(wave)[-2:],["face-path-revised.png","face-path-original.png"])
         with self.assertRaises(ValueError):
@@ -156,7 +159,7 @@ class GalleryTests(unittest.TestCase):
             for side in ("revised","original"):
                 self.assertIn(f"ledge-{kind}-{side}.png",comparison_files(view))
         for bad in ({"file":"../Docs/*"},{"key":".."},{"modes":{view["file"]:"Same image"}},
-                    {"bed":{"original":view["file"]}}, {"normals":{}}, {"shelf":None},
+                    {"bed":{"original":view["file"]}}, {"normals":{}}, {"shelf":None}, {"mobile":{}},
                     {"bed":{"revised":"../Docs/ledge-dry","original":"../Docs/wrong-view"}},
                     {"clip":dict(view["clip"],panels=3)},{"clip":dict(view["clip"],key=120)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
@@ -418,6 +421,8 @@ class ValidationTests(unittest.TestCase):
             self.assertIn("Precision",commands[group+"-precision"])
         self.assertIn(",".join(map(str,WINDOW_FRAMES)),commands["dive-frames"][-1])
         self.assertTrue(set(WINDOW_FRAMES).issubset(PORTABLE_FRAMES))
+        self.assertEqual(set(ENTRY_EDGE),set(range(85,89)))
+        self.assertTrue(set(ENTRY_EDGE).issubset(PORTABLE_FRAMES))
         for group,folder in (("portable-dive","Portable"),("mobile-dive","MobilePreview"),
                              ("mobile-dive-forward","MobilePreview/Forward"),
                              ("mobile-dive-deferred","MobilePreview/Deferred"),
@@ -1614,6 +1619,25 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 check_window(dry,ridge(sky,sky,84),portable)
             with self.assertRaises(ValueError):
                 check_window(dry,bent[:-1],portable)
+
+    def test_moving_sand_reflection(self):
+        def rows(offset, warm=45, cold=1):
+            # A few glints below the edge should leave its median intact.
+            return bytes(warm if y<=24+offset or x<5 else cold for y in range(48) for x in range(120))
+        for offset in (-6,0,6):
+            self.assertEqual(check_entry_edge(rows(offset),87),offset)
+        for offset in (-11,-7,7,10):
+            with self.assertRaisesRegex(ValueError,"Broken reflection"):
+                check_entry_edge(rows(offset),87)
+        self.assertEqual(check_entry_edge(rows(-13),87,earlier=True),-13)
+        for offset in (-6,0,9):
+            with self.assertRaisesRegex(ValueError,"early cutoff"):
+                check_entry_edge(rows(offset),87,earlier=True)
+        for pixels in (rows(0,10), rows(0,cold=12), rows(0)[:-1]):
+            with self.assertRaises(ValueError):
+                check_entry_edge(pixels,87)
+        with self.assertRaises(ValueError):
+            check_entry_edge(rows(0),89)
 
     def test_underwater_band(self):
         w=930

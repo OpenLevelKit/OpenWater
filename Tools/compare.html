@@ -130,6 +130,7 @@ a {color:#82dac5}
     "clip":{"file":"../Docs/trough-pair.mp4","first":0,"key":83,"count":120},
     "label":"First crossing", "focus":"55% 78%", "split":50,
     "modes":{"../Docs/trough-original":"Earlier crossing"},
+    "mobile":{"revised":"../Docs/trough-mobile-revised","original":"../Docs/trough-mobile-original"},
     "description":"Look just above the seabed at frame 83. The old reflection left a dark strip. Step through frames 82 to 85 to see where the sand reappears in the moving wave."
   },{
     "key":"channel", "title":"Tidepool Cove · island reflection", "file":"../Docs/channel-revised",
@@ -186,6 +187,11 @@ const controls={
   normals:{
     option:'Right bank · normals', labels:['Revised slopes','Earlier slopes'], focus:'78% 83%', split:66,
     description:'on the right with the water hidden. Colour shows the direction each surface faces. The sharp boundary between blue and purple marks the old sand ridge.'
+  },
+  mobile:{
+    option:'Full mobile water · Windows preview', labels:['Revised crossing','Earlier crossing'],
+    focus:'50% 50%', split:54, frame:87,
+    description:'in the Windows mobile preview. Drag across the thin dark wedge in the middle. The sand reflection should continue down to the edge of the wave.'
   },
   traced:{
     option:'Both path traced', labels:['Revised foam','Earlier foam'],
@@ -246,7 +252,7 @@ function images(){
   const files=stills ? [stills.revised,stills.original] : [config.file,mode.value];
   const labels=stills ? [...control.labels] : [config.label,mode.selectedOptions[0].textContent];
   el('description').textContent=stills
-    ? 'Frame '+config.clip.key+' '+control.description
+    ? 'Frame '+(control.frame ?? config.clip.key)+' '+control.description
     : mode.value.endsWith('/Clear')
     ? 'The CPU grid uses 64 × 48 cells and conventional meshes. The mobile preview changes lighting and optics too. Both renders were made on Windows.'
     : config.description;

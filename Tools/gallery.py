@@ -7,6 +7,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
+from check_dive import entry_edge
 from check_film import check, distance, luma_frames, measure, metadata, shot, FPS, LENGTH, SHOTS
 from check_render import require_native_frame
 from check_ripples import check_face, face_bands, face_rows, inspect_region, RIM_LIMIT, RIM_REGION
@@ -46,7 +47,7 @@ def comparison_files(view):
     panels = clip.get("panels", 2)
     images = [view["file"], *view["modes"]]
     available = len(images)
-    for kind in ("bed","shelf","normals","traced"):
+    for kind in ("bed","shelf","normals","traced","mobile"):
         if kind not in view:
             continue
         pair = view[kind]
@@ -152,6 +153,8 @@ def verify_comparisons():
             check_trough(after,clip["key"])
             if before["columns"] < 800:
                 raise ValueError(f"Expected the dark strip under the earlier crest ({before})")
+            for side in ("revised","original"):
+                entry_edge(DOCS/(Path(view["mobile"][side]).name+".png"),87,cropped=True,earlier=side=="original")
         if view["key"] == "face":
             for traced, pair in ((False, images[:2]), (True, images[-2:])):
                 after, before = [face_bands(face_rows(DOCS/name,cropped=True),clip["key"]) for name in pair]
