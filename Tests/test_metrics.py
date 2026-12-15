@@ -59,7 +59,7 @@ class MaterialTests(unittest.TestCase):
         materials = {
             "OpenWater": ("WaterNormal", "WindWaves", "Refraction", "Foam", "Caustic"),
             "OpenWaterSides": ("WindWaves",),
-            "OpenWaterPortable": ("PortableWater",),
+            "OpenWaterPortable": ("PortableWater", "PortableRefraction"),
             "OpenWaterBend": ("PortableWater", "Refraction"),
             "OpenWaterSubmerged": ("Submerged",),
             "OpenWaterUnderwater": ("ViewRay", "Underwater"),

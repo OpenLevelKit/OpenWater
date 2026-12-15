@@ -273,13 +273,7 @@ def portable_refraction(normal,depth):
     # Water also tests depth against the opaque geometry behind the surface.
     mat.set_editor_property("refraction_method",u.RefractionMode.RM_PIXEL_NORMAL_OFFSET)
     amount=refraction_strength()
-    offset=custom("Depth weighted refraction","""
-// A fixed screen offset would let a distant ripple draw in a rock
-// several metres away. Keep the near response and taper with clip W.
-float reach=Parameters.ScreenPosition.w/300.; // Clip W in cm for a perspective view.
-float slopeFade=rsqrt(1+100*dot(N.xy,N.xy)+reach*reach);
-return 1+saturate(Amount)*smoothstep(.016,.28,Depth)*slopeFade*(1920*View.ViewResolutionFraction/max(Size.x,1));
-""",
+    offset=custom("Depth weighted refraction",shader("PortableRefraction"),
         1,N=normal,Depth=depth,Amount=amount,Size=node("ViewSize"))
     link(offset,mp.MP_REFRACTION)
 
