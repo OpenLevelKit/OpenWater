@@ -11,6 +11,7 @@ import sys
 import tempfile
 from urllib.parse import unquote_to_bytes
 import zipfile
+from check_build_paths import reviewed_paths
 from check_cooked import check_containers, ContainerError
 
 BLOCK = 2 * 1024 * 1024
@@ -23,7 +24,7 @@ PRIVATE_FILES = {".pdb", ".ipdb", ".iobj", ".ilk", ".dmp", ".mdmp", ".obj", ".ex
                  ".log", ".map", ".pfx", ".key", ".pem", ".rdi", ".lib", ".bak"}
 ARCHIVES = {".zip", ".7z", ".rar", ".gz", ".tar", ".tgz", ".bundle"}
 PROFILE = re.compile(rb"(?:^|/)(?:users|home|documents and settings)/+[^/\x00<>\" \r\n]")
-SHARE = re.compile(rb'(?:^|[\0 \t:=(\'"])\\\\([a-z0-9_.-]{2,128})\\([a-z0-9$._-]{2,64})\\')
+SHARE = re.compile(rb'(?:^|[\0 \t:=(\'"])\\\\([a-z0-9_.-]{2,128})\\([a-z0-9$._-]{2,64})(?=\\|\0|[\r\n\t\'"]|$)')
 SID = re.compile(rb"s-1-5-21-\d{5,}-\d{5,}-\d{5,}-\d+")
 MACHINE = re.compile(rb"\b(?:desktop|laptop)-(?=[a-z0-9]{0,6}\d)[a-z0-9]{7}\b")
 SECRET = re.compile(rb"(?:gh[pousr]_[a-z0-9_]{26,}|github_pat_[a-z0-9_]{30,}|"
@@ -50,9 +51,12 @@ def reject(reason, name=""):
     raise Rejected(reason + location)
 
 
-def check_windows(binaries):
+def check_windows(binaries, unreal_pak):
     if not binaries:
         return
+    for binary in binaries:
+        if not reviewed_paths(binary, unreal_pak):
+            reject("unknown absolute build path or missing engine baseline", binary.name)
     if sys.platform != "win32":
         reject("Windows required to inspect project version resources and signatures")
     shell = shutil.which("pwsh.exe") or "powershell.exe"
@@ -156,7 +160,11 @@ def check_shares(raw, name):
     for text in candidates():
         for match in SHARE.finditer(text):
             host, share = match.groups()
-            if (host, share) in ((b"epicgames.net", b"root"), (b"somenetwork", b"somefolder")):
+            filename = PurePosixPath(name).name.casefold()
+            if filename == "baseengine.ini" and (host, share) == (b"epicgames.net", b"root"):
+                continue
+            if filename == "waterlab.exe" and (host, share) in (
+                    (b"somenetwork", b"somefolder"), (b"server", b"share")):
                 continue
             reject("network share", name)
 
@@ -314,7 +322,7 @@ def check_archive(path, policy=None, unreal_pak=None):
                     containers.append(target)
                 else:
                     policy.stream(source, name)
-        check_windows(binaries)
+        check_windows(binaries, unreal_pak)
         if containers:
             check_containers(containers, policy, unreal_pak, files)
     return len(seen)
@@ -341,7 +349,7 @@ def check_path(path, policy=None, unreal_pak=None):
         count += 1
     if not count:
         reject("empty input")
-    check_windows(binaries)
+    check_windows(binaries, unreal_pak)
     if containers:
         check_containers(containers, policy, unreal_pak, files)
     return count
@@ -350,7 +358,7 @@ def check_path(path, policy=None, unreal_pak=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("targets", nargs="+", type=Path)
-    parser.add_argument("--unreal-pak", type=Path, help="UnrealPak.exe from the matching engine")
+    parser.add_argument("--unreal-pak", type=Path, help="UnrealPak.exe from the matching engine for game binaries and cooked data")
     args = parser.parse_args()
     try:
         policy = Policy()

@@ -52,7 +52,7 @@ try {
                  'Plugins/OpenWaterAgents/Binaries/Win64/UnrealEditor-OpenWaterAgents.dll')
         if ($Shipping) { $Check+='Binaries/Win64/WaterLab-Win64-Shipping.exe' }
         elseif ('WaterLab' -in $Targets) { $Check+='Binaries/Win64/WaterLab.exe' }
-        python Tools/release_check.py @Check
+        python Tools/release_check.py @Check --unreal-pak "$Engine\Binaries\Win64\UnrealPak.exe"
         if ($LASTEXITCODE) { throw 'Win64 executable or plugin privacy check failed.' }
     }
     $Options=@($Project,'-NoSplash','-NoP4','-NoLiveCoding')

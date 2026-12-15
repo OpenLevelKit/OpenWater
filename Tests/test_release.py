@@ -12,6 +12,7 @@ import zipfile
 
 TOOLS = Path(__file__).resolve().parents[1] / "Tools"
 sys.path.insert(0, str(TOOLS))
+import check_build_paths
 import check_cooked
 import package
 import package_windows
@@ -67,6 +68,15 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(checks.Rejected):
             self.policy.stream(io.BytesIO(data), "game.dll")
 
+    def test_network_share_at_end_of_string(self):
+        for host in ("private-host", "server"):
+            path = "\\" * 2 + host + "\\share"
+            for encoding in ("utf-8", "utf-16le", "utf-16be"):
+                for end in ("", "\0", '"'):
+                    with self.assertRaisesRegex(checks.Rejected, "network"):
+                        self.policy.check((path + end).encode(encoding), "setup.ini")
+        self.policy.check(("\\" * 2 + "server" + "\\share").encode(), "WaterLab.exe")
+
     def test_addresses_and_secrets(self):
         for term in ("contact" + "@" + "private.invalid", "gh" + "p_" + "x" * 36,
                      "AK" + "IA" + "A" * 16, "-".join(("S", "1", "5", "21", "123456", "222222", "123456", "1001")),
@@ -87,9 +97,34 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(checks.Rejected, "Windows"):
             checks.check_path(archive, self.policy)
         with patch.object(checks, "check_windows") as verify:
-            verify.side_effect = lambda paths: self.assertEqual([p.name for p in paths], ["WaterLab.exe"])
+            verify.side_effect = lambda paths, tool: self.assertEqual([p.name for p in paths], ["WaterLab.exe"])
             self.assertEqual(checks.check_path(archive, self.policy), 1)
             verify.assert_called_once()
+
+    def test_project_binary_drive_paths(self):
+        binary = self.root / "UnrealEditor-OpenWater.dll"
+        for encoding in ("utf-8", "utf-16le", "utf-16be"):
+            for folder in ("P:/UE/Engine", "Y:/WaterLab/Source", "Q:/Program Files (x86)/Windows Kits/10"):
+                binary.write_bytes(b"\x02" + folder.replace("/", "\\").encode(encoding) + bytes(2))
+                self.assertTrue(check_build_paths.reviewed_paths(binary))
+            for path in ("Z:/PrivateTeam/Build/Water.cpp", "Q:/Program Files (x86)/Windows Kits/10/Personal"):
+                binary.write_bytes(b"\x02" + path.encode(encoding) + bytes(2))
+                with self.assertRaisesRegex(checks.Rejected, "absolute build path"):
+                    checks.check_path(binary, self.policy)
+
+    def test_stock_paths_must_match_the_entire_string(self):
+        tool = self.root / "UnrealPak.exe"
+        reference = self.root / "UnrealGame-Win64-Shipping.exe"
+        binary = self.root / "WaterLab-Win64-Shipping.exe"
+        base = b"Z:/EngineBuild/Source/Frame.cpp"
+        reference.write_bytes(base)
+        binary.write_bytes(b"\0" * (checks.BLOCK - 12) + base)
+        self.assertTrue(check_build_paths.reviewed_paths(binary, tool))
+        self.assertFalse(check_build_paths.reviewed_paths(binary))
+        binary.write_bytes(base + b"\0Z:/EngineBuild/Private/Frame.cpp")
+        self.assertFalse(check_build_paths.reviewed_paths(binary, tool))
+        reference.unlink()
+        self.assertFalse(check_build_paths.reviewed_paths(binary, tool))
 
     def test_bundled_examples_are_narrow(self):
         contact = b"ftp" + b"@" + b"example.com"
@@ -291,8 +326,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(receipt.read_bytes(), before)
         paths[0].write_bytes(zip_bytes("sample", profile().encode()))
         record_hashes()
-        with self.assertRaisesRegex(checks.Rejected, "profile"):
-            package_windows.verify_release(self.root, None)
+        # Even matching local and copied hashes cannot override the privacy scan.
+        with patch.object(package_windows, "OUT", self.root):
+            with self.assertRaisesRegex(checks.Rejected, "profile"):
+                package_windows.verify_release(self.root, None)
 
     def test_reject_stale_source_even_if_privacy_check_passes(self):
         source = self.root / "readme"
@@ -326,8 +363,10 @@ class ReleaseTests(unittest.TestCase):
             target.write_bytes(zip_bytes("sample", b"different clean DLL"))
             (folder / package_windows.RECEIPT).write_bytes(receipt.replace(
                 hashes["editor"].encode(), package_windows.file_hash(target).encode()))
-            with self.assertRaisesRegex(checks.Rejected, "local validation"):
-                package_windows.verify_release(folder, None)
+            with patch.object(package_windows, "check_archive") as scan:
+                with self.assertRaisesRegex(checks.Rejected, "local validation"):
+                    package_windows.verify_release(folder, None)
+                scan.assert_not_called()
 
     def test_record_requires_latest_isolated_editor_output(self):
         with patch.object(package_windows, "OUT", self.root):

@@ -150,8 +150,13 @@ def verify_release(folder, tool, record=False):
         raise Rejected("missing or linked release artifact")
     hashes = {key: file_hash(path) for key, path in paths.items()}
     result = "".join(f"{hashes[kind]}  {path.name}\n" for kind, path in paths.items()).encode("ascii")
-    if not record and (not receipt.is_file() or receipt.is_symlink() or receipt.read_bytes() != result):
-        raise Rejected("missing or mismatched release checksums")
+    if not record:
+        if not receipt.is_file() or receipt.is_symlink() or receipt.read_bytes() != result:
+            raise Rejected("missing or mismatched release checksums")
+        # Do not pass a swapped, rehashed copy to the engine's extraction tools.
+        trusted = OUT / RECEIPT
+        if not trusted.is_file() or trusted.is_symlink() or trusted.read_bytes() != result:
+            raise Rejected("checksums differ from the local validation run")
     for kind, path in paths.items():
         count = check_archive(path, policy, tool)
         print(f"Checked {kind} ({count} files)", flush=True)
@@ -161,8 +166,6 @@ def verify_release(folder, tool, record=False):
         match_inputs(paths["source"], source_entries(tracked, False))
         match_inputs(paths["editor"], latest_editor())
         match_inputs(paths["shipping"], shipping_entries(ROOT / "Saved/Shipping/Windows"))
-    elif not (OUT / RECEIPT).is_file() or (OUT / RECEIPT).read_bytes() != result:
-        raise Rejected("checksums differ from the local validation run")
     if any(file_hash(p) != hashes[k] for k, p in paths.items()):
         raise Rejected("release changed during inspection")
     if record:
