@@ -49,6 +49,8 @@ This captures detached whitewater, including flight above a lower surface. The g
 
 ## Regression checks
 
+For vertical streaks below a crest, [compare the two materials](../Tools/compare.html#face) and [measure foam on the moving wave](Ripples.md#foam-on-a-steep-wave). These checks use the live grid under the spray.
+
 - `./Tools/test.ps1` tests rest, diverging flow, signed momentum, recapture, gravity and interception by a raised bed at 30, 60 and 120 Hz.
 - `OpenWater.GPU.Breakers` tests a simulation already behind schedule, a pause, a snapshot, reupload and 42 simultaneous landings in one cell. The reference compares every launch site and its stored momentum.
 - `OpenWater.GPU.BreakerDraw` reads the two-texel records after hiding and restoring the display and matches each position and velocity to a simulated parcel. It checks retirement and restart.

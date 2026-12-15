@@ -7,6 +7,7 @@ At a fixed camera and solver step, compare the shape of the edge, the light on i
 | A straight dark wall under one rock | [Compare the rock and its shadow](#the-straight-edge-below-the-near-rock). Check the [virtual shadow map settings](#check-the-shadow-separately) too. |
 | A flat top across a submerged stone, still visible with reflections off | [Check refraction through shallow water](#the-stone-in-forest-creek). |
 | Small diamonds or a quilt in the reflected sky | [Inspect the ripple slopes](#what-was-happening) and [sun on the wake](#sunlight-beside-the-launch). For broad diamonds, [check the wind crests](#wind-waves-behind-the-breaking-crest). |
+| White stripes running down a breaking wave | [Check how the foam moves on the slope](#foam-on-a-steep-wave). |
 | A straight cut through the bubbles | [Follow the foam past the cell boundary](#straight-cuts-through-foam). |
 | An extra outline as the eye enters the water | [Compare the two sides of the waterline](Underwater.md#the-second-outline-under-the-crest). |
 
@@ -275,6 +276,36 @@ The [test](../Tools/check_portable.py) follows one second as the boat clears the
 | Windows D3D12 SM6 | 0.283 → 0.106 | 0.356 → 0.151 | 51.25 → 50.94 |
 
 WaterLab used UE 5.9.0, desktop GPU, the 96 × 72 CPU grid and revisions `62c2263` and `f854be0`. Contrast is the standard deviation of the filtered 8-bit luminance. The mean score must stay at or below 0.17 and each frame at or below 0.24. Separate limits on contrast, curvature and frame-to-frame change reject blur, a frozen highlight or added noise. Find the per-frame values in `build/Survey/<mode>/Frame166/Clip30/glare.json`. This is a test for this camera. Long parallel crests can be physically appropriate in a different shot.
+
+## Foam on a steep wave
+
+[Open Tidepool Cove at frame 250](../Tools/compare.html#face). Drag the divider across the green face under the white crest. Watch the shot at normal speed, then choose **Both path traced** to examine the same instant with 96 samples per pixel. Each side is a 1024 × 576 crop starting at (896, 504) in a 1920 × 1080 frame. The four-second clip uses standard Lumen, frames 240–359 at 30 fps.
+
+The solver was carrying foam over the crest. The stripes came from how the material mapped fine bubbles onto the water. In a steep front, a change in surface height could cancel the change in a horizontal coordinate. This stretched a patch of bubbles into a stripe. Stopping local drift still left the stripes. Removing the height term alone moved the problem to other frames.
+
+The [material](../Tools/Foam.hlsl) now reuses the slope from refraction. As the front steepens, it fades out the height offset and samples upstream along the current. Each of two overlapping patterns moves at the local drift rate when it is most visible. Its travel eases off as it fades. This limits the time traced upstream to less than 0.32 s, even where the velocity changes sharply. In gentler water the two patterns keep their original motion, with a bound on the elevation offset. The change leaves the simulation and transported density alone. It adds no texture lookups to the foam code and keeps the same number of noise samples per phase.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Shore -Breakers -SkipBuild -SampleFrames (248..276)
+python Tools/check_ripples.py --crest
+./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames (360..479)
+python Tools/check_falls.py --foam-motion build/Falls/Samples
+```
+
+The [wave test](../Tools/check_ripples.py) follows a sloping strip in all 22 frames from 248 to 269, including the time between the two steepest fronts. It takes the difference between Gaussian filters at 1.35 and 7 pixels and compares those details with copies shifted eight pixels down or across. Offsets of up to eight pixels along the other axis catch slanted streaks. We use the larger positive normalized correlation in each frame. A stripe repeats along its length, so lower is better. To check that bubbles still move together, the test also searches for matching details within 18 pixels in the preceding frame. Here a near-zero score can mean flicker and a perfect score can mean a frozen image.
+
+| Matched D3D12 renders | Earlier material | Revised material |
+| --- | ---: | ---: |
+| Mean stripe correlation, 22 frames | 0.285 | 0.081 |
+| Peak stripe correlation | 0.810 | 0.157 |
+| Mean detail contrast, RMS levels | 6.12 | 5.70 |
+| Mean match to previous frame | 0.206 | 0.532 |
+| Standard Lumen, frame 250 | [0.810](face-original.png) | [0.080](face-revised.png) |
+| Path tracer, frame 250 | [0.748](face-path-original.png) | [0.065](face-path-revised.png) |
+
+Only the water material changed between the two sets of images (`85be3ce` and `ff1bd47`). We rendered them on Windows UE 5.9.0 with a high-end desktop GPU, D3D12 SM6, Nanite scenery and a 384 × 288 resident grid. The last two rows measure stripe correlation. The [gallery check](../Tools/gallery.py) verifies the order of the stills in both pairs. The [ray tracing suite](RayTracing.md) separately measures the face in frame 248 with standard Lumen, hardware Lumen and the path tracer.
+
+The limit is 0.25 in any frame and 0.16 on average. Real-time detail contrast must stay between 3.5 and 14 levels and average at least 5.5. The brighter path-traced still must stay between 7 and 24. The average match between successive frames must be above 0.27 and below 0.90. A version that used three-dimensional noise reached 0.105 for stripe correlation but only 0.223 for tracking. A separate version that always traced upstream lost detail in the waterfall pool. On [the full 120-frame pool shot](#straight-cuts-through-foam) the revised material kept the median number of sharp points near the original (130.5 versus 136.5) and reduced the worst aligned count from 91 to 75.
 
 ## Straight cuts through foam
 
