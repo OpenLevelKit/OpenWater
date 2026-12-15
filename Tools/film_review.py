@@ -5,6 +5,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 from check_film import check, measure, LENGTH, FPS
+from check_render import png_size
 from gallery import comparisons, comparison_files, verify_comparisons, DOCS, ROOT
 
 # These are before/after pairs. The three simultaneous mobile render paths
@@ -66,6 +67,32 @@ def render(view, title, note, index, output):
     ], check=True)
 
 
+def bed_sheet(view, output):
+    """Show the wet and exposed silhouettes at the same scale, without a divider."""
+    paths = [next(iter(view["modes"])), view["file"], view["bed"]["original"], view["bed"]["revised"]]
+    sources = [DOCS/(Path(name).name+".png") for name in paths]
+    width, height = png_size(sources[0])
+    right = width+24
+    bottom = height+84
+    scene = view["title"].split(" · ")[0].upper()
+    chart = (
+        f"xstack=inputs=4:layout=0_0|{right}_0|0_{bottom}|{right}_{bottom}:fill={INK}," +
+        ",".join([
+            f"pad=iw+104:ih+224:52:172:{INK}",
+            label("OpenWater", 52, 30, 38, "seguisb", MINT),
+            label(f'{scene}   /   FRAME {view["clip"]["key"]}', 273, 43, 26, "consola", MUTED),
+            label("UE 5.9   /   D3D12   /   LUMEN", "w-tw-52", 43, 26, "consola", MUTED),
+            "drawbox=x=52:y=89:w=iw-104:h=1:color=0x395254:t=fill",
+            label("Original", 52, 109, 46, "georgia"),
+            label("Revised", 52+right, 109, 46, "georgia", MINT),
+            label("SAME CAMERA WITH THE WATER HIDDEN", 52, 201+height, 30, "consolab", MUTED),
+            "format=rgb24",
+        ]))
+    inputs = [arg for source in sources for arg in ("-i",str(source))]
+    subprocess.run(["ffmpeg", "-v", "error", "-xerror", *inputs, "-filter_complex", chart,
+                    "-frames:v", "1", str(output)], check=True)
+
+
 def main():
     verify_comparisons()
     views = {v["key"]:v for v in comparisons()}
@@ -85,6 +112,11 @@ def main():
         ], check=True)
         for stats in measure(movie, len(SHOTS))["shots"]:
             check(stats)
+        for key, view in views.items():
+            if "bed" in view:
+                sheet = Path(folder)/f"OpenWater-{key}.png"
+                bed_sheet(view, sheet)
+                sheet.replace(destination.parent/sheet.name)
         movie.replace(destination)
     print(f"Verified {len(SHOTS)*LENGTH//FPS} seconds in {destination}")
 
