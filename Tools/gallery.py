@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from check_film import check, distance, luma_frames, measure, metadata, shot, LENGTH, SHOTS
+from check_film import check, distance, luma_frames, measure, metadata, shot, FPS, LENGTH, SHOTS
 from check_render import require_native_frame
 from check_ripples import check_face, face_bands, face_rows, inspect_region, RIM_LIMIT, RIM_REGION
 from check_ripples import check_shelf, shelf_frame, SHELF_LIMIT, check_trough, trough_frame
@@ -82,6 +82,22 @@ def check_panel(frames, still, key):
                          f"mean luma error {errors[key]:.3f}")
 
 
+def check_keyframes(indices):
+    """Keep a backward step within half a second of a decodable frame."""
+    if not indices or indices[0]!=0 or any(not 0<b-a<=FPS//2 for a,b in zip(indices,indices[1:]+[LENGTH])):
+        raise ValueError("Expected a keyframe at the start and at least every half second")
+
+
+def verify_seeking(path):
+    data = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-select_streams", "v:0", "-skip_frame", "nokey",
+        "-of", "json", "-show_entries", "frame=pts_time", str(path)]))
+    try:
+        check_keyframes([round(float(frame["pts_time"])*FPS) for frame in data.get("frames",[])])
+    except (ValueError, KeyError) as exc:
+        raise ValueError(f"Check seek points in {path.name}. {exc}") from exc
+
+
 def verify_comparisons():
     for view in comparisons():
         movie, *images = comparison_files(view)
@@ -90,6 +106,7 @@ def verify_comparisons():
         key = clip["key"] - clip["first"]
         path = DOCS/movie
         meta = metadata(path, LENGTH)
+        verify_seeking(path)
         if meta["width"]*9 != meta["height"]*16*panels:
             raise ValueError(f"Expected {panels} widescreen panels in {movie}")
         for image in images:

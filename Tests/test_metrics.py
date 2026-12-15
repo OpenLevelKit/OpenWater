@@ -18,7 +18,7 @@ from check_dive import ASCENT_FRAMES, check_ascent, check_precision, waterline_r
 from check_dive import check_window, WINDOW_FRAMES
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
 from check_breakers import meter as breaker_meter, compare as breaker_compare
-from gallery import DOCS, check_clip, check_panel, comparison_files, comparisons, previews, scenes
+from gallery import DOCS, check_clip, check_keyframes, check_panel, comparison_files, comparisons, previews, scenes
 from film_review import SHOTS as REVIEW_SHOTS
 from check_mobile_water import COVERED, EXPOSED, check_motion as check_rock_motion, inspect_water, straight_edge
 from check_outlet import drain_edge, meter as outlet_meter
@@ -105,6 +105,14 @@ class GalleryTests(unittest.TestCase):
                 check_panel(frames, still, 60)
         with self.assertRaises(ValueError):
             check_panel([frames[60]]*LENGTH, frames[60], 60)
+
+    def test_closeup_keyframes(self):
+        check_keyframes(list(range(0,LENGTH,15)))
+        check_keyframes(list(range(0,LENGTH,14)))
+        for keys in ([],[0],[0,38,84],list(range(1,LENGTH,10)),list(range(0,LENGTH-15,15)),
+                     [0,15]+list(range(15,LENGTH,15))):
+            with self.assertRaisesRegex(ValueError,"keyframe"):
+                check_keyframes(keys)
 
     def test_offline_comparisons(self):
         entries = {v["key"]:v for v in comparisons()}
