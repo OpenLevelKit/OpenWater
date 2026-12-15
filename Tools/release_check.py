@@ -32,6 +32,12 @@ ACCESS_KEY = re.compile(rb"(?:AKIA|ASIA)[A-Z0-9]{16}")
 DOMAIN = re.compile(rb"@[a-z0-9][a-z0-9.-]{0,124}\.[a-z]{2,24}\b")
 WIDE_DOMAIN = re.compile(rb"@\0(?:[a-z0-9.-]\0){1,125}\.\0(?:[a-z]\0){2,24}(?![a-z]\0)")
 LOCAL = re.compile(rb"[a-z0-9_.%+-]{1,64}$")
+MEDIA_TAGS = {
+    ".png": (b"eXIf", b"iTXt", b"zTXt", b"tEXt", b"iCCP"),
+    ".webp": (b"EXIF", b"XMP ", b"ICCP"),
+    ".mp4": (b"\xa9xyz", b"\xa9ART", b"\xa9aut", b"\xa9wrt", b"\xa9nam", b"\xa9cmt",
+             b"com.apple.quicktime.", b"XMP_", b"Exif\x00\x00"),
+}
 
 
 class Rejected(Exception):
@@ -62,8 +68,11 @@ def private_values():
     """Optional extra names, domains and other literals stay outside source control."""
     explicit = os.environ.get("OPENWATER_PRIVATE_TERMS_FILE")
     base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".config")
-    source = Path(explicit) if explicit else base / "OpenWater" / "ReleaseChecks.txt"
-    if explicit or source.exists():
+    default = base / "OpenWater" / "ReleaseChecks.txt"
+    sources = {default} if default.exists() else set()
+    if explicit:
+        sources.add(Path(explicit))
+    for source in sources:
         terms = [s.strip() for s in source.read_text(encoding="utf-8-sig").splitlines() if s.strip()]
         if not terms:
             reject("empty private terms file")
@@ -118,6 +127,22 @@ def check_emails(data, name):
                 reject("email address", name)
 
 
+def check_media(data, name):
+    # Reject common creator, location and free-text fields, including compressed
+    # PNG text. Our JPEGs carry only a short FFmpeg encoder version comment.
+    ext = PurePosixPath(name).suffix.casefold()
+    if any(tag in data for tag in MEDIA_TAGS.get(ext, ())):
+        reject("media metadata requires review", name)
+    if ext in (".jpg", ".jpeg"):
+        if b"\xff\xe1" in data or b"\xff\xed" in data:
+            reject("JPEG metadata requires review", name)
+        for marker in re.finditer(b"\xff\xfe", data):
+            start = marker.end()
+            length = int.from_bytes(data[start:start+2], "big")
+            if not re.fullmatch(rb"Lavc[\d.]{1,24}\0?", data[start+2:start+length]):
+                reject("JPEG comment requires review", name)
+
+
 def check_shares(raw, name):
     # Concatenating NUL-separated strings can manufacture a UNC path. Look for
     # actual narrow / wide prefixes, then examine only the adjacent field.
@@ -139,16 +164,26 @@ def check_shares(raw, name):
 class Policy:
     def __init__(self, terms=None):
         self.literals = set()
+        self.account = None
+        if terms is None and os.environ.get("USERNAME"):
+            # Short account names can also be ordinary English words.
+            # Check those as named fields, even without a profile directory.
+            account = re.escape(os.environ["USERNAME"].encode().lower())
+            self.account = re.compile(rb'\b(?:username|user|author|owner|createdby|loginname)["\x27 ]{0,8}'
+                                      rb'[:=]["\x27 \t]{0,8}' + account + rb'(?![\w.-])')
         for s in private_values() if terms is None else terms:
             s = s.strip().replace("\\", "/")
             if not s or len(s.encode()) > OVERLAP // 4:
                 reject("invalid private term")
             self.literals.add(s.casefold().encode())
             if not s.isascii():
-                for encoding in ("utf-16le", "utf-16be"):
-                    self.literals.add(s.casefold().encode(encoding).replace(b"\0", b""))
+                for spelling in (s, s.upper(), s.title(), s.casefold()):
+                    for encoding in ("utf-8", "utf-16le", "utf-16be"):
+                        self.literals.add(spelling.encode(encoding).lower().replace(b"\0", b"").replace(b"\\", b"/"))
 
-    def check(self, data, name):
+    def check(self, data, name, *, stock_image=False):
+        if not stock_image:
+            check_media(data, name)
         raw = data.lower()
         # Normalize both endian orders of wide ASCII, including unaligned fields.
         narrow = raw.replace(b"\0", b"")
@@ -161,6 +196,9 @@ class Policy:
                 normal = unquote_to_bytes(normal).lower().replace(b"\\", b"/")
         if any(token in normal for token in self.literals):
             reject("local identifier", name)
+        if self.account and any(k in normal for k in (b"user", b"author", b"owner", b"createdby", b"loginname")):
+            if self.account.search(normal):
+                reject("local account field", name)
         if PROFILE.search(normal):
             reject("profile path", name)
         if b"s-1-5-21-" in normal and SID.search(normal):
@@ -189,13 +227,13 @@ class Policy:
         if PurePosixPath(parts[-1]).suffix in ARCHIVES:
             reject("nested archive", name)
 
-    def stream(self, source, name, copy=None):
+    def stream(self, source, name, copy=None, *, stock_image=False):
         tail = b""
         while chunk := source.read(BLOCK):
             if not tail and chunk.startswith((b"PK\x03\x04", b"PK\x05\x06", b"Rar!\x1a", b"7z\xbc\xaf")):
                 reject("nested archive", name)
             current = tail + chunk
-            self.check(current, name)
+            self.check(current, name, stock_image=stock_image)
             if copy:
                 copy.write(chunk)
             tail = current[-OVERLAP:]

@@ -44,6 +44,21 @@ def expected_files(rows, policy, iostore):
     return expected
 
 
+def matches_slate_image(tool, name, member):
+    # Stock engine UI images can contain Adobe and color profile metadata.
+    # Accept those fields only in exact copies from the matching UE install.
+    if not name.startswith("Engine/Content/Slate/") or not name.lower().endswith(".png"):
+        return False
+    original = tool.parents[3] / name
+    if not original.is_file() or original.stat().st_size != member.stat().st_size:
+        return False
+    with member.open("rb") as staged, original.open("rb") as stock:
+        while chunk := staged.read(1024 * 1024):
+            if stock.read(len(chunk)) != chunk:
+                return False
+    return True
+
+
 def check_containers(paths, policy, tool, files):
     if not tool or not Path(tool).is_file():
         raise ContainerError("UnrealPak required for cooked data")
@@ -81,8 +96,9 @@ def check_containers(paths, policy, tool, files):
             seen = set()
             for name, member in files(root):
                 policy.filename(name)
+                stock_image = matches_slate_image(tool, name, member)
                 with member.open("rb") as source:
-                    policy.stream(source, name)
+                    policy.stream(source, name, stock_image=stock_image)
                 seen.add(name.casefold())
             if expected != seen:
                 raise ContainerError("incomplete cooked extraction")

@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 from urllib.parse import unquote
@@ -50,6 +51,16 @@ for plugin in PLUGIN, AGENTS:
     ALLOWED.append(f"{plugin.as_posix()}/LICENSE")
     ALLOWED.extend(f"{plugin.as_posix()}/Source/**/*.{ext}" for ext in ("h", "cpp", "cs"))
 
+def check_tracked(files):
+    # A local scratch file can match a source glob. Extracted source archives
+    # have no Git metadata and still support repackaging.
+    if (ROOT / ".git").exists():
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT, stderr=subprocess.DEVNULL)
+        names = set(tracked.decode("utf-8").split("\0"))
+        if any(path.as_posix() not in names for path in files):
+            raise Rejected("untracked file matched a source package pattern")
+
+
 def manifest():
     editor = descriptor("OpenWaterAgents")
     if any(editor[key] != RUNTIME[key] for key in ("Version", "VersionName")):
@@ -65,6 +76,7 @@ def manifest():
             if not path.is_file() or not path.resolve().is_relative_to(ROOT) or path.is_symlink():
                 raise RuntimeError(f"Unexpected input {path}")
             files.add(path.relative_to(ROOT))
+    check_tracked(files)
     for path in files:
         source = ROOT / path
         if path.suffix == ".mp4":

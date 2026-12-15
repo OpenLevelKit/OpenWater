@@ -117,6 +117,49 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 checks.Policy()
 
+    def test_labeled_account_and_non_ascii_terms(self):
+        with patch.dict(os.environ, USERNAME="River"):
+            policy = checks.Policy()
+            policy.check(b"River and ocean water", "sample.txt")
+            for value in ('"UserName": "River"', "Owner=river", "Author = RIVER"):
+                with self.assertRaisesRegex(checks.Rejected, "account"):
+                    policy.check(value.encode("utf-16le"), "asset.bin")
+        policy = checks.Policy(["Fictif-\u00c9tude"])
+        for encoding in ("utf-8", "utf-16le", "utf-16be"):
+            with self.assertRaisesRegex(checks.Rejected, "local identifier"):
+                policy.check("FICTIF-\u00c9TUDE".encode(encoding), "asset.bin")
+
+    def test_media_creator_and_location_metadata(self):
+        for ext, tag in (("png", b"zTXt"), ("png", b"eXIf"), ("jpg", b"\xff\xe1Exif"),
+                         ("jpg", b"\xff\xfe\x00\x0acaption!"), ("webp", b"XMP "), ("mp4", b"\xa9xyz")):
+            with self.assertRaises(checks.Rejected):
+                self.policy.check(tag, "preview." + ext)
+        self.policy.check(b"\xff\xfe\x00\x0bLavc60.0\0", "preview.jpg")
+
+    def test_stock_ui_images_must_match_the_engine_and_still_obey_local_terms(self):
+        tool = self.root / "Engine/Binaries/Win64/UnrealPak.exe"
+        name = "Engine/Content/Slate/Button.png"
+        stock = self.root / name
+        stock.parent.mkdir(parents=True)
+        image = self.root / "button.png"
+        stock.write_bytes(b"tEXt-engine")
+        image.write_bytes(stock.read_bytes())
+        self.assertTrue(check_cooked.matches_slate_image(tool, name, image))
+        self.policy.stream(io.BytesIO(image.read_bytes()), name, stock_image=True)
+        image.write_bytes(b"tEXt-altered")
+        self.assertFalse(check_cooked.matches_slate_image(tool, name, image))
+        with self.assertRaisesRegex(checks.Rejected, "local identifier"):
+            self.policy.stream(io.BytesIO(b"tEXt-fictional-studio"), name, stock_image=True)
+
+    def test_scratch_source_files_stay_local(self):
+        with patch.object(package, "ROOT", self.root):
+            package.check_tracked([Path("public.py")])
+            (self.root / ".git").mkdir()
+            with patch.object(subprocess, "check_output", return_value=b"public.py\0"):
+                package.check_tracked([Path("public.py")])
+                with self.assertRaisesRegex(checks.Rejected, "untracked"):
+                    package.check_tracked([Path("public.py"), Path("scratch.py")])
+
     def test_generated_material(self):
         for entry in ("symbols.pdb", "sub/crash.dmp", "Saved/Config.ini", "private.key",
                       "Intermediate/abc.h", ".git/config", "file.log"):
