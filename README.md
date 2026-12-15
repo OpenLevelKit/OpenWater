@@ -110,11 +110,14 @@ On Windows, run `python Tools/validate.py` for the portable checks or `python To
 | `./Tools/creek.ps1 Swash -SkipBuild` | Track the shore with 64 GPU probes, check repeated run-up and retreat, visible foam changes, volume and simulation time |
 | `./Tools/creek.ps1 Effects -SkipBuild` | Render the reference creek, a wave, tannins and coffee. After Compare, run `python Tools/check_render.py` with FFmpeg |
 | `./Tools/creek.ps1 Profile -SkipBuild` | Record 240 GPU timing samples at each of five grid widths using UE's CSV profiler and Python 3. Add `-Runs 3` to summarize three matched runs |
-| `./Tools/verify_plugin.ps1` | Extract the runtime ZIP into a fresh folder and use BuildPlugin with strict includes for Win64 Editor, Game Development and Game Shipping |
+| `./Tools/verify_plugin.ps1` | Build the runtime plugin in isolation for Win64 Editor, Game Development and Game Shipping. Load its editor ZIP in a fresh project |
+| `./Tools/verify_release.ps1` | Recheck the [Windows release files](Docs/Release.md) and compare their SHA-256 checksums with the local validation record |
 | `./Tools/lab.ps1 Capture -GPU -SkipBuild` | Render a live GPU frame to Saved/Lab.png |
 | `./Tools/film.ps1 -SkipBuild` | Record 630 deterministic CPU frames under Saved/Film and encode build/WaterLab.mp4 with FFmpeg |
 
-Use `python Tools/package.py` to make a runtime plugin zip and the complete source archive with the demo. Both include the MIT license. The archive builder checks the manifests, relative documentation links and zip integrity.
+Use `python Tools/package.py` to make the runtime plugin and complete project source ZIPs. Both include the MIT license. The archive builder checks the inputs, relative documentation links, ZIP metadata and extracted data for private information.
+
+For a [Windows release](Docs/Release.md), run `python Tools/validate.py --suite portable engine distribution`, then `./Tools/verify_release.ps1` before publishing. Review only the four ZIPs and checksum file in `build/release-<version>/`. Keep raw build outputs, logs and symbols local.
 
 The CPU tests also run with a C++20 compiler on other hosts using the [CI commands](.github/workflows/solver.yml). The Unreal automation report goes to a fresh build/report-* directory. See [math, tolerances and local results](Docs/Numerics.md).
 

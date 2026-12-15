@@ -1,0 +1,48 @@
+# Check a Windows release
+
+Run this on the Windows build machine from the project root. Close WaterLab first. Install UE 5.9 with the Python editor plugin, MSVC, Python 3.10+, PowerShell and FFmpeg. The scene checks need a D3D12 SM6 GPU. Set `UE_59_ROOT` to the directory containing `Engine` if `Tools/engine.ps1` cannot find the installation.
+
+```powershell
+python Tools/validate.py --suite portable engine distribution
+if ($LASTEXITCODE) { throw 'Fix the failed check and rebuild.' }
+./Tools/verify_release.ps1
+```
+
+The [suite runner](Automation.md) stops on failure. The last distribution step records SHA-256 checksums only after all selected steps pass. Run `./Tools/verify_release.ps1` again immediately before publishing. These commands keep everything local. They create no tag or release and upload nothing.
+
+## Files to review
+
+Use **only** the five files in `build/release-<version>/`. The runtime descriptor supplies the version. Review [licensing](Licensing.md) and [asset credits](ThirdParty.md) before choosing which downloads to offer.
+
+| File | Contents |
+| --- | --- |
+| `OpenWater-<version>-plugin.zip` | Drop-in runtime plugin source, materials, shaders and MIT license |
+| `OpenWater-<version>-source.zip` | Project source, both plugins, WaterLab, tests and documentation |
+| `OpenWater-<version>-Win64-Editor.zip` | Runtime plugin with a prebuilt editor DLL and module receipt for the tested UE installation |
+| `WaterLab-<version>-Win64-Shipping.zip` | Standalone Shipping demo, cooked data, runtime dependencies and notices |
+| `OpenWater-<version>-SHA256.txt` | Hash of each complete ZIP |
+
+Keep the separate checksum file in `build/` for comparison. To check a copy, run `./Tools/verify_release.ps1 -Folder <copied-folder>` on the original machine. The checker requires an exact file set, compares both checksum files against the ZIPs and scans the archives again. Changes to both a copied ZIP and its checksum still fail against the local record. Checksums detect changes while that record is trusted. They do not authenticate a publisher.
+
+If a check fails, keep the files local. Inspect the reason, correct the input or build configuration and repeat validation. An old folder can survive a failed run. Never regenerate a checksum to clear a mismatch. The runner uses `-Record` internally after the builds and tests. Avoid `--skip-build` for a release.
+
+## What runs automatically
+
+- `./Tools/lab.ps1 Build` and `./Tools/lab.ps1 Build -Shipping` compile through temporary drive paths for the engine and project. Windows needs local directories that support junctions and a free drive letter from P through Y. A cleanup block removes the temporary mapping and links. The game linker uses the symbol file name alone. The checker reads the compiled executables and editor modules, including project version resources, signing status and debug paths.
+- `python Tools/package.py` builds both source ZIPs from selected inputs, checks Git tracking in a checkout and sets fixed ZIP timestamps. Each archive is read back before it replaces a prior candidate. The checker inspects local headers, the ZIP index, filenames and decompressed data. It rejects unexpected metadata, ambiguous paths, nested archives, debug symbols, dumps, logs and local state.
+- `./Tools/verify_plugin.ps1` builds the extracted runtime ZIP with strict includes. It packages the editor DLL and module receipt with the plugin and loads the ZIP's domain class and water material in a fresh content-only project.
+- `./Tools/standalone.ps1` scans the clean Development stage before running ten scene checks. The distribution suite also checks motion. `./Tools/standalone.ps1 -Shipping` uses a separate stage, checks the loose files against the reviewed UE 5.9 inventory, assembles the game ZIP and launches a Forest Creek capture with settings kept outside the stage.
+- The [cooked data checker](../Tools/check_cooked.py) scans raw pak and IoStore files and uses the matching UnrealPak to inspect extracted files against their inventories. It requires paired tables and payloads. It rejects unreadable or incomplete extraction and compressed anonymous chunks. Only known uncompressed anonymous chunk types can pass on the raw scan alone.
+- The [last step](../Tools/package_windows.py) compares every ZIP member with the source, isolated editor output or Shipping stage. It rechecks the hashes during staging. A new dependency, version resource or signing identity requires review. Keep original vendor attributions intact.
+
+[GitHub Actions](../.github/workflows/solver.yml) runs on main pushes, pull requests, version tags starting with `v` and manual dispatch. It tests the checker on Windows, inspects the MSVC solver executable and builds and scans the source ZIPs. Run the Windows release suite locally for actual Unreal binaries and cooked content. Hosted runners have no project engine installation or private machine-specific list.
+
+## Private checks and limits
+
+The scanner looks for profile and network paths, local machine and account fields, email addresses, Windows account identifiers, selected credential formats and common creator or location tags in media. It handles narrow and wide strings. Known public engine credits and example addresses have narrow exceptions. Stock Slate PNG metadata is accepted only for byte-identical copies from the matching engine. Those files still undergo the private string checks.
+
+Put any additional sensitive names, domains, hardware labels or other literal strings in `%LOCALAPPDATA%\OpenWater\ReleaseChecks.txt` on the build machine. Use UTF-8 with one entry per line. An extra file can be selected with `OPENWATER_PRIVATE_TERMS_FILE`. Keep both outside the checkout. An explicitly selected missing file or an empty list fails the check. Private terms take precedence over bundled examples.
+
+To scan one trusted local input, use `python Tools/release_check.py <path>`. For cooked data add `--unreal-pak <path-to-UnrealPak.exe>`. A finding reports a reason and, when available, the first 12 hex digits of SHA-256 of the UTF-8 entry name with forward slashes. Inspect the input privately. Keep raw build logs and extracted data off public issue trackers.
+
+Automated matching cannot recognize every name, encoding, compressed format or visual disclosure. Review screenshots, videos, credits and release notes by hand. Keep the rest of `build/`, `Saved/`, `Intermediate/`, raw binaries, local symbols and generated settings private. The game and editor can create new logs and saves when launched.
