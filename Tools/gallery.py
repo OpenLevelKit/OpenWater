@@ -7,9 +7,9 @@ import shutil
 import subprocess
 from tempfile import TemporaryDirectory
 
-from check_dive import entry_edge
+from check_dive import check_reflected_detail, detail_region, entry_edge
 from check_film import check, distance, luma_frames, measure, metadata, shot, FPS, LENGTH, SHOTS
-from check_render import require_native_frame
+from check_render import read_rgb, require_native_frame
 from check_ripples import check_face, face_bands, face_rows, inspect_region, RIM_LIMIT, RIM_REGION
 from check_ripples import check_shelf, shelf_frame, SHELF_LIMIT, check_trough, trough_frame
 from openwater_version import ROOT
@@ -99,27 +99,28 @@ def verify_seeking(path):
         raise ValueError(f"Check seek points in {path.name}. {exc}") from exc
 
 
-def check_overlap(first, second, offset, name):
+def check_overlap(first, second, offset, name, *, start=0):
     """One revised WaterLab recording should agree wherever the two crops overlap."""
     if not 0 <= offset < len(first) or len(first) != len(second):
         raise ValueError(f"Missing shared frames for {name}")
     for i, (a, b) in enumerate(zip(first[offset:], second[:len(first)-offset], strict=True), offset):
         error = distance(a, b)
         if error > 1:
-            raise ValueError(f"Different revised dive in {name} at frame {i} (mean luma error {error:.3f})")
+            raise ValueError(f"Different revised dive in {name} at frame {start+i} (mean luma error {error:.3f})")
 
 
 def verify_dive_clips(views):
-    # Each revised panel is on the left. Match the same screen rectangles
-    # in the opening 120 frames, including the transition beneath the wave.
-    ledge = views["ledge"]
-    for key, shared, local in (
-            ("trough", (410,12,614,564), (0,0,614,564)),
-            ("dive", (202,0,822,160), (0,361,822,160))):
-        other = views[key]
-        a = luma_frames(DOCS/comparison_files(ledge)[0], LENGTH, region=shared)
+    # Each revised panel is on the left. Match common rectangles across
+    # the first two shots, even when the clips begin at different times.
+    for source, key, shared, local in (
+            ("ledge", "trough", (410,12,614,564), (0,0,614,564)),
+            ("ledge", "dive", (202,0,822,160), (0,361,822,160)),
+            ("dive", "reflection", (598,0,330,445), (0,131,330,445))):
+        first, other = views[source], views[key]
+        start = first["clip"]["first"]
+        a = luma_frames(DOCS/comparison_files(first)[0], LENGTH, region=shared)
         b = luma_frames(DOCS/comparison_files(other)[0], LENGTH, region=local)
-        check_overlap(a, b, other["clip"]["first"]-ledge["clip"]["first"], key)
+        check_overlap(a, b, other["clip"]["first"]-start, key, start=start)
 
 
 def verify_comparisons():
@@ -155,6 +156,12 @@ def verify_comparisons():
                 raise ValueError(f"Expected the dark strip under the earlier crest ({before})")
             for side in ("revised","original"):
                 entry_edge(DOCS/(Path(view["mobile"][side]).name+".png"),87,cropped=True,earlier=side=="original")
+        if view["key"] == "reflection":
+            # Native 1024 x 576 crops from (800,0) in the 1080p dive.
+            x,y,w,h = detail_region(1080)
+            for i,name in enumerate(images[:2]):
+                rgb = read_rgb(DOCS/name, f"crop={w}:{h}:{x-800}:{y}", w*h, height=576)
+                check_reflected_detail(rgb[1::3], False, earlier=i==1)
         if view["key"] == "face":
             for traced, pair in ((False, images[:2]), (True, images[-2:])):
                 after, before = [face_bands(face_rows(DOCS/name,cropped=True),clip["key"]) for name in pair]

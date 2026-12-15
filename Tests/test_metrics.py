@@ -120,6 +120,8 @@ class GalleryTests(unittest.TestCase):
         second[53] = bytes([25,25])
         with self.assertRaisesRegex(ValueError, "dive at frame 83"):
             check_overlap(first, second, 30, "dive")
+        with self.assertRaisesRegex(ValueError, "reflection at frame 113"):
+            check_overlap(first, second, 30, "reflection", start=30)
 
     def test_closeup_keyframes(self):
         check_keyframes(list(range(0,LENGTH,15)))
@@ -135,7 +137,7 @@ class GalleryTests(unittest.TestCase):
         self.assertEqual(linked, set(entries))
         pairs = [k for k,v in entries.items() if v["clip"].get("panels",2)==2]
         self.assertCountEqual([key for key,_,_ in REVIEW_SHOTS], pairs)
-        for key in ("ledge","crest","face","mobile","foam","waterline","trough"):
+        for key in ("ledge","crest","face","mobile","foam","waterline","trough","reflection"):
             self.assertIn(key,entries)
         for view in entries.values():
             movie, *images = comparison_files(view)
@@ -1728,6 +1730,9 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         middle = rows(lambda y: 16*math.sin(.2*y)+2*(-1)**y)
         for portable in (False,True):
             self.assertEqual(check_reflected_detail(smooth,portable)["hard_steps"],0)
+            self.assertGreater(check_reflected_detail(banded,portable,earlier=True)["step_ratio"],.46)
+            with self.assertRaisesRegex(ValueError, "original reflection"):
+                check_reflected_detail(smooth,portable,earlier=True)
             for bad in (smooth[:-1],banded,rows(lambda y: 0),rows(lambda y:y/6)):
                 with self.assertRaises(ValueError):
                     check_reflected_detail(bad,portable)

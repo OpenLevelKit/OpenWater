@@ -167,7 +167,7 @@ def detail_region(height):
     return pixel(x),pixel(y),pixel(x+w)-pixel(x),pixel(y+h)-pixel(y)
 
 
-def check_reflected_detail(green,portable,height=1080):
+def check_reflected_detail(green,portable,height=1080,*,earlier=False):
     """Daylight dive, looking up at a reflection of the bottom on the right."""
     _,_,width,rows = detail_region(height)
     if len(green)!=width*rows:
@@ -188,7 +188,10 @@ def check_reflected_detail(green,portable,height=1080):
     # samples of a smooth region cannot dilute a sharp edge.
     ratio = (energy/(width*(DETAIL_SIZE[1]-1)))**.5/contrast
     limit = .32 if portable else .46
-    if not .10<ratio<limit:
+    if earlier:
+        if ratio<limit:
+            raise ValueError(f"Expected sharp steps in the original reflection (step ratio {ratio:.3f})")
+    elif not .10<ratio<limit:
         raise ValueError(f"Reflected bottom looks flat or jagged (step ratio {ratio:.3f})")
     return dict(level=round(level,2),contrast=round(contrast,2),step_ratio=round(ratio,3),hard_steps=hard)
 

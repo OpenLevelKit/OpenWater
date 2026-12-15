@@ -39,7 +39,7 @@ At 1920 × 1080, D3D12 SM6, the mean absolute RGB difference at 320 × 180 was 7
 
 ![The same patch of reflected sand in Unreal. Desktop and mobile preview show fewer bands after filtering](bed-reflection.png)
 
-Look up from below the waves at frame 150. The right side of the view used to show narrow, jagged bands as a ripple swept over a bright patch of sand. Disabling the optional bed tile still left the bands in place. A single ray was picking one bright or dark pixel out of a much larger reflection.
+[Look up from below the waves at frame 150](../Tools/compare.html#reflection). The player shows a 1024 × 576 crop starting at (800, 0) from frames 120–239. The right side of the view used to show narrow, jagged bands as a ripple swept over a bright patch of sand. Disabling the optional bed tile still left the bands in place. A single ray was picking one bright or dark pixel out of a much larger reflection.
 
 [Both underwater materials](../Tools/ViewWindow.hlsl) spread the reflected ray into a cone. The resident path estimates its angle from the same unresolved slopes that broaden the sunlight on the surface. The portable path uses the projected pixel width. Eight samples on two rotated rings integrate visible light, each clamped to the current eye. The pass skips these samples outside the image and where the view is fully transmitted. When the ray misses the screen, the same cone chooses the bed texture mip level and widens or fades the lines of light. The shader leaves the direct view of the bottom alone.
 
@@ -52,11 +52,11 @@ The report is `build/Shore/Dive/Samples/detail.json`. Add `-MobilePreview` to th
 
 | Tidepool Cove, frame 150 at 1920 × 1080 | Step ratio, before → after | Steps of at least 14 levels, before → after |
 | --- | ---: | ---: |
-| D3D12 SM6 resident, 384 × 288 | 0.544 → 0.354 | 10,281 → 1,905 |
+| D3D12 SM6 resident, 384 × 288 | 0.544 → 0.354 | 10,286 → 1,905 |
 | D3D12 SM6 portable, 96 × 72 | 0.371 → 0.196 | 4,226 → 401 |
 | D3D11 ES3.1 deferred fallback, 96 × 72 | 0.422 → 0.172 | 22,377 → 1,783 |
 
-These captures used Windows UE 5.9.0-61469031, desktop GPU, rolling waves and the 1.54 m bed tile. The full deferred mobile preview gave the same counts as the fallback. With the revised material the ratio was 0.352 with hardware Lumen and 0.353 on Vulkan. Vulkan still logged [warnings at shutdown](Rendering.md#diagnostics-on-ue-590-desktop-gpu).
+The resident row uses the lossless PNGs from the player. The other two rows use the same camera on the CPU grid. These captures used Windows UE 5.9.0-61469031, desktop GPU, rolling waves and the 1.54 m bed tile. The full deferred mobile preview gave the same counts as the fallback. With the revised material the ratio was 0.352 with hardware Lumen and 0.353 on Vulkan. Vulkan still logged [warnings at shutdown](Rendering.md#diagnostics-on-ue-590-desktop-gpu).
 
 In a second capture, we checked every frame from 120 through 152. The revised reflection had fewer sharp steps in all 33 frames on both D3D12 resident and mobile preview. The average count fell from 5,074 to 598 on desktop and from 20,104 to 1,951 in preview.
 
@@ -244,12 +244,12 @@ The [check](../Tools/check_ripples.py) scans a 1024 × 396 patch at (410, 672) i
 
 | Frame | Earlier strip, columns | Revised strip, columns |
 | ---: | ---: | ---: |
-| 82 | 889 | 0 |
-| 83 | 1,020 | 3 |
+| 82 | 889 | 2 |
+| 83 | 1,020 | 4 |
 | 84 | 993 | 2 |
 | 85 | 485 | 4 |
 
-We measured the first 120 lossless PNGs used in each panel. The earlier material is from `bbce49f`. The revised material from `1cb9e92` is shown in the `fa0c508` recording. Both ran on Windows UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU with software Lumen, Nanite scenery and a 384 × 288 resident grid. Each panel preserves the 1024 × 576 area starting at (410, 504). The revised view had two flagged horizon columns. The [three revised close-ups](Ripples.md#the-straight-edge-below-the-near-rock) now track one dive. An experiment that searched every visible front face passed the dark-strip check but repeated the horizon in 228 columns.
+We measured the first 120 lossless PNGs used in each panel. The earlier material is from `bbce49f`. The revised recording at `a37d72f` includes the surface search from `1cb9e92` and [filtered reflections](#filtering-the-reflected-bottom). Both ran on Windows UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU with software Lumen, Nanite scenery and a 384 × 288 resident grid. Each panel preserves the 1024 × 576 area starting at (410, 504). The horizon check flagged 0 of 394 columns in the revised view. The [four revised close-ups](Ripples.md#the-straight-edge-below-the-near-rock) now track one dive. An experiment that searched every visible front face passed the dark-strip check but repeated the horizon in 228 columns.
 
 #### Cost in the rolling surf
 
@@ -341,7 +341,7 @@ All six paths had zero sky samples through the rock and zero cyan leaks in the s
 
 ### Reflected sand at a shallow angle
 
-[Compare the Windows mobile preview at frame 87](../Tools/compare.html#trough/mobile). Follow the thin dark wedge that covers the bottom of the sand reflection in the earlier view. The two full mobile deferred stills show the same 1024 × 576 area at (436, 372). On the desktop GPU grid a [larger strip](#the-dark-strip-under-the-wave) appeared a few frames earlier.
+[Compare the Windows mobile preview at frame 87](../Tools/compare.html#trough/mobile). Follow the thin dark wedge that covers the bottom of the sand reflection in the earlier view. The two full mobile deferred stills show the same 1024 × 576 area at (436, 372). The revised capture includes [reflection filtering](#filtering-the-reflected-bottom). On the desktop GPU grid a [larger strip](#the-dark-strip-under-the-wave) appeared a few frames earlier.
 
 The CPU mesh uses two triangles per square cell. Testing only the first six triangle edges let a shallow ray skip a narrow gap of air before the next crest. Interpolating between the wrong samples moved the reflection up. Following only horizontal and vertical boundaries also missed crossings on the diagonal. The [edge walk](../Tools/PortableCrossing.hlsl) now checks up to 32 boundaries. A ray that heads down and reaches a depth greater than twice the cell width can switch to the longer steps after the sixth edge.
 
