@@ -28,6 +28,8 @@ float depthAtEye=nearCell.w-Point.z;
 float3 Wind=0;
 [branch] if (depthAtEye<-.004 || nearCell.x<.0005 || depthAtEye>nearCell.x) return Scene.rgb;
 
+#include "ViewSegment.hlsl"
+const bool waterFront=false; // This path identifies the front face at scene depth below.
 #include "ViewTravel.hlsl"
 // A front face of a later wave can write scene depth right at the
 // silhouette. The upward crossing then lies within a pixel of that face.

@@ -313,6 +313,60 @@ def check_opening(frames, *, mobile=False):
     return dict(**out,mean_reflection=round(reflection,2))
 
 
+# At first contact, scan down from the moving crest toward the bed.
+# A missed intersection left a sharp drop above a flat, dark stripe.
+def trough_sample(green, width):
+    if width < 1 or len(green)%width or len(green)<23*width:
+        raise ValueError("Expected a rectangular view of the underside of the wave")
+    columns = 0
+    for x in range(width):
+        samples = green[x::width]
+        for y in range(6,len(samples)-16):
+            v = samples[y]
+            if v>90:
+                continue
+            above = sum(samples[y-6:y-3])
+            if above<=3*(v+16):
+                continue
+            band = samples[y:y+17]
+            high = max(band)
+            if high<=90 and high-min(band)<=5 and above>3*(high+16):
+                columns += 1
+                break
+    return dict(columns=columns, level=round(statistics.fmean(green),2),
+                contrast=round(statistics.pstdev(green),2))
+
+
+def check_trough(sample, frame):
+    if not 85<sample["level"]<126 or not 12<sample["contrast"]<36:
+        raise ValueError(f"Missing detail under the crest at frame {frame} ({sample})")
+    if sample["columns"]>64:
+        raise ValueError(f"Dark strip under the wave at frame {frame} ({sample})")
+    return sample
+
+
+def trough_frame(path, *, cropped=False):
+    # The close-up in the source archive starts at (410,504).
+    x, y = (0,168) if cropped else (410,672)
+    green = read_rgb(path,f"crop=1024:396:{x}:{y}",1024*396,height=576 if cropped else 1080)[1::3]
+    return trough_sample(green,1024)
+
+
+def check_skyline(pixels):
+    """Catch a narrow second horizon across the sand at frame 84."""
+    w, h = 394, 60
+    if len(pixels)!=w*h:
+        raise ValueError("Expected the skyline above the crest")
+    step = 6*w
+    def spike(i):
+        a,b = pixels[i-step],pixels[i+step]
+        return pixels[i]>max(a,b)+22 or pixels[i]<min(a,b)-22
+    columns = sum(any(spike(y*w+x) for y in range(6,h-6)) for x in range(w))
+    if columns>40:
+        raise ValueError(f"Second horizon above the wave ({columns}/{w} columns)")
+    return columns
+
+
 def descent(folder):
     # The camera leaves the exposed face of the rock but the shadow
     # crosses the same region as the eye drops into the next wave.
@@ -322,6 +376,10 @@ def descent(folder):
         path = folder/f"Frame{n:04d}.png"
         require_native_frame(path)
         frames[n] = rim_sample(luma(path,f"crop={w}:{h}:{x}:{y}",w*h))
+        if 82<=n<=85:
+            frames[n]["trough"] = check_trough(trough_frame(path),n)
+        if n==84:
+            frames[n]["skyline"] = check_skyline(luma(path,"crop=394:60:40:505",394*60))
     return check_vertical_edge(frames)
 
 

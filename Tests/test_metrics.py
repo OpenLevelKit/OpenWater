@@ -40,7 +40,7 @@ from check_render import check_deck, check_glints, check_shallow_sand, check_wat
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
 from check_ripples import CREST_FRAMES, INLET_FRAMES, check_reflected_crest, crest_stats
 from check_ripples import FACE_FRAMES, check_face, check_faces, face_bands
-from check_ripples import SHELF_SIZE, check_shelf, shelf_sample
+from check_ripples import SHELF_SIZE, check_shelf, shelf_sample, check_trough, trough_sample, check_skyline
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, inspect_region, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -54,6 +54,11 @@ from water_hlsl import shader
 
 
 class MaterialTests(unittest.TestCase):
+    def test_mobile_underwater_view_needs_no_gbuffer(self):
+        # UE scans scene texture references before resolving HLSL conditionals.
+        self.assertNotIn("PPI_ShadingModelID",shader("PortableUnderwater"))
+        self.assertIn("PPI_ShadingModelID",shader("Underwater"))
+
     def test_embedded_shaders(self):
         # UE 5.9 stores custom expression source in our uncooked editor assets.
         # Check each consumer, since one shared include may feed several graphs.
@@ -865,6 +870,38 @@ class CaptureTests(unittest.TestCase):
                 path.write_bytes(png_header(height,height))
                 with self.assertRaisesRegex(ValueError,f"{height}p"):
                     require_native_frame(path,height=height)
+
+    def test_dark_strip_below_the_wave(self):
+        # A diagonal band starts two dozen pixels below the crest.
+        width = 1024
+        def shot(depth, columns=width):
+            return trough_sample(bytes(
+                68+(y%3) if x<columns and 0<=y-24-x//128<depth else 106+17*(1-2*(y%2))
+                for y in range(80) for x in range(width)), width)
+
+        self.assertEqual(shot(26)["columns"],width)
+        with self.assertRaisesRegex(ValueError,"Dark strip"):
+            check_trough(shot(26),83)
+        for data,count in ((shot(16),0),(shot(17,32),32),(shot(0),0)):
+            self.assertEqual(check_trough(data,83)["columns"],count)
+        for value in (99,135):
+            with self.assertRaisesRegex(ValueError,"detail"):
+                check_trough(trough_sample(bytes([value])*128,4),83)
+        for data,width in ((b"",0),(b"",4),(bytes(103),4),(bytes(88),4)):
+            with self.assertRaisesRegex(ValueError,"rectangular"):
+                trough_sample(data,width)
+
+    def test_air_gap_below_second_horizon(self):
+        # A step into sand is natural. A second narrow strip of sky is not.
+        w=394
+        scene=bytes(172 if y<30 else 123 for y in range(60) for x in range(w))
+        self.assertEqual(check_skyline(scene),0)
+        for value in (75,217):
+            strip=scene[:w*12]+bytes([value])*(w*6)+scene[w*18:]
+            with self.assertRaisesRegex(ValueError,"Second horizon"):
+                check_skyline(strip)
+        with self.assertRaisesRegex(ValueError,"skyline"):
+            check_skyline(scene[1:])
 
     def test_screenshot_edges(self):
         # The left and bottom of a dark rectangle in a crop away from the origin.

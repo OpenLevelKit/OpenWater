@@ -1,22 +1,4 @@
-// Travel from the eye through the water. The CPU mesh has no wind
-// displacement, so its caller supplies a zero height and gradient.
-float below=depthAtEye+Wind.z;
-// At a crossing the near plane spans only a few centimetres. Feather
-// the contact and start refracting only as the path in water lengthens.
-float aa=max(.0025,fwidth(below));
-[branch] if (below<=-aa)
-    return Scene.rgb;
-
-uint width,height;
-Field.GetDimensions(width,height);
-float2 texel=rcp(float2(width,height));
-float3 ray=-ToEye.xyz;
-float3 dir=float3(dot(ray.xy,Axis.xy),dot(ray.xy,float2(-Axis.y,Axis.x)),ray.z);
-float2 stepUV=dir.xy*texel/Pitch;
-float2 edge=lerp(uv,1-uv,step(0,stepUV))/max(abs(stepUV),.00001);
-float distanceToScene=max(0.,(ZBuffer.x-ResolvedView.NearPlane)*.01/max(.001,dot(ray,ResolvedView.ViewForward)));
-float extent=min(edge.x,edge.y);
-float path=min(distanceToScene,extent);
+// Find the first surface crossing along the segment in the grid.
 const float marchRange=24.;
 float end=min(path,marchRange);
 float last=0,head=max(0.,below);
@@ -33,23 +15,39 @@ bool exitSurface=false;
 // water, halve the interval around the crossing up to four times.
 const int refinements=4;
 float stride=marchRange/((1<<steps)-1);
-float tail=0; // Negative depth at the dry end of the interval.
+bool bracketed=false;
+float tail=0;
 int limit=steps;
 [loop] for (int i=0;i<limit && last<end;++i)
 {
-    float t=tail<0 ? (last+end)*.5 : min(end,last+stride);
+    float t=bracketed ? (last+end)*.5 : min(end,last+stride);
     stride*=2;
-    float4 h=Texture2DSampleLevel(Field,FieldSampler,uv+stepUV*t,0);
+    float2 coord=uv+stepUV*t;
+    float4 h=Texture2DSampleLevel(Field,FieldSampler,coord,0);
+    float z=Point.z+dir.z*t;
 #if defined(OPENWATER_PORTABLE_VIEW)
     float surface=h.w;
 #else
-    float localWave=Wind.z+dot(Wind.xy,dir.xy)*min(t,.15);
-    float surface=h.x+h.w+localWave*(1-smoothstep(.02,.8,t));
+    float surface=h.x+h.w;
+    // Only evaluate the six displaced waves when they can change the sign.
+    [branch] if (abs(surface-z)<WindHeight)
+        surface+=waves.Sample(Field,FieldSampler,coord,Pitch,Clock,WindHeight).z;
 #endif
-    float depth=surface-(Point.z+dir.z*t);
+    float depth=surface-z;
+    if (waterFront && !bracketed && t>=end && depth>=0 && path<=marchRange)
+    {
+        // Bisect from the near plane to the visible front face.
+        // Its normal belongs to the next wave.
+        bracketed=true;
+        last=0;
+        head=max(0.,below);
+        limit=i+1+refinements;
+        continue;
+    }
     if (depth<0)
     {
-        if (tail==0) limit=i+1+refinements;
+        if (!bracketed) limit=i+1+refinements;
+        bracketed=true;
         end=t;
         tail=depth;
         exitSurface=h.x>.005;
@@ -59,9 +57,10 @@ int limit=steps;
         last=t;
         head=depth;
     }
-    if (tail<0 && end-last<.32*Pitch) break;
+    if (bracketed && end-last<.32*Pitch) break;
 }
 if (tail<0) path=lerp(last,end,saturate(head/max(.000001,head-tail)));
+exitSurface=exitSurface || waterFront;
 float3 extinction=max(Absorb.rgb+Scatter.rgb,1.e-7);
 float3 transmittance=exp(-100*extinction*path);
 // The source illumination is an art control approximation. A near ray

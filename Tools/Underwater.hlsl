@@ -19,18 +19,18 @@ float depthAtEye=nearCell.w+nearCell.x-Point.z;
 [branch] if (depthAtEye< -WindHeight-.004 || any(abs(uv-.5)>.5) || nearCell.x<.0005 || Point.z<nearCell.w)
     return Scene.rgb;
 float3 Wind=waves.Sample(Field,FieldSampler,uv,Pitch,Clock,WindHeight);
-#include "ViewTravel.hlsl"
-// From inside the water a front-facing water pixel is the next wave,
-// after the ray has already surfaced. Eight steps can miss the narrow
-// air gap. Keep that pixel out of the bed and caustic path in deferred.
+#include "ViewSegment.hlsl"
+// From below, a front face of water is the next wave. Its scene
+// depth bounds the first exit even if every sample misses the air gap.
+bool waterFront=false;
 #if !FORWARD_SHADING && !SHADING_PATH_MOBILE
-[branch] if (!exitSurface && distanceToScene<extent)
+[branch] if (distanceToScene<extent)
 {
     float2 sceneUV=GetDefaultSceneTextureUV(Parameters,PPI_ShadingModelID);
-    float model=SceneTextureLookup(Parameters,sceneUV,PPI_ShadingModelID,false).x;
-    exitSurface=model==SHADINGMODELID_SINGLELAYERWATER;
+    waterFront=SceneTextureLookup(Parameters,sceneUV,PPI_ShadingModelID,false).x==SHADINGMODELID_SINGLELAYERWATER;
 }
 #endif
+#include "ViewTravel.hlsl"
 if (exitSurface)
 {
     // Surface normal from height differences. Add fine wave detail to the
