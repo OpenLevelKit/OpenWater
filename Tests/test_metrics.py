@@ -104,7 +104,7 @@ class GalleryTests(unittest.TestCase):
         self.assertEqual(linked, set(entries))
         pairs = [k for k,v in entries.items() if v["clip"].get("panels",2)==2]
         self.assertCountEqual([key for key,_,_ in REVIEW_SHOTS], pairs)
-        for key in ("ledge","crest","mobile","foam","waterline"):
+        for key in ("ledge","crest","face","mobile","foam","waterline"):
             self.assertIn(key,entries)
         for view in entries.values():
             movie, *images = comparison_files(view)
@@ -118,6 +118,10 @@ class GalleryTests(unittest.TestCase):
             self.assertEqual(len(sizes),1)
             w,h = sizes.pop()
             self.assertEqual(w*9,h*16)
+        wave = entries["face"]
+        self.assertEqual(comparison_files(wave)[-2:],["face-path-revised.png","face-path-original.png"])
+        with self.assertRaises(ValueError):
+            comparison_files({**wave,"traced":{"original":wave["file"]}})
         view = entries["ledge"]
         for bad in ({"file":"../Docs/*"},{"key":".."},{"modes":{view["file"]:"Same image"}},
                     {"bed":{"original":view["file"]}},

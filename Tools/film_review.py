@@ -13,6 +13,7 @@ SHOTS = (
     ("ledge", "The submerged ledge", "Watch the shadow beneath the rock on the left."),
     ("waterline", "Ripples at eye level", "Follow the small reflections between the rocks."),
     ("crest", "The rising crest", "Look at the blue diamonds just behind the wave."),
+    ("face", "Foam on the wave", "Follow the white streaks down the wave."),
     ("stone", "The stone in the creek", "Follow the top of the submerged stone just below center."),
     ("sun", "Sunlight on the wake", "Look for parallel streaks in the glints under the hull."),
     ("glare", "Sunlight on mobile", "Watch the bright lines break up beneath the hull."),

@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 from check_film import check, distance, luma_frames, measure, metadata, shot, LENGTH, SHOTS
 from check_render import require_native_frame
-from check_ripples import inspect_region, RIM_LIMIT, RIM_REGION
+from check_ripples import check_face, face_bands, face_rows, inspect_region, RIM_LIMIT, RIM_REGION
 from openwater_version import ROOT
 
 DOCS = ROOT / "Docs"
@@ -45,11 +45,13 @@ def comparison_files(view):
     panels = clip.get("panels", 2)
     images = [view["file"], *view["modes"]]
     available = len(images)
-    if "bed" in view:
-        bed = view["bed"]
-        if not isinstance(bed, dict) or set(bed) != {"revised", "original"}:
-            raise ValueError(f"Expected a pair of bed stills for {key}")
-        images.extend([bed["revised"], bed["original"]])
+    for kind in ("bed","traced"):
+        if kind not in view:
+            continue
+        pair = view[kind]
+        if not isinstance(pair, dict) or set(pair) != {"revised", "original"}:
+            raise ValueError(f"Expected a pair of {kind} stills for {key}")
+        images.extend([pair["revised"], pair["original"]])
     if (not re.fullmatch("[a-z-]+", key) or clip["file"] != f"../Docs/{key}-pair.mp4" or
             not all(type(n) is int for n in (panels, clip["first"], clip["key"])) or
             not 2 <= panels <= available or len(set(images)) != len(images) or
@@ -98,6 +100,12 @@ def verify_comparisons():
                              for name in images[:2]]
             if not after <= RIM_LIMIT < before:
                 raise ValueError(f"Expected the wall only on the original ledge. Got {before} -> {after} rows")
+        if view["key"] == "face":
+            for traced, pair in ((False, images[:2]), (True, images[-2:])):
+                after, before = [face_bands(face_rows(DOCS/name,cropped=True),clip["key"]) for name in pair]
+                check_face(after,pair[0],traced=traced)
+                if before["down"] < .6:
+                    raise ValueError(f"Expected stretched foam on the original wave in {pair[1]}")
         for i, image in enumerate(images[:panels]):
             frames = luma_frames(path, LENGTH, i, panels)
             still, = luma_frames(DOCS/image, 1)

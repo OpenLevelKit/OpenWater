@@ -136,6 +136,13 @@ a {color:#82dac5}
     "modes":{"../Docs/crest-original":"Straight wind waves"},
     "description":"Watch the sky reflected just above the breaking wave. In frame 266, drag the divider across the repeating diamonds. Both views use the same simulation and camera."
   },{
+    "key":"face", "title":"Tidepool Cove · foam on the wave", "file":"../Docs/face-revised",
+    "clip":{"file":"../Docs/face-pair.mp4","first":240,"key":250,"count":120},
+    "label":"Foam following the current", "focus":"56% 50%", "split":54,
+    "modes":{"../Docs/face-original":"Fixed projection"},
+    "traced":{"revised":"../Docs/face-path-revised","original":"../Docs/face-path-original"},
+    "description":"In frame 250, follow the white streaks down the green face of the wave. Play the shot to see how the fine bubbles move as the crest breaks. The amount of foam in the simulation is the same."
+  },{
     "key":"stone", "title":"Forest Creek · submerged stone", "file":"../Docs/stone-revised",
     "clip":{"file":"../Docs/stone-pair.mp4","first":0,"key":30,"count":120},
     "label":"Revised creek", "focus":"58% 52%", "split":46,
@@ -159,6 +166,16 @@ const raw=el('config').textContent.trim();
 const data=JSON.parse(raw.startsWith('__') ? el('examples').textContent : raw);
 const views=data.views||[data];
 const scene=el('scene'), zoom=el('zoom');
+const controls={
+  bed:{
+    option:'Both beds, surface hidden', labels:['Revised bed','Earlier bed'],
+    description:'with the surface hidden on both sides. Drag the divider to see how the stones sit on the bed.'
+  },
+  traced:{
+    option:'Both path traced', labels:['Revised foam','Earlier foam'],
+    description:'rendered with 96 path tracing samples per pixel on both sides. Look for the straight white bands on the face of the breaking wave.'
+  }
+};
 let config;
 for(const [i,view] of views.entries()) scene.add(new Option(view.title,i));
 scene.hidden=views.length===1;
@@ -182,7 +199,9 @@ function selectScene(){
   document.title=config.title+' · WaterLab';
   mode.replaceChildren();
   for(const [file,label] of Object.entries(config.modes)) mode.add(new Option(label,file));
-  if(config.bed) mode.add(new Option('Both beds, surface hidden','bed'));
+  for(const [key,control] of Object.entries(controls)){
+    if(config[key]) mode.add(new Option(control.option,key));
+  }
   el('modeLabel').hidden=mode.hidden=mode.length===1;
   zoom.hidden=!config.focus;
   frame.style.setProperty('--focus',config.focus||'center');
@@ -198,11 +217,12 @@ zoom.onclick=()=>{
 };
 el('reference').onload=({target})=>{el('size').textContent=target.naturalWidth+' × '+target.naturalHeight};
 function images(){
-  const bed=config.bed && mode.value==='bed';
-  const files=bed ? [config.bed.revised,config.bed.original] : [config.file,mode.value];
-  const labels=bed ? ['Revised bed','Earlier bed'] : [config.label,mode.selectedOptions[0].textContent];
-  el('description').textContent=bed
-    ? 'Frame '+config.clip.key+' with the surface hidden on both sides. Drag the divider to see how the stones sit on the bed.'
+  const control=controls[mode.value];
+  const stills=control && config[mode.value];
+  const files=stills ? [stills.revised,stills.original] : [config.file,mode.value];
+  const labels=stills ? [...control.labels] : [config.label,mode.selectedOptions[0].textContent];
+  el('description').textContent=stills
+    ? 'Frame '+config.clip.key+' '+control.description
     : mode.value.endsWith('/Clear')
     ? 'The CPU grid uses 64 × 48 cells and conventional meshes. The mobile preview changes lighting and optics too. Both renders were made on Windows.'
     : config.description;
