@@ -87,6 +87,26 @@ Run `python Tools/validate.py --suite stereo` to compare both eyes with and with
 
 The test also compares the sky and the lower water, independently for each eye, at the surface and 45 cm below it. See [the two-eye comparison](Transmission.md#two-eye-comparison) for submerged objects and supported view layouts.
 
+#### Cost at mean water level
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -Stereo Instanced -Waves Off -Widths 384 -Underwater -EyeCM 0 -NoView -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Stereo Instanced -Waves Off -Widths 384 -Underwater -EyeCM 0 -SkipBuild
+```
+
+These runs used the [same hardware, view modes and timing method](Transmission.md#stereo-timings) as the submerged marker. **Off** keeps the water mesh and disables the underwater pass. **On** includes the reflected sand. The wind still displaces the water across the lens with the wave maker off. Each entry shows median / p95 in milliseconds for the combined 1920 × 1080 output.
+
+| Views | Underwater | All post-processing | GPU frame |
+| --- | --- | ---: | ---: |
+| Mono | Off | 0.0333 / 0.0343 | 2.9463 / 3.8108 |
+| Mono | On | 0.1152 / 0.1841 | 3.0282 / 3.7763 |
+| Separate | Off | 0.0360 / 0.0374 | 3.8104 / 4.6863 |
+| Separate | On | 0.1273 / 0.1698 | 3.8605 / 4.7858 |
+| Instanced | Off | 0.0365 / 0.0379 | 3.4983 / 4.3626 |
+| Instanced | On | 0.1872 / 0.2633 | 3.6107 / 4.5207 |
+
+The post-processing stage rose by about 0.082 ms in mono, 0.091 ms with separate views and 0.151 ms with instancing. The entire instanced frame was faster than the separate frame on this machine. The stage timers alone cannot predict the difference between those two modes on a headset.
+
 ### Water at distant world coordinates
 
 Run `./Tools/creek.ps1 Precision -SkipBuild` for four native 1920 × 1080 renders. The camera looks up two degrees from 3.75 mm above a still surface. The second pair moves both camera and domain by (50,000.00125, −110,000.0025, 125,000.00375) m. The extreme altitude intentionally changes the sky and lighting. Each view gets a separate control with the post-process disabled.

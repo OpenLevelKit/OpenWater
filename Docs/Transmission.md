@@ -68,6 +68,8 @@ The [waterline check](Underwater.md#stereo-waterline) also compares both eyes at
 
 ## Reproduction and cost
 
+### Single camera
+
 ```powershell
 ./Tools/creek.ps1 Profile -LayerMode Standard -Waves Off -Widths 384 -Runs 3 -SkipBuild
 ./Tools/creek.ps1 Profile -LayerMode Layer -Waves Off -Widths 384 -Runs 3 -SkipBuild
@@ -85,3 +87,27 @@ Measured in the WaterLab Shore fixture on Windows, Unreal 5.9.0 Development edit
 At frame 343, [the image check](../Tools/check_transmission.py) compares the red footprint at 320 × 180 from area averages of each 1080p capture. The intersection over union of the visible portions of the submerged and opaque discs was 99.00% at the origin and 98.85% in the rotated scene. The bar stayed in front. A separate pair of runs with fixed 50% and 100% input got 98.94% agreement with the corresponding opaque references. Comparing the two translucent outlines to each other gave 99.34%.
 
 Run `python Tools/validate.py --suite appearance` for the resolution pairs as well. These checks cover the shape and occlusion of one registration fixture. Color, illumination and order among multiple overlapping layers can differ from an opaque render.
+
+### Stereo timings
+
+To measure the cost of showing the submerged disc in both eyes, run the pair below with `-Stereo Instanced`, with `-Stereo Separate` and without `-Stereo` for one view. The **Standard** control draws the same two meshes with ordinary translucency. Only the small disc is visible in air. **Layer** also shows the refracted disc behind the stone bar.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -Stereo Instanced -Waves Off -Widths 384 -LayerMode Standard -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Stereo Instanced -Waves Off -Widths 384 -LayerMode Layer -SkipBuild
+```
+
+We measured WaterLab at `fa0c508` on Windows UE 5.9.0 build 61469031, desktop GPU, D3D12 SM6, software Lumen, Nanite scenery and virtual shadows. The 384 × 288 resident field used the first-order solver. The camera used 100% input, TSR history at 200% and a fixed 1920 × 1080 output. Stereo divides that output between the eyes. These are desktop emulator results.
+
+For each camera, we ran the pair four times and reversed the order on the second and fourth repetitions. We rotated the first view mode on each repetition. Each launch skipped 100 frames and measured 240. Each cell gives the median of four run medians and the median of the four p95s, in milliseconds.
+
+| Views | Material | Depth copy | Scene translucency | GPU frame |
+| --- | --- | ---: | ---: | ---: |
+| Mono | Standard | off | 0.0213 / 0.0231 | 3.5329 / 4.1293 |
+| Mono | Layer | 0.0130 / 0.0204 | 0.0771 / 0.0791 | 3.6080 / 4.1617 |
+| Separate | Standard | off | 0.0425 / 0.0452 | 4.5199 / 5.4566 |
+| Separate | Layer | 0.0379 / 0.0594 | 0.0705 / 0.0737 | 4.5522 / 5.4378 |
+| Instanced | Standard | off | 0.0231 / 0.0253 | 4.1771 / 5.0367 |
+| Instanced | Layer | 0.0165 / 0.0194 | 0.0468 / 0.0489 | 4.1980 / 5.0133 |
+
+We also ran the [waterline comparison](Underwater.md#stereo-waterline) in each view mode. Solver medians across all twelve configurations were 0.03740–0.03775 ms. All 48 launches completed the scheduled water time. The translucency and post-processing timers include other scene work. Whole-frame differences also include run-to-run variation.

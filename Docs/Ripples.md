@@ -9,6 +9,7 @@ At a fixed camera and solver step, compare the shape of the edge, the light on i
 | Small diamonds or a quilt in the reflected sky | [Inspect the ripple slopes](#what-was-happening) and [sun on the wake](#sunlight-beside-the-launch). For broad diamonds, [check the wind crests](#wind-waves-behind-the-breaking-crest). |
 | White stripes running down a breaking wave | [Check how the foam moves on the slope](#foam-on-a-steep-wave). |
 | A straight cut through the bubbles | [Follow the foam past the cell boundary](#straight-cuts-through-foam). |
+| A dark wedge beneath a wave | [Compare the underside of the crest](../Tools/compare.html#trough) and [check how the camera finds the surface](Underwater.md#the-dark-strip-under-the-wave). |
 | An extra outline as the eye enters the water | [Compare the two sides of the waterline](Underwater.md#the-second-outline-under-the-crest). |
 
 ## Check the five scenes
@@ -18,6 +19,7 @@ From the repo root on Windows with Unreal, Python and FFmpeg installed, run `pyt
 | Where to look | Frame numbers | Measurements under `build/` |
 | --- | --- | --- |
 | [Tidepool Cove near rock](../Tools/compare.html#ledge) | 0–85 | `Shore/Dive/Samples/opening.json` and `descent.json` |
+| [First dive beneath a wave](../Tools/compare.html#trough) | 82–85 | `trough` and `skyline` in `Shore/Dive/Samples/descent.json` |
 | [Right bank](../Tools/compare.html#ledge/normals) | 0, 24 | `Shore/Dive/NoView/NoSurface/WorldNormal/Samples/shelf.json` |
 | [Survey Launch](../Tools/compare.html#sun) | 90–209 | `Survey/Frame90/Clip120/glare.json` |
 | [Forest Creek](../Tools/compare.html#stone) | 0–119 | `Creek/Samples/stone.json` |
