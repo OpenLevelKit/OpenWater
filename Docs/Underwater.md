@@ -35,6 +35,53 @@ Open `build/Shore/Dive/compare.html`. The slider compares the reflected sand wit
 
 At 1920 × 1080, D3D12 SM6, the mean absolute RGB difference at 320 × 180 was 7.39 levels out of 255 below the crest and zero in a clear patch of sky. The regression requires at least 2 below the crest and at most 1.5 in the sky. This checks the location of the change. Slide between the images to judge its appearance.
 
+### Filtering the reflected bottom
+
+![The same patch of reflected sand in Unreal. Desktop and mobile preview show fewer bands after filtering](bed-reflection.png)
+
+Look up from below the waves at frame 150. The right side of the view used to show narrow, jagged bands as a ripple swept over a bright patch of sand. Disabling the optional bed tile still left the bands in place. A single ray was picking one bright or dark pixel out of a much larger reflection.
+
+[Both underwater materials](../Tools/ViewWindow.hlsl) spread the reflected ray into a cone. The resident path estimates its angle from the same unresolved slopes that broaden the sunlight on the surface. The portable path uses the projected pixel width. Eight samples on two rotated rings integrate visible light, each clamped to the current eye. The pass skips these samples outside the image and where the view is fully transmitted. When the ray misses the screen, the same cone chooses the bed texture mip level and widens or fades the lines of light. The shader leaves the direct view of the bottom alone.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Shore -Underwater -SkipBuild -SampleFrames (147..152)
+python Tools/check_dive.py --detail
+```
+
+The report is `build/Shore/Dive/Samples/detail.json`. Add `-MobilePreview` to the render command and `--portable --folder build/Shore/MobilePreview/Dive` to the checker for a Windows preview. Use `Portable` in place of `MobilePreview` in both for the desktop CPU surface. The [five-scene suite](Ripples.md#check-the-five-scenes) includes the resident check. The `dynamics` and `mobile` suites also include it in `motion.json`. The [crossing test](../Tools/check_dive.py) measures a native 516 × 361 region starting at (1054, 42) in frames 147–152. In frame 153 the camera begins to surface on the portable grid. It divides the RMS change in green between neighboring rows by the standard deviation in the patch. The ratio must be above 0.10 and below 0.46 on the GPU or 0.32 on the CPU. Brightness and contrast must also stay in range. A mean absolute change outside 2–36 levels between successive frames flags a freeze or a flash.
+
+| Tidepool Cove, frame 150 at 1920 × 1080 | Step ratio, before → after | Steps of at least 14 levels, before → after |
+| --- | ---: | ---: |
+| D3D12 SM6 resident, 384 × 288 | 0.544 → 0.354 | 10,281 → 1,905 |
+| D3D12 SM6 portable, 96 × 72 | 0.371 → 0.196 | 4,226 → 401 |
+| D3D11 ES3.1 deferred fallback, 96 × 72 | 0.422 → 0.172 | 22,377 → 1,783 |
+
+These captures used Windows UE 5.9.0-61469031, desktop GPU, rolling waves and the 1.54 m bed tile. The full deferred mobile preview gave the same counts as the fallback. With the revised material the ratio was 0.352 with hardware Lumen and 0.353 on Vulkan. Vulkan still logged [warnings at shutdown](Rendering.md#diagnostics-on-ue-590-desktop-gpu).
+
+In a second capture, we checked every frame from 120 through 152. The revised reflection had fewer sharp steps in all 33 frames on both D3D12 resident and mobile preview. The average count fell from 5,074 to 598 on desktop and from 20,104 to 1,951 in preview.
+
+To repeat the test at another resolution, pass `-Height 720`, `1440` or `2160` to the renderer and `--height` with the same number to the checker. We round the edges of the crop to native pixels. Each column contributes the sum of its squared vertical steps. Divide the mean of these sums by 360, the number of steps per column in the reference crop, then take the square root and divide by local contrast. Holding the denominator fixed prevents extra flat rows at high resolution from diluting a sharp edge.
+
+| Native height | Resident, sharp steps before → after | Mobile preview, before → after |
+| --- | ---: | ---: |
+| 720 | 7.56% → 1.27% | 17.53% → 2.22% |
+| 1080 | 5.34% → 0.89% | 15.09% → 1.33% |
+| 1440 | 4.22% → 0.66% | 13.19% → 0.95% |
+| 2160 | 3.08% → 0.40% | 10.70% → 0.62% |
+
+Percentages count neighboring row pairs that differ by at least 14 green levels, averaged over frames 147–152. All eight earlier recordings failed the step ratio test. All eight revised recordings passed.
+
+For a separate reference we temporarily integrated **160 samples** over the same disc. Sample `i` used angle `2.3999632 i` and radius `sqrt((i + 0.5) / 160)` for `i = 0…159`. This measures sampling error against a denser version of the same screen-space approximation. Hidden geometry is still missing.
+
+| Frames 147–153 | One sample | Four samples | Eight samples |
+| --- | ---: | ---: | ---: |
+| Resident, mean absolute luma error | 2.35 | 0.81 | 0.51 |
+| Resident, error in the frame-to-frame change | 3.47 | 1.25 | 0.81 |
+| Mobile preview, mean absolute luma error | 6.01 | 1.89 | 1.09 |
+| Mobile preview, error in the frame-to-frame change | 8.85 | 2.87 | 1.65 |
+
+All errors use luma from the same crop, computed as 0.299 R + 0.587 G + 0.114 B on 8-bit channels. Four samples used quarter turns of (−0.19, 0.62). The eight-sample version preserved contrast. The standard deviation of green averaged 9.69 against 9.66 in the dense resident reference, and 21.47 against 21.37 in mobile preview.
+
 ## Adding the effect to a domain
 
 Use an upright actor with unit scale. Translation and yaw are supported. Call **Set Underwater View** in Blueprint or [SetUnderwaterView](Automation.md) through Unreal MCP. It is off by default. The actor registers a [post-process material](https://dev.epicgames.com/documentation/en-us/unreal-engine/post-process-materials-in-unreal-engine) on a resident or supported portable surface. Check **Is Underwater View Active** after changing backend. A diagnostic mesh stores the preference without registering a pass. Disabling the effect removes the pass and clears the preference. Set Water Optics controls absorption and scattering above and below.
@@ -128,7 +175,7 @@ On a desktop deferred renderer, the [underwater material](../Tools/Underwater.hl
 Run the moving checks separately with FFmpeg after building WaterLab.
 
 ```powershell
-./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,95,97,99,100,103,105,150,306,345,417,418,419,420,421,422
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 82,95,97,99,100,103,105,147,148,149,150,151,152,306,345,417,418,419,420,421,422
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -NoView -SampleFrames 82,95,97,99,100,103,105
 python Tools/check_dive.py --samples
 ```
@@ -228,7 +275,7 @@ For a desktop view with a CPU simulation use `-Portable`. For the Windows D3D11 
 ./Tools/creek.ps1 Play -Scene Shore -MobilePreview -Underwater -EyeCM -65 -SkipBuild
 ./Tools/creek.ps1 Dive -MobilePreview -SkipBuild
 ./Tools/creek.ps1 Precision -MobilePreview -SkipBuild
-./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -SampleFrames 82,85,86,87,88,95,97,99,100,103,105,150,298,306,345,418,419,420
+./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -SampleFrames 82,85,86,87,88,95,97,99,100,103,105,147,148,149,150,151,152,298,306,345,418,419,420
 ./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -NoView -SampleFrames 82,95,97,99,100,103,105
 ./Tools/creek.ps1 Reel -Underwater -MobilePreview -SkipBuild -NoBed -SampleFrames 82
 python Tools/check_dive.py --portable --folder build/Shore/MobilePreview/Dive --samples
@@ -322,7 +369,7 @@ Repeat with `-MobilePreview` in place of `-Portable`. These 1920 × 1080 capture
 | D3D12 SM6 portable | 0.689 → 0.011 | 22 → 2 | 4.99% → 0% |
 | D3D11 ES3.1 mobile preview | 0.678 → <0.001 | 21 → 1 | 4.94% → 0% |
 
-The measurements use 8-bit luminance from the original loop test, before [filtering the reflection](#compare-the-underside-of-the-crest). Over the preceding 15 frames the mean error was at most 0.016 levels on both versions.
+The measurements use 8-bit luminance from the original loop test, before [filtering the reflection](#filtering-the-reflected-bottom). Over the preceding 15 frames the mean error was at most 0.016 levels on both versions.
 
 ### Measure the upload and camera pass
 

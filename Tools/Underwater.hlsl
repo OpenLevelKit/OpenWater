@@ -95,7 +95,7 @@ else
         }
         float3 J=float3(1,0,1)-.25*submersion*curvature;
         float focus=rcp(.24+abs(J.x*J.z-J.y*J.y));
-        floorLight+=sunlight*((light-.16)*.49+(focus-.995)*.61);
+        floorLight+=sunlight*((exp2(log2Intensity)-.16)*.49+(focus-.995)*.61);
     }
     source=lerp(source*floorLight,ambient,atEdge);
 }

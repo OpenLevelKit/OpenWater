@@ -23,4 +23,4 @@ float footprint=max(length(ddx(p)),length(ddy(p)));
 // Low-cost artistic transmission pattern, also used before activation.
 #include "OpenWaterCausticPattern.ush"
 float strength=smoothstep(.03,.25,S.x)*(1-smoothstep(.65,1.6,S.x))*(1-smoothstep(.02,.12,footprint));
-return Base * (1+strength*(light-.24)*.64);
+return Base * (1+strength*(exp2(log2Intensity)-.24)*.64);

@@ -7,7 +7,7 @@ import subprocess
 import sys
 import time
 
-from check_dive import DIVE_FRAMES, PORTABLE_FRAMES, WINDOW_FRAMES
+from check_dive import DETAIL_FRAMES, DIVE_FRAMES, PORTABLE_FRAMES, WINDOW_FRAMES
 from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_portable import IMPACT_FRAMES
@@ -40,23 +40,28 @@ def plan(suites, skip_build=False):
 
     def opening(name, height=1080, mode="", *, descent=False):
         last=DESCENT_FRAMES[-1] if descent else OPENING_FRAMES[-1]
-        frames=f"({OPENING_FRAMES.start}..{last})"
+        frames=f"(({OPENING_FRAMES.start}..{last})+({DETAIL_FRAMES.start}..{DETAIL_FRAMES[-1]}))"
+        dive=f"build/Shore/{mode}/Dive" if mode else "build/Shore/Dive"
         check=python+["Tools/check_ripples.py","--opening"]
+        detail=python+["Tools/check_dive.py","--detail","--folder",dive]
         source=[]
         if mode=="MobilePreview":
             check+=["--mobile"]
+            detail+=["--portable"]
         elif mode in ("RayTracing","Vulkan","Packaged"):
             size=f"{height}p/" if height!=1080 else ""
-            source=[f"build/Shore/{mode}/Dive/{size}Samples"]
+            source=[f"{dive}/{size}Samples"]
             check+=source
         elif mode:
             raise ValueError(f"Unknown opening renderer {mode}")
         if height!=1080:
             check+=["--height",str(height)]
+            detail+=["--height",str(height)]
         yield name+"-frames", capture_frames("-Underwater",frames,mode,height)
         yield name+"-ledge", check
         if descent:
             yield name+"-descent", python+["Tools/check_ripples.py","--descent"]+source
+        yield name+"-detail", detail
 
     def sunset_reel(name, mode=""):
         frames=",".join(map(str,(*CREST_FRAMES,*SUNSET_FRAMES)))

@@ -11,7 +11,7 @@ float ReflectedLight(float2 p,float Clock)
     #define OPENWATER_PORTABLE_VIEW 1
     #include "/Plugin/OpenWater/OpenWaterCausticPattern.ush"
     #undef OPENWATER_PORTABLE_VIEW
-    return light;
+    return exp2(log2Intensity);
 }
 
 // Each lane evaluates one point. The test differentiates the displacement

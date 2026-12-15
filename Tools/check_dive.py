@@ -158,6 +158,68 @@ def check_reflection(control, reflected):
     return dict(reflection=wet,sky=sky)
 
 
+def detail_region(height):
+    # Match the angles of the reference crop without resampling the pixels.
+    x,y = 1054,42
+    w,h = DETAIL_SIZE
+    def pixel(i):
+        return round(i*height/1080)
+    return pixel(x),pixel(y),pixel(x+w)-pixel(x),pixel(y+h)-pixel(y)
+
+
+def check_reflected_detail(green,portable,height=1080):
+    """Daylight dive, looking up at a reflection of the bottom on the right."""
+    _,_,width,rows = detail_region(height)
+    if len(green)!=width*rows:
+        raise ValueError("Expected a native crop of the reflected bottom")
+    # A sharp jump between neighboring rows covered long stretches of this
+    # wave. Normalize by contrast since mobile HDR gives a brighter image.
+    level = statistics.fmean(green)
+    contrast = statistics.pstdev(green)
+    if not 72<level<128 or not 7<contrast<32:
+        raise ValueError(f"Missing reflected detail (level {level:.2f}, contrast {contrast:.2f})")
+    energy = hard = 0
+    for a,b in zip(green,green[width:]):
+        step = a-b
+        energy += step*step
+        hard += abs(step)>=14
+    # Average the total step energy per column. Use the same angular
+    # interval at every resolution (360 row pairs at 1080p) so extra
+    # samples of a smooth region cannot dilute a sharp edge.
+    ratio = (energy/(width*(DETAIL_SIZE[1]-1)))**.5/contrast
+    limit = .32 if portable else .46
+    if not .10<ratio<limit:
+        raise ValueError(f"Reflected bottom looks flat or jagged (step ratio {ratio:.3f})")
+    return dict(level=round(level,2),contrast=round(contrast,2),step_ratio=round(ratio,3),hard_steps=hard)
+
+
+def check_reflected_motion(frames,portable,height=1080):
+    if set(frames)!=set(DETAIL_FRAMES):
+        raise ValueError("Missing underwater reflection frames")
+    samples = {}
+    previous = None
+    for n in DETAIL_FRAMES:
+        frame = frames[n]
+        try:
+            samples[n] = check_reflected_detail(frame,portable,height)
+        except ValueError as error:
+            raise ValueError(f"Frame {n} failed ({error})") from error
+        if previous is not None:
+            change = statistics.fmean(abs(a-b) for a,b in zip(previous,frame))
+            if not 2<change<36:
+                raise ValueError(f"Frozen reflection or sudden change at frame {n} ({change:.2f})")
+            samples[n]["change"] = round(change,2)
+        previous = frame
+    return samples
+
+
+def reflected_motion(folder,portable,height=1080):
+    x,y,w,h = detail_region(height)
+    crop = f"crop={w}:{h}:{x}:{y}"
+    frames = {n:read_rgb(folder/f"Frame{n:04d}.png",crop,w*h,height=height)[1::3] for n in DETAIL_FRAMES}
+    return check_reflected_motion(frames,portable,height)
+
+
 def reflection_page(folder):
     frame = "Samples/Frame0082"
     modes = {"NoBed/"+frame:"Ambient only"}
@@ -194,7 +256,10 @@ CREST_ROWS = {298:577, 306:603}
 PORTABLE_EXIT = {418:(73,85),419:(108,121),420:(141,158)}
 WINDOW_FRAMES = (95,97,99,100,103,105)
 ASCENT_FRAMES = range(417,423)
-COMMON_FRAMES = (82,*WINDOW_FRAMES,150,306,345)
+# On the portable grid the eye starts to surface at frame 153.
+DETAIL_SIZE = (516,361)
+DETAIL_FRAMES = range(147,153)
+COMMON_FRAMES = (82,*WINDOW_FRAMES,*DETAIL_FRAMES,306,345)
 DIVE_FRAMES = (*COMMON_FRAMES,*ASCENT_FRAMES)
 
 # In these four crops, the red channel distinguishes reflected sand above
@@ -295,6 +360,7 @@ def film_checks(frames,portable):
         return frames/f"Frame{n:04d}.png"
     result = check_reel(*(read_frame(file(f)) for f in (150,306,345)))
     result["sky_in_rock"] = check_entry(read_frame(file(82)))
+    result["reflected_detail"] = reflected_motion(frames,portable)
     if portable:
         require_native_frame(file(82))
         result["grazing_spikes"] = check_grazing(luma(file(82),"crop=930:96:945:718",930*96))
@@ -313,17 +379,28 @@ def main():
     mode.add_argument("--reel",action="store_true")
     mode.add_argument("--samples",action="store_true",help="Check selected gallery frames under Samples/")
     mode.add_argument("--reflection",action="store_true")
+    mode.add_argument("--detail",action="store_true",help="Check the reflected bottom in Samples/ frames 147 through 152")
     parser.add_argument("--portable",action="store_true")
+    parser.add_argument("--height",type=int,choices=(720,1080,1440,2160),default=1080,help="Output height for --detail")
     parser.add_argument("--folder",type=Path,help="Directory with the selected waterline controls")
     args = parser.parse_args()
     dive = ROOT / "Shore" / "Dive"
     if args.portable and not args.folder:
         parser.error("--portable requires a --folder for the selected renderer")
+    if args.height!=1080 and not args.detail:
+        parser.error("--height requires --detail")
     if args.precision:
         folder = args.folder or dive / "Off" / "Precision"
         result = precision(folder)
         (folder/"precision.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
         print("Waterline precision passed",result)
+        return
+    if args.detail:
+        size = f"{args.height}p" if args.height!=1080 else ""
+        folder = (args.folder or dive)/size/"Samples"
+        result = reflected_motion(folder,args.portable,args.height)
+        (folder/"detail.json").write_text(json.dumps(result,indent=2)+"\n",encoding="utf-8")
+        print("Reflected bottom passed", {n:s["step_ratio"] for n,s in result.items()})
         return
     if args.reflection:
         dive = args.folder or dive

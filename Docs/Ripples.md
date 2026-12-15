@@ -10,6 +10,7 @@ At a fixed camera and solver step, compare the shape of the edge, the light on i
 | White stripes running down a breaking wave | [Check how the foam moves on the slope](#foam-on-a-steep-wave). |
 | A straight cut through the bubbles | [Follow the foam past the cell boundary](#straight-cuts-through-foam). |
 | A dark wedge beneath a wave | [Compare the underside of the crest](../Tools/compare.html#trough) and [check how the camera finds the surface](Underwater.md#the-dark-strip-under-the-wave). |
+| Jagged bands in sand reflected above the camera | [Check the light reflected by the underside](Underwater.md#filtering-the-reflected-bottom) and [the portable camera’s 32-second loop](Underwater.md#light-at-the-32-second-boundary). |
 | An extra outline as the eye enters the water | [Compare the two sides of the waterline](Underwater.md#the-second-outline-under-the-crest). |
 
 ## Check the five scenes
@@ -20,6 +21,7 @@ From the repo root on Windows with Unreal, Python and FFmpeg installed, run `pyt
 | --- | --- | --- |
 | [Tidepool Cove near rock](../Tools/compare.html#ledge) | 0–85 | `Shore/Dive/Samples/opening.json` and `descent.json` |
 | [First dive beneath a wave](../Tools/compare.html#trough) | 82–85 | `trough` and `skyline` in `Shore/Dive/Samples/descent.json` |
+| [Reflected bottom](Underwater.md#filtering-the-reflected-bottom) | 147–152 | `Shore/Dive/Samples/detail.json` |
 | [Right bank](../Tools/compare.html#ledge/normals) | 0, 24 | `Shore/Dive/NoView/NoSurface/WorldNormal/Samples/shelf.json` |
 | [Survey Launch](../Tools/compare.html#sun) | 90–209 | `Survey/Frame90/Clip120/glare.json` |
 | [Forest Creek](../Tools/compare.html#stone) | 0–119 | `Creek/Samples/stone.json` |
@@ -44,6 +46,11 @@ The command prints JSON and leaves the PNG untouched. In the [original crop](led
 For a grid in a bright reflection, select just the water. Inspect [`highlights.axes`](#sunlight-beside-the-launch) together with detail and contrast. A straight wake can also produce a high score. Use matched crops with the same camera, exposure and scale. To find the cause, compare the rock with the surface hidden or vary reflection and refraction independently. Only the calibrated WaterLab tests below have pass limits.
 
 ## The straight edge below the near rock
+
+| Original | Revised |
+| --- | --- |
+| ![A vertical step beneath the boulder in the first frame](ledge-original.png) | ![Water passing over a lower, stepped ledge](ledge-revised.png) |
+| ![The exposed face extends to the bottom of the picture](ledge-dry-original.png) | ![Smaller stones and gaps in the sand under the same wave](ledge-dry-revised.png) |
 
 [Open Tidepool Cove at frame 0](../Tools/compare.html#ledge). Drag the divider across the near rock. The dark wall below it came from the shape of the reef. Changing the water alone left the silhouette visible. The [original](ledge-original.png) and [revised](ledge-revised.png) pictures are 1024 × 576 native crops starting at (0, 492) in two WaterLab renders, before the camera starts its descent. The four-second clip follows all 120 frames of the first shot. Choose [Both beds, surface hidden](../Tools/compare.html#ledge/bed) to line up the [earlier boulder](ledge-dry-original.png) and the [revised ledge](ledge-dry-revised.png) at frame 0. The edge in the old water view and the edge of the exposed boulder both run down the left third of the image.
 
@@ -92,11 +99,13 @@ Use the same opening, camera and simulation. The script verifies each PNG's nati
 
 ```powershell
 foreach ($h in 720,1080,1440,2160) {
-    ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29) -Height $h
+    ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames ((0..29)+(147..152)) -Height $h
     python Tools/check_ripples.py --opening --height $h
+    python Tools/check_dive.py --detail --height $h
 }
-./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29) -MobilePreview -Height 720
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames ((0..29)+(147..152)) -MobilePreview -Height 720
 python Tools/check_ripples.py --opening --mobile --height 720
+python Tools/check_dive.py --detail --portable --folder build/Shore/MobilePreview/Dive --height 720
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29) -RayTracing
 python Tools/check_ripples.py --opening build/Shore/RayTracing/Dive/Samples
 ```
@@ -195,7 +204,7 @@ In 120 native frames from WaterLab `f7aed11` on Windows UE 5.9.0 with D3D12 SM6,
 
 ## Compare the same motion across renderers
 
-The `appearance`, `vulkan`, `rays` and `distribution` [validation suites](Automation.md#regression-suites) compare 360 frames per renderer. They sample the opening and descent at frames 0–85, the sunset wave at 248–276 and five reflections at 459–479. They also check [Forest Creek](#the-stone-in-forest-creek) at 0–119 and [sunlight under the launch](#resident-gpu-water) at 90–209. Use `python Tools/validate.py --suite all rays` on a Windows DXR machine for all four. Hardware Lumen uses the real-time renderer for these frames. Path-traced stills provide a [separate reference](RayTracing.md).
+The `appearance`, `vulkan`, `rays` and `distribution` [validation suites](Automation.md#regression-suites) compare 366 frames per renderer. They sample the opening and descent at frames 0–85, the [reflection below the wave](Underwater.md#filtering-the-reflected-bottom) at 147–152, the sunset wave at 248–276 and five reflections at 459–479. They also check [Forest Creek](#the-stone-in-forest-creek) at 0–119 and [sunlight under the launch](#resident-gpu-water) at 90–209. Use `python Tools/validate.py --suite all rays` on a Windows DXR machine for all four. Hardware Lumen uses the real-time renderer for these frames. Path-traced stills provide a [separate reference](RayTracing.md).
 
 | UE 5.9.0, Windows, 1080p | Frame 0 rows | Most in 0–29 | Most in 30–85 | Crest, stronger / weaker | Later reflection |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -223,9 +232,10 @@ Run `python Tools/validate.py --suite distribution` to build, stage and check th
 
 ```powershell
 python Tools/check_render.py --packaged
-./Tools/creek.ps1 Reel -Underwater -Packaged -SampleFrames (0..85)
+./Tools/creek.ps1 Reel -Underwater -Packaged -SampleFrames ((0..85)+(147..152))
 python Tools/check_ripples.py --opening build/Shore/Packaged/Dive/Samples
 python Tools/check_ripples.py --descent build/Shore/Packaged/Dive/Samples
+python Tools/check_dive.py --detail --folder build/Shore/Packaged/Dive
 ./Tools/creek.ps1 Reel -Scene Shore -Breakers -Packaged -SampleFrames ((248..276)+@(459,464,469,474,479))
 python Tools/check_ripples.py --crest build/Shore/Packaged/Breakers/Samples
 python Tools/check_ripples.py --sunset build/Shore/Packaged/Breakers/Samples

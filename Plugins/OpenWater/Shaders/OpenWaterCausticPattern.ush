@@ -1,7 +1,8 @@
 // The portable camera wraps its clock every 32 seconds. Combine drift
 // with each warp's own rate before snapping to a whole number of turns.
 // Rounding the drift alone fails for non-integer spatial frequencies.
-float light;
+// Leave the intensity in log space so a reflection can widen the ridges.
+float log2Intensity;
 {
     float2 driftRate=float2(-.43,.31);
     float2 warpRate=1.3*driftRate.yx+.91;
@@ -23,5 +24,5 @@ float light;
     float2 turn=cos(q.yx*float2(1.57,1.26)+phaseTime*turnRate);
     float2 edge=q.yx*float2(1.37,1.8)+phaseTime*edgeRate;
     float2 ridges=sin(q+phaseTime*driftRate+turn)+float2(.57*cos(edge.x),.62*sin(edge.y));
-    light=exp2(-54*min(ridges.x*ridges.x,ridges.y*ridges.y));
+    log2Intensity=-54*min(ridges.x*ridges.x,ridges.y*ridges.y);
 }

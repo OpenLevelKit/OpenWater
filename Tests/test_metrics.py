@@ -15,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import ENTRY_EDGE, check_entry_edge
+from check_dive import DETAIL_SIZE, DETAIL_FRAMES, check_reflected_detail, check_reflected_motion, detail_region
 from check_dive import ASCENT_FRAMES, check_ascent, check_precision, waterline_row, check_portable_exit, check_crest, check_grazing, PORTABLE_FRAMES
 from check_dive import check_window, WINDOW_FRAMES
 from check_dive import check as check_views, check_entry, check_exit, check_reel, check_reflection, compare as view_change
@@ -353,7 +354,7 @@ class ValidationTests(unittest.TestCase):
         self.assertNotIn("build",dict(plan(["closeups"],skip_build=True)))
         self.assertIn(f"-SampleFrames ({INLET_FRAMES.start}..{INLET_FRAMES[-1]})",close["inlet-frames"][-1])
         self.assertIn("--inlet",close["inlet-reflections"])
-        for job in ("opening-ledge","opening-descent","cove-shelf","crossing-ripples","creek-stone",
+        for job in ("opening-ledge","opening-descent","opening-detail","cove-shelf","crossing-ripples","creek-stone",
                     "sunset-crest","sunset-ripples","falls-foam","appearance-glare-check"):
             self.assertIn(job,close)
 
@@ -376,13 +377,18 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("--sunset", commands["sunset-ripples"])
         self.assertEqual(commands["crossing-frames"][-4:], ["-Frame","334","-ClipFrames","69"])
         self.assertIn("--crossing", commands["crossing-ripples"])
-        self.assertIn("-Underwater -SkipBuild -SampleFrames (0..85)",commands["opening-frames"][-1])
+        for prefix,folder in (("",""), ("vulkan-","Vulkan/"), ("cooked-","Packaged/")):
+            entry = prefix+"opening"
+            self.assertIn("-SampleFrames ((0..85)+(147..152))",commands[entry+"-frames"][-1])
+            self.assertEqual(commands[entry+"-detail"][-3:],["--detail","--folder",f"build/Shore/{folder}Dive"])
         self.assertIn("--descent",commands["opening-descent"])
         self.assertIn("--opening",commands["opening-ledge"])
         for height in (720,1440,2160):
             self.assertEqual(commands[f"opening-{height}-frames"][-1],commands["opening-frames"][-1].replace("0..85","0..29")+f" -Height {height}")
             self.assertEqual(commands[f"opening-{height}-ledge"],commands["opening-ledge"]+["--height",str(height)])
+            self.assertEqual(commands[f"opening-{height}-detail"],commands["opening-detail"]+["--height",str(height)])
         self.assertIn("-MobilePreview -Height 720",commands["mobile-opening-720-frames"][-1])
+        self.assertEqual(commands["mobile-opening-720-detail"][-4:],["build/Shore/MobilePreview/Dive","--portable","--height","720"])
         self.assertEqual(commands["mobile-opening-720-ledge"][-3:],["--mobile","--height","720"])
         for pct in (50, 100):
             self.assertEqual(commands[f"waterline-{pct}"], commands["waterline-frame"]+["-InputPercent",str(pct)])
@@ -423,6 +429,8 @@ class ValidationTests(unittest.TestCase):
         self.assertTrue(set(WINDOW_FRAMES).issubset(PORTABLE_FRAMES))
         self.assertEqual(set(ENTRY_EDGE),set(range(85,89)))
         self.assertTrue(set(ENTRY_EDGE).issubset(PORTABLE_FRAMES))
+        self.assertTrue(set(DETAIL_FRAMES).issubset(PORTABLE_FRAMES))
+        self.assertIn(",".join(map(str,DETAIL_FRAMES)),commands["dive-frames"][-1])
         for group,folder in (("portable-dive","Portable"),("mobile-dive","MobilePreview"),
                              ("mobile-dive-forward","MobilePreview/Forward"),
                              ("mobile-dive-deferred","MobilePreview/Deferred"),
@@ -496,6 +504,8 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("-RayTracing",optional["dxr-tests"])
         self.assertIn("-RayTracing",optional["dxr-mcp"])
         self.assertIn("-RayTracing",optional["dxr-opening-frames"][-1])
+        self.assertIn("(147..152)",optional["dxr-opening-frames"][-1])
+        self.assertEqual(optional["dxr-opening-detail"][-3:],["--detail","--folder","build/Shore/RayTracing/Dive"])
         self.assertEqual(optional["dxr-opening-ledge"][-2:],["--opening","build/Shore/RayTracing/Dive/Samples"])
         self.assertIn("-FlatControl",optional["dxr-flat"])
         self.assertIn("-RawPath",optional["dxr-raw"])
@@ -1705,6 +1715,61 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
         for above in ((),(417,418,419,420,421,422),(418,419,420,421,422),(419,421,422)):
             with self.assertRaisesRegex(ValueError,"crossing"):
                 check_ascent({n:sky if n in above else water for n in ASCENT_FRAMES})
+
+    def test_reflected_detail(self):
+        w,h = DETAIL_SIZE
+        # A broad crest has similar contrast to one with a comb of bright
+        # scanlines. A constant color and a flat gradient must fail too.
+        def rows(f):
+            return b"".join(bytes([round(96+f(y))])*w for y in range(h))
+
+        smooth = rows(lambda y: 16*math.sin(.2*y))
+        banded = rows(lambda y: 16*math.sin(.2*y)+6*(-1)**y)
+        middle = rows(lambda y: 16*math.sin(.2*y)+2*(-1)**y)
+        for portable in (False,True):
+            self.assertEqual(check_reflected_detail(smooth,portable)["hard_steps"],0)
+            for bad in (smooth[:-1],banded,rows(lambda y: 0),rows(lambda y:y/6)):
+                with self.assertRaises(ValueError):
+                    check_reflected_detail(bad,portable)
+        self.assertGreater(check_reflected_detail(middle,False)["step_ratio"],.32)
+        with self.assertRaises(ValueError):
+            check_reflected_detail(middle,True)
+
+    def test_reflected_scale(self):
+        # Doubling the image size duplicates columns but introduces no
+        # new steps. The relative edge energy should stay the same.
+        self.assertEqual(detail_region(720),(703,28,344,241))
+        self.assertEqual(detail_region(1440),(1405,56,688,481))
+        self.assertEqual(detail_region(2160),(2108,84,1032,722))
+        w,h = DETAIL_SIZE
+        lines = [round(96+16*math.sin(.2*y)) for y in range(h)]
+        small = b"".join(bytes([v])*w for v in lines)
+        large = b"".join(bytes([v])*(4*w) for v in lines)
+        a = check_reflected_detail(small,False)
+        b = check_reflected_detail(large,False,2160)
+        self.assertEqual(a["step_ratio"],b["step_ratio"])
+        with self.assertRaises(ValueError):
+            check_reflected_detail(large,False,1080)
+
+    def test_reflected_motion(self):
+        w,h = DETAIL_SIZE
+        def wave(n):
+            return b"".join(bytes([round(84+16*math.sin(.2*y+.5*n))])*w for y in range(h))
+
+        frames = {n:wave(n) for n in DETAIL_FRAMES}
+        second = DETAIL_FRAMES[1]
+        for portable in (False,True):
+            stats = check_reflected_motion(frames,portable)
+            self.assertGreater(stats[second]["change"],2)
+            frozen = frames[second-1]
+            flash = bytes(p+40 for p in frames[second])
+            with self.assertRaisesRegex(ValueError,"Missing underwater"):
+                check_reflected_motion({},portable)
+            with self.assertRaisesRegex(ValueError,f"Frame {second}"):
+                check_reflected_motion({**frames,second:frozen[:-1]},portable)
+            for bad in (frozen,flash):
+                with self.assertRaisesRegex(ValueError,"Frozen reflection"):
+                    check_reflected_motion({**frames,second:bad},portable)
 
     def test_localized_bed_reflection(self):
         dark = bytes(320*180*3)
