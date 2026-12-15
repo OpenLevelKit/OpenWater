@@ -9,11 +9,15 @@ param(
     [switch]$Vulkan,
     [switch]$RayTracing,
     [switch]$MobilePreview,
+    [switch]$Shipping,
     [switch]$SkipBuild
 )
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
+    if ($Shipping -and ($Action -ne 'Build' -or $SkipBuild)) {
+        throw 'Shipping requires the Build action.'
+    }
     if ($Action -eq 'Server' -and ($GPU -or $SM5 -or $Vulkan -or $RayTracing -or $MobilePreview)) {
         throw 'The Server regression uses CPU water without a rendering device.'
     }
@@ -38,14 +42,16 @@ try {
         Invoke-WaterLabBuildPaths $EngineRoot {
             param($UE,$Lab)
             foreach ($Target in $Targets) {
-                & "$UE\Engine\Build\BatchFiles\Build.bat" $Target Win64 Development "-Project=$Lab\WaterLab.uproject" -WaitMutex -MaxParallelActions=6
+                $Config=if ($Shipping -and $Target -eq 'WaterLab') { 'Shipping' } else { 'Development' }
+                & "$UE\Engine\Build\BatchFiles\Build.bat" $Target Win64 $Config "-Project=$Lab\WaterLab.uproject" -WaitMutex -MaxParallelActions=6
                 if ($LASTEXITCODE) { throw "Build failed for $Target" }
             }
         }
         $Check=@('Binaries/Win64/UnrealEditor-WaterLab.dll',
                  'Plugins/OpenWater/Binaries/Win64/UnrealEditor-OpenWater.dll',
                  'Plugins/OpenWaterAgents/Binaries/Win64/UnrealEditor-OpenWaterAgents.dll')
-        if ('WaterLab' -in $Targets) { $Check+='Binaries/Win64/WaterLab.exe' }
+        if ($Shipping) { $Check+='Binaries/Win64/WaterLab-Win64-Shipping.exe' }
+        elseif ('WaterLab' -in $Targets) { $Check+='Binaries/Win64/WaterLab.exe' }
         python Tools/release_check.py @Check
         if ($LASTEXITCODE) { throw 'Win64 executable or plugin privacy check failed.' }
     }

@@ -3,9 +3,10 @@
 function Invoke-WaterLabBuildPaths {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$EngineRoot,
-          [Parameter(Mandatory)][scriptblock]$Command)
+          [Parameter(Mandatory)][scriptblock]$Command,
+          [string]$ProjectRoot="$PSScriptRoot/..")
 
-    $Project=(Get-Item -LiteralPath "$PSScriptRoot/..").FullName
+    $Project=(Get-Item -LiteralPath $ProjectRoot).FullName
     $Install=(Get-Item -LiteralPath $EngineRoot).FullName
     $Scratch=Join-Path ([IO.Path]::GetTempPath()) ("ow-"+[guid]::NewGuid().ToString("N"))
     $Subst=Join-Path $env:SystemRoot "System32/subst.exe"

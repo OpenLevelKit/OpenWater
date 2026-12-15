@@ -13,6 +13,7 @@ TOOLS = Path(__file__).resolve().parents[1] / "Tools"
 sys.path.insert(0, str(TOOLS))
 import check_cooked
 import package
+import package_windows
 import release_check as checks
 
 
@@ -47,6 +48,18 @@ class ReleaseTests(unittest.TestCase):
                      "/".join(("", "home", "fictitious", "game"))):
             with self.assertRaises(checks.Rejected):
                 self.policy.check(path.encode(), "report")
+        with self.assertRaises(checks.Rejected):
+            self.policy.check(b"person" + b"%2540" + b"private.invalid", "report")
+
+    def test_unc_requires_real_string_boundaries(self):
+        prefix = "\\" * 2
+        share = prefix + "\\".join(("secret-team", "share", "file"))
+        for encoding in ("ascii", "utf-16le", "utf-16be"):
+            with self.assertRaisesRegex(checks.Rejected, "network"):
+                self.policy.check(b"\x00" + share.encode(encoding), "report")
+        split = prefix[0] + "\0" + share[1:]
+        self.policy.check(split.encode(), "runtime.dll")
+        self.policy.check(("\\" * 12 + "ssl" + "\\" + "record" + "\\").encode(), "runtime.dll")
 
     def test_stream_boundary(self):
         data = b"x" * (checks.BLOCK - 9) + profile().encode("utf-16-le")
@@ -128,6 +141,7 @@ class ReleaseTests(unittest.TestCase):
     def test_reject_hidden_data(self):
         archive = self.root / "file.zip"
         for bad in (zip_bytes("nested.data", zip_bytes("private", b"data")),
+                    b"extra" + zip_bytes("sample", b"data"), zip_bytes("sample", b"data") + b"extra",
                     zip_bytes("../escape", b"sample"), zip_bytes("bad", b"sample", b"anything"),
                     zip_bytes("fictional-studio/report", b"hello")):
             archive.write_bytes(bad)
@@ -158,6 +172,30 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(check_cooked.expected_files([chunk], self.policy, True), set())
         with self.assertRaises(check_cooked.ContainerError):
             check_cooked.expected_files([dict(chunk, CompressedSize="12")], self.policy, True)
+
+    def test_must_read_each_cooked_file(self):
+        pak = self.root / "sample.pak"
+        pak.write_bytes(b"synthetic")
+        def extract(tool, work, source, action, target):
+            if action == "-List":
+                (work / "listing.csv").write_text("Filename\none.bin\ntwo.bin\n", encoding="utf-8")
+            else:
+                target.mkdir()
+                (target / "one.bin").write_bytes(payload)
+
+        with patch.object(check_cooked, "run", extract):
+            payload = profile().encode("utf-16le")
+            with self.assertRaisesRegex(checks.Rejected, "profile"):
+                checks.check_path(self.root, self.policy, Path(sys.executable))
+            payload = b"safe"
+            with self.assertRaisesRegex(check_cooked.ContainerError, "incomplete"):
+                checks.check_path(self.root, self.policy, Path(sys.executable))
+
+    def test_shipping_rejects_development_or_partial_stage(self):
+        manifest = self.root / "Manifest_NonUFSFiles_Win64.txt"
+        manifest.write_text("WaterLab.exe\nWaterLab/Binaries/Win64/WaterLab.exe\n", encoding="utf-8")
+        with self.assertRaisesRegex(checks.Rejected, "Shipping"):
+            package_windows.shipping_entries(self.root)
 
     def test_cli_fails_closed_without_echo(self):
         name = "do-not-print-this"

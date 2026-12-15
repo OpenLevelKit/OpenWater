@@ -276,6 +276,7 @@ def plan(suites, skip_build=False):
         for case in ("tank","outlet"):
             yield "cooked-"+case, python + [f"Tools/check_{case}.py", "--packaged"]
         yield from motion_controls("cooked","Packaged")
+        yield "shipping", ps + ["Tools/standalone.ps1", "-Shipping"] + (["-SkipBuild"] if skip_build else [])
 
 
 def run(steps, folder):

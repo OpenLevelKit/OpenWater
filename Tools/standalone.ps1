@@ -1,15 +1,31 @@
 [CmdletBinding()]
-param([string]$EngineRoot=$env:UE_59_ROOT, [switch]$SkipBuild)
+param([string]$EngineRoot=$env:UE_59_ROOT, [switch]$SkipBuild, [switch]$Shipping)
 $ErrorActionPreference='Stop'
 Push-Location "$PSScriptRoot/.."
 try {
     $EngineRoot=& "$PSScriptRoot/engine.ps1" -Root $EngineRoot
-    if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot }
+    if (!$SkipBuild) { & ./Tools/lab.ps1 Build -EngineRoot $EngineRoot -Shipping:$Shipping }
     . "$PSScriptRoot/render_checks.ps1"
+    . "$PSScriptRoot/windows_paths.ps1"
     New-Item -ItemType Directory -Force build/Creek,build/Shore,build/Falls,build/Inlet,build/Survey | Out-Null
-    & "$EngineRoot\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$PWD\WaterLab.uproject" -NoP4 -NoCompileEditor -SkipBuild -platform=Win64 -clientconfig=Development -cook "-map=/Engine/Maps/Entry" -stage -pak -iostore -package -NoDebugInfo -unattended -utf8output > build/cook.log 2>&1
-    if ($LASTEXITCODE) { throw 'See build/cook.log' }
-    $Root="$PWD\Saved\StagedBuilds\Windows"
+    $Config=if ($Shipping) { 'Shipping' } else { 'Development' }
+    $Stage=if ($Shipping) { 'Saved\Shipping' } else { 'Saved\StagedBuilds' }
+    Invoke-WaterLabBuildPaths $EngineRoot {
+        param($UE,$Lab)
+        & "$UE\Engine\Build\BatchFiles\RunUAT.bat" BuildCookRun "-project=$Lab\WaterLab.uproject" -NoP4 -NoCompileEditor -SkipBuild -platform=Win64 "-clientconfig=$Config" -cook "-map=/Engine/Maps/Entry" -stage "-stagingdirectory=$Lab\$Stage" -pak -iostore -package -NoDebugInfo -unattended -utf8output > build/cook.log 2>&1
+        if ($LASTEXITCODE) { throw 'See build/cook.log' }
+    }
+    $Root="$PWD\$Stage\Windows"
+    $UnrealPak="$EngineRoot\Engine\Binaries\Win64\UnrealPak.exe"
+    Copy-Item -LiteralPath LICENSE "$Root\OpenWater-LICENSE.txt"
+    if ($Shipping) {
+        python Tools/package_windows.py shipping $Root --unreal-pak $UnrealPak
+        if ($LASTEXITCODE) { throw 'Win64 Shipping archive rejected.' }
+        return
+    }
+    # Inspect the clean stage before the player writes captures, settings and saves.
+    python Tools/release_check.py $Root --unreal-pak $UnrealPak
+    if ($LASTEXITCODE) { throw 'Win64 Development stage rejected.' }
     $Common=@('-WaterCapture','-Windowed','-ForceRes','-ResX=1920','-ResY=1080','-RenderOffscreen',
               '-unattended','-NoCrashDialog','-nosound','-UseFixedTimeStep','-FPS=30')
     foreach ($Test in 'Creek','Portable','Tank','Outlet','Shore','Sunset','Falls','Inlet','Survey','Dive') {
@@ -50,6 +66,5 @@ try {
         Copy-Item -LiteralPath $Capture.FullName "build/$Scene/$Name.png"
         Write-Output "Verified cooked $Test"
     }
-    Copy-Item -LiteralPath LICENSE "$Root\OpenWater-LICENSE.txt"
     Get-Item -LiteralPath "$Root\WaterLab.exe"
 } finally { Pop-Location }

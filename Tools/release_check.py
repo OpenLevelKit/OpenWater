@@ -14,11 +14,12 @@ from check_cooked import check_containers, ContainerError
 BLOCK = 2 * 1024 * 1024
 OVERLAP = 4096
 CONTAINERS = {".pak", ".utoc", ".ucas"}
-PRIVATE_DIRS = {".git", ".vs", "saved", "intermediate", "deriveddatacache", "__pycache__"}
+PRIVATE_DIRS = {".git", ".vs", "saved", "intermediate", "deriveddatacache", "__pycache__", ".ssh"}
 PRIVATE_FILES = {".pdb", ".ipdb", ".iobj", ".ilk", ".dmp", ".mdmp", ".obj", ".exp",
                  ".log", ".map", ".pfx", ".key", ".pem", ".rdi", ".lib", ".bak"}
 ARCHIVES = {".zip", ".7z", ".rar", ".gz", ".tar", ".tgz", ".bundle"}
 PROFILE = re.compile(rb"/(?:users|home|documents and settings)/+[^/\x00<>\" \r\n]")
+SHARE = re.compile(rb'(?:^|[\0 \t:=(\'"])\\\\([a-z0-9_.-]{2,128})\\([a-z0-9$._-]{2,64})\\')
 SID = re.compile(rb"s-1-5-21-\d{5,}-\d{5,}-\d{5,}-\d+")
 MACHINE = re.compile(rb"\b(?:desktop|laptop)-(?=[a-z0-9]{0,6}\d)[a-z0-9]{7}\b")
 SECRET = re.compile(rb"(?:gh[pousr]_[a-z0-9_]{26,}|github_pat_[a-z0-9_]{30,}|"
@@ -50,10 +51,12 @@ def private_values():
             reject("empty private terms file")
         yield from terms
     for key in ("COMPUTERNAME", "HOSTNAME", "USERPROFILE", "LOCALAPPDATA",
-                "APPDATA", "GITHUB_WORKSPACE", "UE_59_ROOT"):
+                "APPDATA", "OneDrive", "GITHUB_WORKSPACE", "UE_59_ROOT"):
         if value := os.environ.get(key):
             if len(value) > 3:
                 yield value
+    if os.environ.get("USERNAME") and os.environ.get("USERDOMAIN"):
+        yield os.environ["USERDOMAIN"] + "\\" + os.environ["USERNAME"]
     yield str(Path(__file__).resolve().parents[1])
 
 
@@ -97,6 +100,24 @@ def check_emails(data, name):
                 reject("email address", name)
 
 
+def check_shares(raw, name):
+    # Concatenating NUL-separated strings can manufacture a UNC path. Look for
+    # actual narrow / wide prefixes, then examine only the adjacent field.
+    def candidates():
+        if b"\\\\" in raw:
+            yield raw
+        for marker in re.finditer(rb"\\\0\\\0", raw):
+            pos = marker.start()
+            yield raw[pos-2 if pos >= 2 else pos:pos+410:2]
+
+    for text in candidates():
+        for match in SHARE.finditer(text):
+            host, share = match.groups()
+            if (host, share) in ((b"epicgames.net", b"root"), (b"somenetwork", b"somefolder")):
+                continue
+            reject("network share", name)
+
+
 class Policy:
     def __init__(self, terms=None):
         self.literals = set()
@@ -112,9 +133,13 @@ class Policy:
     def check(self, data, name):
         raw = data.lower()
         # Normalize both endian orders of wide ASCII, including unaligned fields.
-        normal = raw.replace(b"\0", b"").replace(b"\\", b"/")
-        if b"%2f" in normal or b"%5c" in normal or b"%25" in normal:
+        narrow = raw.replace(b"\0", b"")
+        check_shares(raw, name)
+        normal = narrow.replace(b"\\", b"/")
+        if any(marker in normal for marker in (b"%2f", b"%5c", b"%25", b"%40")):
             for _ in range(2):
+                if b"%40" in normal:
+                    check_emails(unquote_to_bytes(normal.replace(b"@", b" ")).lower(), name)
                 normal = unquote_to_bytes(normal).lower().replace(b"\\", b"/")
         if any(token in normal for token in self.literals):
             reject("local identifier", name)
@@ -130,7 +155,7 @@ class Policy:
         if (b"akia" in normal or b"asia" in normal) and ACCESS_KEY.search(data.replace(b"\0", b"")):
             reject("credential", name)
         check_emails(raw, name)
-        if b"rsds" in raw and PurePosixPath(name).name.lower().startswith(("waterlab", "unrealeditor-")):
+        if b"rsds" in raw and PurePosixPath(name).name.lower().startswith(("waterlab", "openwater", "unrealeditor-")):
             for hit in re.finditer(b"rsds", raw):
                 field = raw[hit.end()+20:hit.end()+20+1024].partition(b"\0")[0]
                 if field.endswith(b".pdb") and (b"\\" in field or b"/" in field):
@@ -159,7 +184,8 @@ class Policy:
 
 
 def files(root):
-    if root.is_symlink() or not root.exists():
+    if (root.is_symlink() or not root.exists()
+            or getattr(root.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         reject("unavailable or linked input")
     if root.is_file():
         yield root.name, root
@@ -182,7 +208,14 @@ def files(root):
 
 def check_archive(path, policy=None, unreal_pak=None):
     policy = policy or Policy()
+    policy.check(path.name.encode("utf-8"), path.name)
     seen = set()
+    with path.open("rb") as stream:
+        if stream.read(4) != b"PK\x03\x04":
+            reject("unexpected ZIP prefix")
+        stream.seek(-22, os.SEEK_END)
+        if stream.read(4) != b"PK\x05\x06":
+            reject("unexpected ZIP trailer")
     with zipfile.ZipFile(path) as bundle, tempfile.TemporaryDirectory() as work:
         if bundle.comment or not bundle.infolist():
             reject("archive comment or empty archive")
@@ -214,9 +247,10 @@ def check_archive(path, policy=None, unreal_pak=None):
 def check_path(path, policy=None, unreal_pak=None):
     if path.is_symlink():
         reject("linked input")
+    policy = policy or Policy()
+    policy.check(path.name.encode("utf-8"), path.name)
     if path.is_file() and path.suffix.casefold() == ".zip":
         return check_archive(path, policy, unreal_pak)
-    policy = policy or Policy()
     containers = []
     count = 0
     for name, file in files(path):
