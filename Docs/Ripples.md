@@ -283,7 +283,7 @@ WaterLab used UE 5.9.0, desktop GPU, the 96 × 72 CPU grid and revisions `62c226
 
 The solver was carrying foam over the crest. The stripes came from how the material mapped fine bubbles onto the water. In a steep front, a change in surface height could cancel the change in a horizontal coordinate. This stretched a patch of bubbles into a stripe. Stopping local drift still left the stripes. Removing the height term alone moved the problem to other frames.
 
-The [material](../Tools/Foam.hlsl) now reuses the slope from refraction. As the front steepens, it fades out the height offset and samples upstream along the current. Each of two overlapping patterns moves at the local drift rate when it is most visible. Its travel eases off as it fades. This limits the time traced upstream to less than 0.32 s, even where the velocity changes sharply. In gentler water the two patterns keep their original motion, with a bound on the elevation offset. The change leaves the simulation and transported density alone. It adds no texture lookups to the foam code and keeps the same number of noise samples per phase.
+The [material](../Tools/Foam.hlsl) now uses the slope of the simulated surface and the wind waves, before adding the finer ripples. As the front steepens, it fades out the height offset and samples upstream along the current. Each of two overlapping patterns moves at the local drift rate when it is most visible. Its travel eases off as it fades. This limits the time traced upstream to less than 0.32 s, even where the velocity changes sharply. In gentler water the two patterns keep their original motion, with a bound on the elevation offset. The change leaves the simulation and transported density alone. It adds no texture lookups to the foam code and keeps the same number of noise samples per phase.
 
 ```powershell
 ./Tools/creek.ps1 Reel -Scene Shore -Breakers -SkipBuild -SampleFrames (248..276)
@@ -296,16 +296,36 @@ The [wave test](../Tools/check_ripples.py) follows a sloping strip in all 22 fra
 
 | Matched D3D12 renders | Earlier material | Revised material |
 | --- | ---: | ---: |
-| Mean stripe correlation, 22 frames | 0.285 | 0.081 |
-| Peak stripe correlation | 0.810 | 0.157 |
+| Mean stripe correlation, 22 frames | 0.285 | 0.079 |
+| Peak stripe correlation | 0.810 | 0.151 |
 | Mean detail contrast, RMS levels | 6.12 | 5.70 |
-| Mean match to previous frame | 0.206 | 0.532 |
-| Standard Lumen, frame 250 | [0.810](face-original.png) | [0.080](face-revised.png) |
-| Path tracer, frame 250 | [0.748](face-path-original.png) | [0.065](face-path-revised.png) |
+| Mean match to previous frame | 0.206 | 0.533 |
+| Standard Lumen, frame 250 | [0.810](face-original.png) | [0.083](face-revised.png) |
+| Path tracer, frame 250 | [0.748](face-path-original.png) | [0.066](face-path-revised.png) |
 
-Only the water material changed between the two sets of images (`85be3ce` and `ff1bd47`). We rendered them on Windows UE 5.9.0 with a high-end desktop GPU, D3D12 SM6, Nanite scenery and a 384 × 288 resident grid. The last two rows measure stripe correlation. The [gallery check](../Tools/gallery.py) verifies the order of the stills in both pairs. The [ray tracing suite](RayTracing.md) separately measures the face in frame 248 with standard Lumen, hardware Lumen and the path tracer.
+Only the water material changed between the two sets of images (`85be3ce` and `fb6eb51`). We rendered them on Windows UE 5.9.0 with a high-end desktop GPU, D3D12 SM6, Nanite scenery and a 384 × 288 resident grid. The last two rows measure stripe correlation. The [gallery check](../Tools/gallery.py) verifies the order of the stills in both pairs. The [ray tracing suite](RayTracing.md) separately measures the face in frame 248 with standard Lumen, hardware Lumen and the path tracer.
 
-The limit is 0.25 in any frame and 0.16 on average. Real-time detail contrast must stay between 3.5 and 14 levels and average at least 5.5. The brighter path-traced still must stay between 7 and 24. The average match between successive frames must be above 0.27 and below 0.90. A version that used three-dimensional noise reached 0.105 for stripe correlation but only 0.223 for tracking. A separate version that always traced upstream lost detail in the waterfall pool. On [the full 120-frame pool shot](#straight-cuts-through-foam) the revised material kept the median number of sharp points near the original (130.5 versus 136.5) and reduced the worst aligned count from 91 to 75.
+The limit is 0.25 in any frame and 0.16 on average. Real-time detail contrast must stay between 3.5 and 14 levels and average at least 5.5. The brighter path-traced still must stay between 7 and 24. The average match between successive frames must be above 0.27 and below 0.90. A version that used three-dimensional noise reached 0.105 for stripe correlation but only 0.223 for tracking. A separate version that always traced upstream lost detail in the waterfall pool. On [the full 120-frame pool shot](#straight-cuts-through-foam) the revised material kept the median number of sharp points near the original (133 versus 136.5) and reduced the worst aligned count from 91 to 70.
+
+### GPU cost of the foam correction
+
+The first correction read the fully detailed refraction slope. It passed the visual checks, but the median Single Layer Water time rose by 4.7% to 6.1% across three views. The final material uses the slope before the short ripples. The [surface normal](../Tools/WaterNormal.hlsl) exposes its squared length as a scalar. The foam can now use the broader wave shape without depending on 48 ripple components. The normal and the refracted ray retain the full detail.
+
+These are matched Windows UE 5.9.0 build 61469031 launches on a high-end desktop GPU, D3D12 SM6, software Lumen, Nanite scenery and the first-order GPU solver. Input and output were 1920 × 1080, TSR history 200%. Each launch warmed up for 100 frames and measured 240. We alternated materials in the order ABBA BAAB, with A from `85be3ce` and B from `fb6eb51`. Entries give medians of the per-launch median / p95, in milliseconds. Only the water material changed between A and B.
+
+| Scene, camera and grid | A water | B water | A GPU frame | B GPU frame |
+| --- | ---: | ---: | ---: | ---: |
+| Sunset breaker, 1, 384 × 288 | 0.3800 / 0.5545 | 0.3843 / 0.6082 | 3.4153 / 4.0981 | 3.4240 / 4.1689 |
+| Fern Falls, 3, 288 × 216 | 0.3590 / 0.5676 | 0.3636 / 0.5784 | 4.3496 / 5.2817 | 4.3742 / 5.3171 |
+| Survey Launch, 0, 384 × 288 | 0.5528 / 0.8280 | 0.5582 / 0.8086 | 3.6220 / 4.1311 | 3.6338 / 4.1549 |
+
+The water pass added 0.004–0.006 ms at the median. Its p95 was less stable. On the breaker it rose by 0.054 ms. On the first eight Falls launches, the p95 went from 0.4294 to 0.5805 ms, with individual control runs ranging from 0.426 to 0.711 ms. We repeated that sequence twice more at Falls. The table includes all 24 Falls launches and eight for each other view. For every launch the solver completed the scheduled 12.167 s. These are local measurements, with no corresponding timings on mobile or console hardware.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -Breakers -Sunset -Camera 1 -Widths 384 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Falls -Camera 3 -Widths 288 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Survey -Widths 384 -SkipBuild
+```
 
 ## Straight cuts through foam
 
