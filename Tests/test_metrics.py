@@ -37,7 +37,7 @@ from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_f
 from check_render import check_stone, creek_stone, metrics as image_metrics, projected_response, SURVEY_BEDS
 from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
-from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
+from check_ripples import CREST_FRAMES, INLET_FRAMES, check_reflected_crest, crest_stats
 from check_ripples import FACE_FRAMES, check_face, check_faces, face_bands
 from check_ripples import SHELF_SIZE, check_shelf, shelf_sample
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, inspect_region, rim_sample
@@ -255,6 +255,19 @@ class TransmissionTests(unittest.TestCase):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_closeups_are_a_subset_of_appearance(self):
+        close = dict(plan(["closeups"]))
+        full = dict(plan(["appearance"]))
+        self.assertLess(close.items(),full.items())
+        self.assertEqual(list(plan(["appearance","closeups"])),list(full.items()))
+        self.assertIn("build",close)
+        self.assertNotIn("build",dict(plan(["closeups"],skip_build=True)))
+        self.assertIn(f"-SampleFrames ({INLET_FRAMES.start}..{INLET_FRAMES[-1]})",close["inlet-frames"][-1])
+        self.assertIn("--inlet",close["inlet-reflections"])
+        for job in ("opening-ledge","opening-descent","cove-shelf","crossing-ripples","creek-stone",
+                    "sunset-crest","sunset-ripples","falls-foam","appearance-glare-check"):
+            self.assertIn(job,close)
+
     def test_shared_build_and_backend(self):
         jobs = list(plan(SUITES))
         self.assertEqual(len(jobs), len(dict(jobs)))
@@ -732,6 +745,17 @@ class CaptureTests(unittest.TestCase):
         for patch in (dict(peak=.53),dict(peak=.44,crossed=.41),dict(contrast=9),dict(contrast=7)):
             with self.assertRaises(ValueError):
                 check_reflected_crest({n:dict(s,**patch) for n,s in series.items()})
+
+    def test_inlet_daylight(self):
+        offshore = {n:dict(peak=.37,crossed=.2,contrast=5+n%5*.2) for n in INLET_FRAMES}
+        self.assertEqual(check_reflected_crest(offshore,inlet=True)["contrast"],5.4)
+        for patch in (dict(contrast=2),dict(peak=.7),dict(peak=.6,crossed=.55)):
+            with self.assertRaises(ValueError):
+                check_reflected_crest({**offshore,91:dict(offshore[91],**patch)},inlet=True)
+        with self.assertRaisesRegex(ValueError,"static"):
+            check_reflected_crest({n:offshore[0] for n in INLET_FRAMES},inlet=True)
+        with self.assertRaisesRegex(ValueError,"consecutive"):
+            check_reflected_crest({n:offshore[n] for n in INLET_FRAMES[1:]},inlet=True)
 
     def test_foam_stretch_and_motion(self):
         self.assertTrue(set(FACE_FRAMES).issubset(CREST_FRAMES))

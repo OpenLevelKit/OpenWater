@@ -11,6 +11,23 @@ At a fixed camera and solver step, compare the shape of the edge, the light on i
 | A straight cut through the bubbles | [Follow the foam past the cell boundary](#straight-cuts-through-foam). |
 | An extra outline as the eye enters the water | [Compare the two sides of the waterline](Underwater.md#the-second-outline-under-the-crest). |
 
+## Check the five scenes
+
+From the repo root on Windows with Unreal, Python and FFmpeg installed, run `python Tools/validate.py --suite closeups`. The runner builds WaterLab, renders the cove controls first and checks all five scenes at 1920 × 1080 on D3D12 SM6. Use `--skip-build` with matching editor and game binaries. The [appearance suite](Automation.md#regression-suites) already includes these jobs. Use `--plan` to inspect the exact commands without starting Unreal.
+
+| Where to look | Frame numbers | Measurements under `build/` |
+| --- | --- | --- |
+| [Tidepool Cove near rock](../Tools/compare.html#ledge) | 0–85 | `Shore/Dive/Samples/opening.json` and `descent.json` |
+| [Right bank](../Tools/compare.html#ledge/normals) | 0, 24 | `Shore/Dive/NoView/NoSurface/WorldNormal/Samples/shelf.json` |
+| [Survey Launch](../Tools/compare.html#sun) | 90–209 | `Survey/Frame90/Clip120/glare.json` |
+| [Forest Creek](../Tools/compare.html#stone) | 0–119 | `Creek/Samples/stone.json` |
+| [Driftwood Inlet](#the-swell-outside-driftwood-inlet) | 0–119 | `Inlet/Samples/inlet.ripples.json` |
+| [Fern Falls](../Tools/compare.html#foam) | 360–479 | `Falls/Samples/foam-motion.json` |
+| [Cove at eye level](../Tools/compare.html#waterline) | 334–402 | `Shore/Dive/Eye0/Frame334/Clip69/crossing.ripples.json` |
+| [Breaking wave](../Tools/compare.html#face) and sunset | 248–276 and five frames from 459–479 | `Shore/Breakers/Samples/crest.ripples.json` and `sunset.ripples.json` |
+
+The links open reference views and measurement notes. Use the generated PNGs and JSON for the build you just tested. Film indices and fixed camera steps use [different clocks](RayTracing.md).
+
 ## Check a screenshot
 
 Use a local PNG, Python and FFmpeg. Pick a rectangle that spans the suspect edge and leaves out the horizon, UI and other strong features. The last four numbers give the left column, top row, width and height in pixels. The origin is the upper left of the PNG. The rectangle must fit inside it and exceed 14 pixels on each axis.
@@ -158,6 +175,19 @@ The median cost of the breaking-wave water pass changed by 0.0002 ms. Underwater
 ./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM -65 -Widths 384 -SkipBuild
 ./Tools/creek.ps1 Profile -Scene Shore -Caustics -Widths 384 -SkipBuild
 ```
+
+## The swell outside Driftwood Inlet
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Inlet -SampleFrames (0..119) -SkipBuild
+python Tools/check_ripples.py --inlet
+```
+
+Watch the daylight ocean between the headlands. The camera moves for four seconds. The wind check uses the same two diagonal directions, filters and repetition limits as [the sunset breaker](#wind-waves-behind-the-breaking-crest), starting the 562 × 186 filter window at (994, 157). Keep the horizon, islands and the breaking front out of the measured centre.
+
+Daylight has less contrast than the low sun. The inlet must retain 4–18 levels of RMS contrast per frame, a mean of at least 5 and a median absolute change of at least 0.02 between consecutive frames. The crest keeps its own higher contrast requirements. Missing frames, frozen contrast, repeated diamonds and loss of detail all fail the check.
+
+In 120 native frames from WaterLab `f7aed11` on Windows UE 5.9.0 with D3D12 SM6, software Lumen, Nanite scenery and a high-end desktop GPU, the stronger and weaker diagonal peaks averaged 0.3360 and 0.1842. The highest individual peaks were 0.5527 and 0.3314. Mean RMS contrast was 6.24, with a median change of 0.043.
 
 ## Compare the same motion across renderers
 

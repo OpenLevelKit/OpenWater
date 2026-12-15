@@ -13,7 +13,7 @@ from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_portable import IMPACT_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
 from check_ripples import (CREEK_FRAMES, CREST_FRAMES, CROSSING_FRAMES, DESCENT_FRAMES,
-                           GLARE_FRAMES, LAUNCH_FRAMES, OPENING_FRAMES, SUNSET_FRAMES)
+                           GLARE_FRAMES, INLET_FRAMES, LAUNCH_FRAMES, OPENING_FRAMES, SUNSET_FRAMES)
 from openwater_version import ROOT, VERSION
 
 SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
@@ -140,40 +140,43 @@ def plan(suites, skip_build=False):
                 yield f"{name}-{mode.lower()}", args + (["-Vulkan"] if vk else [])
             check = python + ["Tools/check_render.py", "--scene", scene]
             yield name, check + (["--vulkan"] if vk else [])
-        if not vk:
-            yield from launch_glare(suite)
     falls = f"({FOAM_SEQUENCE.start}..{FOAM_SEQUENCE[-1]})"
-    if "appearance" in suites:
-        yield "comparison-clips", python + ["Tools/gallery.py","--check-pairs"]
-        yield from creek_reel("creek")
-        yield "creek-bed", capture_frames("-Scene Creek -HideSurface","0,30,113","")
+    if "closeups" in suites or "appearance" in suites:
+        # Run the same 1080p edge and ripple checks once in either suite.
         yield "cove-bed", capture_frames("-Underwater -NoView -HideSurface","0","")
         yield "cove-normals", capture_frames("-Underwater -BedNormals","0,24","")
         yield "cove-shelf", python+["Tools/check_ripples.py","--shelf"]
-        yield "falls-frames", ps[:-1]+["-Command",
-                f"./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames {falls}"]
-        yield "falls-foam", python+["Tools/check_falls.py","--foam-motion","build/Falls/Samples"]
-        yield "transmission", creek + ["Transmission","-SkipBuild"]
-        for pct in (50, 100):
-            for mode in ("Layer","Solid"):
-                yield f"transmission-{mode.lower()}-{pct}", creek + ["Capture","-LayerMode",mode,"-SkipBuild",
-                        "-Waves","Off","-Frame","343","-InputPercent",str(pct)]
-        yield "transmission-scale", python + ["Tools/check_transmission.py","--scale"]
         yield from opening("opening",descent=True)
-        for height in (720,1440,2160):
-            yield from opening(f"opening-{height}",height)
+        yield from launch_glare("appearance")
+        yield "creek-bed", capture_frames("-Scene Creek -HideSurface","0,30,113","")
+        yield from creek_reel("creek")
+        inlet = f"({INLET_FRAMES.start}..{INLET_FRAMES[-1]})"
+        yield "inlet-frames", capture_frames("-Scene Inlet",inlet,"")
+        yield "inlet-reflections", python+["Tools/check_ripples.py","--inlet"]
+        yield "falls-frames", capture_frames("-Scene Falls",falls,"")
+        yield "falls-foam", python+["Tools/check_falls.py","--foam-motion","build/Falls/Samples"]
         eye = creek + ["Capture", "-Scene", "Shore", "-Underwater", "-SkipBuild"]
         yield "crossing-frames", eye + ["-Frame", str(CROSSING_FRAMES[0]), "-ClipFrames", str(len(CROSSING_FRAMES))]
         yield "crossing-ripples", python + ["Tools/check_ripples.py", "--crossing"]
         waterline = eye + ["-Frame", "343"]
         yield "waterline-frame", waterline
         yield "waterline-ripples", python + ["Tools/check_ripples.py"]
-        for pct in (50, 100):
-            yield f"waterline-{pct}", waterline + ["-InputPercent", str(pct)]
-        yield "waterline-scale", python + ["Tools/check_ripples.py", "--scale"]
         yield "ledge-frame", creek + ["Capture","-Scene","Shore","-SkipBuild","-Camera","3","-Frame","343","-HideBreakers"]
         yield "ledge-shadow", python + ["Tools/check_ripples.py","--ledge"]
         yield from sunset_reel("sunset")
+    if "appearance" in suites:
+        yield "comparison-clips", python + ["Tools/gallery.py","--check-pairs"]
+        yield "transmission", creek + ["Transmission","-SkipBuild"]
+        for pct in (50, 100):
+            for mode in ("Layer","Solid"):
+                yield f"transmission-{mode.lower()}-{pct}", creek + ["Capture","-LayerMode",mode,"-SkipBuild",
+                        "-Waves","Off","-Frame","343","-InputPercent",str(pct)]
+        yield "transmission-scale", python + ["Tools/check_transmission.py","--scale"]
+        for height in (720,1440,2160):
+            yield from opening(f"opening-{height}",height)
+        for pct in (50, 100):
+            yield f"waterline-{pct}", waterline + ["-InputPercent", str(pct)]
+        yield "waterline-scale", python + ["Tools/check_ripples.py", "--scale"]
     if "mobile" in suites:
         for i in range(7):
             yield f"preview-{i}", lab + ["Capture", "-MobilePreview", "-GPU", "-SkipBuild", "-Scene", str(i)]
@@ -294,7 +297,7 @@ def run(steps, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", nargs="+", choices=(*SUITES, "rays", "all"), default=["portable"])
+    parser.add_argument("--suite", nargs="+", choices=(*SUITES, "closeups", "rays", "all"), default=["portable"])
     parser.add_argument("--skip-build", action="store_true", help="Reuse current editor and game targets")
     parser.add_argument("--plan", action="store_true", help="Print the job list as JSON without running anything")
     args = parser.parse_args()

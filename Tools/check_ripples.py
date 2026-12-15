@@ -17,6 +17,7 @@ OPENING_FRAMES = range(30)
 DESCENT_FRAMES = range(OPENING_FRAMES.stop,86)
 CROSSING_FRAMES = range(334,403)
 CREEK_FRAMES = range(120)
+INLET_FRAMES = range(120)
 GLARE_FRAMES = range(166,196)
 LAUNCH_FRAMES = range(90,210)
 CREST_FRAMES = range(248,277)
@@ -75,25 +76,31 @@ def crest_stats(rows):
     return dict(contrast=rms, peak=round(max(peaks),4), crossed=round(min(peaks),4))
 
 
-def measure_crest(image):
-    return crest_stats(filtered_rows(image,1240,378,562,186,2.55,12.5))
+def measure_crest(image, *, inlet=False):
+    x,y = (994,157) if inlet else (1240,378)
+    return crest_stats(filtered_rows(image,x,y,562,186,2.55,12.5))
 
 
-def check_reflected_crest(frames):
-    if set(frames)!=set(CREST_FRAMES):
-        raise ValueError("Expected consecutive crest frames")
+def check_reflected_crest(frames, *, inlet=False):
+    expected = INLET_FRAMES if inlet else CREST_FRAMES
+    region = "inlet" if inlet else "breaker"
+    # Offshore daylight is less contrasty than the low sun reflected on
+    # the breaker. Keep the same limits for repeated shapes in both views.
+    low, mean, motion = (4,5,.02) if inlet else (5,8,.04)
+    if set(frames)!=set(expected):
+        raise ValueError(f"Expected consecutive {region} frames")
     for n,s in frames.items():
-        if not 5<=s["contrast"]<=18:
-            raise ValueError(f"Check wind detail on the breaker in frame {n} ({s})")
+        if not low<=s["contrast"]<=18:
+            raise ValueError(f"Check wind detail on the {region} in frame {n} ({s})")
         if s["peak"]>.64 or s["crossed"]>.53:
-            raise ValueError(f"Repeated highlights on the breaker in frame {n} ({s})")
+            raise ValueError(f"Repeated highlights on the {region} in frame {n} ({s})")
     means = {k:round(statistics.fmean(s[k] for s in frames.values()),4) for k in ("peak","crossed","contrast")}
     if means["peak"]>.5 or means["crossed"]>.38:
-        raise ValueError(f"Repeated highlights across the breaker ({means})")
-    contrast = [frames[n]["contrast"] for n in CREST_FRAMES]
+        raise ValueError(f"Repeated highlights across the {region} ({means})")
+    contrast = [frames[n]["contrast"] for n in expected]
     change = statistics.median(abs(a-b) for a,b in zip(contrast,contrast[1:]))
-    if means["contrast"]<8 or change<.04:
-        raise ValueError("Missing or static wind waves on the breaker")
+    if means["contrast"]<mean or change<motion:
+        raise ValueError(f"Missing or static wind waves on the {region}")
     return dict(**means,median_contrast_change=round(change,3),frames=frames)
 
 
@@ -459,6 +466,7 @@ def main():
     mode.add_argument("--glare", action="store_true", help="Follow the highlights beneath Survey Launch")
     mode.add_argument("--scale",action="store_true",help="Compare half and full resolution waterline inputs")
     mode.add_argument("--crossing", action="store_true", help="Check 69 consecutive waterline frames")
+    mode.add_argument("--inlet", action="store_true", help="Check offshore reflections through the first inlet shot")
     mode.add_argument("--crest", action="store_true", help="Check the reflection on a rising breaker")
     mode.add_argument("--sunset", action="store_true", help="Check the moving cove camera with breakers")
     parser.add_argument("--mobile",action="store_true",help="Use ES3.1 lighting bounds with --opening")
@@ -523,6 +531,12 @@ def main():
         out = check_crossing(frames)
         path = folder / "crossing.ripples.json"
         print("Waterline motion passed", {k:v for k,v in out.items() if k!="frames"})
+    elif args.inlet:
+        folder = args.source or ROOT / "Inlet" / "Samples"
+        frames = {n:measure_crest(folder/f"Frame{n:04d}.png",inlet=True) for n in INLET_FRAMES}
+        out = check_reflected_crest(frames,inlet=True)
+        path = folder / "inlet.ripples.json"
+        print("Offshore reflections passed", {k:v for k,v in out.items() if k!="frames"})
     elif args.crest:
         folder = args.source or ROOT / "Shore" / "Breakers" / "Samples"
         frames = {n:measure_crest(folder/f"Frame{n:04d}.png") for n in CREST_FRAMES}
