@@ -2,7 +2,9 @@ name: OpenWater solver
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
+  workflow_dispatch:
 concurrency:
   group: solver-${{ github.ref }}
   cancel-in-progress: true
@@ -33,9 +35,13 @@ jobs:
       - name: Build and run with MSVC
         shell: pwsh
         run: ./Tools/test.ps1
+      - name: Test release privacy checks
+        run: python Tests/test_release.py
+      - name: Check the Windows test executable
+        run: python Tools/release_check.py build/water.exe
       - name: Check graphics backend validation
         run: ./Tests/test_render_checks.ps1
       - name: Check GPU profile and simulation reports
         run: python Tests/test_metrics.py
-      - name: Validate and assemble source archives
+      - name: Assemble and inspect both source archives
         run: python Tools/package.py

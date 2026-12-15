@@ -6,11 +6,15 @@ raw asset downloads, saved state, machine profiles or compiled binaries ship.
 import json
 from pathlib import Path
 import re
+import shutil
+import sys
+import tempfile
 from urllib.parse import unquote
 import zipfile
 
 from gallery import comparison_files, comparisons, previews, scenes
 from openwater_version import ROOT, RUNTIME, VERSION, descriptor
+from release_check import Policy, Rejected, check_archive
 
 OUT = ROOT / "build"
 PLUGIN = Path("Plugins/OpenWater")
@@ -80,22 +84,40 @@ def manifest():
                     raise RuntimeError(f"{path} has a missing relative link {link}")
     return sorted(files)
 
+def checked_zip(archive, entries, unreal_pak=None):
+    """Publish only the exact file that passed. Keep filesystem dates out of ZIP metadata."""
+    policy = Policy()
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=archive.parent) as folder:
+        temp = Path(folder) / "candidate.zip"
+        with zipfile.ZipFile(temp, "w") as bundle:
+            for name, path in sorted(entries.items()):
+                policy.filename(name)
+                if path.is_symlink() or not path.is_file():
+                    raise Rejected("invalid archive input")
+                info = zipfile.ZipInfo(name)
+                info.create_system = 0
+                info.compress_type = zipfile.ZIP_DEFLATED
+                with path.open("rb") as source, bundle.open(info, "w") as target:
+                    shutil.copyfileobj(source, target, 1024 * 1024)
+        count = check_archive(temp, policy, unreal_pak)
+        if count != len(entries):
+            raise Rejected("incomplete archive")
+        temp.replace(archive)
+    print(f"{archive.name}    {count} files    {archive.stat().st_size:,} bytes    privacy check passed")
+
+
 def package(files, runtime):
     name = "plugin" if runtime else "source"
     archive = OUT / f"OpenWater-{VERSION}-{name}.zip"
-    temp = archive.with_suffix(".tmp")
-    with zipfile.ZipFile(temp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
-        for path in files:
-            local = path
-            if runtime:
-                if PLUGIN not in path.parents:
-                    continue
-                local = path.relative_to(PLUGIN)
-            bundle.write(ROOT / path, "OpenWater/" + local.as_posix())
-    with zipfile.ZipFile(temp) as bundle:
-        names = bundle.namelist()
-        prefix = "OpenWater/" if runtime else "OpenWater/Plugins/OpenWater/"
-        required = ["LICENSE", "OpenWater.uplugin", "Content/Materials/M_OpenWater.uasset",
+    entries = {}
+    for path in files:
+        if runtime and PLUGIN not in path.parents:
+            continue
+        local = path.relative_to(PLUGIN) if runtime else path
+        entries["OpenWater/" + local.as_posix()] = ROOT / path
+    prefix = "OpenWater/" if runtime else "OpenWater/Plugins/OpenWater/"
+    required = ["LICENSE", "OpenWater.uplugin", "Content/Materials/M_OpenWater.uasset",
                     "Content/Materials/M_OpenWaterSheet.uasset", "Content/Materials/M_OpenWaterSpray.uasset",
                     "Content/Materials/M_OpenWaterPreview.uasset", "Content/Materials/RT_Field.uasset", "Shaders/OpenWater.usf",
                     "Content/Materials/M_OpenWaterSubmerged.uasset", "Shaders/OpenWaterDepth.usf",
@@ -104,17 +126,20 @@ def package(files, runtime):
                     "Shaders/OpenWaterCausticPattern.ush",
                     "Content/Materials/M_OpenWaterUnderwater.uasset", "Source/OpenWater/Private/OpenWaterWindTest.cpp",
                     "Source/OpenWater/Public/OpenWaterBreakers.h", "Source/OpenWater/Public/OpenWaterDomain.h"]
-        if bundle.testzip() or any(prefix + item not in names for item in required):
-            raise RuntimeError(f"Invalid {name} archive")
-        if any(re.search(r"/(Saved|Binaries|Intermediate|build|DerivedDataCache)/", n) for n in names):
-            raise RuntimeError("Generated folder in archive")
-        if runtime and any("WaterLab" in n or "OpenWaterAgents" in n for n in names):
-            raise RuntimeError("Host or editor asset in runtime plugin")
-    temp.replace(archive)
-    print(f"{archive.name}    {len(names)} files    {archive.stat().st_size:,} bytes")
+    if any(prefix + item not in entries for item in required):
+        raise RuntimeError(f"Invalid {name} archive")
+    if any(re.search(r"/(Saved|Binaries|Intermediate|build|DerivedDataCache)/", n) for n in entries):
+        raise RuntimeError("Generated folder in archive")
+    if runtime and any("WaterLab" in n or "OpenWaterAgents" in n for n in entries):
+        raise RuntimeError("Host or editor asset in runtime plugin")
+    checked_zip(archive, entries)
 
 if __name__ == "__main__":
-    OUT.mkdir(exist_ok=True)
-    entries = manifest()
-    package(entries, True)
-    package(entries, False)
+    try:
+        entries = manifest()
+        package(entries, True)
+        package(entries, False)
+    except Rejected as error:
+        sys.exit(f"Archive rejected. {error}")
+    except Exception as error:
+        sys.exit(f"Archive verification incomplete. {type(error).__name__}")

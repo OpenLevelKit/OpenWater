@@ -116,6 +116,8 @@ def plan(suites, skip_build=False):
         yield "solver", ps + ["Tools/test.ps1"]
         yield "render-logs", ps + ["Tests/test_render_checks.ps1"]
         yield "metrics", python + ["Tests/test_metrics.py"]
+        yield "release-checks", python + ["Tests/test_release.py"]
+        yield "solver-privacy", python + ["Tools/release_check.py", "build/water.exe"]
         yield "archives", python + ["Tools/package.py"]
     if set(suites) - {"portable"} and not skip_build:
         yield "build", lab + ["Build"]

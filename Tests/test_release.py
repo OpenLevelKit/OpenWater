@@ -12,6 +12,7 @@ import zipfile
 TOOLS = Path(__file__).resolve().parents[1] / "Tools"
 sys.path.insert(0, str(TOOLS))
 import check_cooked
+import package
 import release_check as checks
 
 
@@ -105,6 +106,24 @@ class ReleaseTests(unittest.TestCase):
             checks.check_archive(archive, self.policy)
         archive.write_bytes(zip_bytes("runtime.dll", b"MZ" + bytes(2048)))
         self.assertEqual(checks.check_path(archive, self.policy), 1)
+
+    def test_only_verified_candidates_replace_archives(self):
+        source = self.root / "source"
+        target = self.root / "release.zip"
+        source.write_bytes(profile().encode())
+        with self.assertRaises(checks.Rejected):
+            package.checked_zip(target, {"sample": source})
+        self.assertFalse(target.exists())
+        source.write_bytes(b"public bytes")
+        package.checked_zip(target, {"sample": source})
+        previous = target.read_bytes()
+        with zipfile.ZipFile(target) as bundle:
+            self.assertEqual(bundle.read("sample"), b"public bytes")
+            self.assertEqual(bundle.getinfo("sample").date_time, (1980, 1, 1, 0, 0, 0))
+        source.write_bytes(profile().encode())
+        with self.assertRaises(checks.Rejected):
+            package.checked_zip(target, {"sample": source})
+        self.assertEqual(target.read_bytes(), previous)
 
     def test_reject_hidden_data(self):
         archive = self.root / "file.zip"
