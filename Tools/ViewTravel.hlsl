@@ -4,8 +4,7 @@ float below=depthAtEye+Wind.z;
 // At a crossing the near plane spans only a few centimetres. Feather
 // the contact and start refracting only as the path in water lengthens.
 float aa=max(.0025,fwidth(below));
-float coverage=smoothstep(-aa,aa,below);
-[branch] if (coverage==0)
+[branch] if (below<=-aa)
     return Scene.rgb;
 
 uint width,height;

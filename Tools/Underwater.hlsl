@@ -99,6 +99,5 @@ else
     }
     source=lerp(source*floorLight,ambient,atEdge);
 }
-float3 color=transmittance*source+ambient*(1-transmittance);
-return lerp(Scene.rgb,color,coverage);
+#include "ViewComposite.hlsl"
 #endif

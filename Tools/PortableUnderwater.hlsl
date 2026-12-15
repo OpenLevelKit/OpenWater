@@ -66,6 +66,5 @@ else
     // The mobile bed material already applies caustic light in the shallows.
     source=lerp(source,ambient,smoothstep(extent-.35,extent,distanceToScene));
 }
-float3 color=transmittance*source+ambient*(1-transmittance);
-return lerp(Scene.rgb,color,coverage);
+#include "ViewComposite.hlsl"
 #undef OPENWATER_PORTABLE_VIEW

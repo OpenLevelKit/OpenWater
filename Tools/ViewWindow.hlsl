@@ -14,7 +14,10 @@ float3 receiver=ray*(path+nearDistance)+bounce*lengthToBed;
 float3 cam=float3(dot(receiver,ResolvedView.ViewRight),-dot(receiver,ResolvedView.ViewUp),
     dot(receiver,ResolvedView.ViewForward));
 float2 clipScale=float2(ResolvedView.ViewToClip[0][0],ResolvedView.ViewToClip[1][1]);
-float2 coord=.5+.5*clipScale*cam.xy/max(.001,cam.z);
+// A stereo eye can have an asymmetric frustum. Project into its
+// local viewport without accumulating temporal jitter in the reflection.
+float2 principal=ResolvedView.ViewToClipNoAA[2].xy*float2(1,-1);
+float2 coord=.5+.5*(principal+clipScale*cam.xy/max(.001,cam.z));
 float2 border=min(coord,1-coord);
 float weight=smoothstep(0,.1,min(border.x,border.y))*saturate(-bounce.z*12);
 #if defined(OPENWATER_PORTABLE_VIEW)
