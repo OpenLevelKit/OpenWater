@@ -742,7 +742,7 @@ class CaptureTests(unittest.TestCase):
             for key,(scene,stem,*_) in RENDER_SHOTS.items():
                 render(f"{scene}/{stem}")
                 for suite,variants in RENDERERS.items():
-                    if suite=="mobile" and key not in ("opening","entry"):
+                    if suite=="mobile" and key not in ("opening","entry","reflection"):
                         continue
                     for mode in variants:
                         render(f"{scene}/{mode}/{stem}")
@@ -760,15 +760,19 @@ class CaptureTests(unittest.TestCase):
                 return {v["key"]:v for v in json.loads(data.split("</script>")[0])["views"]}
 
             views = load_views(page)
-            self.assertEqual(set(views),{"opening","entry","crest","sunset","creek","wake"})
+            self.assertEqual(set(views),{"opening","entry","reflection","crest","sunset","creek","wake"})
             self.assertEqual(len(views["opening"]["modes"]),10)
             self.assertIn("opening-path",views["opening"]["modes"])
             self.assertNotIn("entry-path",views["entry"]["modes"])
+            self.assertEqual(len(views["reflection"]["modes"]),9)
+            self.assertNotIn("reflection-path",views["reflection"]["modes"])
             self.assertEqual(len(views["crest"]["modes"]),4)
             self.assertEqual(len(views["wake"]["modes"]),3)
             inputs = json.loads((out/"inputs.json").read_text(encoding="utf-8"))
             self.assertEqual(inputs["opening-MobilePreview.png"]["source"],
                              "Shore/MobilePreview/Dive/Samples/Frame0000.png")
+            self.assertEqual(inputs["reflection-MobilePreview-Forward-Distortion.png"]["source"],
+                             "Shore/MobilePreview/Forward/Distortion/Dive/Samples/Frame0150.png")
             self.assertEqual(inputs["wake-Packaged.png"]["source"],
                              "Survey/Packaged/Frame90/Clip120/Frame0090.png")
             self.assertEqual(inputs["crest-path.png"]["source"],
@@ -779,7 +783,7 @@ class CaptureTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 compare_renderers(out,["vulkan"],root)
             mobile = compare_renderers(root/"cpu",["mobile"],root)
-            self.assertEqual(set(load_views(mobile)),{"opening","entry"})
+            self.assertEqual(set(load_views(mobile)),{"opening","entry","reflection"})
 
     def test_subcentimetre_waterline(self):
         control = bytes(320*180*3)

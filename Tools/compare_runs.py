@@ -132,11 +132,13 @@ def write_page(output, title, views):
 
 
 # The appearance, Vulkan, DXR and staged runs share the same film cameras.
-# Both CPU paths also capture the start of the dive and the first crossing.
+# Every CPU renderer also captures these three views from the dive.
 SHOTS = {
     "opening": ("Shore","Dive/Samples/Frame0000",*OPENING),
     "entry": ("Shore","Dive/Samples/Frame0082","Tidepool Cove · entering the water","47% 43%",
               "Frame 82. Look for a second outline as the surface passes the camera."),
+    "reflection": ("Shore","Dive/Samples/Frame0150","Tidepool Cove · reflected sand","68% 22%",
+                   "Frame 150. Look up at the bands of light reflected in the wave on the right."),
     "crest": ("Shore","Breakers/Samples/Frame0248","Tidepool Cove · breaking wave","76% 72%",
               "Frame 248. Follow the fine foam immediately below the crest."),
     "sunset": ("Shore","Breakers/Samples/Frame0469","Tidepool Cove · sunset","59% 70%",
@@ -162,7 +164,7 @@ def compare_renderers(destination, suites, root=ROOT):
     views, sources = [], {}
     for key,(scene,stem,title,focus,note) in SHOTS.items():
         modes = {}
-        dive = key in ("opening","entry")
+        dive = stem.startswith("Dive/")
         for suite in dict.fromkeys(suites):
             if suite=="mobile" and not dive:
                 continue

@@ -106,20 +106,21 @@ foreach ($h in 720,1080,1440,2160) {
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames ((0..29)+(147..152)) -MobilePreview -Height 720
 python Tools/check_ripples.py --opening --mobile --height 720
 python Tools/check_dive.py --detail --portable --folder build/Shore/MobilePreview/Dive --height 720
-./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..29) -RayTracing
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames ((0..29)+(147..152)) -RayTracing
 python Tools/check_ripples.py --opening build/Shore/RayTracing/Dive/Samples
+python Tools/check_dive.py --detail --folder build/Shore/RayTracing/Dive
 ```
 
 On the same Windows system as the opening comparison, each row covers 30 frames. Both Lumen modes use the GPU simulation with D3D12 SM6. The Windows mobile preview uses D3D11 ES3.1 and the 96 × 72 CPU grid. Its different lighting and refraction have [their own thresholds](../Tools/check_ripples.py).
 
 | Renderer | Native height | Mean rows | Most rows |
 | --- | ---: | ---: | ---: |
-| Software Lumen | 720p | 58.37 | 82 |
-| Software Lumen | 1080p | 61.20 | 82 |
-| Software Lumen | 1440p | 61.93 | 80 |
-| Software Lumen | 2160p | 64.63 | 81 |
-| Hardware Lumen | 1080p | 61.10 | 81 |
-| Mobile preview | 720p | 25.53 | 54 |
+| Software Lumen | 720p | 57.93 | 78 |
+| Software Lumen | 1080p | 60.90 | 78 |
+| Software Lumen | 1440p | 61.93 | 77 |
+| Software Lumen | 2160p | 64.17 | 79 |
+| Hardware Lumen | 1080p | 59.80 | 75 |
+| Mobile preview | 720p | 25.43 | 48 |
 
 ## Beside the same rock at water level
 
@@ -206,21 +207,21 @@ In 120 native frames from WaterLab `f7aed11` on Windows UE 5.9.0 with D3D12 SM6,
 
 The `appearance`, `vulkan`, `rays` and `distribution` [validation suites](Automation.md#regression-suites) compare 366 frames per renderer. They sample the opening and descent at frames 0–85, the [reflection below the wave](Underwater.md#filtering-the-reflected-bottom) at 147–152, the sunset wave at 248–276 and five reflections at 459–479. They also check [Forest Creek](#the-stone-in-forest-creek) at 0–119 and [sunlight under the launch](#resident-gpu-water) at 90–209. Use `python Tools/validate.py --suite all rays` on a Windows DXR machine for all four. Hardware Lumen uses the real-time renderer for these frames. Path-traced stills provide a [separate reference](RayTracing.md).
 
-| UE 5.9.0, Windows, 1080p | Frame 0 rows | Most in 0–29 | Most in 30–85 | Crest, stronger / weaker | Later reflection |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| D3D12, software Lumen | 55 | 82 | 100 | 0.357 / 0.283 | 0.267 |
-| Vulkan, software Lumen | 54 | 83 | 103 | 0.358 / 0.283 | 0.265 |
-| D3D12, hardware Lumen | 51 | 81 | 98 | 0.358 / 0.283 | 0.277 |
-| D3D12, staged game | 56 | 82 | 99 | 0.358 / 0.283 | 0.267 |
+| UE 5.9.0, Windows, 1080p | Frame 0 rows | Most in 0–29 | Most in 30–85 | Reflection, 147–152 | Crest, stronger / weaker | Later reflection |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| D3D12, software Lumen | 51 | 78 | 104 | 0.322–0.354 | 0.357 / 0.285 | 0.257 |
+| Vulkan, software Lumen | 52 | 78 | 104 | 0.322–0.353 | 0.358 / 0.285 | 0.258 |
+| D3D12, hardware Lumen | 53 | 75 | 106 | 0.322–0.352 | 0.357 / 0.285 | 0.271 |
+| D3D12, staged game | 53 | 77 | 104 | 0.322–0.354 | 0.357 / 0.285 | 0.254 |
 
-The two crest scores and the later correlation are means. All paths use the same limits, including the 115-row maximum. Inspect the [moving shadow](../Tools/compare.html#ledge) if a new GPU fails.
+These tables use the sample captures from `aef323b`. The [film](#the-straight-edge-below-the-near-rock) was recorded separately on the same shader revision. The reflection column gives the range of [step ratios](Underwater.md#filtering-the-reflected-bottom) under the wave. The two crest scores and the later correlation are means. All paths use the same limits, including the 115-row maximum. Inspect the [moving shadow](../Tools/compare.html#ledge) if a new GPU fails.
 
 | Same run | Creek columns, mean / peak | Highlight score, mean / peak | Highlight detail | Contrast |
 | --- | ---: | ---: | ---: | ---: |
-| D3D12, software Lumen | 29.90 / 51 | 0.1163 / 0.1877 | 7.66 | 48.26 |
-| Vulkan, software Lumen | 26.00 / 52 | 0.1099 / 0.1912 | 7.87 | 48.37 |
-| D3D12, hardware Lumen | 21.07 / 43 | 0.1143 / 0.1782 | 7.72 | 48.85 |
-| D3D12, staged game | 30.31 / 55 | 0.1163 / 0.1878 | 7.67 | 48.23 |
+| D3D12, software Lumen | 29.52 / 51 | 0.1166 / 0.1897 | 7.70 | 48.02 |
+| Vulkan, software Lumen | 29.12 / 51 | 0.1094 / 0.1933 | 7.91 | 48.13 |
+| D3D12, hardware Lumen | 21.09 / 47 | 0.1149 / 0.1870 | 7.77 | 48.67 |
+| D3D12, staged game | 30.22 / 56 | 0.1164 / 0.1978 | 7.71 | 48.00 |
 
 The creek test counts columns across the submerged stone. The wake test measures the alignment of reflected sunlight. Every frame stayed below 85 columns and a direction score of 0.24 in the respective views. Detail and contrast are means over 120 frames. These runs used the revised short waves on a high-end desktop GPU, SM6, a 192 × 144 grid in the creek and 384 × 288 in the cove and under the launch. The Vulkan run still produced the [shutdown warnings](Rendering.md#diagnostics-on-ue-590-desktop-gpu).
 
@@ -468,12 +469,13 @@ Open `build/review/renderers/index.html#opening`. Drag the divider across the ro
 | --- | ---: | --- |
 | `#opening` | 0 | Submerged rock and its shadow |
 | `#entry` | 82 | Silhouette at the waterline |
+| `#reflection` | 150 | [Light reflected from the bed](Underwater.md#filtering-the-reflected-bottom) |
 | `#crest` | 248 | Foam under the breaking crest |
 | `#sunset` | 469 | Glints near the wet edge |
 | `#creek` | 30 | Top of the submerged stone |
 | `#wake` | 90 | Reflected sun beside the launch |
 
-The `vulkan`, `rays` and `distribution` options add Windows Vulkan SM6, D3D12 hardware Lumen and the staged Windows game to all six views. The `rays` option also adds path-traced stills at the opening and the crest. The `mobile` option adds the 96 × 72 CPU grid with D3D12 and five Windows ES3.1 previews at the opening and entry. They share the camera with the 384 × 288 grid. Differences in surface height can shift the moment the lens enters the water. These previews cannot establish how a phone will perform.
+The `vulkan`, `rays` and `distribution` options add Windows Vulkan SM6, D3D12 hardware Lumen and the staged Windows game to all seven views. The `rays` option also adds path-traced stills at the opening and the crest. The `mobile` option adds the 96 × 72 CPU grid with D3D12 and five Windows ES3.1 previews for the three dive views. They share the camera with the 384 × 288 grid. Differences in surface height can shift the moment the lens enters the water. These previews cannot establish how a phone will perform.
 
 ## What was happening
 
