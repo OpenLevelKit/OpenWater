@@ -6,7 +6,7 @@ import struct
 from typing import NamedTuple
 
 from check_render import ROOT, check_stone, creek_sample, luma, metrics, patch, read_frame
-from check_ripples import check_rim, rim_frame
+from check_ripples import check_face, check_rim, face_bands, face_rows, rim_frame
 
 
 # Explicit frame folders keep a lighting study away from default captures.
@@ -146,15 +146,18 @@ def main():
     folder = ROOT / "Shore" / "RayTracing"
     config = comparison_views()
     beach = {}
-    stones, opening, replay = {}, {}, {}
+    stones, opening, replay, foam = {}, {}, {}, {}
     for view in config["views"]:
         key = view["key"]
         shot = CAMERAS[key]
         for name in [view["file"],*view["modes"]]:
             image = folder / (name+".png")
             frame = read_frame(image)
+            label = view["modes"].get(name,view["label"])
+            if key=="crest":
+                sample = face_bands(face_rows(image),shot.frame)
+                foam[label] = check_face(sample,name,traced=name==view["file"])
             if key=="opening":
-                label = view["modes"].get(name,view["label"])
                 opening[label] = check_rim(rim_frame(image),name,opening=True)
             if shot.film and name==shot.files()[1]:
                 reel = image.parent.parent/"Samples"
@@ -172,6 +175,7 @@ def main():
     report = compare(beach["Frame343/Path96"],beach["Frame343/Path96-Flat"],beach["Frame247/Path96"])
     report["opening"] = opening
     report["film_replay"] = replay
+    report["breaker_foam"] = foam
     report["creek_stone"] = stones
     report["denoised_vs_raw"] = compare_raw(beach["Frame343/Path96"],beach["Frame343/Path96-Raw"])
     corner = luma(folder / "Frame343" / "Path96.png","crop=64:64:327:693",64*64)

@@ -38,6 +38,7 @@ from check_render import check_stone, creek_stone, metrics as image_metrics, pro
 from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
 from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
+from check_ripples import FACE_FRAMES, check_face, check_faces, face_bands
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, inspect_region, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -654,6 +655,42 @@ class CaptureTests(unittest.TestCase):
         for patch in (dict(peak=.53),dict(peak=.44,crossed=.41),dict(contrast=9),dict(contrast=7)):
             with self.assertRaises(ValueError):
                 check_reflected_crest({n:dict(s,**patch) for n,s in series.items()})
+
+    def test_foam_stretch_and_motion(self):
+        self.assertTrue(set(FACE_FRAMES).issubset(CREST_FRAMES))
+        rng = random.Random(82)
+        # A diagonal strip shifts four columns over eight rows. Check
+        # sideways stretch too, and a moving patch of uncorrelated bubbles.
+        line = bytes(rng.randrange(117,140) for i in range(1024))
+        down = [line[y//2:y//2+660] for y in range(354)]
+        across = [bytes([c])*660 for c in line[:354]]
+        for rows,axis in ((down,"down"),(across,"across")):
+            stretched = face_bands(rows,250)
+            self.assertEqual(stretched[axis],1)
+            with self.assertRaisesRegex(ValueError,"Stretched"):
+                check_face(stretched,"synthetic")
+        rows = [bytes(rng.randrange(117,140) for x in range(660)) for y in range(354)]
+        previous = [row[-6:]+row[:-6] for row in rows]
+        with self.assertRaisesRegex(ValueError,"outside"):
+            face_bands(rows,247,previous)
+        shifted = face_bands(rows,269,previous)
+        self.assertEqual(shifted["tracking"],1)
+        self.assertLess(max(shifted["down"],shifted["across"]),.15)
+        series = {n:dict(shifted,tracking=.41) for n in FACE_FRAMES}
+        self.assertEqual(check_faces(series)["tracking"],.41)
+        self.assertEqual(list(FACE_FRAMES),list(range(248,270)))
+        with self.assertRaisesRegex(ValueError,"unbroken"):
+            check_faces({n:s for n,s in series.items() if n!=258})
+        for key,value in (("down",.26),("across",.26),("contrast",2),("contrast",20),("tracking",1)):
+            with self.assertRaises(ValueError):
+                check_faces({**series,266:dict(shifted,**{key:value})})
+        for key,value in (("down",.17),("contrast",4),("tracking",.1),("tracking",.92)):
+            with self.assertRaises(ValueError):
+                check_faces({n:dict(s,**{key:value}) for n,s in series.items()})
+        path = dict(shifted,contrast=17)
+        check_face(path,"bright",traced=True)
+        with self.assertRaisesRegex(ValueError,"detail"):
+            check_face(shifted,"too dark",traced=True)
 
     def test_capture_size_before_measurement(self):
         with tempfile.TemporaryDirectory() as folder:

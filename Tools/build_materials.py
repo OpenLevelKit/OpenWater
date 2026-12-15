@@ -229,7 +229,7 @@ def refraction_strength():
 def tank_edges():
     return node("ScalarParameter",parameter_name="TankEdges",default_value=0.)
 
-def interface(title,source,foam=None,**inputs):
+def interface(title,source,**inputs):
     angle=custom("Grazing view",
         "return 1-smoothstep(.01,.13,abs(dot(Parameters.TangentToWorld[2],Eye)));",
         1,Eye=node("CameraVectorWS"))
@@ -244,6 +244,9 @@ def interface(title,source,foam=None,**inputs):
     project_bed((detail,"WaterBend"),
         TankEdges=tank_edges() if source=="WaterNormal" else constant(0),
         Field=inputs["Field"],Coord=inputs["Coord"],Pitch=inputs["Pitch"])
+    return detail
+
+def surface_roughness(detail,foam=None):
     # The material roughness is the square root of the GGX width. Transfer
     # a fraction of lost slope variance into the squared width.
     rough=custom("Filtered microsurface",
@@ -410,11 +413,12 @@ def water():
     link(lift,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-    code=shader("Foam")
-    foam=custom("Advected whitewater",code,1,S=state,History=history,Coord=uv,Pitch=pitch,Clock=clock)
+    detail=interface("Flow-driven wave slopes","WaterNormal",Wind=wind,**params)
+    foam=custom("Advected whitewater",shader("Foam"),1,S=state,History=history,
+                Coord=uv,Pitch=pitch,Clock=clock,Bend=(detail,"WaterBend"))
     link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)
     link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
-    interface("Flow-driven wave slopes","WaterNormal",foam,Wind=wind,**params)
+    surface_roughness(detail,foam)
     # Fade the path tracer's abrupt air-water boundary into wet sand over
     # the last 5 mm. Keep the real-time water's interface unchanged.
     specular=constant(.255)
@@ -744,7 +748,8 @@ def offshore():
     link(custom("Wave height in cm","return float3(0,0,100*(S.z+Wind.z));",S=swell,Wind=wind),mp.MP_WORLD_POSITION_OFFSET)
     footprint=custom("Pixel span","float2 p=UV*float2(24,18); return max(length(ddx(p)),length(ddy(p)));",1,UV=params["Coord"])
     detail=custom("Filtered swell",code,Footprint=footprint,**params)
-    interface("Offshore normals","OffshoreNormal",S=detail,Wind=wind,**params)
+    normal=interface("Offshore normals","OffshoreNormal",S=detail,Wind=wind,**params)
+    surface_roughness(normal)
     link(constant(.018),mp.MP_OPACITY)
     link(constant(.255),mp.MP_SPECULAR)
     link(constant((0.,0.,0.)),mp.MP_BASE_COLOR)

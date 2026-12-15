@@ -20,15 +20,16 @@ CREEK_FRAMES = range(120)
 GLARE_FRAMES = range(166,196)
 LAUNCH_FRAMES = range(90,210)
 CREST_FRAMES = range(248,277)
+FACE_FRAMES = range(248,270)
 SUNSET_FRAMES = (459, 464, 469, 474, 479)
 EDGE_SPAN, EDGE_MINIMUM = 14, 13
 RIM_REGION = (92, 743, 368, 300)
 RIM_LIMIT = 115
 
 
-def filtered_rows(image, x, y, width, height, fine, coarse, border=0):
+def filtered_rows(image, x, y, width, height, fine, coarse, border=0, *, native_height=1080):
     """Remove broad lighting gradients and pixel shimmer before comparing shifts."""
-    require_native_frame(image)
+    require_native_frame(image,height=native_height)
     graph = (f"crop={width+2*border}:{height+2*border}:{x-border}:{y-border},split[a][b];"
              f"[a]gblur=sigma={fine}:steps=3[fine];[b]gblur=sigma={coarse}:steps=3[coarse];"
              "[fine][coarse]blend=all_expr='128+A-B'")
@@ -38,14 +39,16 @@ def filtered_rows(image, x, y, width, height, fine, coarse, border=0):
     return [pixels[i:i+width] for i in range(0,len(pixels),width)]
 
 
-def repetition(rows, points, offsets):
-    """Compare a fixed patch with its neighbors. Keep left and right peaks separate."""
+def repetition(rows, points, offsets, reference=None):
+    """Compare a patch with neighboring samples in the same frame or an adjacent one."""
+    if reference is None:
+        reference = rows
     base = [rows[y][x]-128 for x,y in points]
     energy = sum(map(mul,base,base))
     peaks = [0.,0.]
     if energy:
         for dx,dy in offsets:
-            other = [rows[y+dy][x+dx]-128 for x,y in points]
+            other = [reference[y+dy][x+dx]-128 for x,y in points]
             power = sum(map(mul,other,other))
             if power:
                 correlation = sum(map(mul,base,other))/math.sqrt(power*energy)
@@ -92,6 +95,69 @@ def check_reflected_crest(frames):
     if means["contrast"]<8 or change<.04:
         raise ValueError("Missing or static wind waves on the breaker")
     return dict(**means,median_contrast_change=round(change,3),frames=frames)
+
+
+def face_bands(rows, frame, previous=None):
+    if frame not in FACE_FRAMES:
+        raise ValueError(f"Wave face is outside the measured strip at frame {frame}")
+    # Follow the wave continuously, including the change of foam phase
+    # between steep fronts. The lip drops about 19 px every 100 columns.
+    points = []
+    for x in range(20,640,3):
+        y = round(104 + .192*(x-216) + 6.42*(frame-FACE_FRAMES.start))
+        points.extend((x,y+t) for t in range(-33,13,3))
+    offsets = range(-8,9,2)
+    contrast, down = repetition(rows,points,((dx,8) for dx in offsets))
+    _, across = repetition(rows,points,((8,dy) for dy in offsets))
+    sample = dict(contrast=contrast, down=round(max(down),4), across=round(max(across),4))
+    if previous is not None:
+        # A patch of foam can travel several pixels between exposures.
+        shifts = ((x,y) for x in range(-18,19,3) for y in range(-18,19,3))
+        _, motion = repetition(rows,points[::5],shifts,previous)
+        sample["tracking"] = round(max(motion),4)
+    return sample
+
+
+def face_rows(image, *, cropped=False):
+    # The gallery preserves native pixels starting at (896,504).
+    x,y = (1180-896,690-504) if cropped else (1180,690)
+    return filtered_rows(image,x,y,660,354,1.35,7.,border=12,native_height=576 if cropped else 1080)
+
+
+def check_face(sample, name, *, traced=False):
+    low, high = (7,24) if traced else (3.5,14)
+    if not low < sample["contrast"] < high:
+        raise ValueError(f"Check foam detail on the wave face in {name} ({sample})")
+    if max(sample["down"],sample["across"]) > .25:
+        raise ValueError(f"Stretched foam on the wave face in {name} ({sample})")
+    return sample
+
+
+def check_faces(frames):
+    if set(frames)!=set(FACE_FRAMES):
+        raise ValueError("Expected an unbroken sequence across the wave face")
+    tracked = []
+    for n,sample in frames.items():
+        check_face(sample,n)
+        if n-1 in frames:
+            if not 0 <= sample.get("tracking",-1) < .98:
+                raise ValueError(f"Check missing or frozen foam in frame {n}")
+            tracked.append(sample["tracking"])
+    alignment = statistics.fmean(max(s["down"],s["across"]) for s in frames.values())
+    contrast = statistics.fmean(s["contrast"] for s in frames.values())
+    tracking = statistics.fmean(tracked)
+    if alignment > .16 or contrast < 5.5 or not .27 < tracking < .9:
+        raise ValueError(f"Check moving foam bands ({alignment=:.3f}, {contrast=:.3f}, {tracking=:.3f})")
+    return dict(alignment=round(alignment,4),contrast=round(contrast,3),tracking=round(tracking,4),frames=frames)
+
+
+def measure_faces(folder):
+    samples, previous = {}, None
+    for n in FACE_FRAMES:
+        rows = face_rows(folder/f"Frame{n:04d}.png")
+        samples[n] = face_bands(rows,n,previous)
+        previous = rows
+    return check_faces(samples)
 
 
 def check(patches, *, low=1.95, high=6, limit=.38):
@@ -418,8 +484,10 @@ def main():
         folder = args.source or ROOT / "Shore" / "Breakers" / "Samples"
         frames = {n:measure_crest(folder/f"Frame{n:04d}.png") for n in CREST_FRAMES}
         out = check_reflected_crest(frames)
-        path = folder / "crest.ripples.json"
         print("Breaker reflection passed", {k:v for k,v in out.items() if k!="frames"})
+        out["foam"] = measure_faces(folder)
+        print("Breaker foam passed", {k:v for k,v in out["foam"].items() if k!="frames"})
+        path = folder / "crest.ripples.json"
     elif args.sunset:
         folder = args.source or ROOT / "Shore" / "Breakers" / "Samples"
         frames = {i:sample(folder / f"Frame{i:04d}.png",552,872) for i in SUNSET_FRAMES}

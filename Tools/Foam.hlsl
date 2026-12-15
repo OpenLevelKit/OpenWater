@@ -48,14 +48,29 @@ float film=smoothstep(.002,.065,S.x);
 float amount=max(smoothstep(.025,.94,density)*(.52+.48*film),.56*edge);
 [branch] if (amount<.003) return 0;
 FSwashPattern pattern;
-float phase=frac(Clock*.89);
+const float rate=.89; // cycles per second
+float phase=frac(Clock*rate);
 float foam=0;
-// Limit shear below the solver's grid scale without changing transported density.
+// Limit drift without changing transport in the simulation.
 float2 drift=S.yz*rsqrt(1+dot(S.yz,S.yz)*.42);
+
+// Projecting along a fixed direction can collapse a steep face to
+// a line. Fade out that offset using the slope already computed for
+// refraction. Bound the shift even when the local water level is high.
+float steep=smoothstep(.03,.2,dot(Bend.xy,Bend.xy));
+const float heightLimit=.35; // metres
+float level=S.x+S.w;
+float2 offset=float2(.91,.27)*level*rsqrt(1+level*level/(heightLimit*heightLimit));
+
 [unroll] for(int i=0;i<2;++i)
 {
     float t=frac(phase+float(i)*.5);
-    float2 q=p+float2(.91,.27)*(S.x+S.w)-drift*(t-.5)/.89+float(i)*2.63;
+    // On a steep face, only trace upstream. Match the local drift at
+    // peak weight and ease out towards either end to limit stretching.
+    float age=(t-.5)/rate;
+    const float halfSpan=.16; // seconds
+    float upstream=halfSpan+age*rsqrt(1+age*age/(halfSpan*halfSpan));
+    float2 q=p+offset*(1-steep)-drift*lerp(age,upstream,steep)+float(i)*2.63;
     foam+=pattern.Foam(q,amount,footprint)*(1-abs(2*t-1));
 }
 return foam*smoothstep(.003,.21,amount)*smoothstep(.002,.024,S.x);
