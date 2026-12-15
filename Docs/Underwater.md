@@ -14,7 +14,7 @@ In [Tidepool Cove](Shore.md) or [Driftwood Inlet](Ocean.md), press **U** to swit
 
 The 16-second sequence dives and resurfaces in daylight, then repeats the crossing at sunset. With FFmpeg installed it writes `build/Shore/Dive/OpenWaterDive.mp4`. The output is an offline capture from the engine at 30 frames per simulated second. Use Profile to measure real GPU cost.
 
-To inspect a crossing, replay the same camera and simulated time while writing only the requested PNGs. Frame numbers run from 0 through 479. The samples go to `build/Shore/Dive/Samples` and the controls to `build/Shore/Dive/NoView/Samples`. The full film is untouched.
+To inspect a crossing, replay the same camera and simulated time while writing only the requested PNGs. Frame numbers run from 0 through 479. The samples go to `build/Shore/Dive/Samples` and the controls to `build/Shore/Dive/NoView/Samples`. These captures use `Saved/WaterSamples` and leave both the full movie and `Saved/DiveFilm` intact.
 
 ```powershell
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 80,81,82,83,84,85

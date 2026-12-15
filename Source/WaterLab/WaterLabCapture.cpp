@@ -157,9 +157,16 @@ void AWaterLabHUD::RecordShowcase()
         if (Index!=INDEX_NONE)
         {
             // Play the entire timeline so waves and camera history stay in sync.
-            if (FilmSamples.IsEmpty() || FilmSamples.Contains(Index))
-                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() /
-                    FString::Printf(TEXT("%sFilm/Frame%04d.png"),bDive ? TEXT("Dive") : ShowcaseName(),Index),false,false);
+            const bool bSampling=!FilmSamples.IsEmpty();
+            if (!bSampling || FilmSamples.Contains(Index))
+            {
+                // Partial controls can use different renderers, resolutions or visibility.
+                // Keep the complete film intact for later encoding and inspection.
+                const FString Folder=bSampling ? FString(TEXT("WaterSamples")) :
+                    FString::Printf(TEXT("%sFilm"),bDive ? TEXT("Dive") : ShowcaseName());
+                FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / Folder /
+                    FString::Printf(TEXT("Frame%04d.png"),Index),false,false);
+            }
         }
         if (Frames>PrerollFrames()+610 && !FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
     }

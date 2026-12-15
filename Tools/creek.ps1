@@ -468,7 +468,7 @@ try {
     }
     if ($Action -eq 'Reel') {
         $Film=if ($Underwater) { 'DiveFilm' } else { $Scene+'Film' }
-        $Frames="$CaptureRoot/$Film"
+        $Frames=if ($SampleFrames.Count) { "$CaptureRoot/WaterSamples" } else { "$CaptureRoot/$Film" }
         New-Item -ItemType Directory -Force -Path $Frames | Out-Null
         $Start=[DateTime]::UtcNow
         $Selected=if ($SampleFrames.Count) { @($SampleFrames | Sort-Object -Unique) } else { 0..479 }
@@ -491,7 +491,7 @@ try {
             return
         }
         if ($Outlet -and !$Optics -and !$ValveClosed -and !$RayTracing -and !$Vulkan -and !$Caustics) {
-            python Tools/check_outlet.py --reel Saved/$Film/Frame0232.png
+            python Tools/check_outlet.py --reel "$Frames/Frame0232.png"
             if ($LASTEXITCODE) { throw 'Outlet grate film regression failed' }
         }
         if ($Underwater -and $Scene -eq 'Shore' -and !$Sunset -and $Waves -eq 'Rolling' -and !$Optics) {
@@ -500,7 +500,7 @@ try {
             python Tools/check_dive.py @Check
             if ($LASTEXITCODE) { throw 'Underwater film regression failed' }
         }
-        ffmpeg -v error -y -framerate 30 -i Saved/$Film/Frame%04d.png -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
+        ffmpeg -v error -y -framerate 30 -i "$Frames/Frame%04d.png" -frames:v 480 -c:v libx264 -threads 8 -crf 16 -preset medium -pix_fmt yuv420p -movflags +faststart $OutputDir/$Movie
         if ($LASTEXITCODE) { throw 'ffmpeg failed' }
         python Tools/check_film.py $OutputDir/$Movie
         if ($LASTEXITCODE) { throw "Film check failed for $OutputDir/$Movie" }
