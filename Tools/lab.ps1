@@ -34,10 +34,20 @@ try {
     if (!$SkipBuild) {
         $Targets=@('WaterLabEditor')
         if ($Action -in 'Build','Test') { $Targets+='WaterLab' }
-        foreach ($Target in $Targets) {
-            & "$Engine\Build\BatchFiles\Build.bat" $Target Win64 Development "-Project=$Project" -WaitMutex -MaxParallelActions=6
-            if ($LASTEXITCODE) { throw "Build failed for $Target" }
+        . "$PSScriptRoot/windows_paths.ps1"
+        Invoke-WaterLabBuildPaths $EngineRoot {
+            param($UE,$Lab)
+            foreach ($Target in $Targets) {
+                & "$UE\Engine\Build\BatchFiles\Build.bat" $Target Win64 Development "-Project=$Lab\WaterLab.uproject" -WaitMutex -MaxParallelActions=6
+                if ($LASTEXITCODE) { throw "Build failed for $Target" }
+            }
         }
+        $Check=@('Binaries/Win64/UnrealEditor-WaterLab.dll',
+                 'Plugins/OpenWater/Binaries/Win64/UnrealEditor-OpenWater.dll',
+                 'Plugins/OpenWaterAgents/Binaries/Win64/UnrealEditor-OpenWaterAgents.dll')
+        if ('WaterLab' -in $Targets) { $Check+='Binaries/Win64/WaterLab.exe' }
+        python Tools/release_check.py @Check
+        if ($LASTEXITCODE) { throw 'Win64 executable or plugin privacy check failed.' }
     }
     $Options=@($Project,'-NoSplash','-NoP4','-NoLiveCoding')
     . "$PSScriptRoot/render_checks.ps1"
