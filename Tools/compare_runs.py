@@ -33,14 +33,14 @@ OPENING = ("Tidepool Cove · near rock", "17% 79%",
 
 
 def cameras(mode, opening=False):
-    if not mode:
-        return {"Opening":OPENING,**CAMERAS} if opening else CAMERAS
-    # The CPU suite captures the finite fall at full flow and omits the dive.
-    views = {key:view for key,view in CAMERAS.items() if key!="Eye343"}
+    views = dict(CAMERAS)
+    if mode:
+        # The CPU suite captures the moving dive but skips the fixed waterline.
+        del views["Eye343"]
     if mode=="MobilePreview":
         views["Sunset"] = ("Tidepool Cove · sunset", "18% 88%",
                            "Frame 340. Look for angular glints in the wet sand as the water retreats.")
-    return views
+    return {"Opening":OPENING,**views} if opening else views
 
 
 def recording(source, root):
@@ -74,9 +74,9 @@ def snapshot(destination, root=ROOT, mode=""):
     else:
         sources = {key:root/key/"Lumen.png" for key in CAMERAS}
         sources["Eye343"] = root/"Shore"/"Dive"/"Eye0"/"Frame343"/"Lumen.png"
-        opening = root/"Shore"/"Dive"/"Samples"/"Frame0000.png"
-        if opening.is_file():
-            sources["Opening"] = opening
+    opening = root/"Shore"/mode/"Dive"/"Samples"/"Frame0000.png"
+    if opening.is_file():
+        sources["Opening"] = opening
     for source in sources.values():
         require_native_frame(source)
     destination.mkdir(parents=True,exist_ok=False)
@@ -92,7 +92,8 @@ def snapshot_paths(folder, mode=""):
     """Legacy snapshots have neither hashes nor an opening frame."""
     manifest = folder/"inputs.json"
     inputs = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else None
-    opening = "Opening.png" in inputs if inputs is not None else (folder/"Opening.png").is_file()
+    near = mode+"Opening.png"
+    opening = near in inputs if inputs is not None else (folder/near).is_file()
     paths = {key:folder/(mode+key+".png") for key in cameras(mode,opening)}
     for file in paths.values():
         require_native_frame(file)

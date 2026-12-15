@@ -573,6 +573,9 @@ class CaptureTests(unittest.TestCase):
             root = Path(temp)
             for mode in ("Portable","MobilePreview"):
                 # A desktop photo cannot silently stand in for a missing CPU view.
+                desktop = root/"Shore"/"Dive"/"Samples"/"Frame0000.png"
+                desktop.parent.mkdir(parents=True,exist_ok=True)
+                desktop.write_bytes(header+b"desktop")
                 src = ["Creek/{}/Clear", "Inlet/{}/Base", "Shore/{}/Base", "Survey/{}/Base",
                        "Falls/{}/Delivery/Frame0060"]
                 if mode=="MobilePreview":
@@ -591,6 +594,18 @@ class CaptureTests(unittest.TestCase):
                 self.assertIn(mode+"Creek",text)
                 self.assertNotIn("Eye343",text)
                 self.assertEqual("Frame 340" in text,mode=="MobilePreview")
+                near = root/"Shore"/mode/"Dive"/"Samples"/"Frame0000.png"
+                near.parent.mkdir(parents=True)
+                near.write_bytes(header+mode.encode())
+                updated = root/(mode+"-new")
+                snapshot(updated,root,mode)
+                latest = snapshot_paths(updated,mode)
+                self.assertEqual(latest["Opening"].read_bytes(),near.read_bytes())
+                page = updated/"index.html"
+                review_page(page,photos,latest,mode)
+                self.assertNotIn(mode+"Opening",page.read_text(encoding="utf-8"))
+                review_page(page,latest,latest,mode)
+                self.assertIn(mode+"Opening",page.read_text(encoding="utf-8"))
 
     def test_subcentimetre_waterline(self):
         control = bytes(320*180*3)
