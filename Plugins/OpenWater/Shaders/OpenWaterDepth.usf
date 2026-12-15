@@ -2,6 +2,7 @@
 Texture2D<float> Opaque;
 RWTexture2D<float> Behind;
 int2 ImageSize;
+int StartX;
 [numthreads(8,8,1)]
 void CopyDepthCS(uint3 index : SV_DispatchThreadID)
 {
@@ -14,5 +15,7 @@ void CopyDepthCS(uint3 index : SV_DispatchThreadID)
     float stored=min(1e7,ConvertFromDeviceZ(z));
     if (index.y==0 && index.x<2)
         stored=-1.0-float((index.x==0 ? View.FrameNumber : View.GPUSceneViewId)&0xffffffu);
-    Behind[index.xy]=stored;
+    // Each view records its own horizontal extent alongside its stamps.
+    if (index.y==0 && index.x==2) stored=-float(ImageSize.x);
+    Behind[uint2(StartX+index.x,index.y)]=stored;
 }

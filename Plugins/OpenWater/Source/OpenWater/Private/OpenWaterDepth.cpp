@@ -25,6 +25,7 @@ class FOpenWaterDepthCS : public FGlobalShader
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float>,Opaque)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float>,Behind)
         SHADER_PARAMETER(FIntPoint,ImageSize)
+        SHADER_PARAMETER(int32,StartX)
     END_SHADER_PARAMETER_STRUCT()
     static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& P)
     {
@@ -39,24 +40,48 @@ public:
     FOpenWaterDepthView(const FAutoRegister& Auto,UWorld* World) : FWorldSceneViewExtension(Auto,World) {}
     // Owned and accessed on the render thread. No UObject access in the view callback.
     FTextureRHIRef Target;
+    bool bReportedStereo=false;
     virtual void PostRenderBasePassDeferred_RenderThread(FRDGBuilder& Graph,FSceneView& Camera,
         const FRenderTargetBindingSlots& Targets,TRDGUniformBufferRef<FSceneTextureUniformParameters> Scene) override
     {
-        if (!Target || !Camera.bIsGameView || Camera.bIsSceneCapture || Camera.bIsPlanarReflection ||
-            Camera.bIsReflectionCapture || !Camera.IsPerspectiveProjection() ||
-            Camera.Family->Views.Num()!=1 || IStereoRendering::IsStereoEyeView(Camera)) return;
+        if (!Target || !Camera.Family) return;
+        const auto& Views=Camera.Family->Views;
+        const int32 Count=Views.Num();
+        // The base pass calls us once per view, after rendering the whole
+        // family. Fill both halves before returning the texture to the material.
+        if (Count<1 || Count>2 || Views[0]!=&Camera) return;
+        for (int32 I=0;I<Count;++I)
+        {
+            const FSceneView& Eye=*Views[I];
+            if (!Eye.bIsGameView || Eye.bIsSceneCapture || Eye.bIsPlanarReflection ||
+                Eye.bIsReflectionCapture || !Eye.IsPerspectiveProjection() || !Eye.ViewUniformBuffer.IsValid() ||
+                IStereoRendering::IsStereoEyeView(Eye)!=(Count==2) ||
+                (Count==2 && Eye.StereoViewIndex!=I)) return;
+        }
         auto* Depth=Targets.DepthStencil.GetTexture();
-        if (!Depth || Depth->Desc.NumSamples!=1) return;
+        if (!Depth || Depth->Desc.NumSamples!=1 || Depth->Desc.Dimension!=ETextureDimension::Texture2D) return;
         RDG_EVENT_SCOPE_STAT(Graph,OpenWaterDepth,"OpenWaterDepth");
         auto* Texture=Graph.RegisterExternalTexture(CreateRenderTarget(Target,TEXT("OpenWater.Opaque")));
-        auto* Params=Graph.AllocParameters<FOpenWaterDepthCS::FParameters>();
-        Params->View=Camera.ViewUniformBuffer;
-        Params->ImageSize=Texture->Desc.Extent;
-        Params->Opaque=Depth;
-        Params->Behind=Graph.CreateUAV(Texture);
+        const FIntPoint Size=Texture->Desc.Extent;
+        if (Size.X<3*Count) return;
+        if (Count==2 && !bReportedStereo)
+        {
+            UE_LOG(LogTemp,Log,TEXT("OpenWater: stereo depth %d x %d instanced=%d"),Size.X,Size.Y,Camera.IsInstancedStereo());
+            bReportedStereo=true;
+        }
+        auto* Behind=Graph.CreateUAV(Texture);
         TShaderMapRef<FOpenWaterDepthCS> Shader(GetGlobalShaderMap(Camera.GetFeatureLevel()));
-        FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.OpaqueDepth"),Shader,Params,
-            FComputeShaderUtils::GetGroupCount(Params->ImageSize,FIntPoint(8,8)));
+        for (int32 I=0;I<Count;++I)
+        {
+            auto* Params=Graph.AllocParameters<FOpenWaterDepthCS::FParameters>();
+            Params->View=Views[I]->ViewUniformBuffer;
+            Params->StartX=Size.X*I/Count;
+            Params->ImageSize=FIntPoint(Size.X*(I+1)/Count-Params->StartX,Size.Y);
+            Params->Opaque=Depth;
+            Params->Behind=Behind;
+            FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.OpaqueDepth[%d]",I),Shader,Params,
+                FComputeShaderUtils::GetGroupCount(Params->ImageSize,FIntPoint(8,8)));
+        }
         Graph.UseExternalAccessMode(Texture,ERHIAccess::SRVMask);
     }
 };

@@ -28,9 +28,11 @@ float column=Bend.z;
 const float2 lens=float2(abs(ResolvedView.ViewToClip[0][0]),-abs(ResolvedView.ViewToClip[1][1]));
 float2 angle=projection.BendRay(I,up,N,Z,column,Amount,lens,GetViewportUV(Parameters),flatShift,rippleLimit);
 
-// UE 5.9 scales a 2D offset by the output resolution. Material ViewSize
-// is the internal resolution and changes with dynamic resolution and TSR.
-return .5*View.ViewResolutionFraction*angle/(scale*max(1,Size));
+// UE 5.9 scales both axes by output width and horizontal focal length.
+// An eye's vertical focal length can differ from the value implied by
+// its viewport shape. Use the actual lens for the projected bend.
+angle.y*=-lens.y/max(.0001,lens.x);
+return .5*View.ViewResolutionFraction*angle/(scale*max(1,Size.x));
 #else
 return float2(0,0);
 #endif

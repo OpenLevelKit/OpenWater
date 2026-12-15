@@ -18,12 +18,28 @@ float2 local=float2(dot(samplePos.xy,Axis.xy),dot(samplePos.xy,float2(-Axis.y,Ax
 float2 coord=.5+local/(Pitch*float2(width,height));
 float4 cell=Texture2DSampleLevel(Field,FieldSampler,saturate(coord),0);
 
-// The copy is deliberately unavailable for stereo, split screen and
-// offscreen captures. Reject stale copies and unrelated opaque geometry.
-float stamp=Before.Load(int3(0,0,0)).x;
-float z0=Texture2DSampleLevel(Before,BeforeSampler,uv,0).x;
-bool crossed=!IsOrthoProjection() && stamp==-1-float(View.FrameNumber&0xffffffu)
-    && Before.Load(int3(1,0,0)).x==-1-float(View.GPUSceneViewId&0xffffffu)
+// Each eye uses local viewport UVs. Clamp depth reads to that eye even
+// if refraction pushes the source coordinate past the edge of the image.
+struct FOpaqueDepth
+{
+    int x0;
+    int2 extent;
+    float Read(Texture2D image,float2 screenUV)
+    {
+        int2 p=clamp(int2(screenUV*extent),int2(0,0),extent-1);
+        return image.Load(int3(x0+p.x,p.y,0)).x;
+    }
+};
+uint fullWidth,fullHeight;
+Before.GetDimensions(fullWidth,fullHeight);
+FOpaqueDepth opaque;
+opaque.x0=ResolvedView.StereoPassIndex==1 ? int(fullWidth/2) : 0;
+int savedWidth=int(-Before.Load(int3(opaque.x0+2,0,0)).x);
+opaque.extent=int2(clamp(savedWidth,1,int(fullWidth)-opaque.x0),fullHeight);
+float stamp=Before.Load(int3(opaque.x0,0,0)).x;
+float z0=opaque.Read(Before,uv);
+bool crossed=!IsOrthoProjection() && savedWidth>=3 && stamp==-1-float(ResolvedView.FrameNumber&0xffffffu)
+    && Before.Load(int3(opaque.x0+1,0,0)).x==-1-float(ResolvedView.GPUSceneViewId&0xffffffu)
     && Surface+0.1<Z && Surface+0.1<z0 && all(abs(coord-.5)<=.5)
     && cell.x>.0005 && abs(samplePos.z-cell.w-cell.x)<.16;
 
@@ -74,11 +90,11 @@ bool visible=Z<=Surface+.1;
 
     // Interpolate (u/w, v/w, 1/w) through the bend. Both the image and
     // the occlusion test need the different depth of an oblique card.
-    float2 span=shift*View.ViewSizeAndInvSize.xy;
+    float2 span=shift*ResolvedView.ViewSizeAndInvSize.xy;
     uvz+=du*span.x+dv*span.y;
     float zTarget=rcp(max(1e-7,uvz.z));
     warped=.5+uvz.xy*zTarget;
-    float z1=Texture2DSampleLevel(Before,BeforeSampler,uv+shift,0).x;
+    float z1=opaque.Read(Before,uv+shift);
     visible=zTarget<=z1+.1 && zTarget>=Surface;
     float distanceCm=max(0,zTarget-Surface)*invCos;
     transmittance=exp(-distanceCm*(Absorb.rgb+Scatter.rgb));
