@@ -51,8 +51,11 @@ def metadata(path, count):
     return meta
 
 
-def luma_frames(path, count, panel=0, panels=1):
+def luma_frames(path, count, panel=0, panels=1, *, region=None):
     crop = f"crop=iw/{panels}:ih:ow*{panel}:0," if panels > 1 else ""
+    if region is not None:
+        x, y, w, h = region
+        crop += f"crop={w}:{h}:{x}:{y}:exact=1,"
     data = subprocess.check_output([
         "ffmpeg", "-v", "error", "-xerror", "-threads", "2", "-i", str(path), "-map", "0:v:0",
         "-vf", crop+f"scale={WIDTH}:{HEIGHT}:flags=area", "-pix_fmt", "gray", "-fps_mode", "passthrough",

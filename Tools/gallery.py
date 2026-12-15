@@ -98,8 +98,32 @@ def verify_seeking(path):
         raise ValueError(f"Check seek points in {path.name}. {exc}") from exc
 
 
+def check_overlap(first, second, offset, name):
+    """One revised WaterLab recording should agree wherever the two crops overlap."""
+    if not 0 <= offset < len(first) or len(first) != len(second):
+        raise ValueError(f"Missing shared frames for {name}")
+    for i, (a, b) in enumerate(zip(first[offset:], second[:len(first)-offset], strict=True), offset):
+        error = distance(a, b)
+        if error > 1:
+            raise ValueError(f"Different revised dive in {name} at frame {i} (mean luma error {error:.3f})")
+
+
+def verify_dive_clips(views):
+    # Each revised panel is on the left. Match the same screen rectangles
+    # in the opening 120 frames, including the transition beneath the wave.
+    ledge = views["ledge"]
+    for key, shared, local in (
+            ("trough", (410,12,614,564), (0,0,614,564)),
+            ("dive", (202,0,822,160), (0,361,822,160))):
+        other = views[key]
+        a = luma_frames(DOCS/comparison_files(ledge)[0], LENGTH, region=shared)
+        b = luma_frames(DOCS/comparison_files(other)[0], LENGTH, region=local)
+        check_overlap(a, b, other["clip"]["first"]-ledge["clip"]["first"], key)
+
+
 def verify_comparisons():
-    for view in comparisons():
+    views = {view["key"]:view for view in comparisons()}
+    for view in views.values():
         movie, *images = comparison_files(view)
         clip = view["clip"]
         panels = clip.get("panels", 2)
@@ -142,6 +166,7 @@ def verify_comparisons():
             except ValueError as exc:
                 raise ValueError(f"{image} in {movie} panel {i+1} failed. {exc}") from exc
         print(f"Verified {movie} with {panels} panels and stills at frame {clip['key']}", flush=True)
+    verify_dive_clips(views)
 
 
 def check_clip(path):

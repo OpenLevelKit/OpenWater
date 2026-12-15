@@ -170,11 +170,11 @@ The [check](../Tools/check_ripples.py) scans a 1024 × 396 patch at (410, 672) i
 | 84 | 993 | 2 |
 | 85 | 485 | 4 |
 
-We measured the lossless PNGs from the two 120-frame recordings used in the comparison. The earlier graph is from `bbce49f`, the revised graph from `1cb9e92`. Both ran on Windows UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU with software Lumen, Nanite scenery and a 384 × 288 resident grid. Each panel preserves the 1024 × 576 area starting at (410, 504). The revised view had two flagged horizon columns. An experiment that searched every visible front face passed the dark-strip check but repeated the horizon in 228 columns.
+We measured the first 120 lossless PNGs used in each panel. The earlier material is from `bbce49f`. The revised material from `1cb9e92` is shown in the `fa0c508` recording. Both ran on Windows UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU with software Lumen, Nanite scenery and a 384 × 288 resident grid. Each panel preserves the 1024 × 576 area starting at (410, 504). The revised view had two flagged horizon columns. The [three revised close-ups](Ripples.md#the-straight-edge-below-the-near-rock) now track one dive. An experiment that searched every visible front face passed the dark-strip check but repeated the horizon in 228 columns.
 
 #### Cost in the rolling surf
 
-We alternated those two underwater materials in the same WaterLab build at 100% input. Use the following commands for each material on the hardware above. Four launches per case, with material order reversed every other pair, give 16 launches. Each skips 100 warm-up frames and records 240. The numbers in milliseconds are the median of the run medians and the median of the run p95s.
+We alternated the `bbce49f` and `1cb9e92` underwater materials in the same WaterLab build at 100% input. Use the following commands for each material on the hardware above. Four launches per case, with material order reversed every other pair, give 16 launches. Each skips 100 warm-up frames and records 240. The numbers in milliseconds are the median of the run medians and the median of the run p95s.
 
 ```powershell
 ./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM 0 -Widths 384 -SkipBuild
