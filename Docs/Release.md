@@ -33,9 +33,30 @@ If a check fails, keep the files local. Inspect the reason, correct the input or
 - `./Tools/verify_plugin.ps1` builds the extracted runtime ZIP with strict includes. It packages the editor DLL and module receipt with the plugin and loads the ZIP's domain class and water material in a fresh content-only project.
 - `./Tools/standalone.ps1` scans the clean Development stage before running ten scene checks. The distribution suite also checks motion. `./Tools/standalone.ps1 -Shipping` uses a separate stage, checks the loose files against the reviewed UE 5.9 inventory, assembles the game ZIP and launches a Forest Creek capture with settings kept outside the stage.
 - The [cooked data checker](../Tools/check_cooked.py) scans raw pak and IoStore files and uses the matching UnrealPak to inspect extracted files against their inventories. It requires paired tables and payloads. It rejects unreadable or incomplete extraction and compressed anonymous chunks. Only known uncompressed anonymous chunk types can pass on the raw scan alone.
-- The [last step](../Tools/package_windows.py) compares every ZIP member with the source, isolated editor output or Shipping stage. It rechecks the hashes during staging. A new dependency, version resource or signing identity requires review. Keep original vendor attributions intact.
+- The [last step](../Tools/package_windows.py) compares the source ZIPs and Shipping ZIP with their inputs. It requires the same plugin and editor ZIP hashes that passed the isolated check in this run. It rechecks all four hashes during staging. A new dependency, version resource or signing identity requires review. Keep original vendor attributions intact.
 
 [GitHub Actions](../.github/workflows/solver.yml) runs on main pushes, pull requests, version tags starting with `v` and manual dispatch. It tests the checker and temporary path cleanup on Windows, inspects the MSVC solver executable and builds and scans the source ZIPs. Run the Windows release suite locally for actual Unreal binaries and cooked content. Hosted runners have no project engine installation or private machine-specific list.
+
+## Temporary verification builds
+
+The isolated plugin check and Shipping launch each create a fresh `build/verify-<id>/work` directory. Both remove their own temporary files on success or failure. A failed engine check can leave a small private log beside the workspace. The Shipping screenshot goes to `build/Creek/Shipping.png`. Cleanup leaves the staged game, validation reports, candidate ZIPs, verified release and separate checksum record alone. It never searches for old folders.
+
+Before removing the isolated build, the checker compares every editor ZIP entry with the packaged plugin and the copy loaded by Unreal. It saves the plugin and editor ZIP hashes in a small `.verified` file beside the suite report, or in `build/` for a standalone check. That file stays local. Rechecking an existing release with `./Tools/verify_release.ps1` needs only the five release files and the independent checksum record.
+
+For a one-off build, extraction or test launch, put only disposable outputs inside the directory supplied by the [verification helper](../Tools/verification.ps1). Keep the original archives outside it. For example, to check an extracted plugin from the project root, run
+
+```powershell
+. ./Tools/verification.ps1
+Invoke-WaterLabVerification {
+    param($Work)
+    $Version=(Get-Content -Raw Plugins/OpenWater/OpenWater.uplugin | ConvertFrom-Json).VersionName
+    Expand-Archive -LiteralPath "build/OpenWater-$Version-plugin.zip" -DestinationPath "$Work/plugin"
+    python Tools/release_check.py "$Work/plugin"
+    if ($LASTEXITCODE) { throw 'Extracted plugin check failed.' }
+}
+```
+
+Wait for child processes to exit before returning. The helper checks ownership and inspects the tree before cleanup. A link, release folder, ZIP, checksum file or unexpected top-level engine output stops cleanup for review. A locked file or a forcibly terminated process can leave temporary files behind. Inspect that specific run locally. Never clear a shared directory to recover space. Run `python Tests/test_verification.py` on Windows to exercise these protections with disposable fixtures.
 
 ## Private checks and limits
 

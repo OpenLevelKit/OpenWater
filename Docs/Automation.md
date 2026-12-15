@@ -188,7 +188,7 @@ python Tools/validate.py --suite all rays stereo
 
 | Suite | Scope |
 | --- | --- |
-| `portable` (default) | MSVC solver, graphics log checks, Python report tests, [release checker regressions](Release.md), Windows solver binary scan and source ZIP checks |
+| `portable` (default) | MSVC solver, graphics log checks, Python report tests, [release checker regressions](Release.md), [temporary build cleanup](Release.md#temporary-verification-builds), Windows solver binary scan and source ZIP checks |
 | `engine` | [Dedicated server spill and one-hour channel replay](Checkpoints.md#dedicated-server), D3D12 SM6 and D3D11 SM5 automation with RHI validation, plus a live loopback MCP session |
 | `dynamics` | [Narrow creek profile](Rendering.md#fitting-the-creek-grid), shoreline probes, breaking crests, waterfall delivery, tidal exchange, launch controls, buoyancy, slosh, [paired basins](Outlets.md), [matched waterline crossings](Underwater.md#the-second-outline-under-the-crest) and [cursor traces](Queries.md) |
 | `closeups` | [D3D12 checks across five scenes](Ripples.md#check-the-five-scenes) for the underwater rock, exposed bed, [view beneath a crest](Underwater.md#the-dark-strip-under-the-wave), [reflected bottom](Underwater.md#filtering-the-reflected-bottom), repeated reflections and moving foam. Also included in `appearance`. |
