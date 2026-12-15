@@ -26,7 +26,7 @@ For a grid in a bright reflection, select just the water. Inspect [`highlights.a
 
 ## The straight edge below the near rock
 
-[Open Tidepool Cove at frame 0](../Tools/compare.html#ledge). Drag the divider across the near rock. The dark wall below it came from the shape of the reef. Changing the water alone left the silhouette visible. The [original](ledge-original.png) and [revised](ledge-revised.png) pictures are 1024 × 576 native crops starting at (0, 492) in two WaterLab renders, before the camera starts its descent. The four-second clip follows all 120 frames of the first shot. Choose **Both beds, surface hidden** to line up the [earlier boulder](ledge-dry-original.png) and the [revised ledge](ledge-dry-revised.png) at frame 0. The edge in the old water view and the edge of the exposed boulder both run down the left third of the image.
+[Open Tidepool Cove at frame 0](../Tools/compare.html#ledge). Drag the divider across the near rock. The dark wall below it came from the shape of the reef. Changing the water alone left the silhouette visible. The [original](ledge-original.png) and [revised](ledge-revised.png) pictures are 1024 × 576 native crops starting at (0, 492) in two WaterLab renders, before the camera starts its descent. The four-second clip follows all 120 frames of the first shot. Choose [Both beds, surface hidden](../Tools/compare.html#ledge/bed) to line up the [earlier boulder](ledge-dry-original.png) and the [revised ledge](ledge-dry-revised.png) at frame 0. The edge in the old water view and the edge of the exposed boulder both run down the left third of the image.
 
 ```powershell
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames (0..85)
@@ -47,7 +47,7 @@ The descent test keeps measuring the same patch in frames 30–85. The rock face
 
 ## The diagonal below the north point
 
-Follow the sand under the rock on the far right of the opening shot. A sharp diagonal persisted with shadows, reflections and the underwater pass disabled. With the water hidden, the WorldNormal view showed a ridge in the bed. Nearby sand hid a strip of the slope behind it. Lowering the relief in the shelter of the headland removed that edge. The rock still casts a shadow.
+Follow the sand under the rock on the [far right of the opening shot](../Tools/compare.html#ledge/shelf). A sharp diagonal persisted with shadows, reflections and the underwater pass disabled. With the water hidden, the [WorldNormal view](../Tools/compare.html#ledge/normals) showed a ridge in the bed. Both comparisons use 1024 × 576 native crops starting at (896, 492) in the two renders listed below. Nearby sand hid a strip of the slope behind it. Lowering the relief in the shelter of the headland removed that edge. The rock still casts a shadow.
 
 ```powershell
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -BedNormals -SampleFrames 0,24
@@ -299,7 +299,7 @@ WaterLab used UE 5.9.0, desktop GPU, the 96 × 72 CPU grid and revisions `62c226
 
 ## Foam on a steep wave
 
-[Open Tidepool Cove at frame 250](../Tools/compare.html#face). Drag the divider across the green face under the white crest. Watch the shot at normal speed, then choose **Both path traced** to examine the same instant with 96 samples per pixel. Each side is a 1024 × 576 crop starting at (896, 504) in a 1920 × 1080 frame. The four-second clip uses standard Lumen, frames 240–359 at 30 fps.
+[Open Tidepool Cove at frame 250](../Tools/compare.html#face). Drag the divider across the green face under the white crest. Watch the shot at normal speed, then choose [Both path traced](../Tools/compare.html#face/traced) to examine the same instant with 96 samples per pixel. Each side is a 1024 × 576 crop starting at (896, 504) in a 1920 × 1080 frame. The four-second clip uses standard Lumen, frames 240–359 at 30 fps.
 
 The solver was carrying foam over the crest. The stripes came from how the material mapped fine bubbles onto the water. In a steep front, a change in surface height could cancel the change in a horizontal coordinate. This stretched a patch of bubbles into a stripe. Stopping local drift still left the stripes. Removing the height term alone moved the problem to other frames.
 
@@ -491,7 +491,7 @@ The [creek check](../Tools/check_render.py) counts isolated peaks in a 390 × 21
 
 ## The stone in Forest Creek
 
-[Watch the top of the submerged stone](../Tools/compare.html#stone), slightly to the right of center. In the earlier version the top was cut straight across. Choose **Refraction fix alone** to keep the revised shader on both sides and compare the [stone placement](#inspect-the-bed-at-the-same-instant). Choose **Both beds, surface hidden** to see the two exposed rocks. All stills show frame 30 in a 768 × 432 crop starting at (524, 378). The clip covers frames 0–119 at 30 fps.
+[Watch the top of the submerged stone](../Tools/compare.html#stone), slightly to the right of center. In the earlier version the top was cut straight across. Choose **Refraction fix alone** to keep the revised shader on both sides and compare the [stone placement](#inspect-the-bed-at-the-same-instant). Choose [Both beds, surface hidden](../Tools/compare.html#stone/bed) to see the two exposed rocks. All stills show frame 30 in a 768 × 432 crop starting at (524, 378). The clip covers frames 0–119 at 30 fps.
 
 Turning reflections off preserved the cut. Suppressing the shift from the flat water surface revealed the outline, while removing all refraction also took away the motion of the bed.
 

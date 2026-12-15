@@ -86,6 +86,8 @@ a {color:#82dac5}
     "label":"Revised ledge", "focus":"28% 63%", "split":25,
     "modes":{"../Docs/ledge-original":"Original ledge"},
     "bed":{"revised":"../Docs/ledge-dry-revised","original":"../Docs/ledge-dry-original"},
+    "shelf":{"revised":"../Docs/ledge-shelf-revised","original":"../Docs/ledge-shelf-original"},
+    "normals":{"revised":"../Docs/ledge-normals-revised","original":"../Docs/ledge-normals-original"},
     "description":"At frame 0, follow the dark edge down from the rock on the left. Drag across it to see the sand and smaller stones in the same spot."
   },{
     "key":"waterline", "title":"Tidepool Cove · waterline", "file":"../Docs/waterline-revised",
@@ -171,6 +173,14 @@ const controls={
     option:'Both beds, surface hidden', labels:['Revised bed','Earlier bed'],
     description:'with the surface hidden on both sides. Drag the divider to see how the stones sit on the bed.'
   },
+  shelf:{
+    option:'Right bank · water', labels:['Gentler bank','Steeper bank'], focus:'78% 83%', split:66,
+    description:'on the right side of the same cove. Follow the diagonal in the sand below the rock. These views isolate the changes to the north bank.'
+  },
+  normals:{
+    option:'Right bank · normals', labels:['Revised slopes','Earlier slopes'], focus:'78% 83%', split:66,
+    description:'on the right with the water hidden. Colour shows the direction each surface faces. The sharp boundary between blue and purple marks the old sand ridge.'
+  },
   traced:{
     option:'Both path traced', labels:['Revised foam','Earlier foam'],
     description:'rendered with 96 path tracing samples per pixel on both sides. Look for the straight white bands on the face of the breaking wave.'
@@ -180,33 +190,41 @@ let config;
 for(const [i,view] of views.entries()) scene.add(new Option(view.title,i));
 scene.hidden=views.length===1;
 function linkedScene(){
-  const index=views.findIndex(view=>view.key===location.hash.slice(1));
+  const [key,control]=location.hash.slice(1).split('/');
+  const index=views.findIndex(view=>view.key===key);
   scene.selectedIndex=Math.max(0,index);
-  selectScene();
+  selectScene(index>=0 ? control : undefined);
 }
-scene.onchange=()=>{
-  selectScene();
+function rememberView(){
   if(config.key && window===window.top){
     const url=new URL(location.href);
-    url.hash=config.key;
+    url.hash=config.key+(controls[mode.value] ? '/'+mode.value : '');
     history.replaceState(null,'',url);
   }
-};
+}
+scene.onchange=()=>{selectScene();rememberView()};
 window.addEventListener('hashchange',linkedScene);
-function selectScene(){
+function frameDetail(reset=false){
+  const control=controls[mode.value];
+  const focus=control?.focus || config.focus || 'center';
+  if(reset || frame.style.getPropertyValue('--focus')!==focus){
+    frame.style.setProperty('--focus',focus);
+    range.value=control?.split ?? config.split ?? 50;
+    split();
+  }
+}
+function selectScene(selected){
   config=views[scene.selectedIndex];
   el('title').textContent=data.title;
   document.title=config.title+' · WaterLab';
   mode.replaceChildren();
   for(const [file,label] of Object.entries(config.modes)) mode.add(new Option(label,file));
   for(const [key,control] of Object.entries(controls)){
-    if(config[key]) mode.add(new Option(control.option,key));
+    if(config[key]) mode.add(new Option(control.option,key,false,key===selected));
   }
   el('modeLabel').hidden=mode.hidden=mode.length===1;
   zoom.hidden=!config.focus;
-  frame.style.setProperty('--focus',config.focus||'center');
-  range.value=config.split??50;
-  split();
+  frameDetail(true);
   images();
   configureClip();
 }
@@ -322,6 +340,8 @@ el('still').onclick=still;
 
 linkedScene();
 mode.addEventListener('change',()=>{
+  frameDetail();
+  rememberView();
   images();
   if(clip?.panels>2 && mode.selectedIndex+1<clip.panels)drawPair(video.currentTime);
   else configureClip();

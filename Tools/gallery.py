@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from check_film import check, distance, luma_frames, measure, metadata, shot, LENGTH, SHOTS
 from check_render import require_native_frame
 from check_ripples import check_face, face_bands, face_rows, inspect_region, RIM_LIMIT, RIM_REGION
+from check_ripples import check_shelf, shelf_frame, SHELF_LIMIT
 from openwater_version import ROOT
 
 DOCS = ROOT / "Docs"
@@ -45,7 +46,7 @@ def comparison_files(view):
     panels = clip.get("panels", 2)
     images = [view["file"], *view["modes"]]
     available = len(images)
-    for kind in ("bed","traced"):
+    for kind in ("bed","shelf","normals","traced"):
         if kind not in view:
             continue
         pair = view[kind]
@@ -100,6 +101,11 @@ def verify_comparisons():
                              for name in images[:2]]
             if not after <= RIM_LIMIT < before:
                 raise ValueError(f"Expected the wall only on the original ledge. Got {before} -> {after} rows")
+            revised, original = (shelf_frame(DOCS/(Path(view["normals"][k]).name+".png"),cropped=True)
+                                 for k in ("revised","original"))
+            check_shelf(revised,0)
+            if original["columns"]<=SHELF_LIMIT:
+                raise ValueError(f"Expected a sharp sand ridge in the earlier WorldNormal view ({original})")
         if view["key"] == "face":
             for traced, pair in ((False, images[:2]), (True, images[-2:])):
                 after, before = [face_bands(face_rows(DOCS/name,cropped=True),clip["key"]) for name in pair]

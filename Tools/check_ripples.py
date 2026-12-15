@@ -193,6 +193,7 @@ def rim_sample(pixels):
 
 
 SHELF_SIZE = 201, 128
+SHELF_LIMIT = 100
 
 
 def shelf_sample(pixels):
@@ -216,14 +217,16 @@ def shelf_sample(pixels):
 def check_shelf(sample, frame):
     if sample["blue"]<215 or sample["contrast"]<4:
         raise ValueError(f"Expected upward-facing sand in WorldNormal at frame {frame} ({sample})")
-    if sample["columns"]>100:
+    if sample["columns"]>SHELF_LIMIT:
         raise ValueError(f"Steep sand ridge at frame {frame} ({sample})")
     return sample
 
 
-def shelf_frame(image):
+def shelf_frame(image, *, cropped=False):
     w,h = SHELF_SIZE
-    return shelf_sample(read_rgb(image,f"crop={w}:{h}:1630:936",w*h))
+    # The north point stills preserve the native pixels starting at (896,492).
+    x,y = (1630-896,936-492) if cropped else (1630,936)
+    return shelf_sample(read_rgb(image,f"crop={w}:{h}:{x}:{y}",w*h,height=576 if cropped else 1080))
 
 
 def inspect_region(image, region):

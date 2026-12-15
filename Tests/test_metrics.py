@@ -125,8 +125,11 @@ class GalleryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             comparison_files({**wave,"traced":{"original":wave["file"]}})
         view = entries["ledge"]
+        for kind in ("shelf","normals"):
+            for side in ("revised","original"):
+                self.assertIn(f"ledge-{kind}-{side}.png",comparison_files(view))
         for bad in ({"file":"../Docs/*"},{"key":".."},{"modes":{view["file"]:"Same image"}},
-                    {"bed":{"original":view["file"]}},
+                    {"bed":{"original":view["file"]}}, {"normals":{}}, {"shelf":None},
                     {"bed":{"revised":"../Docs/ledge-dry","original":"../Docs/wrong-view"}},
                     {"clip":dict(view["clip"],panels=3)},{"clip":dict(view["clip"],key=120)}):
             with self.subTest(bad=bad), self.assertRaises(ValueError):

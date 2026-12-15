@@ -107,8 +107,8 @@ def check_highlights(path,case):
     return check_glints(sample,f"90 {case}")
 
 
-def read_rgb(path, graph, count):
-    require_native_frame(path)
+def read_rgb(path, graph, count, *, height=1080):
+    require_native_frame(path, height=height)
     pixels = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-vf",
         graph, "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"])
     if len(pixels) != count*3:
