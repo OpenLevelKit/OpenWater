@@ -18,16 +18,25 @@ try {
     $Root="$PWD\$Stage\Windows"
     $UnrealPak="$EngineRoot\Engine\Binaries\Win64\UnrealPak.exe"
     Copy-Item -LiteralPath LICENSE "$Root\OpenWater-LICENSE.txt"
+    $Common=@('-WaterCapture','-Windowed','-ForceRes','-ResX=1920','-ResY=1080','-RenderOffscreen',
+              '-unattended','-NoCrashDialog','-nosound','-UseFixedTimeStep','-FPS=30')
     if ($Shipping) {
         python Tools/package_windows.py shipping $Root --unreal-pak $UnrealPak
         if ($LASTEXITCODE) { throw 'Win64 Shipping archive rejected.' }
+        # Keep even the first launch's settings and screenshots outside the stage.
+        $UserDir="$PWD\build\shipping-check-$([DateTime]::UtcNow.Ticks)"
+        New-Item -ItemType Directory -Path $UserDir | Out-Null
+        $Options=$Common+@('-WaterShowcase',('-UserDir="'+$UserDir+'"'))
+        Invoke-WaterLabStaged -Root $Root -Options $Options -Log "$UserDir\player.log"
+        $Frame=Get-Item -LiteralPath "$UserDir\Saved\Creek.png"
+        if ($Frame.Length -lt 102400) { throw 'Incomplete Win64 Shipping capture.' }
+        Copy-Item -LiteralPath $Frame.FullName 'build/Creek/Shipping.png'
+        Write-Output 'Verified Shipping launch and Forest Creek capture'
         return
     }
     # Inspect the clean stage before the player writes captures, settings and saves.
     python Tools/release_check.py $Root --unreal-pak $UnrealPak
     if ($LASTEXITCODE) { throw 'Win64 Development stage rejected.' }
-    $Common=@('-WaterCapture','-Windowed','-ForceRes','-ResX=1920','-ResY=1080','-RenderOffscreen',
-              '-unattended','-NoCrashDialog','-nosound','-UseFixedTimeStep','-FPS=30')
     foreach ($Test in 'Creek','Portable','Tank','Outlet','Shore','Sunset','Falls','Inlet','Survey','Dive') {
         $Scene=if ($Test -in 'Sunset','Dive') {'Shore'} elseif ($Test -in 'Portable','Tank','Outlet') {'Creek'} else {$Test}
         $Log="$PWD\build\cooked-$Test.log"

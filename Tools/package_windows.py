@@ -1,30 +1,49 @@
 """Make checked Win64 ZIPs from a local BuildPlugin output or Shipping game."""
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
+import stat
 import sys
+import tempfile
+import zipfile
 
 from check_cooked import ContainerError
-from package import OUT, PLUGIN, ROOT, VERSION, checked_zip, manifest
-from release_check import Rejected, files
+from package import ARCHIVES, OUT, PLUGIN, ROOT, VERSION, checked_zip, manifest, source_entries
+from release_check import Policy, Rejected, check_archive, files
+
+EDITOR_BINARY = "Binaries/Win64/UnrealEditor-OpenWater.dll"
+EDITOR_MODULES = "Binaries/Win64/UnrealEditor.modules"
+GAME = "WaterLab/Binaries/Win64/WaterLab-Win64-Shipping.exe"
+RECEIPT = f"OpenWater-{VERSION}-SHA256.txt"
+RELEASE = f"release-{VERSION}"
 
 
 def editor_entries(folder):
     # BuildPlugin leaves debugging symbols, libraries and intermediates beside
     # the plugin. Include the source plugin plus just its editor module pair.
     paths = {p.relative_to(PLUGIN) for p in manifest() if PLUGIN in p.parents}
-    modules = Path("Binaries/Win64/UnrealEditor.modules")
-    dll = "UnrealEditor-OpenWater.dll"
-    meta = json.loads((folder / modules).read_bytes())
+    meta = json.loads((folder / EDITOR_MODULES).read_bytes())
     descriptor = json.loads((folder / "OpenWater.uplugin").read_bytes())
-    if (not meta.get("BuildId") or meta.get("Modules") != {"OpenWater": dll}
+    if (not meta.get("BuildId") or meta.get("Modules") != {"OpenWater": Path(EDITOR_BINARY).name}
             or descriptor["VersionName"] != VERSION):
         raise Rejected("unexpected editor plugin descriptor or build receipt")
     for name in paths:
         if name != Path("OpenWater.uplugin") and (folder / name).read_bytes() != (ROOT / PLUGIN / name).read_bytes():
             raise Rejected("editor plugin inputs differ from source")
-    paths.update((modules, modules.parent / dll))
+    paths.update((Path(EDITOR_MODULES), Path(EDITOR_BINARY)))
     return {"OpenWater/" + p.as_posix(): folder / p for p in paths}
+
+
+def latest_editor():
+    builds = [p for p in OUT.glob("plugin-check-*") if p.name.removeprefix("plugin-check-").isdecimal()]
+    if not builds:
+        raise Rejected("missing isolated editor build")
+    # Each isolated run gets a new directory named with UTC ticks. A newer
+    # incomplete run must fail here rather than silently approve an older DLL.
+    latest = max(builds, key=lambda p: int(p.name.removeprefix("plugin-check-")))
+    return editor_entries(latest / "Packaged")
 
 
 def shipping_entries(folder):
@@ -33,7 +52,7 @@ def shipping_entries(folder):
     loose = "Manifest_NonUFSFiles_Win64.txt"
     inventory = (folder / loose).read_text(encoding="utf-8-sig").splitlines()
     allowed = {row.partition("\t")[0].replace("\\", "/") for row in inventory}
-    required = {"WaterLab.exe", "WaterLab/Binaries/Win64/WaterLab-Win64-Shipping.exe", "NOTICES.txt"}
+    required = {"WaterLab.exe", GAME, "NOTICES.txt"}
     if not required <= allowed or len(allowed) != len(inventory):
         raise Rejected("inconsistent Win64 Shipping manifest")
     allowed.add("OpenWater-LICENSE.txt")
@@ -49,20 +68,106 @@ def shipping_entries(folder):
     return {"WaterLab/" + name: selected[name] for name in allowed}
 
 
+def digest(stream):
+    result = sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        result.update(chunk)
+    return result.hexdigest()
+
+
+def file_hash(path):
+    with path.open("rb") as stream:
+        return digest(stream)
+
+
+def match_inputs(archive, entries):
+    """Bind recorded candidates to the current sources and the tested stage."""
+    with zipfile.ZipFile(archive) as bundle:
+        if set(bundle.namelist()) != entries.keys():
+            raise Rejected("unexpected release inventory")
+        for name, source in entries.items():
+            with bundle.open(name) as member:
+                if digest(member) != file_hash(source):
+                    raise Rejected("archive content differs from build input")
+
+
+def check_folder(folder):
+    expected = {*ARCHIVES.values(), RECEIPT}
+    for p in (folder, *folder.iterdir()):
+        if (p.is_symlink() or getattr(p.lstat(), "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or (p != folder and (p.name not in expected or not p.is_file()))):
+            raise Rejected("unexpected or linked file in release folder")
+
+
+def stage_release(folder, paths, hashes, result):
+    """Keep an independent local receipt and expose only the five release files."""
+    release = folder / RELEASE
+    release.mkdir(exist_ok=True)
+    check_folder(release)
+    with tempfile.TemporaryDirectory(dir=folder) as work:
+        temp = Path(work)
+        for kind, path in paths.items():
+            candidate = temp / path.name
+            shutil.copyfile(path, candidate)
+            if file_hash(candidate) != hashes[kind]:
+                raise Rejected("release changed during staging")
+        for path in paths.values():
+            (temp / path.name).replace(release / path.name)
+        for target in (release, folder):
+            candidate = temp / RECEIPT
+            candidate.write_bytes(result)
+            candidate.replace(target / RECEIPT)
+    check_folder(release)
+
+
+def verify_release(folder, tool, record=False):
+    policy = Policy()
+    receipt = folder / RECEIPT
+    if not record:
+        check_folder(folder)
+    paths = {kind: folder / name for kind, name in ARCHIVES.items()}
+    if any(p.is_symlink() or not p.is_file() for p in paths.values()):
+        raise Rejected("missing or linked release artifact")
+    hashes = {key: file_hash(path) for key, path in paths.items()}
+    result = "".join(f"{hashes[kind]}  {path.name}\n" for kind, path in paths.items()).encode("ascii")
+    if not record and (not receipt.is_file() or receipt.is_symlink() or receipt.read_bytes() != result):
+        raise Rejected("missing or mismatched release checksums")
+    for kind, path in paths.items():
+        count = check_archive(path, policy, tool)
+        print(f"Checked {kind} ({count} files)", flush=True)
+    if record:
+        tracked = manifest()
+        match_inputs(paths["plugin"], source_entries(tracked, True))
+        match_inputs(paths["source"], source_entries(tracked, False))
+        match_inputs(paths["editor"], latest_editor())
+        match_inputs(paths["shipping"], shipping_entries(ROOT / "Saved/Shipping/Windows"))
+    elif not (OUT / RECEIPT).is_file() or (OUT / RECEIPT).read_bytes() != result:
+        raise Rejected("checksums differ from the local validation run")
+    if any(file_hash(p) != hashes[k] for k, p in paths.items()):
+        raise Rejected("release changed during inspection")
+    if record:
+        stage_release(folder, paths, hashes, result)
+        print(f"Staged build/{RELEASE}")
+    print("Verified release checksums for all four archives")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=["editor", "shipping"])
-    parser.add_argument("folder", type=Path)
+    parser.add_argument("kind", choices=["editor", "shipping", "record", "verify"])
+    parser.add_argument("folder", type=Path, nargs="?")
     parser.add_argument("--unreal-pak", type=Path)
     args = parser.parse_args()
     try:
-        if args.kind == "editor":
-            entries = editor_entries(args.folder)
-            name = f"OpenWater-{VERSION}-Win64-Editor.zip"
-        else:
-            entries = shipping_entries(args.folder)
-            name = f"WaterLab-{VERSION}-Win64-Shipping.zip"
-        checked_zip(OUT / name, entries, args.unreal_pak)
+        if args.kind in ("verify", "record"):
+            if args.kind == "record" and args.folder is not None:
+                parser.error("record takes inputs from build only")
+            folder = OUT if args.kind == "record" else args.folder or OUT / RELEASE
+            verify_release(folder, args.unreal_pak, record=args.kind == "record")
+            return
+        if args.folder is None:
+            parser.error("missing package input folder")
+        entries = editor_entries(args.folder) if args.kind == "editor" else shipping_entries(args.folder)
+        checked_zip(OUT / ARCHIVES[args.kind], entries, args.unreal_pak)
     except (Rejected, ContainerError) as error:
         sys.exit(f"Win64 release rejected. {error}")
     except Exception as error:

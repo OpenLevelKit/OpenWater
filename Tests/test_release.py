@@ -197,6 +197,74 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(checks.Rejected, "Shipping"):
             package_windows.shipping_entries(self.root)
 
+    def test_missing_changed_and_rehashed_candidates(self):
+        paths = [self.root / name for name in package.ARCHIVES.values()]
+        receipt = self.root / f"OpenWater-{package.VERSION}-SHA256.txt"
+
+        def record_hashes():
+            receipt.write_bytes("".join(f"{package_windows.file_hash(p)}  {p.name}\n" for p in paths).encode())
+
+        with self.assertRaisesRegex(checks.Rejected, "missing"):
+            package_windows.verify_release(self.root, None)
+        for p in paths:
+            p.write_bytes(zip_bytes("sample", b"clean"))
+        record_hashes()
+        paths[0].write_bytes(zip_bytes("changed", b"different bytes"))
+        before = receipt.read_bytes()
+        with self.assertRaisesRegex(checks.Rejected, "mismatched"):
+            package_windows.verify_release(self.root, None)
+        self.assertEqual(receipt.read_bytes(), before)
+        paths[0].write_bytes(zip_bytes("sample", profile().encode()))
+        record_hashes()
+        with self.assertRaisesRegex(checks.Rejected, "profile"):
+            package_windows.verify_release(self.root, None)
+
+    def test_reject_stale_source_even_if_privacy_check_passes(self):
+        source = self.root / "readme"
+        source.write_bytes(b"current")
+        archive = self.root / "file.zip"
+        archive.write_bytes(zip_bytes("readme", b"old clean bytes"))
+        self.assertEqual(checks.check_path(archive, self.policy), 1)
+        with self.assertRaisesRegex(checks.Rejected, "differs"):
+            package_windows.match_inputs(archive, {"readme": source})
+
+    def test_only_the_checked_release_set_can_be_published(self):
+        paths = {k: self.root / name for k, name in package.ARCHIVES.items()}
+        for kind, p in paths.items():
+            p.write_bytes(zip_bytes("sample", kind.encode()))
+        hashes = {k: package_windows.file_hash(p) for k, p in paths.items()}
+        receipt = "".join(f"{hashes[k]}  {p.name}\n" for k, p in paths.items()).encode()
+        (self.root / "private.log").write_bytes(b"local")
+        folder = self.root / package_windows.RELEASE
+        with patch.object(package_windows, "OUT", self.root):
+            package_windows.stage_release(self.root, paths, hashes, receipt)
+            self.assertEqual(len(list(folder.iterdir())), 5)
+            package_windows.verify_release(folder, None)
+            extra = folder / "private.pdb"
+            extra.write_bytes(b"local")
+            with self.assertRaisesRegex(checks.Rejected, "unexpected"):
+                package_windows.verify_release(folder, None)
+            with self.assertRaisesRegex(checks.Rejected, "unexpected"):
+                package_windows.stage_release(self.root, paths, hashes, receipt)
+            extra.unlink()
+            target = folder / paths["editor"].name
+            target.write_bytes(zip_bytes("sample", b"different clean DLL"))
+            (folder / package_windows.RECEIPT).write_bytes(receipt.replace(
+                hashes["editor"].encode(), package_windows.file_hash(target).encode()))
+            with self.assertRaisesRegex(checks.Rejected, "local validation"):
+                package_windows.verify_release(folder, None)
+
+    def test_record_requires_latest_isolated_editor_output(self):
+        with patch.object(package_windows, "OUT", self.root):
+            with self.assertRaisesRegex(checks.Rejected, "missing"):
+                package_windows.latest_editor()
+            (self.root / "plugin-check-9").mkdir()
+            latest = self.root / "plugin-check-10"
+            latest.mkdir()
+            with patch.object(package_windows, "editor_entries") as entries:
+                package_windows.latest_editor()
+                entries.assert_called_once_with(latest / "Packaged")
+
     def test_cli_fails_closed_without_echo(self):
         name = "do-not-print-this"
         target = self.root / (name + ".zip")

@@ -17,6 +17,12 @@ from openwater_version import ROOT, RUNTIME, VERSION, descriptor
 from release_check import Policy, Rejected, check_archive
 
 OUT = ROOT / "build"
+ARCHIVES = {
+    "plugin": f"OpenWater-{VERSION}-plugin.zip",
+    "source": f"OpenWater-{VERSION}-source.zip",
+    "editor": f"OpenWater-{VERSION}-Win64-Editor.zip",
+    "shipping": f"WaterLab-{VERSION}-Win64-Shipping.zip",
+}
 PLUGIN = Path("Plugins/OpenWater")
 AGENTS = Path("Plugins/OpenWaterAgents")
 ALLOWED = [
@@ -87,6 +93,7 @@ def manifest():
 def checked_zip(archive, entries, unreal_pak=None):
     """Publish only the exact file that passed. Keep filesystem dates out of ZIP metadata."""
     policy = Policy()
+    policy.check(archive.name.encode("utf-8"), archive.name)
     archive.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=archive.parent) as folder:
         temp = Path(folder) / "candidate.zip"
@@ -107,15 +114,19 @@ def checked_zip(archive, entries, unreal_pak=None):
     print(f"{archive.name}    {count} files    {archive.stat().st_size:,} bytes    privacy check passed")
 
 
-def package(files, runtime):
-    name = "plugin" if runtime else "source"
-    archive = OUT / f"OpenWater-{VERSION}-{name}.zip"
+def source_entries(files, runtime):
     entries = {}
     for path in files:
         if runtime and PLUGIN not in path.parents:
             continue
         local = path.relative_to(PLUGIN) if runtime else path
         entries["OpenWater/" + local.as_posix()] = ROOT / path
+    return entries
+
+
+def package(files, runtime):
+    name = "plugin" if runtime else "source"
+    entries = source_entries(files, runtime)
     prefix = "OpenWater/" if runtime else "OpenWater/Plugins/OpenWater/"
     required = ["LICENSE", "OpenWater.uplugin", "Content/Materials/M_OpenWater.uasset",
                     "Content/Materials/M_OpenWaterSheet.uasset", "Content/Materials/M_OpenWaterSpray.uasset",
@@ -132,7 +143,7 @@ def package(files, runtime):
         raise RuntimeError("Generated folder in archive")
     if runtime and any("WaterLab" in n or "OpenWaterAgents" in n for n in entries):
         raise RuntimeError("Host or editor asset in runtime plugin")
-    checked_zip(archive, entries)
+    checked_zip(OUT / ARCHIVES[name], entries)
 
 if __name__ == "__main__":
     try:

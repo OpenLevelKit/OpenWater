@@ -38,5 +38,19 @@ try {
     Copy-Item -LiteralPath "$Check\Source\OpenWater\LICENSE" -Destination "$Output\LICENSE"
     python Tools/package_windows.py editor $Output
     if ($LASTEXITCODE) { throw 'Win64 editor package check failed.' }
-    Write-Output "Verified isolated OpenWater $Version Win64 plugin"
+
+    # A fresh content-only project must load the exact editor ZIP without any
+    # of the original build tree, local symbols or intermediate files.
+    $Trial="$Check\Trial"
+    New-Item -ItemType Directory -Path "$Trial\Content","$Trial\Plugins" | Out-Null
+    $Project="$Trial\WaterTest.uproject"
+    '{"FileVersion":3,"EngineAssociation":"5.9","Plugins":[{"Name":"OpenWater","Enabled":true},{"Name":"PythonScriptPlugin","Enabled":true}]}' |
+        Set-Content -LiteralPath $Project -Encoding ascii
+    Expand-Archive -LiteralPath "build/OpenWater-$Version-Win64-Editor.zip" -DestinationPath "$Trial\Plugins"
+    $Probe="$Check\probe.log"
+    & "$EngineRoot\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $Project -run=pythonscript "-script=$PWD\Tests\probe_plugin.py" -nullrhi -unattended -NoCrashDialog -nosound -nop4 -stdout -FullStdOutLogOutput > $Probe 2>&1
+    if ($LASTEXITCODE -or !(Select-String -LiteralPath $Probe -Quiet 'OpenWater packaged plugin probe passed')) {
+        throw 'Win64 editor archive failed to load in the isolated project.'
+    }
+    Write-Output "Verified isolated OpenWater $Version Win64 plugin and material"
 } finally { Pop-Location }
