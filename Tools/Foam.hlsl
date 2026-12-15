@@ -56,8 +56,8 @@ float2 drift=S.yz*rsqrt(1+dot(S.yz,S.yz)*.42);
 
 // Projecting along a fixed direction can collapse a steep face to
 // a line. Fade out that offset using the slope already computed for
-// refraction. Bound the shift even when the local water level is high.
-float steep=smoothstep(.03,.2,dot(Bend.xy,Bend.xy));
+// refraction, before fine ripples. Bound the shift even when the local water level is high.
+float steep=smoothstep(.03,.2,Slope2);
 const float heightLimit=.35; // metres
 float level=S.x+S.w;
 float2 offset=float2(.91,.27)*level*rsqrt(1+level*level/(heightLimit*heightLimit));

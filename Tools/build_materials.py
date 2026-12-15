@@ -238,7 +238,13 @@ def interface(title,source,**inputs):
     # for reflected and transmitted light, including the offshore join.
     bend=u.CustomOutput()
     bend.set_editor_properties(dict(output_name="WaterBend",output_type=u.CustomMaterialOutputType.CMOT_FLOAT3))
-    detail.set_editor_property("additional_outputs",[bend])
+    outputs=[bend]
+    if source=="WaterNormal":
+        # Foam needs the wave face, before the shorter ripple bands.
+        slope=u.CustomOutput()
+        slope.set_editor_properties(dict(output_name="FoamSlope2",output_type=u.CustomMaterialOutputType.CMOT_FLOAT1))
+        outputs.append(slope)
+    detail.set_editor_property("additional_outputs",outputs)
     normal=custom("Ripple normal","return D.xyz;",D=detail)
     link(normal,mp.MP_NORMAL)
     project_bed((detail,"WaterBend"),
@@ -415,7 +421,7 @@ def water():
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     detail=interface("Flow-driven wave slopes","WaterNormal",Wind=wind,**params)
     foam=custom("Advected whitewater",shader("Foam"),1,S=state,History=history,
-                Coord=uv,Pitch=pitch,Clock=clock,Bend=(detail,"WaterBend"))
+                Coord=uv,Pitch=pitch,Clock=clock,Slope2=(detail,"FoamSlope2"))
     link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)
     link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
     surface_roughness(detail,foam)
