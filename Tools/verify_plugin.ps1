@@ -28,6 +28,7 @@ try {
                       'Content/Materials/M_OpenWaterPortable.uasset',
                       'Content/Materials/M_OpenWaterPreview.uasset','Content/Materials/RT_Field.uasset',
                       'Content/Materials/M_OpenWater.uasset','Shaders/OpenWater.usf',
+                      'Shaders/OpenWaterCausticPattern.ush',
                       'Shaders/OpenWaterWindTest.usf','Shaders/OpenWaterLight.usf','Shaders/OpenWaterWind.ush','Shaders/OpenWaterRipples.ush') {
         if (!(Test-Path -LiteralPath "$Output/$File" -PathType Leaf)) { throw "Missing $File in $Output" }
     }

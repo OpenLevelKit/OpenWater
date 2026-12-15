@@ -46,7 +46,7 @@ reflection+=secondary*weight*(min(bottom,.58)-ambient);
     float2 p=(hitUV-.5)*Pitch/texel;
     float2 coordBed=p/BedTile;
     float3 bed=Texture2DSampleLevel(Grain,GrainSampler,coordBed,2).rgb*BedGain;
-    #include "CausticPattern.hlsl"
+    #include "OpenWaterCausticPattern.ush"
     float gain=1+.62*(light-.16);
 #if !defined(OPENWATER_PORTABLE_VIEW)
     [branch] if (Strength>0)

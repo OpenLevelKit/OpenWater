@@ -124,7 +124,7 @@ try {
         'OpenWater.GPU.Pour', 'OpenWater.GPU.Breakers', 'OpenWater.GPU.BreakerDraw',
         'OpenWater.GPU.Swash', 'OpenWater.GPU.SurfaceReconstruction', 'OpenWater.GPU.Wake',
         'OpenWater.GPU.Resident', 'OpenWater.GPU.Probes', 'OpenWater.GPU.Traces',
-        'OpenWater.GPU.SurfaceImpulse', 'OpenWater.GPU.Wind',
+        'OpenWater.GPU.SurfaceImpulse', 'OpenWater.GPU.Wind', 'OpenWater.GPU.PortableLight',
         'OpenWater.Editor.Traces', 'OpenWater.Editor.Tools', 'OpenWater.Editor.Portable',
         'OpenWater.Editor.Buoyancy', 'OpenWater.Editor.Layers', 'OpenWater.Editor.Checkpoints',
         'OpenWater.Editor.SubmergedMeshes', 'OpenWater.Editor.RaySurface',

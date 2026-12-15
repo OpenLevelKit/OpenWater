@@ -4,6 +4,15 @@ RWStructuredBuffer<float4> Samples;
 float Step;
 float WindHeight;
 uint Count;
+uint TestBedLight;
+
+float ReflectedLight(float2 p,float Clock)
+{
+    #define OPENWATER_PORTABLE_VIEW 1
+    #include "/Plugin/OpenWater/OpenWaterCausticPattern.ush"
+    #undef OPENWATER_PORTABLE_VIEW
+    return light;
+}
 
 // Each lane evaluates one point. The test differentiates the displacement
 // independently on the CPU using the four adjacent samples.
@@ -12,6 +21,15 @@ void SampleCS(uint3 id : SV_DispatchThreadID)
 {
     float index=float(id.x);
     float2 p=frac(float2(.754877666,.569840296)*index)*float2(24,18)-float2(12,9);
+    if (TestBedLight!=0)
+    {
+        // Check the seam itself and phase agreement elsewhere in the cycle.
+        float t=(id.x&1)!=0 ? 0 : frac(index*.02459)*32;
+        float previous=t-1./30;
+        Samples[id.x]=float4(ReflectedLight(p,t),ReflectedLight(p,t+32),
+            ReflectedLight(p,previous),ReflectedLight(p,previous+32));
+        return;
+    }
     if (id.y==1) p.x-=Step;
     if (id.y==2) p.x+=Step;
     if (id.y==3) p.y-=Step;

@@ -19,6 +19,7 @@ class FWaterWindTestCS : public FGlobalShader
         SHADER_PARAMETER(float,Step)
         SHADER_PARAMETER(float,WindHeight)
         SHADER_PARAMETER(uint32,Count)
+        SHADER_PARAMETER(uint32,TestBedLight)
         SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<float4>,Samples)
     END_SHADER_PARAMETER_STRUCT()
     static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& P)
@@ -27,31 +28,33 @@ class FWaterWindTestCS : public FGlobalShader
     }
 };
 IMPLEMENT_GLOBAL_SHADER(FWaterWindTestCS,"/Plugin/OpenWater/OpenWaterWindTest.usf","SampleCS",SF_Compute);
-}
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterWindTest,"OpenWater.GPU.Wind",
-    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+enum class EWaterPattern { Wind, BedLight };
+constexpr int32 PatternCount=1024,WindLevels=4;
+constexpr float WindStep=1.f/512;
 
-bool FWaterWindTest::RunTest(const FString&)
+TArray<FVector4f> SampleWaterPattern(EWaterPattern Pattern)
 {
-    constexpr int32 Count=1024,Levels=4,Size=Count*5*Levels;
-    constexpr float Step=1.f/512;
     TArray<FVector4f> Data;
-    ENQUEUE_RENDER_COMMAND(OpenWaterTestWind)([&Data](FRHICommandListImmediate& Cmd)
+    ENQUEUE_RENDER_COMMAND(OpenWaterTestPattern)([&Data,Pattern](FRHICommandListImmediate& Cmd)
     {
-        FRHIGPUBufferReadback Readback(TEXT("OpenWater.Wind"));
+        const bool bLight=Pattern==EWaterPattern::BedLight;
+        const FIntVector Groups(PatternCount/64,bLight ? 1 : 5,bLight ? 1 : WindLevels);
+        const int32 Size=PatternCount*Groups.Y*Groups.Z;
+        FRHIGPUBufferReadback Readback(TEXT("OpenWater.Pattern"));
         FRDGBuilder Graph(Cmd);
         auto Desc=FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector4f),Size);
         Desc.Usage|=EBufferUsageFlags::SourceCopy;
-        auto* Samples=Graph.CreateBuffer(Desc,TEXT("OpenWater.WindSamples"));
+        auto* Samples=Graph.CreateBuffer(Desc,TEXT("OpenWater.PatternSamples"));
         auto* P=Graph.AllocParameters<FWaterWindTestCS::FParameters>();
-        P->Step=Step;
+        P->Step=WindStep;
         P->WindHeight=.093f;
-        P->Count=Count;
+        P->Count=PatternCount;
+        P->TestBedLight=bLight;
         P->Samples=Graph.CreateUAV(Samples);
         TShaderMapRef<FWaterWindTestCS> Shader(GetGlobalShaderMap(GMaxRHIFeatureLevel));
-        FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.TestWind"),Shader,P,FIntVector(Count/64,5,Levels));
-        constexpr uint32 Bytes=Size*sizeof(FVector4f);
+        FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.TestPattern"),Shader,P,Groups);
+        const uint32 Bytes=Size*sizeof(FVector4f);
         AddEnqueueCopyPass(Graph,&Readback,Samples,Bytes);
         Graph.Execute();
         Cmd.SubmitAndBlockUntilGPUIdle();
@@ -63,6 +66,44 @@ bool FWaterWindTest::RunTest(const FString&)
         }
     });
     FlushRenderingCommands();
+    return Data;
+}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterLightLoopTest,"OpenWater.GPU.PortableLight",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWaterLightLoopTest::RunTest(const FString&)
+{
+    const auto Data=SampleWaterPattern(EWaterPattern::BedLight);
+    if (!TestEqual(TEXT("Bed light samples"),Data.Num(),PatternCount)) return false;
+    float MaxError=0;
+    double Motion=0;
+    for (const FVector4f& V : Data)
+    {
+        if (V.ContainsNaN())
+        {
+            AddError(TEXT("Non-finite bed light"));
+            return false;
+        }
+        MaxError=FMath::Max3(MaxError,FMath::Abs(V.X-V.Y),FMath::Abs(V.Z-V.W));
+        Motion+=FMath::Abs(V.X-V.Z);
+    }
+    Motion/=PatternCount;
+    AddInfo(FString::Printf(TEXT("Portable bed light loopError=%.7f motion=%.6f"),MaxError,Motion));
+    TestTrue(TEXT("Portable bed light repeats after 32 seconds"),MaxError<.002f);
+    TestTrue(TEXT("Light moves over one frame at 30 Hz"),Motion>.01 && Motion<.12);
+    return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterWindTest,"OpenWater.GPU.Wind",
+    EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FWaterWindTest::RunTest(const FString&)
+{
+    constexpr int32 Count=PatternCount,Levels=WindLevels,Size=Count*5*Levels;
+    constexpr float Step=WindStep;
+    const auto Data=SampleWaterPattern(EWaterPattern::Wind);
     if (!TestEqual(TEXT("Wind samples"),Data.Num(),Size)) return false;
 
     float MaxHeight=0,MaxError=0;

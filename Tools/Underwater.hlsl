@@ -75,7 +75,7 @@ else
     }
     else
     {
-        #include "CausticPattern.hlsl"
+        #include "OpenWaterCausticPattern.ush"
         // For overhead light and small slopes, the refracted ray shifts by
         // (1 - 1/n) * depth * grad(height). Its area scale is the determinant
         // of I + (1 - 1/n) * depth * Hessian(height). Estimate this locally at

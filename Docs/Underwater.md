@@ -305,6 +305,25 @@ Repeat at `-EyeCM -65`. Use `-MobilePreview` for deferred fallback or `-Portable
 
 The median cost of post-processing increased by 0.01470–0.01793 ms in mobile preview and by 0.03282–0.04060 ms on desktop. The full deferred preview showed wider variation in GPU frame time. At −65 cm the median increased by 0.151 ms. The four revised run medians ranged from 1.100 to 1.385 ms while the post-processing medians stayed between 0.0909 and 0.0918 ms. The total frame time in this case was 2.247 / 2.692 ms before and 2.230 / 2.687 ms after. Measure again on target hardware before setting a mobile performance budget.
 
+### Light at the 32-second boundary
+
+The portable camera keeps its visual clock between 0 and 32 seconds to limit floating-point drift. A bright line reflected from the offscreen bed used to jump to a new position whenever that clock wrapped. The repeated ripples on the surface were already continuous. The [light pattern](../Plugins/OpenWater/Shaders/OpenWaterCausticPattern.ush) now combines each distortion's rate with the motion of the bed coordinates and rounds the resulting phase to whole turns per cycle. Rounding the motion alone leaves partial turns in the distortions. The simulation clock and the resident light animation keep their original rates.
+
+Run `./Tools/lab.ps1 Test` and look for `OpenWater.GPU.PortableLight`. The [test shader](../Plugins/OpenWater/Shaders/OpenWaterWindTest.usf) samples the same expression as the camera at 1,024 points over 24 × 18 m. Half compare the wrap and its previous frame at 30 Hz. Half sample different phases. A constant pattern would fail the motion check. On Windows with UE 5.9.0-61469031 and desktop GPU, the maximum difference one period apart fell from 0.999997 to 0.000151 on D3D12 SM6. It measured 0.000126 on D3D11 SM5 and 0.000118 on Vulkan SM6. The limit is 0.002 on a unit scale. Mean absolute movement over one frame was 0.041 on all three.
+
+```powershell
+./Tools/creek.ps1 Capture -Scene Shore -Underwater -EyeCM -12 -Waves Off -Frame 946 -ClipFrames 30 -Portable -SkipBuild
+```
+
+Repeat with `-MobilePreview` in place of `-Portable`. These 1920 × 1080 captures cross 32 seconds on a 96 × 72 CPU grid with limited reconstruction. For a control we temporarily advanced only the reflected pattern by 32 seconds when its clock read less than one second, so the light continued through the boundary. We compared the upper 522 rows against that control at the same frame. This isolates a clock discontinuity from ordinary motion.
+
+| Renderer | Mean luminance error, frames 961–975, before → after | Largest error | Pixels changing by ≥5 levels |
+| --- | ---: | ---: | ---: |
+| D3D12 SM6 portable | 0.689 → 0.011 | 22 → 2 | 4.99% → 0% |
+| D3D11 ES3.1 mobile preview | 0.678 → <0.001 | 21 → 1 | 4.94% → 0% |
+
+The measurements use 8-bit luminance from the original loop test, before [filtering the reflection](#compare-the-underside-of-the-crest). Over the preceding 15 frames the mean error was at most 0.016 levels on both versions.
+
 ### Measure the upload and camera pass
 
 ```powershell
