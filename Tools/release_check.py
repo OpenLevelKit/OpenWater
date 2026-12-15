@@ -1,0 +1,256 @@
+"""Check local release candidates without printing paths or matched data. Python 3.10+."""
+import argparse
+from hashlib import sha256
+import os
+from pathlib import Path, PurePosixPath
+import re
+import stat
+import sys
+import tempfile
+from urllib.parse import unquote_to_bytes
+import zipfile
+from check_cooked import check_containers, ContainerError
+
+BLOCK = 2 * 1024 * 1024
+OVERLAP = 4096
+CONTAINERS = {".pak", ".utoc", ".ucas"}
+PRIVATE_DIRS = {".git", ".vs", "saved", "intermediate", "deriveddatacache", "__pycache__"}
+PRIVATE_FILES = {".pdb", ".ipdb", ".iobj", ".ilk", ".dmp", ".mdmp", ".obj", ".exp",
+                 ".log", ".map", ".pfx", ".key", ".pem", ".rdi", ".lib", ".bak"}
+ARCHIVES = {".zip", ".7z", ".rar", ".gz", ".tar", ".tgz", ".bundle"}
+PROFILE = re.compile(rb"/(?:users|home|documents and settings)/+[^/\x00<>\" \r\n]")
+SID = re.compile(rb"s-1-5-21-\d{5,}-\d{5,}-\d{5,}-\d+")
+MACHINE = re.compile(rb"\b(?:desktop|laptop)-(?=[a-z0-9]{0,6}\d)[a-z0-9]{7}\b")
+SECRET = re.compile(rb"(?:gh[pousr]_[a-z0-9_]{26,}|github_pat_[a-z0-9_]{30,}|"
+                    rb"-----begin [a-z0-9 ]{0,20}private key-----)")
+ACCESS_KEY = re.compile(rb"(?:AKIA|ASIA)[A-Z0-9]{16}")
+DOMAIN = re.compile(rb"@[a-z0-9][a-z0-9.-]{0,124}\.[a-z]{2,24}\b")
+WIDE_DOMAIN = re.compile(rb"@\0(?:[a-z0-9.-]\0){1,125}\.\0(?:[a-z]\0){2,24}(?![a-z]\0)")
+LOCAL = re.compile(rb"[a-z0-9_.%+-]{1,64}$")
+
+
+class Rejected(Exception):
+    """Only put fixed reason codes and non-sensitive locators in this exception."""
+
+
+def reject(reason, name=""):
+    # A filename may be the leak. Hash it so a maintainer can find it offline.
+    location = f" (entry {sha256(name.encode('utf-8')).hexdigest()[:12]})" if name else ""
+    raise Rejected(reason + location)
+
+
+def private_values():
+    """Optional extra names, domains and other literals stay outside source control."""
+    explicit = os.environ.get("OPENWATER_PRIVATE_TERMS_FILE")
+    base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".config")
+    source = Path(explicit) if explicit else base / "OpenWater" / "ReleaseChecks.txt"
+    if explicit or source.exists():
+        terms = [s.strip() for s in source.read_text(encoding="utf-8-sig").splitlines() if s.strip()]
+        if not terms:
+            reject("empty private terms file")
+        yield from terms
+    for key in ("COMPUTERNAME", "HOSTNAME", "USERPROFILE", "LOCALAPPDATA",
+                "APPDATA", "GITHUB_WORKSPACE", "UE_59_ROOT"):
+        if value := os.environ.get(key):
+            if len(value) > 3:
+                yield value
+    yield str(Path(__file__).resolve().parents[1])
+
+
+def bundled_contact(filename, local, domain):
+    # Public credits and URL examples in the bundled UE libraries. Never exempt a
+    # whole domain or file. Local deny terms always take precedence.
+    if filename in ("bridge.uplugin", "waterlab.upluginmanifest", "waterlab-windows.pak"):
+        return (local, domain) == (b"support", b"quixel.com")
+    if filename not in ("waterlab.exe", "waterlab-win64-shipping.exe", "msquic.dll"):
+        return False
+    return (local, domain) in {
+        (b"appro", b"openssl.org"), (b"ftp", b"example.com"),
+        (b"user", b"domain.com"), (b"user1", b"domain.com"),
+        (b"foo_bar", b"abc.com"), (b"bar", b"abc.com"),
+        (b"123", b"bc.com"), (b"a", b"bc.com"),
+        (b"user2", b"verse.org"), (b"user", b"other.com"),
+    }
+
+
+def check_emails(data, name):
+    for width, pattern in ((1, DOMAIN), (2, WIDE_DOMAIN)):
+        for match in pattern.finditer(data):
+            start = match.start()
+            context = data[max(0, start - 64 * width):start]
+            if width == 2:
+                context = context[len(context) % 2::2]
+            user = LOCAL.search(context)
+            if not user:
+                continue
+            local, domain = user[0], match[0][width::width]
+            if local.startswith((b".", b"-")) or local.endswith(b".") or b".." in domain:
+                continue
+            # Short sequences in machine code and compressed textures need plausible
+            # boundaries. Still detect short addresses in fields and C strings.
+            if width == 1 and len(local) + len(domain) < 12 and b"\0" in data:
+                left = start - len(local)
+                if (data[max(0, left-1):left] not in b"\0\t\r\n \"'<[(:=,"
+                        or data[match.end():match.end()+1] not in b"\0\t\r\n \"'>]),;"):
+                    continue
+            if not bundled_contact(PurePosixPath(name).name.casefold(), local, domain):
+                reject("email address", name)
+
+
+class Policy:
+    def __init__(self, terms=None):
+        self.literals = set()
+        for s in private_values() if terms is None else terms:
+            s = s.strip().replace("\\", "/")
+            if not s or len(s.encode()) > OVERLAP // 4:
+                reject("invalid private term")
+            self.literals.add(s.casefold().encode())
+            if not s.isascii():
+                for encoding in ("utf-16le", "utf-16be"):
+                    self.literals.add(s.casefold().encode(encoding).replace(b"\0", b""))
+
+    def check(self, data, name):
+        raw = data.lower()
+        # Normalize both endian orders of wide ASCII, including unaligned fields.
+        normal = raw.replace(b"\0", b"").replace(b"\\", b"/")
+        if b"%2f" in normal or b"%5c" in normal or b"%25" in normal:
+            for _ in range(2):
+                normal = unquote_to_bytes(normal).lower().replace(b"\\", b"/")
+        if any(token in normal for token in self.literals):
+            reject("local identifier", name)
+        if PROFILE.search(normal):
+            reject("profile path", name)
+        if b"s-1-5-21-" in normal and SID.search(normal):
+            reject("account identifier", name)
+        if (b"desktop-" in normal or b"laptop-" in normal) and MACHINE.search(normal):
+            reject("machine name", name)
+        if any(p in normal for p in (b"ghp_", b"ghs_", b"gho_", b"ghu_", b"ghr_",
+                                     b"github_pat_", b"private key")) and SECRET.search(normal):
+            reject("credential", name)
+        if (b"akia" in normal or b"asia" in normal) and ACCESS_KEY.search(data.replace(b"\0", b"")):
+            reject("credential", name)
+        check_emails(raw, name)
+        if b"rsds" in raw and PurePosixPath(name).name.lower().startswith(("waterlab", "unrealeditor-")):
+            for hit in re.finditer(b"rsds", raw):
+                field = raw[hit.end()+20:hit.end()+20+1024].partition(b"\0")[0]
+                if field.endswith(b".pdb") and (b"\\" in field or b"/" in field):
+                    reject("debug symbol path", name)
+
+    def filename(self, name):
+        self.check(name.encode("utf-8"), name)
+        parts = name.casefold().split("/")
+        if "\\" in name or ":" in name or any(p in ("", ".", "..") or p.endswith((" ", ".")) for p in parts):
+            reject("ambiguous or unsafe path", name)
+        if PRIVATE_DIRS.intersection(parts) or PurePosixPath(parts[-1]).suffix in PRIVATE_FILES:
+            reject("private build output", name)
+        if PurePosixPath(parts[-1]).suffix in ARCHIVES:
+            reject("nested archive", name)
+
+    def stream(self, source, name, copy=None):
+        tail = b""
+        while chunk := source.read(BLOCK):
+            if not tail and chunk.startswith((b"PK\x03\x04", b"PK\x05\x06", b"Rar!\x1a", b"7z\xbc\xaf")):
+                reject("nested archive", name)
+            current = tail + chunk
+            self.check(current, name)
+            if copy:
+                copy.write(chunk)
+            tail = current[-OVERLAP:]
+
+
+def files(root):
+    if root.is_symlink() or not root.exists():
+        reject("unavailable or linked input")
+    if root.is_file():
+        yield root.name, root
+        return
+
+    def fail(error):
+        reject("unreadable directory")
+
+    for folder, dirs, names in os.walk(root, onerror=fail):
+        for member in dirs + names:
+            path = Path(folder) / member
+            info = path.lstat()
+            if path.is_symlink() or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+                reject("linked entry")
+            if stat.S_ISREG(info.st_mode):
+                yield path.relative_to(root).as_posix(), path
+            elif not stat.S_ISDIR(info.st_mode):
+                reject("unsupported entry")
+
+
+def check_archive(path, policy=None, unreal_pak=None):
+    policy = policy or Policy()
+    seen = set()
+    with zipfile.ZipFile(path) as bundle, tempfile.TemporaryDirectory() as work:
+        if bundle.comment or not bundle.infolist():
+            reject("archive comment or empty archive")
+        containers = []
+        for info in bundle.infolist():
+            name = info.filename
+            policy.filename(name)
+            if (info.is_dir() or info.orig_filename != name or info.extra or info.comment
+                    or info.flag_bits & 1 or stat.S_ISLNK(info.external_attr >> 16)):
+                reject("unexpected ZIP metadata", name)
+            if name.casefold() in seen:
+                reject("duplicate ZIP entry", name)
+            seen.add(name.casefold())
+            with bundle.open(info) as source:
+                if PurePosixPath(name).suffix.casefold() in CONTAINERS:
+                    if not unreal_pak:
+                        reject("UnrealPak required for cooked data")
+                    target = Path(work) / PurePosixPath(name).name
+                    with target.open("xb") as out:
+                        policy.stream(source, name, out)
+                    containers.append(target)
+                else:
+                    policy.stream(source, name)
+        if containers:
+            check_containers(containers, policy, unreal_pak, files)
+    return len(seen)
+
+
+def check_path(path, policy=None, unreal_pak=None):
+    if path.is_symlink():
+        reject("linked input")
+    if path.is_file() and path.suffix.casefold() == ".zip":
+        return check_archive(path, policy, unreal_pak)
+    policy = policy or Policy()
+    containers = []
+    count = 0
+    for name, file in files(path):
+        policy.filename(name)
+        with file.open("rb") as source:
+            policy.stream(source, name)
+        if file.suffix.casefold() in CONTAINERS:
+            containers.append(file)
+        count += 1
+    if not count:
+        reject("empty input")
+    if containers:
+        check_containers(containers, policy, unreal_pak, files)
+    return count
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("targets", nargs="+", type=Path)
+    parser.add_argument("--unreal-pak", type=Path, help="UnrealPak.exe from the matching engine")
+    args = parser.parse_args()
+    try:
+        policy = Policy()
+        for index, target in enumerate(args.targets, 1):
+            n = check_path(target, policy, args.unreal_pak)
+            print(f"Release check passed for input {index} ({n} files)")
+    except (Rejected, ContainerError) as error:
+        print(f"Release check failed. {error}", file=sys.stderr)
+        return 1
+    except Exception as error:
+        print(f"Release check incomplete. {type(error).__name__}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
