@@ -39,7 +39,7 @@ If a check fails, keep the files local. Inspect the reason, correct the input or
 
 ## Temporary verification builds
 
-The isolated plugin check and Shipping launch each create a fresh `build/verify-<id>/work` directory. Both remove their own temporary files on success or failure. A failed engine check can leave a small private log beside the workspace. The Shipping screenshot goes to `build/Creek/Shipping.png`. Cleanup leaves the staged game, validation reports, candidate ZIPs, verified release and separate checksum record alone. It never searches for old folders.
+The isolated plugin check and Shipping launch each create a fresh `build/verify-<id>/work` directory. Both remove their own temporary files on success or ordinary failure. A failed engine check can leave a private log beside the workspace. If a launch times out, the player may still be running, so the helper reports the folder and leaves it intact. The Shipping screenshot goes to `build/Creek/Shipping.png`. Cleanup leaves the staged game, validation reports, candidate ZIPs, verified release and separate checksum record alone. It never searches for old folders.
 
 Before removing the isolated build, the checker compares every editor ZIP entry with the packaged plugin and the copy loaded by Unreal. It saves the plugin and editor ZIP hashes in a small `.verified` file beside the suite report, or in `build/` for a standalone check. That file stays local. Rechecking an existing release with `./Tools/verify_release.ps1` needs only the five release files and the independent checksum record.
 

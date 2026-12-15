@@ -58,7 +58,7 @@ function Invoke-WaterLabStaged {
     }
     $Options+="-AbsLog=""$Log"""
     $Run=Start-Process -FilePath $Exe -ArgumentList $Options -WindowStyle Hidden -WorkingDirectory $Root -PassThru
-    if (!$Run.WaitForExit($TimeoutMs)) { throw "Capture timeout for $($Run.Id). Check $Log" }
+    if (!$Run.WaitForExit($TimeoutMs)) { throw [TimeoutException]::new("Capture timeout for $($Run.Id). Check $Log") }
     if ($Run.ExitCode) { throw "Check $Log" }
 }
 

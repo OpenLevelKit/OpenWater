@@ -40,11 +40,19 @@ function Invoke-WaterLabVerification {
     }
     $Lock=[IO.File]::Open($Marker,'Open','Read','Read')
     $Completed=$false
+    $TimedOut=$null
     try {
         & $Command $Work
         $Completed=$true
+    } catch [TimeoutException] {
+        $TimedOut=$_
     } finally {
         try {
+            # A timed-out child may still be writing into this directory.
+            if ($TimedOut) {
+                Write-Warning "Leaving build/verify-$Id intact until the process is checked locally."
+                throw $TimedOut
+            }
             Assert-VerificationDirectory $Base
             Assert-VerificationDirectory $Run
             Assert-VerificationDirectory $Work

@@ -140,6 +140,20 @@ Invoke-WaterLabVerification -Purpose Plugin -Command {
         self.assertTrue(log.name.endswith("-build.log"))
         self.assertEqual(log.read_bytes(), b"synthetic diagnostic")
 
+    def test_timed_out_launch_may_still_be_writing(self):
+        output = self.powershell(r"""
+Invoke-WaterLabVerification -Purpose Shipping -Command {
+    param($Work)
+    [IO.Directory]::CreateDirectory("$Work/Saved") | Out-Null
+    [IO.File]::WriteAllText("$Work/Saved/active.tmp","busy")
+    throw [TimeoutException]::new('Capture timeout')
+}
+""", rejected=True)
+        run, = set(self.build.iterdir()) - self.before
+        self.assertIn(run.name.encode(), output)
+        self.assertIn(b"Capture timeout", output)
+        self.assertEqual((run / "work/Saved/active.tmp").read_bytes(), b"busy")
+
     def test_redirected_build_root_never_runs_the_command(self):
         checkout = self.root / "other"
         (checkout / "Tools").mkdir(parents=True)
