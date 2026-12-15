@@ -20,8 +20,9 @@ constexpr FReef Reef[]={
     {128,228,90,162},{186,146,46,77},{249,261,42,74},{65,305,61,94},
     WestLedge,EastLedge,{-235,-252,42,112},
     {415,-455,55,66},{508,-515,26,35},{405,483,85,133},
-    {371,584,75,131},{-395,573,83,177}
+    {371,584,75,131},{-395,573,83,177,.69f,-17,.77f}
 };
+constexpr const FReef& NorthPoint=Reef[UE_ARRAY_COUNT(Reef)-1];
 
 double Beach(double X,double Y)
 {
@@ -31,7 +32,10 @@ double Beach(double X,double Y)
     const double Bank=FMath::Max(0.,FMath::Abs(Y)-665.);
     // Shallow shoals slow parts of the incoming front before it reaches the rocks.
     const double Shelf=FMath::Exp(-FMath::Square((X+574)/310.));
-    const double Shoal=Shelf*(36+29*FMath::Sin(Y*.015+X*.005)+18*FMath::Sin(Y*.027-X*.008));
+    // Lower relief in the shelter of the headland keeps the sand from forming a steep bank.
+    const double Exposure=1-.6*FMath::SmoothStep(160.,360.,Y);
+    const double Relief=29*FMath::Sin(Y*.015+X*.005)+18*FMath::Sin(Y*.027-X*.008);
+    const double Shoal=Shelf*(36+Exposure*Relief);
     return FMath::Max(-165.,.17*(X-480+Bend))+Ripples+Bank*Bank*.0016+Shoal;
 }
 }
@@ -65,14 +69,27 @@ void FWaterLabScene::BuildShore(const FBox2D& Channel)
     }
     for (int32 I=0;I<14;++I)
         Stone(FVector(-13750+Rand(-700,700),I*415+4180,-85),Rand(460,1250),Rand(122,752));
+    // X/Y offsets, radius and height in cm, relative to a main rock.
+    auto Deposit=[&](const FReef& Ledge,const FVector4& Block)
+    {
+        const double X=Ledge.X+Block.X,Y=Ledge.Y+Block.Y;
+        Stone(FVector(X,Y,Beach(X,Y)),Block.Z,Block.W);
+    };
+    // Reuse six pebbles for the stepped base of the north point.
+    const FVector4 NorthBlocks[]={
+        FVector4(17,-56,66,66),FVector4(-68,-45,31,24),FVector4(-36,-83,40,36),
+        FVector4(65,-57,24,36),FVector4(-71,24,37,56),FVector4(-95,-25,17,14)};
     for (int32 I=0;I<170;++I)
     {
         const auto& R=Reef[I%UE_ARRAY_COUNT(Reef)];
+        const int32 Row=I/UE_ARRAY_COUNT(Reef);
         const double X=R.X+Rand(-185,185),Y=R.Y+Rand(-130,130);
         const float Size=Rand(4,23);
         const float Height=Size*Rand(.4f,.85f);
-        // Replace one pebble at the ledge without reseeding the rest of the beach.
+        // Keep the random stream stable for the remainder of the beach.
         if (I==9) Stone(FVector(439,459,5),61,69);
+        else if (&R==&NorthPoint && Row<UE_ARRAY_COUNT(NorthBlocks))
+            Deposit(R,NorthBlocks[Row]);
         else Stone(FVector(X,Y,Beach(X,Y)-Size*.19),Size,Height);
     }
     for (int32 I=0;I<75;++I)
@@ -102,16 +119,11 @@ void FWaterLabScene::BuildShore(const FBox2D& Channel)
         Place(FernMesh,Fern,FVector(X,Y,Rand(62,124)),FRotator(Rand(-22,25),Rand(0,360),Rand(-30,30)),
             FVector(Rand(1.35f,3.4f)));
     }
-    // Broken rock below each ledge. X/Y offsets, radius and height in cm.
     // Separate seeds keep the rest of the beach stable as ledges change.
     auto Talus=[&](const FReef& Ledge,int32 Seed,std::initializer_list<FVector4> Blocks)
     {
         Random.Initialize(Seed);
-        for (const FVector4 Block : Blocks)
-        {
-            const double X=Ledge.X+Block.X,Y=Ledge.Y+Block.Y;
-            Stone(FVector(X,Y,Beach(X,Y)),Block.Z,Block.W);
-        }
+        for (const auto& Block : Blocks) Deposit(Ledge,Block);
     };
     Talus(WestLedge,6507,{
         FVector4(-22,49,63,85),FVector4(32,60,41,65),FVector4(51,63,36,42),
