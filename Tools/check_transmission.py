@@ -16,10 +16,14 @@ def red(frame, rect):
     return statistics.mean(r - .5*(g+b) for r,g,b in struct.iter_unpack("BBB",patch(frame,*rect)))
 
 
+def red_mask(frame, rect):
+    return {i for i,(r,g,b) in enumerate(struct.iter_unpack("BBB",patch(frame,*rect)))
+            if r - .5*(g+b) > 40}
+
+
 def silhouette(frame):
     # Exclude the small disc in air and the warm fringe at the far bank.
-    return {i for i,(r,g,b) in enumerate(struct.iter_unpack("BBB",patch(frame,95,33,165,106)))
-            if r - .5*(g+b) > 40}
+    return red_mask(frame,(95,33,165,106))
 
 
 def overlap(layer, solid):
@@ -78,6 +82,12 @@ def check_scale(folder):
     print("Submerged layer scale passed",scores)
 
 
+def write_comparison(folder, title, views):
+    template = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")
+    config = dict(title=title,views=views)
+    (folder/"index.html").write_text(template.replace("__CONFIG__",json.dumps(config)),encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scale",action="store_true",help="Compare 50%% and 100%% input resolution")
@@ -98,9 +108,7 @@ def main():
     far = dict(title="125 km up, rotated 71°",label="Submerged layer",file="PosedLayer",
                modes={"PosedSolid":"Opaque reference"},focus="50% 46%",
                description="Only the simulation, camera, bar and markers moved. Compare the silhouette across the water.")
-    template = Path(__file__).with_name("compare.html").read_text(encoding="utf-8")
-    config = dict(title="Through the water",views=[near,far])
-    (folder/"index.html").write_text(template.replace("__CONFIG__",json.dumps(config)),encoding="utf-8")
+    write_comparison(folder,"Through the water",[near,far])
     print("Translucent layers passed",results)
 
 

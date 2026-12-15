@@ -12,11 +12,13 @@ from check_falls import FOAM_SEQUENCE
 from check_mobile_water import MOTION_START, MOTION_COUNT
 from check_portable import IMPACT_FRAMES
 from check_rays import CAMERAS as RAY_CAMERAS
+from check_stereo import MODES as STEREO_MODES
 from check_ripples import (CREEK_FRAMES, CREST_FRAMES, CROSSING_FRAMES, DESCENT_FRAMES,
                            GLARE_FRAMES, INLET_FRAMES, LAUNCH_FRAMES, OPENING_FRAMES, SUNSET_FRAMES)
 from openwater_version import ROOT, VERSION
 
 SUITES = ("portable", "engine", "dynamics", "appearance", "vulkan", "mobile", "distribution")
+EXTRA_SUITES = ("rays", "stereo")
 SCENES = ("Creek", "Shore", "Falls", "Inlet", "Survey")
 
 
@@ -228,6 +230,20 @@ def plan(suites, skip_build=False):
                 yield "mobile-film-control", sunset+["-Solver","FirstOrder"]
             yield name+"-coast-check", check + ["--coast"]
             yield name+"-profile", creek+["Profile",mode,"-Scene","Survey","-SkipBuild"]
+    if "stereo" in suites:
+        for mode in STEREO_MODES:
+            name = "stereo-"+mode.lower()
+            view = creek+["Capture","-Scene","Shore","-Waves","Off","-Frame","343","-SkipBuild","-Stereo",mode]
+            for pct in (50,100):
+                for layer in ("Layer","Solid"):
+                    yield f"{name}-{layer.lower()}-{pct}",view+["-InputPercent",str(pct),"-LayerMode",layer]
+            shot = view+["-InputPercent","100"]
+            yield name+"-empty",shot+["-LayerMode","Empty"]
+            for z in (0,-45):
+                dive = shot+["-Underwater","-EyeCM",str(z)]
+                yield f"{name}-eye{z}",dive
+                yield f"{name}-eye{z}-control",dive+["-NoView"]
+        yield "stereo-check",python+["Tools/check_stereo.py"]
     if "rays" in suites:
         yield "dxr-tests", lab + ["Test", "-RayTracing", "-SkipBuild"]
         yield "dxr-mcp", lab + ["MCP", "-RayTracing", "-SkipBuild"]
@@ -297,14 +313,14 @@ def run(steps, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--suite", nargs="+", choices=(*SUITES, "closeups", "rays", "all"), default=["portable"])
+    parser.add_argument("--suite", nargs="+", choices=(*SUITES, *EXTRA_SUITES, "closeups", "all"), default=["portable"])
     parser.add_argument("--skip-build", action="store_true", help="Reuse current editor and game targets")
     parser.add_argument("--plan", action="store_true", help="Print the job list as JSON without running anything")
     args = parser.parse_args()
-    # Keep DXR optional on machines that can only run software Lumen.
-    cases = list(SUITES) if "all" in args.suite else args.suite
-    if "rays" in args.suite and "rays" not in cases:
-        cases.append("rays")
+    # DXR needs compatible hardware. Stereo builds extra shader permutations.
+    cases = list(args.suite)
+    if "all" in cases:
+        cases = [*SUITES, *(name for name in EXTRA_SUITES if name in cases)]
     steps = list(plan(cases, args.skip_build))
     if args.plan:
         print(json.dumps(dict(steps), indent=2))

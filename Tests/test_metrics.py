@@ -24,6 +24,7 @@ from check_mobile_water import COVERED, EXPOSED, check_motion as check_rock_moti
 from check_outlet import drain_edge, meter as outlet_meter
 from check_tank import WINDOW as TANK_WINDOW, gauge, meter as tank_meter, contact_height, check_corner as tank_corner
 from check_transmission import assess as transmission
+from check_stereo import contact as eye_contact, immersion as stereo_immersion, markers as stereo_markers
 from check_float import drop, response
 from check_falls import FOAM_FRAMES, FOAM_SEQUENCE, check_foam, check_foam_motion, foam_edges
 from check_falls import check_impact_motion, check_spray, column_step, spray_sample
@@ -227,6 +228,49 @@ class TankTests(unittest.TestCase):
 
 
 class TransmissionTests(unittest.TestCase):
+    def test_stereo_marker_in_each_eye(self):
+        def markers(layer=(True,True), leak=False):
+            frame = bytearray(bytes((20,103,108))*(320*180))
+            def fill(x,y,w,h,rgb):
+                for row in range(y,y+h):
+                    start = (row*320+x)*3
+                    frame[start:start+3*w] = bytes(rgb)*w
+            for x,active in zip((105,214),layer):
+                fill(x-36,73,12,8,(220,45,45))
+                if active:
+                    fill(x-20,67,40,30,(202,56,64))
+                if not leak:
+                    fill(x-2,60,5,40,(102,92,85))
+            return bytes(frame)
+        solid = markers()
+        empty = markers((False,False))
+        self.assertEqual(stereo_markers(solid,solid,empty), {"left":1., "right":1.})
+        for bad in (empty, markers((True,False)), markers((False,True)), markers(leak=True)):
+            with self.assertRaises(ValueError):
+                stereo_markers(bad,solid,empty)
+        with self.assertRaises(ValueError):
+            stereo_markers(solid,solid,solid)
+
+    def test_stereo_waterline_contact(self):
+        dry = dict(left=20445,right=17692)
+        wet = dict(left=0,right=0)
+        self.assertEqual(eye_contact(wet,dry)["wet"],wet)
+        for bad in (dict(wet,left=2086),dict(wet,right=1878)):
+            with self.assertRaises(ValueError):
+                eye_contact(bad,dry)
+        with self.assertRaises(ValueError):
+            eye_contact(wet,wet)
+
+    def test_stereo_waterline(self):
+        air = bytes(320*180*3)
+        water = bytes([60])*len(air)
+        line = bytes(320*132*3)+water[320*132*3:]
+        self.assertEqual(stereo_immersion(line,air,0)["right"]["onset"],132)
+        self.assertEqual(stereo_immersion(water,air,-45)["left"]["upper"],60)
+        for bad,z in ((air,0),(water,0),(line,-45),((water[:480]+air[:480])*180,-45)):
+            with self.assertRaises(ValueError):
+                stereo_immersion(bad,air,z)
+
     def test_surface_occlusion_and_opacity(self):
         # Match the test's regions while keeping the silhouette simple.
         def marker(tone=0, leak=False, shift=0, missing=False):
@@ -255,6 +299,22 @@ class TransmissionTests(unittest.TestCase):
 
 
 class ValidationTests(unittest.TestCase):
+    def test_stereo_is_optional(self):
+        stereo = dict(plan(["stereo"],True))
+        self.assertEqual(len(stereo),19)
+        self.assertNotIn("stereo-check",dict(plan(SUITES)))
+        self.assertEqual(stereo["stereo-check"][-1],"Tools/check_stereo.py")
+        for name in ("separate", "instanced"):
+            prefix = "stereo-"+name
+            for pct in (50,100):
+                layer = stereo[f"{prefix}-layer-{pct}"]
+                self.assertEqual(layer[-6:],["-Stereo", name.capitalize(), "-InputPercent", str(pct), "-LayerMode", "Layer"])
+                self.assertEqual(stereo[f"{prefix}-solid-{pct}"],layer[:-1]+["Solid"])
+            for z in (0,-45):
+                eye = f"{prefix}-eye{z}"
+                self.assertEqual(stereo[eye][-3:],["-Underwater","-EyeCM",str(z)])
+                self.assertEqual(stereo[eye+"-control"],stereo[eye]+["-NoView"])
+
     def test_closeups_are_a_subset_of_appearance(self):
         close = dict(plan(["closeups"]))
         full = dict(plan(["appearance"]))

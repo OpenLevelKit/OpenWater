@@ -23,6 +23,7 @@ param(
     [ValidateSet('Layer','Solid','Standard','Empty','Restored','Replaced','PosedLayer','PosedSolid','Faint')][string]$LayerMode,
     [switch]$Record,
     [switch]$Vulkan,
+    [ValidateSet('Separate','Instanced')][string]$Stereo,
     [switch]$RayTracing,
     [ValidateRange(1,4096)][int]$PathSamples,
     [switch]$FlatControl,
@@ -103,6 +104,12 @@ try {
     if ($Portable -and ($Action -notin 'Play','Capture','Effects','Reel','Profile','Delivery','Swash','Exchange','Breakers','Dive','Precision' -or $Vulkan -or
         $Caustics -or $LayerMode)) {
         throw 'Portable and MobilePreview support Play, Capture, Effects, Reel, Delivery, Swash, Exchange, Breakers, Dive, Precision and Profile, without Vulkan, Caustics or LayerMode.'
+    }
+    if ($Stereo) {
+        if ($Action -notin 'Capture','Play' -or $Portable -or $Vulkan -or $RayTracing -or $Packaged) {
+            throw 'Stereo tests use the resident desktop D3D12 renderer in Play or Capture.'
+        }
+        $Stereo=if ($Stereo -eq 'Instanced') { 'Instanced' } else { 'Separate' }
     }
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
@@ -200,6 +207,11 @@ try {
     if ($MobilePreview) { $Options+=Get-WaterLabMobileArguments $MobilePath }
     if ($MobileDistortion) { $Options+='-WaterDistortion' }
     if ($Caustics) { $Options+='-WaterCaustics' }
+    if ($Stereo) {
+        $Instanced=$Stereo -eq 'Instanced'
+        $Options+=@('-emulatestereo',"-ini:Engine:[/Script/Engine.RendererSettings]:vr.InstancedStereo=$Instanced")
+        if ($Action -eq 'Capture') { $Options+='-rhivalidation' }
+    }
     if ($Vulkan) { $Options+=Get-WaterLabVulkanArguments }
     if ($RayTracing) {
         $Options+=Get-WaterLabRayArguments -HardwareLumen:(!$PathSamples) -PathTracing:([bool]$PathSamples)
@@ -276,6 +288,7 @@ try {
     }
     elseif ($Portable) { $OutputDir+='/Portable' }
     if ($Solver) { $OutputDir+="/$Solver" }
+    if ($Stereo) { $OutputDir+="/Stereo/$Stereo" }
     if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($RayTracing) { $OutputDir+='/RayTracing' }
     if ($Caustics) { $OutputDir+='/Projected' }
@@ -645,6 +658,12 @@ try {
             throw "Missing transmission fixture in $Log"
         }
         Assert-WaterLabRender @Settings -Log $Log -Variant $Name -FixedView
+        if ($Stereo) {
+            $State=if ($Instanced) { 'Enabled' } else { 'Disabled' }
+            if (!(Select-String -LiteralPath $Log -Quiet -SimpleMatch "XR: Instanced Stereo Rendering is $State")) {
+                throw "Check stereo settings in $Log"
+            }
+        }
         if ($ClipFrames) {
             $Indices=$Frame..($Frame+$ClipFrames-1)
             Get-WaterLabSequence "$CaptureRoot/WaterClip" $Indices $Start $Log | Copy-Item -Destination $OutputDir
