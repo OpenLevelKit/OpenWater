@@ -10,7 +10,7 @@ from tempfile import TemporaryDirectory
 from check_film import check, distance, luma_frames, measure, metadata, shot, LENGTH, SHOTS
 from check_render import require_native_frame
 from check_ripples import check_face, face_bands, face_rows, inspect_region, RIM_LIMIT, RIM_REGION
-from check_ripples import check_shelf, shelf_frame, SHELF_LIMIT
+from check_ripples import check_shelf, shelf_frame, SHELF_LIMIT, check_trough, trough_frame
 from openwater_version import ROOT
 
 DOCS = ROOT / "Docs"
@@ -106,6 +106,11 @@ def verify_comparisons():
             check_shelf(revised,0)
             if original["columns"]<=SHELF_LIMIT:
                 raise ValueError(f"Expected a sharp sand ridge in the earlier WorldNormal view ({original})")
+        if view["key"] == "trough":
+            after, before = [trough_frame(DOCS/name,cropped=True) for name in images[:2]]
+            check_trough(after,clip["key"])
+            if before["columns"] < 800:
+                raise ValueError(f"Expected the dark strip under the earlier crest ({before})")
         if view["key"] == "face":
             for traced, pair in ((False, images[:2]), (True, images[-2:])):
                 after, before = [face_bands(face_rows(DOCS/name,cropped=True),clip["key"]) for name in pair]

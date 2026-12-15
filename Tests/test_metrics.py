@@ -112,7 +112,7 @@ class GalleryTests(unittest.TestCase):
         self.assertEqual(linked, set(entries))
         pairs = [k for k,v in entries.items() if v["clip"].get("panels",2)==2]
         self.assertCountEqual([key for key,_,_ in REVIEW_SHOTS], pairs)
-        for key in ("ledge","crest","face","mobile","foam","waterline"):
+        for key in ("ledge","crest","face","mobile","foam","waterline","trough"):
             self.assertIn(key,entries)
         for view in entries.values():
             movie, *images = comparison_files(view)

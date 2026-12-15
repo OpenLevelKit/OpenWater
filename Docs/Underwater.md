@@ -103,7 +103,7 @@ With the same GPU and resolution, camera 65 cm below the surface, the updated cr
 
 From underwater, a ray can briefly enter the air and hit the front of a second wave. When the eight search samples skipped the air gap, the underwater pass treated the second wave as an opaque object. The result was a bright horizontal sliver. Narrowing the transition and matching the local mesh triangles both left that sliver in place.
 
-On a desktop deferred renderer, when the search misses and the scene depth lies inside the domain, the shader checks the [Single Layer Water shading model](https://dev.epicgames.com/documentation/unreal-engine/single-layer-water-shading-model-in-unreal-engine) at that pixel. If the pixel is water it uses the interface branch and the visible depth as an upper bound on the path. This fixes the classification. The exact position of a crossing between samples is still an estimate. The resident forward renderer uses the height samples alone. The portable traversal is described below.
+On a desktop deferred renderer, the [underwater material](../Tools/Underwater.hlsl) checks the [Single Layer Water shading model](https://dev.epicgames.com/documentation/unreal-engine/single-layer-water-shading-model-in-unreal-engine) at the visible depth inside the grid. A water pixel tells us the ray has already left the water. This classification removed the bright sliver. Using the *second* wave's normal there could still leave a [dark strip](#the-dark-strip-under-the-wave). The resident forward renderer uses the height samples alone. The portable traversal is described below.
 
 Run the moving checks separately with FFmpeg after building WaterLab.
 
@@ -125,6 +125,48 @@ For this change we profiled the rolling cove on Windows, D3D12 SM6, UE 5.9.0 bui
 | 65 cm underwater | 0.1670 / 0.1724 | 0.1733 / 0.1797 | 2.984 / 3.911 | 2.988 / 4.123 |
 
 These post-processing numbers include the engine's other effects. The larger change in submerged whole-frame p95 cannot be attributed solely to this shader.
+
+### The dark strip under the wave
+
+[Compare frame 83 and play through the dive](../Tools/compare.html#trough). Look for the reflection of sand on the underside of the wave. In the earlier film, a solid blue wedge separates it from the visible bed. The wedge remained with the sand reflection disabled. Marking the rays that missed the surface showed the same shape.
+
+The [ray segment](../Tools/ViewSegment.hlsl) starts on the near plane and ends at the nearer of the scene and grid boundary. The [search](../Tools/ViewTravel.hlsl) tests the displaced surface along the ray. It evaluates the six wind waves at a sample only when their maximum amplitude can change whether the point is wet. An earlier estimate extrapolated the slope at the camera and faded it over 80 cm.
+
+If the growing steps find only wet points but the depth buffer shows another water front face within 24 m, the search uses the near plane and that face as the ends of the interval. The same four midpoint tests used for ordinary crossings can locate air in between. This avoids reflecting from the wrong side of the next wave. A narrow gap can still escape the search. The shader then uses the visible face as an upper bound. The depth buffer identifies a shading model, so another overlapping water actor can give a false match.
+
+Run `python Tools/validate.py --suite closeups` or use these commands after a WaterLab build.
+
+```powershell
+./Tools/creek.ps1 Reel -Scene Shore -Underwater -SampleFrames (30..85) -SkipBuild
+python Tools/check_ripples.py --descent
+```
+
+The [check](../Tools/check_ripples.py) scans a 1024 × 396 patch at (410, 672) in a native 1920 × 1080 frame. It counts columns with a drop of more than 16 green levels into 17 consecutive rows with a peak of at most 90 and a range of at most 5. The reference is the mean four to six rows above the strip. The limit is 64 columns. The patch must retain brightness and contrast. At frame 84 a second check looks for a duplicate horizon at (40, 505). A narrow light or dark line that differs by over 22 luminance levels from both sides six pixels away must affect at most 40 of 394 columns.
+
+| Frame | Earlier strip, columns | Revised strip, columns |
+| ---: | ---: | ---: |
+| 82 | 889 | 0 |
+| 83 | 1,020 | 3 |
+| 84 | 993 | 2 |
+| 85 | 485 | 4 |
+
+We measured the lossless PNGs from the two 120-frame recordings used in the comparison. The earlier graph is from `bbce49f`, the revised graph from `1cb9e92`. Both ran on Windows UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU with software Lumen, Nanite scenery and a 384 × 288 resident grid. Each panel preserves the 1024 × 576 area starting at (410, 504). The revised view had two flagged horizon columns. An experiment that searched every visible front face passed the dark-strip check but repeated the horizon in 228 columns.
+
+#### Cost in the rolling surf
+
+We alternated those two underwater materials in the same WaterLab build at 100% input. Use the following commands for each material on the hardware above. Four launches per case, with material order reversed every other pair, give 16 launches. Each skips 100 warm-up frames and records 240. The numbers in milliseconds are the median of the run medians and the median of the run p95s.
+
+```powershell
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM 0 -Widths 384 -SkipBuild
+./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM -65 -Widths 384 -SkipBuild
+```
+
+| Eye | Earlier post-processing | Revised post-processing | Earlier GPU frame | Revised GPU frame |
+| --- | ---: | ---: | ---: | ---: |
+| Waterline | 0.17695 / 0.19825 | 0.19700 / 0.22480 | 3.22850 / 3.95090 | 3.22432 / 3.99245 |
+| 65 cm under | 0.18247 / 0.18980 | 0.19575 / 0.20200 | 3.00418 / 3.84220 | 3.01725 / 3.77820 |
+
+The post-processing stage gained 0.02005 ms at the waterline and 0.01328 ms underwater at the median. Frame medians changed by less than 0.5% in either direction. The solver median stayed within 0.00005 ms at each height. Frame time covers the entire cove and includes run-to-run variation.
 
 ### The second outline under the crest
 

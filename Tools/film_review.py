@@ -22,6 +22,7 @@ SHOTS = (
     ("spray", "Water in free fall", "Follow the strands as they separate into spray."),
     ("channel", "The distant island", "Watch the edge of the island through the swell."),
     ("dive", "Below the surface", "Follow the outline of the rock as the wave passes."),
+    ("trough", "The underside of the wave", "Watch for a dark strip above the sand as the eye dips below the surface."),
 )
 
 PAPER, MINT, MUTED, INK = "0xF4F4EA", "0x9EEAD2", "0xB3C8C5", "0x081E20"
