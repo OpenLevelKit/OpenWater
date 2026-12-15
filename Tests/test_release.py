@@ -2,6 +2,7 @@
 import io
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -80,6 +81,16 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(checks.Rejected, "symbol"):
             self.policy.check(signature + b"drive" + b"/folder/WaterLab.pdb\0", "WaterLab.exe")
 
+    def test_windows_resources_required_even_in_a_zip(self):
+        archive = self.root / "sample.zip"
+        archive.write_bytes(zip_bytes("WaterLab/WaterLab.exe", b"MZ" + bytes(512)))
+        with self.assertRaisesRegex(checks.Rejected, "Windows"):
+            checks.check_path(archive, self.policy)
+        with patch.object(checks, "check_windows") as verify:
+            verify.side_effect = lambda paths: self.assertEqual([p.name for p in paths], ["WaterLab.exe"])
+            self.assertEqual(checks.check_path(archive, self.policy), 1)
+            verify.assert_called_once()
+
     def test_bundled_examples_are_narrow(self):
         contact = b"ftp" + b"@" + b"example.com"
         self.policy.check(contact, "WaterLab.exe")
@@ -156,6 +167,23 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(checks.Rejected, "duplicate"):
             checks.check_archive(archive, self.policy)
 
+    def test_local_zip_metadata_cannot_hide_behind_clean_index(self):
+        archive = self.root / "sample.zip"
+        data = bytearray(zip_bytes("sample", b"visible"))
+        hidden = profile().encode()
+        extra = struct.pack("<HH", 0xCAFE, len(hidden)) + hidden
+        index = data.index(b"PK\x01\x02")
+        struct.pack_into("<H", data, 28, len(extra))
+        struct.pack_into("<I", data, len(data)-6, index + len(extra))
+        offset = 30 + len("sample")
+        data[offset:offset] = extra
+        archive.write_bytes(data)
+        with zipfile.ZipFile(archive) as bundle:
+            self.assertEqual(bundle.getinfo("sample").extra, b"")
+            self.assertEqual(bundle.read("sample"), b"visible")
+        with self.assertRaisesRegex(checks.Rejected, "local ZIP header"):
+            checks.check_archive(archive, self.policy)
+
     def test_requires_unrealpak_and_complete_pair(self):
         toc = self.root / "chunk.utoc"
         toc.write_bytes(b"container")
@@ -195,6 +223,10 @@ class ReleaseTests(unittest.TestCase):
         manifest = self.root / "Manifest_NonUFSFiles_Win64.txt"
         manifest.write_text("WaterLab.exe\nWaterLab/Binaries/Win64/WaterLab.exe\n", encoding="utf-8")
         with self.assertRaisesRegex(checks.Rejected, "Shipping"):
+            package_windows.shipping_entries(self.root)
+        extra = {*package_windows.SHIPPING_LOOSE, "studio-notes.txt"}
+        manifest.write_text("\n".join(extra), encoding="utf-8")
+        with self.assertRaisesRegex(checks.Rejected, "manifest"):
             package_windows.shipping_entries(self.root)
 
     def test_missing_changed_and_rehashed_candidates(self):

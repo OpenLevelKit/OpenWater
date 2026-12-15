@@ -16,6 +16,27 @@ from release_check import Policy, Rejected, check_archive, files
 EDITOR_BINARY = "Binaries/Win64/UnrealEditor-OpenWater.dll"
 EDITOR_MODULES = "Binaries/Win64/UnrealEditor.modules"
 GAME = "WaterLab/Binaries/Win64/WaterLab-Win64-Shipping.exe"
+# A newly enabled UE plugin can add files to the UAT manifest. Review changes
+# to this UE 5.9 inventory before accepting them into a public download.
+SHIPPING_LOOSE = {
+    "WaterLab.exe", GAME, "NOTICES.txt",
+    "WaterLab/Binaries/Win64/D3D12/x64/D3D12Core.dll",
+    "WaterLab/Binaries/Win64/D3D12/x64/d3d12SDKLayers.dll",
+    "WaterLab/Binaries/Win64/DML/x64/DirectML.dll",
+    "WaterLab/Binaries/Win64/tbb12.dll",
+    "WaterLab/Binaries/Win64/tbbmalloc.dll",
+    "Engine/Binaries/ThirdParty/DbgHelp/dbghelp.dll",
+    "Engine/Binaries/ThirdParty/MsQuic/v220/win64/msquic.dll",
+    "Engine/Binaries/ThirdParty/NVIDIA/NVaftermath/Win64/GFSDK_Aftermath_Lib.x64.dll",
+    "Engine/Binaries/ThirdParty/Ogg/Win64/VS2015/libogg_64.dll",
+    "Engine/Binaries/ThirdParty/Vorbis/Win64/VS2015/libvorbis_64.dll",
+    "Engine/Binaries/ThirdParty/Vorbis/Win64/VS2015/libvorbisfile_64.dll",
+    "Engine/Binaries/ThirdParty/Windows/XAudio2_9/x64/xaudio2_9redist.dll",
+    "Engine/Content/Renderer/TessellationTable.bin",
+    "Engine/Content/Slate/Cursor/invisible.cur",
+    "Engine/Plugins/NNE/NNERuntimeORT/Binaries/ThirdParty/Onnxruntime/Win64/onnxruntime.dll",
+    "Engine/Config/StagedBuild_WaterLab.ini",
+}
 RECEIPT = f"OpenWater-{VERSION}-SHA256.txt"
 RELEASE = f"release-{VERSION}"
 
@@ -52,8 +73,7 @@ def shipping_entries(folder):
     loose = "Manifest_NonUFSFiles_Win64.txt"
     inventory = (folder / loose).read_text(encoding="utf-8-sig").splitlines()
     allowed = {row.partition("\t")[0].replace("\\", "/") for row in inventory}
-    required = {"WaterLab.exe", GAME, "NOTICES.txt"}
-    if not required <= allowed or len(allowed) != len(inventory):
+    if allowed != SHIPPING_LOOSE or len(allowed) != len(inventory):
         raise Rejected("inconsistent Win64 Shipping manifest")
     allowed.add("OpenWater-LICENSE.txt")
     for name in ("WaterLab-Windows.pak", "WaterLab-Windows.utoc", "WaterLab-Windows.ucas",

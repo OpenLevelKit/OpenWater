@@ -4,7 +4,9 @@ from hashlib import sha256
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 from urllib.parse import unquote_to_bytes
@@ -14,11 +16,13 @@ from check_cooked import check_containers, ContainerError
 BLOCK = 2 * 1024 * 1024
 OVERLAP = 4096
 CONTAINERS = {".pak", ".utoc", ".ucas"}
+PROJECT_BINARIES = {"waterlab.exe", "waterlab-win64-shipping.exe", "unrealeditor-waterlab.dll",
+                    "unrealeditor-openwater.dll", "unrealeditor-openwateragents.dll"}
 PRIVATE_DIRS = {".git", ".vs", "saved", "intermediate", "deriveddatacache", "__pycache__", ".ssh"}
 PRIVATE_FILES = {".pdb", ".ipdb", ".iobj", ".ilk", ".dmp", ".mdmp", ".obj", ".exp",
                  ".log", ".map", ".pfx", ".key", ".pem", ".rdi", ".lib", ".bak"}
 ARCHIVES = {".zip", ".7z", ".rar", ".gz", ".tar", ".tgz", ".bundle"}
-PROFILE = re.compile(rb"/(?:users|home|documents and settings)/+[^/\x00<>\" \r\n]")
+PROFILE = re.compile(rb"(?:^|/)(?:users|home|documents and settings)/+[^/\x00<>\" \r\n]")
 SHARE = re.compile(rb'(?:^|[\0 \t:=(\'"])\\\\([a-z0-9_.-]{2,128})\\([a-z0-9$._-]{2,64})\\')
 SID = re.compile(rb"s-1-5-21-\d{5,}-\d{5,}-\d{5,}-\d+")
 MACHINE = re.compile(rb"\b(?:desktop|laptop)-(?=[a-z0-9]{0,6}\d)[a-z0-9]{7}\b")
@@ -38,6 +42,20 @@ def reject(reason, name=""):
     # A filename may be the leak. Hash it so a maintainer can find it offline.
     location = f" (entry {sha256(name.encode('utf-8')).hexdigest()[:12]})" if name else ""
     raise Rejected(reason + location)
+
+
+def check_windows(binaries):
+    if not binaries:
+        return
+    if sys.platform != "win32":
+        reject("Windows required to inspect project version resources and signatures")
+    shell = shutil.which("pwsh.exe") or "powershell.exe"
+    result = subprocess.run([shell, "-NonInteractive", "-NoLogo", "-NoProfile", "-File",
+                             Path(__file__).with_name("check_windows.ps1"),
+                             *(p.resolve() for p in binaries)],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+    if result.returncode:
+        reject("unreviewed Windows version resource or signing identity")
 
 
 def private_values():
@@ -155,7 +173,7 @@ class Policy:
         if (b"akia" in normal or b"asia" in normal) and ACCESS_KEY.search(data.replace(b"\0", b"")):
             reject("credential", name)
         check_emails(raw, name)
-        if b"rsds" in raw and PurePosixPath(name).name.lower().startswith(("waterlab", "openwater", "unrealeditor-")):
+        if b"rsds" in raw and PurePosixPath(name).name.casefold() in PROJECT_BINARIES:
             for hit in re.finditer(b"rsds", raw):
                 field = raw[hit.end()+20:hit.end()+20+1024].partition(b"\0")[0]
                 if field.endswith(b".pdb") and (b"\\" in field or b"/" in field):
@@ -206,39 +224,59 @@ def files(root):
                 reject("unsupported entry")
 
 
+def check_zip_headers(path, bundle):
+    """ZIP readers expose central metadata but can skip extra bytes at each local header."""
+    with path.open("rb") as stream:
+        if bundle.comment or not bundle.infolist():
+            reject("archive comment or empty archive")
+        for info in bundle.infolist():
+            if (info.is_dir() or info.orig_filename != info.filename or info.extra or info.comment
+                    or info.flag_bits & ~0x800 or stat.S_ISLNK(info.external_attr >> 16)
+                    or info.compress_type not in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)):
+                reject("unexpected ZIP metadata", info.filename)
+            header = info.FileHeader()
+            if stream.tell() != info.header_offset or stream.read(len(header)) != header:
+                reject("unexpected local ZIP header", info.filename)
+            stream.seek(info.compress_size, os.SEEK_CUR)
+        if stream.tell() != bundle.start_dir:
+            reject("unexpected data before ZIP index")
+        stream.seek(-22, os.SEEK_END)
+        if stream.read(4) != b"PK\x05\x06":
+            reject("unexpected ZIP trailer")
+
+
 def check_archive(path, policy=None, unreal_pak=None):
     policy = policy or Policy()
     policy.check(path.name.encode("utf-8"), path.name)
     seen = set()
-    with path.open("rb") as stream:
-        if stream.read(4) != b"PK\x03\x04":
-            reject("unexpected ZIP prefix")
-        stream.seek(-22, os.SEEK_END)
-        if stream.read(4) != b"PK\x05\x06":
-            reject("unexpected ZIP trailer")
     with zipfile.ZipFile(path) as bundle, tempfile.TemporaryDirectory() as work:
-        if bundle.comment or not bundle.infolist():
-            reject("archive comment or empty archive")
+        check_zip_headers(path, bundle)
         containers = []
+        binaries = []
         for info in bundle.infolist():
             name = info.filename
             policy.filename(name)
-            if (info.is_dir() or info.orig_filename != name or info.extra or info.comment
-                    or info.flag_bits & 1 or stat.S_ISLNK(info.external_attr >> 16)):
-                reject("unexpected ZIP metadata", name)
             if name.casefold() in seen:
                 reject("duplicate ZIP entry", name)
             seen.add(name.casefold())
+            member = PurePosixPath(name)
             with bundle.open(info) as source:
-                if PurePosixPath(name).suffix.casefold() in CONTAINERS:
+                if member.name.casefold() in PROJECT_BINARIES:
+                    target = Path(work) / str(len(binaries)) / member.name
+                    target.parent.mkdir()
+                    with target.open("xb") as out:
+                        policy.stream(source, name, out)
+                    binaries.append(target)
+                elif member.suffix.casefold() in CONTAINERS:
                     if not unreal_pak:
                         reject("UnrealPak required for cooked data")
-                    target = Path(work) / PurePosixPath(name).name
+                    target = Path(work) / member.name
                     with target.open("xb") as out:
                         policy.stream(source, name, out)
                     containers.append(target)
                 else:
                     policy.stream(source, name)
+        check_windows(binaries)
         if containers:
             check_containers(containers, policy, unreal_pak, files)
     return len(seen)
@@ -252,6 +290,7 @@ def check_path(path, policy=None, unreal_pak=None):
     if path.is_file() and path.suffix.casefold() == ".zip":
         return check_archive(path, policy, unreal_pak)
     containers = []
+    binaries = []
     count = 0
     for name, file in files(path):
         policy.filename(name)
@@ -259,9 +298,12 @@ def check_path(path, policy=None, unreal_pak=None):
             policy.stream(source, name)
         if file.suffix.casefold() in CONTAINERS:
             containers.append(file)
+        if file.name.casefold() in PROJECT_BINARIES:
+            binaries.append(file)
         count += 1
     if not count:
         reject("empty input")
+    check_windows(binaries)
     if containers:
         check_containers(containers, policy, unreal_pak, files)
     return count
