@@ -37,7 +37,34 @@ The first active domain acquires a world depth texture. A scene view extension c
 
 The translucent material applies its own depth test. It checks whether the visible surface lies in the wet part of the domain using split world coordinates. It estimates the refracted UV from the same [Snell projection](Ripples.md) as the water. It recomputes the longer waves from the water field and the shared wave clock. It takes the shortest ripples from the reflection normal. Interpolating UV divided by depth and reciprocal depth across a triangle lets the image and the occlusion test follow that shift. The shader estimates extinction with the domain's absorption and scattering coefficients. In air it uses ordinary scene depth.
 
-This is an unlit replacement material. It cannot carry over an arbitrary glass shader, sort intersecting transparent surfaces, trace off-screen geometry or reconstruct a silhouette outside the source triangles. The first-order projection is most accurate on planar cards. Strong curvature, large UV seams, multiple overlapping domains or surfaces near the frame edge can expose errors. A surface-height test can misidentify another water surface in the same column. Use a deferred, perspective, single-player game view with a resident field. Portable, mobile, stereo, split screen, scene captures and path tracing are outside this test.
+This is an unlit replacement material. It cannot carry over an arbitrary glass shader, sort intersecting transparent surfaces, trace off-screen geometry or reconstruct a silhouette outside the source triangles. The first-order projection is most accurate on planar cards. Strong curvature, large UV seams, multiple overlapping domains or surfaces near the frame edge can expose errors. A surface-height test can misidentify another water surface in the same column. Use a resident field and a deferred perspective game view. Portable, mobile, split screen, scene captures and path tracing are outside this test.
+
+## Two-eye comparison
+
+![In both eyes the red marker is visible behind the stone bar and the exposed strip of sand no longer crosses the wave](stereo.webp)
+
+Run the optional stereo suite on the Windows D3D12 SM6 editor host. The first launch with instancing can compile another set of shaders. The command-line override lasts for the current launch.
+
+```powershell
+python Tools/validate.py --suite stereo
+./Tools/creek.ps1 Play -Stereo Instanced -LayerMode Layer -Waves Off -SkipBuild
+./Tools/creek.ps1 Play -Stereo Separate -Underwater -EyeCM 0 -Waves Off -SkipBuild
+```
+
+Open `build/Shore/Stereo/index.html`. Use the slider on each eye. Compare the central marker to the opaque reference and to the view with only the small disc in air. Then switch to the waterline and the dive. The camera is 45 cm below mean water level in the dive. [The check](../Tools/check_stereo.py) reads the render log and PNG for each capture, verifies the actual instancing setting on the depth pass and saves the eye measurements to `check.json`.
+
+For one scene view the copy covers the texture. For a left and right perspective pair, the plugin dispatches twice into disjoint horizontal regions of the same texture. Each pass uses its own view rectangle, frame stamp, scene-view ID and width. The material clamps both depth lookups within the current eye, including at the edge of the image. The [surface projection](../Tools/Refraction.hlsl) uses each lens's two focal lengths. The [reflection under the wave](../Tools/ViewWindow.hlsl) also accounts for an off-center lens.
+
+Both eyes previously lost the submerged marker while the ordinary opaque disc remained visible. With the depth copy enabled for stereo, the bar still occluded the disc and the marker in air stayed visible. These are the intersections over union of the projected and opaque outlines at 1920 × 1080 output, 960 × 1080 per eye. The area average over the whole image is 320 × 180 for the shape check.
+
+| UE 5.9 stereo emulator | Input | Left | Right |
+| --- | ---: | ---: | ---: |
+| Separate | 100% | 98.77% | 98.31% |
+| Separate | 50% | 97.67% | 97.87% |
+| Instanced | 100% | 98.77% | 98.12% |
+| Instanced | 50% | 97.67% | 97.87% |
+
+The [waterline check](Underwater.md#stereo-waterline) also compares both eyes at native resolution. This covers the two-view emulator in a desktop deferred game view. Physical headsets, lens distortion, motion reprojection, mobile multiview, MSAA, texture arrays and split-screen players remain unverified. See [Epic's XR performance settings](https://dev.epicgames.com/documentation/en-us/unreal-engine/xr-performance-features-in-unreal-engine) for the engine switch. Identify the target device and measure it before budgeting frame time.
 
 ## Reproduction and cost
 

@@ -91,7 +91,7 @@ To replay an event, [save the live water](Docs/Checkpoints.md) just before it ha
 
 To try a channel without launching Unreal, run `./Tools/test.ps1` and then `./build/water.exe river 96x24 60`. It prints the dimensions, elapsed simulation time and water balance as JSON. A single number such as `96` selects the default 72 rows.
 
-On Windows, run `python Tools/validate.py` for the portable checks or `python Tools/validate.py --suite all` for the standard local regression run. To investigate [visible grids, rock edges and foam](Docs/Ripples.md#check-the-five-scenes), run `python Tools/validate.py --suite closeups`. On a DXR GPU, add `rays` to include [hardware Lumen and path-traced water](Docs/RayTracing.md). See [test suites and reports](Docs/Automation.md#regression-suites) to run a subset or get the commands as JSON.
+On Windows, run `python Tools/validate.py` for the portable checks or `python Tools/validate.py --suite all` for the standard local regression run. To investigate [visible grids, rock edges and foam](Docs/Ripples.md#check-the-five-scenes), run `python Tools/validate.py --suite closeups`. Add `stereo` for [two-eye emulation](Docs/Transmission.md#two-eye-comparison) or `rays` on a DXR GPU for [hardware Lumen and path-traced water](Docs/RayTracing.md). See [test suites and reports](Docs/Automation.md#regression-suites) to run a subset or get the commands as JSON.
 
 | Command | What it does |
 | --- | --- |

@@ -583,7 +583,7 @@ In the waterline shot, look for the smaller blue stone just to the right of the 
 | 50% | 119 | 130 | 0.220 | 0.957 |
 | 100% | 135 | 130 | 0.217 | 0.929 |
 
-These paired renders used the same camera, frame, Windows GPU and UE version as the cost comparison below. They check two fixed fractions. A changing resolution during play, stereo rendering and physical mobile hardware require their own checks.
+These paired renders used the same camera, frame, Windows GPU and UE version as the cost comparison below. They check two fixed fractions. For separate and instanced eyes see the [stereo marker test](Transmission.md#two-eye-comparison). A changing resolution during play and physical mobile hardware require their own checks.
 
 ### Cost of the shallow-water correction
 

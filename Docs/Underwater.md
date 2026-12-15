@@ -21,7 +21,7 @@ To inspect a crossing, replay the same camera and simulated time while writing o
 ./Tools/creek.ps1 Reel -Underwater -SkipBuild -SampleFrames 80,81,82,83,84,85 -NoView
 ```
 
-The first dive used to refract a strip of sky through a rock at frame 82. The effect now feathers a 2.5 mm interval on each side of the waterline and ramps the screen offset over the first 12 cm of water travel. At 320 × 180 the affected patch went from 53 sky samples out of 63 to zero, matching the control. The [test](../Tools/check_dive.py) allows up to six. Run `python Tools/validate.py --suite dynamics` to exercise the crossing as well as the fixed-height checks.
+The first dive used to refract a strip of sky through a rock at frame 82. The effect feathers the waterline over 2.5 mm on each side for a ray exiting the surface. It ramps the screen offset over the first 12 cm of water travel. See the [near-plane test](#stereo-waterline) for downward rays. At 320 × 180 the affected patch went from 53 sky samples out of 63 to zero, matching the control. The [test](../Tools/check_dive.py) allows up to six. Run `python Tools/validate.py --suite dynamics` to exercise the crossing as well as the fixed-height checks.
 
 ### Compare the underside of the crest
 
@@ -73,6 +73,19 @@ On Win64 UE 5.9.0, D3D12 SM6, desktop GPU, the following 2560 × 1440 runs used 
 | −65 cm | 0.0515 ms | 0.1495 ms | +0.0980 ms |
 
 The previous version spent 0.0787 ms above and 0.14465 ms underwater. Skipping wind evaluation when the camera is well above the surface reduced the former. These initial runs predate the optional seabed reflection and near-camera refinements. These measurements do not predict the cost of the entire frame.
+
+### Stereo waterline
+
+When the surface intersects the near plane the first pixels under it can show bare sand. A centered transition blended unattenuated bed color into fully submerged rays. The [shared composite](../Tools/ViewComposite.hlsl) now finishes the blend half a filter width before contact for a downward ray that sees the bed. The adjustment fades over the first 12 cm of travel, near the horizon and near the open edge of the domain. Rays exiting through the surface retain the centered transition.
+
+Run `python Tools/validate.py --suite stereo` to compare both eyes with and without the effect. In the 1920 × 1080 Tidepool Cove capture at frame 343 the camera sits at mean water level, with the wave maker off and wind still enabled. Each 380 × 100 strip starts at row 770. The left begins at column 540 and the right at 1200. A pixel counts as exposed sand when its red value exceeds green by more than 6 and blue by more than 20. The control must still contain at least 12,000 sand pixels per strip. The active view allows 100.
+
+| D3D12 stereo emulator | Earlier left / right | Revised left / right | Effect off, left / right |
+| --- | ---: | ---: | ---: |
+| Separate | 2,086 / 1,878 | 0 / 0 | 20,463 / 17,703 |
+| Instanced | 2,084 / 1,876 | 0 / 0 | 20,466 / 17,702 |
+
+The test also compares the sky and the lower water, independently for each eye, at the surface and 45 cm below it. See [the two-eye comparison](Transmission.md#two-eye-comparison) for submerged objects and supported view layouts.
 
 ### Water at distant world coordinates
 
