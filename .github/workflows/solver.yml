@@ -37,6 +37,8 @@ jobs:
         run: ./Tools/test.ps1
       - name: Test release privacy checks
         run: python Tests/test_release.py
+      - name: Test temporary Win64 build paths
+        run: ./Tests/test_windows_paths.ps1
       - name: Check the Windows test executable
         run: python Tools/release_check.py build/water.exe
       - name: Check graphics backend validation

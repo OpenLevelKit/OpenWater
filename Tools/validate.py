@@ -23,7 +23,7 @@ SCENES = ("Creek", "Shore", "Falls", "Inlet", "Survey")
 
 
 def plan(suites, skip_build=False):
-    """Keep each check in its original tool and build WaterLab at most once."""
+    """Share the Development targets and add Shipping for distribution."""
     ps = [shutil.which("pwsh.exe") or "powershell.exe", "-NonInteractive", "-NoLogo", "-File"]
     lab = ps + ["Tools/lab.ps1"]
     creek = ps + ["Tools/creek.ps1"]
@@ -117,6 +117,7 @@ def plan(suites, skip_build=False):
         yield "render-logs", ps + ["Tests/test_render_checks.ps1"]
         yield "metrics", python + ["Tests/test_metrics.py"]
         yield "release-checks", python + ["Tests/test_release.py"]
+        yield "windows-paths", ps + ["Tests/test_windows_paths.ps1"]
         yield "solver-privacy", python + ["Tools/release_check.py", "build/water.exe"]
         yield "archives", python + ["Tools/package.py"]
     if set(suites) - {"portable"} and not skip_build:
