@@ -2,6 +2,7 @@
 import argparse
 from datetime import datetime, timezone
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -118,6 +119,7 @@ def plan(suites, skip_build=False):
         yield "metrics", python + ["Tests/test_metrics.py"]
         yield "release-checks", python + ["Tests/test_release.py"]
         yield "windows-paths", ps + ["Tests/test_windows_paths.ps1"]
+        yield "verification-cleanup", python + ["Tests/test_verification.py"]
         yield "solver-privacy", python + ["Tools/release_check.py", "build/water.exe"]
         yield "archives", python + ["Tools/package.py"]
     if set(suites) - {"portable"} and not skip_build:
@@ -300,7 +302,10 @@ def run(steps, folder):
         print(f"Running {name}", flush=True)
         with (folder / step["log"]).open("wb") as stream:
             try:
-                code = subprocess.run(command, cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT).returncode
+                env = None
+                if name in ("isolated", "release-checksums"):
+                    env = dict(os.environ, OPENWATER_VALIDATION_RUN=folder.name)
+                code = subprocess.run(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT).returncode
             except OSError as error:
                 stream.write(str(error).encode("utf-8"))
                 code = 1

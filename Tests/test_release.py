@@ -368,16 +368,50 @@ class ReleaseTests(unittest.TestCase):
                     package_windows.verify_release(folder, None)
                 scan.assert_not_called()
 
-    def test_record_requires_latest_isolated_editor_output(self):
-        with patch.object(package_windows, "OUT", self.root):
+    def test_editor_check_survives_cleanup_and_is_bound_to_this_run(self):
+        run = "20260101T000000.000001Z"
+        report = self.root / "validation" / run
+        report.mkdir(parents=True)
+        plugin = self.root / package.ARCHIVES["plugin"]
+        editor = self.root / package.ARCHIVES["editor"]
+        plugin.write_bytes(zip_bytes("source", b"public"))
+        editor.write_bytes(zip_bytes("OpenWater/module.dll", b"tested"))
+        hashes = {"plugin": package_windows.file_hash(plugin), "editor": package_windows.file_hash(editor)}
+        (self.root / "plugin-check-999999").mkdir()
+        with patch.dict(os.environ, OPENWATER_VALIDATION_RUN=run), patch.object(package_windows, "OUT", self.root):
             with self.assertRaisesRegex(checks.Rejected, "missing"):
-                package_windows.latest_editor()
-            (self.root / "plugin-check-9").mkdir()
-            latest = self.root / "plugin-check-10"
-            latest.mkdir()
-            with patch.object(package_windows, "editor_entries") as entries:
-                package_windows.latest_editor()
-                entries.assert_called_once_with(latest / "Packaged")
+                package_windows.require_tested_editor(hashes)
+            with tempfile.TemporaryDirectory(dir=self.root) as tmp:
+                work = Path(tmp)
+                source = work / "source"
+                source.write_bytes(b"public")
+                compiled = work / "module.dll"
+                compiled.write_bytes(b"tested")
+                loaded = work / "Trial/Plugins/OpenWater/module.dll"
+                loaded.parent.mkdir(parents=True)
+                with patch.object(package_windows, "manifest", return_value=[]), \
+                        patch.object(package_windows, "source_entries", return_value={"source": source}), \
+                        patch.object(package_windows, "editor_entries", return_value={"OpenWater/module.dll": compiled}):
+                    loaded.write_bytes(b"wrong file")
+                    with self.assertRaisesRegex(checks.Rejected, "differs"):
+                        package_windows.confirm_editor(work)
+                    self.assertFalse(package_windows.editor_receipt().exists())
+                    loaded.write_bytes(b"tested")
+                    package_windows.confirm_editor(work)
+            self.assertFalse(work.exists())
+            self.assertEqual(package_windows.editor_receipt().parent, report)
+            package_windows.require_tested_editor(hashes)
+            for kind in ("plugin", "editor"):
+                with self.assertRaisesRegex(checks.Rejected, "mismatched"):
+                    package_windows.require_tested_editor({**hashes, kind: "0" * 64})
+            other = "20260101T000000.000002Z"
+            (report.parent / other).mkdir()
+            with patch.dict(os.environ, OPENWATER_VALIDATION_RUN=other):
+                with self.assertRaisesRegex(checks.Rejected, "missing"):
+                    package_windows.require_tested_editor(hashes)
+            with patch.dict(os.environ, OPENWATER_VALIDATION_RUN="../release-example"):
+                with self.assertRaisesRegex(checks.Rejected, "invalid"):
+                    package_windows.editor_receipt()
 
     def test_cli_fails_closed_without_echo(self):
         name = "do-not-print-this"

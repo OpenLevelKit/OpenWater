@@ -2,7 +2,9 @@
 import argparse
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import sys
@@ -57,16 +59,6 @@ def editor_entries(folder):
     return {"OpenWater/" + p.as_posix(): folder / p for p in paths}
 
 
-def latest_editor():
-    builds = [p for p in OUT.glob("plugin-check-*") if p.name.removeprefix("plugin-check-").isdecimal()]
-    if not builds:
-        raise Rejected("missing isolated editor build")
-    # Each isolated run gets a new directory named with UTC ticks. A newer
-    # incomplete run must fail here rather than silently approve an older DLL.
-    latest = max(builds, key=lambda p: int(p.name.removeprefix("plugin-check-")))
-    return editor_entries(latest / "Packaged")
-
-
 def shipping_entries(folder):
     # Use UAT's staged loose-file list. Do not distribute staging manifests,
     # local launch output, captures or configuration left by a previous run.
@@ -111,6 +103,46 @@ def match_inputs(archive, entries):
                     raise Rejected("archive content differs from build input")
 
 
+def editor_receipt():
+    """Each suite uses its own report directory. Standalone checks share one local receipt."""
+    run = os.environ.get("OPENWATER_VALIDATION_RUN")
+    parent = OUT
+    if run is not None:
+        if not re.fullmatch(r"[0-9]{8}T[0-9]{6}\.[0-9]{6}Z", run):
+            raise Rejected("invalid validation run")
+        parent = OUT / "validation" / run
+        if not parent.is_dir() or parent.resolve() != OUT.resolve() / "validation" / run:
+            raise Rejected("unavailable validation directory")
+    return parent / (ARCHIVES["editor"] + ".verified")
+
+
+def editor_hashes(hashes):
+    return "".join(f"{hashes[k]}  {ARCHIVES[k]}\n" for k in ("plugin", "editor")).encode("ascii")
+
+
+def confirm_editor(work):
+    """Check the actual build and the copy loaded in the probe before they go away."""
+    paths = {k: OUT / ARCHIVES[k] for k in ("plugin", "editor")}
+    hashes = {k: file_hash(p) for k, p in paths.items()}
+    match_inputs(paths["plugin"], source_entries(manifest(), True))
+    entries = editor_entries(work / "Packaged")
+    match_inputs(paths["editor"], entries)
+    match_inputs(paths["editor"], {name: work / "Trial/Plugins" / name for name in entries})
+    if any(file_hash(p) != hashes[k] for k, p in paths.items()):
+        raise Rejected("plugin archives changed during verification")
+    receipt = editor_receipt()
+    with tempfile.TemporaryDirectory(dir=receipt.parent) as folder:
+        temp = Path(folder) / receipt.name
+        temp.write_bytes(editor_hashes(hashes))
+        temp.replace(receipt)
+
+
+def require_tested_editor(hashes):
+    receipt = editor_receipt()
+    if not receipt.is_file() or receipt.is_symlink() or receipt.read_bytes() != editor_hashes(hashes):
+        raise Rejected("missing or mismatched editor verification")
+
+
 def check_folder(folder):
     expected = {*ARCHIVES.values(), RECEIPT}
     for p in (folder, *folder.iterdir()):
@@ -150,7 +182,9 @@ def verify_release(folder, tool, record=False):
         raise Rejected("missing or linked release artifact")
     hashes = {key: file_hash(path) for key, path in paths.items()}
     result = "".join(f"{hashes[kind]}  {path.name}\n" for kind, path in paths.items()).encode("ascii")
-    if not record:
+    if record:
+        require_tested_editor(hashes)
+    else:
         if not receipt.is_file() or receipt.is_symlink() or receipt.read_bytes() != result:
             raise Rejected("missing or mismatched release checksums")
         # Do not pass a swapped, rehashed copy to the engine's extraction tools.
@@ -164,7 +198,6 @@ def verify_release(folder, tool, record=False):
         tracked = manifest()
         match_inputs(paths["plugin"], source_entries(tracked, True))
         match_inputs(paths["source"], source_entries(tracked, False))
-        match_inputs(paths["editor"], latest_editor())
         match_inputs(paths["shipping"], shipping_entries(ROOT / "Saved/Shipping/Windows"))
     if any(file_hash(p) != hashes[k] for k, p in paths.items()):
         raise Rejected("release changed during inspection")
@@ -176,7 +209,7 @@ def verify_release(folder, tool, record=False):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("kind", choices=["editor", "shipping", "record", "verify"])
+    parser.add_argument("kind", choices=["editor", "confirm-editor", "shipping", "record", "verify"])
     parser.add_argument("folder", type=Path, nargs="?")
     parser.add_argument("--unreal-pak", type=Path)
     args = parser.parse_args()
@@ -189,6 +222,9 @@ def main():
             return
         if args.folder is None:
             parser.error("missing package input folder")
+        if args.kind == "confirm-editor":
+            confirm_editor(args.folder)
+            return
         entries = editor_entries(args.folder) if args.kind == "editor" else shipping_entries(args.folder)
         checked_zip(OUT / ARCHIVES[args.kind], entries, args.unreal_pak)
     except (Rejected, ContainerError) as error:
