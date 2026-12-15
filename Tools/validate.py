@@ -148,6 +148,8 @@ def plan(suites, skip_build=False):
         yield from creek_reel("creek")
         yield "creek-bed", capture_frames("-Scene Creek -HideSurface","0,30,113","")
         yield "cove-bed", capture_frames("-Underwater -NoView -HideSurface","0","")
+        yield "cove-normals", capture_frames("-Underwater -BedNormals","0,24","")
+        yield "cove-shelf", python+["Tools/check_ripples.py","--shelf"]
         yield "falls-frames", ps[:-1]+["-Command",
                 f"./Tools/creek.ps1 Reel -Scene Falls -SkipBuild -SampleFrames {falls}"]
         yield "falls-foam", python+["Tools/check_falls.py","--foam-motion","build/Falls/Samples"]

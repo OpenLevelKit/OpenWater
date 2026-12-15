@@ -10,6 +10,7 @@ param(
     [switch]$NoView,
     [switch]$NoBed,
     [switch]$HideSurface,
+    [switch]$BedNormals,
     [switch]$NoLoad,
     [switch]$NoSpray,
     [switch]$Buoy,
@@ -106,9 +107,14 @@ try {
     if ($InputPercent -and ($Action -notin 'Capture','Play' -or $PathSamples -or $MobilePreview)) {
         throw 'InputPercent selects the desktop real-time input resolution for Capture and Play.'
     }
+    if ($BedNormals) {
+        if ($Packaged) { throw 'BedNormals uses the editor buffer visualization pass.' }
+        $HideSurface=$true
+        if ($Underwater) { $NoView=$true }
+    }
     if ($HideSurface -and ($MobilePreview -or $PathSamples -or
         ($Action -notin 'Capture','Play' -and !($Action -eq 'Reel' -and $SampleFrames.Count)))) {
-        throw 'Use HideSurface with desktop real-time Capture, Play or Reel -SampleFrames.'
+        throw 'Use HideSurface or BedNormals with desktop real-time Capture, Play or Reel -SampleFrames.'
     }
     $CaptureRoot='Saved'
     if ($Packaged) {
@@ -250,6 +256,7 @@ try {
     $Commands=@()
     if ($InputPercent) { $Commands+="r.ScreenPercentage $InputPercent",'r.DynamicRes.OperationMode 0' }
     if ($HideSurface) { $Commands+='r.Water.SingleLayer 0' }
+    if ($BedNormals) { $Commands+='ShowFlag.VisualizeBuffer 1','r.BufferVisualizationTarget WorldNormal' }
     if ($Commands.Count) {
         $CommandList=$Commands -join ','
         # Start-Process joins ArgumentList before invoking the staged game.
@@ -294,6 +301,7 @@ try {
         if ($NoBed) { $OutputDir+='/NoBed' }
     }
     if ($HideSurface) { $OutputDir+='/NoSurface' }
+    if ($BedNormals) { $OutputDir+='/WorldNormal' }
     if ($Sunset) { $OutputDir+='/Sunset' }
     if ($Waves -ne $DefaultWaves) { $OutputDir+="/$Waves" }
     if ($Action -eq 'Precision') { $OutputDir+='/Precision' }
@@ -342,6 +350,7 @@ try {
     if ($TsrHistory) { $Settings.TsrHistory=$TsrHistory }
     if ($InputPercent) { $Settings.InputPercent=$InputPercent }
     if ($HideSurface) { $Settings.HideSurface=$true }
+    if ($BedNormals) { $Settings.BedNormals=$true }
     if ($Buoy) { $Settings.Buoy=$true }
     if ($Outlet) { $Settings.Outlet=$true; $Settings.ValveClosed=$ValveClosed }
     elseif ($Tank) { $Settings.Tank=$true; $Settings.NoSlosh=$NoSlosh }

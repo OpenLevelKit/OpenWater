@@ -190,12 +190,13 @@ WaterLab: Outlet seconds=16.0000008 travel=1.0000 balance=0.00000000 stale=0
     foreach ($Value in 'Paired basins','sides=1','Outlet seconds=','stale=0') {
         Test-OutletLog ($Pair.Replace($Value,'missing')) $false
     }
-    function Test-InputScaleLog([int]$InputScale,[int]$Dynamic,[bool]$Expected,[switch]$HideSurface,[string]$Visible='1') {
+    function Test-InputScaleLog([int]$InputScale,[int]$Dynamic,[bool]$Expected,[switch]$HideSurface,[string]$Visible='1',
+                                [switch]$BedNormals,[string]$BufferLog) {
         $ScaleLog="$Software`nWaterLab: r.ScreenPercentage=$InputScale`nWaterLab: r.DynamicRes.OperationMode=$Dynamic`n"
-        $ScaleLog=$ScaleLog.Replace('r.Water.SingleLayer=1',"r.Water.SingleLayer=$Visible")
+        $ScaleLog=$ScaleLog.Replace('r.Water.SingleLayer=1',"r.Water.SingleLayer=$Visible")+$BufferLog
         Set-Content -LiteralPath $LogFile.FullName -Value $ScaleLog -Encoding utf8
         $Passed=$true
-        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -InputPercent 50 -HideSurface:$HideSurface }
+        try { Assert-WaterLabRender -Log $LogFile.FullName -Scene Shore -InputPercent 50 -HideSurface:$HideSurface -BedNormals:$BedNormals }
         catch { $Passed=$false }
         if ($Passed -ne $Expected) { throw "Incorrect input scale result for $InputScale, dynamic mode $Dynamic" }
     }
@@ -206,6 +207,13 @@ WaterLab: Outlet seconds=16.0000008 travel=1.0000 balance=0.00000000 stale=0
     Test-InputScaleLog 50 0 $false -HideSurface
     Test-InputScaleLog 50 0 $false -Visible 0
     Test-InputScaleLog 50 0 $false -Visible ''
+    $Flag='ShowFlag.VisualizeBuffer = "1"'
+    $Target='r.BufferVisualizationTarget = "WorldNormal"'
+    $Bed=@{HideSurface=$true;Visible='0';BedNormals=$true}
+    Test-InputScaleLog 50 0 $true @Bed -BufferLog "$Flag`n$Target`n"
+    Test-InputScaleLog 50 0 $false @Bed -BufferLog $Target
+    Test-InputScaleLog 50 0 $false @Bed -BufferLog $Flag
+    Test-InputScaleLog 50 0 $false @Bed -BufferLog "$Flag`nr.BufferVisualizationTarget = `"BaseColor`""
     $Mesh=@"
 WaterLab: Displaced ray mesh created in 236 ms
 WaterLab: Displaced offshore mesh created in 190 ms

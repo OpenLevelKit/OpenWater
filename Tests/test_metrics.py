@@ -39,6 +39,7 @@ from check_render import check_deck, check_glints, check_shallow_sand, check_wat
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
 from check_ripples import CREST_FRAMES, check_reflected_crest, crest_stats
 from check_ripples import FACE_FRAMES, check_face, check_faces, face_bands
+from check_ripples import SHELF_SIZE, check_shelf, shelf_sample
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, inspect_region, rim_sample
 from check_ripples import SUNSET_FRAMES, check_scale, check as check_ripples, check_sunset, check_bank, check_seabed, measure as ripple_stats
 from check_wake import FRAMES as WAKE_FRAMES, check_cells, passage
@@ -341,6 +342,9 @@ class ValidationTests(unittest.TestCase):
         self.assertIn("-Scene Creek -HideSurface",commands["creek-bed"][-1])
         self.assertIn("-SampleFrames 0,30,113",commands["creek-bed"][-1])
         self.assertIn("-Underwater -NoView -HideSurface",commands["cove-bed"][-1])
+        self.assertIn("-Underwater -BedNormals",commands["cove-normals"][-1])
+        self.assertIn("-SampleFrames 0,24",commands["cove-normals"][-1])
+        self.assertIn("--shelf",commands["cove-shelf"])
         for suite,prefix in (("appearance",""),("vulkan","Vulkan/")):
             capture=commands[suite+"-glare-frames"]
             self.assertEqual("-Vulkan" in capture,bool(prefix))
@@ -795,6 +799,20 @@ class CaptureTests(unittest.TestCase):
             for region in ((-1,0,w,h),(0,0,14,h),(0,0,w,1),(930,0,w,h),(0,504,w,h)):
                 with self.assertRaisesRegex(ValueError,"Region"):
                     inspect_region(path,region)
+
+    def test_sheltered_sand(self):
+        w,h = SHELF_SIZE
+        def sand(count):
+            return bytes(v for y in range(h) for x in range(w)
+                         for v in (190,160+x//5+40*(x<count and y>40+x/3),250))
+
+        limit = shelf_sample(sand(100))
+        self.assertEqual(check_shelf(limit,0)["columns"],100)
+        for bad in (shelf_sample(sand(101)), shelf_sample(bytes((190,175,250))*w*h), dict(limit,blue=100)):
+            with self.assertRaises(ValueError):
+                check_shelf(bad,24)
+        with self.assertRaises(ValueError):
+            shelf_sample(sand(0)[:-1])
 
     def test_opening_rock(self):
         # A bent edge covers the same area but crosses different columns.

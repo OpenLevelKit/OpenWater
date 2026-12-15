@@ -9,7 +9,7 @@ import struct
 import subprocess
 
 from check_render import (ROOT, check_glints, check_stone, creek_sample, edge_peak, glint_axes, highlight_sample,
-                          luma, motion_frames, patch, png_size, read_frame, reflection_detail, require_native_frame)
+                          luma, motion_frames, patch, png_size, read_frame, read_rgb, reflection_detail, require_native_frame)
 
 # Three adjacent patches of the reflection in each native 1920 x 1080 frame.
 WIDTH, HEIGHT = 256, 192
@@ -190,6 +190,40 @@ def rim_sample(pixels):
         raise ValueError("Expected the native submerged rock patch")
     peak, column = edge_peak(pixels, w, EDGE_SPAN, EDGE_MINIMUM, vertical=True)
     return dict(rows=peak, column=x+column, contrast=round(statistics.pstdev(pixels),2))
+
+
+SHELF_SIZE = 201, 128
+
+
+def shelf_sample(pixels):
+    """Follow the line where a steep sand bank hid the far bed at the north point."""
+    width,height = SHELF_SIZE
+    if len(pixels)!=width*height*3:
+        raise ValueError("Expected the RGB normal patch at the north point")
+    green = pixels[1::3]
+    # WorldNormal encodes +Y in green. A distant slope can disappear into a
+    # nearer one over just a few pixels. Search above and below the old line.
+    centres = [round(29+.33*x)*width+x for x in range(width)]
+
+    def columns(dy):
+        return sum(green[i+(dy+4)*width]-green[i+(dy-4)*width]>24 for i in centres)
+
+    return dict(columns=max(map(columns,range(-25,26))),
+                blue=round(statistics.fmean(pixels[2::3]),1),
+                contrast=round(statistics.pstdev(green),1))
+
+
+def check_shelf(sample, frame):
+    if sample["blue"]<215 or sample["contrast"]<4:
+        raise ValueError(f"Expected upward-facing sand in WorldNormal at frame {frame} ({sample})")
+    if sample["columns"]>100:
+        raise ValueError(f"Steep sand ridge at frame {frame} ({sample})")
+    return sample
+
+
+def shelf_frame(image):
+    w,h = SHELF_SIZE
+    return shelf_sample(read_rgb(image,f"crop={w}:{h}:1630:936",w*h))
 
 
 def inspect_region(image, region):
@@ -415,6 +449,7 @@ def main():
     mode.add_argument("--region", type=int, nargs=4, metavar=("X","Y","W","H"),
                       help="Report edge positions and highlight directions in a PNG crop as JSON")
     mode.add_argument("--opening",action="store_true",help="Check the submerged rock in the first second of the dive")
+    mode.add_argument("--shelf", action="store_true", help="Check the submerged sand ridge with BedNormals")
     mode.add_argument("--descent", action="store_true", help="Follow the ledge through frame 85 after --opening")
     mode.add_argument("--ledge", action="store_true", help="Check rock shadow coverage in Shore camera 3")
     mode.add_argument("--creek", action="store_true", help="Follow the submerged stone in Forest Creek")
@@ -444,6 +479,11 @@ def main():
         out = check_glare(motion_frames(folder,LAUNCH_FRAMES,highlight_sample),resident=True)
         path = folder / "glare.json"
         print("Launch highlights verified",out["axes"])
+    elif args.shelf:
+        folder = args.source or ROOT / "Shore" / "Dive" / "NoView" / "NoSurface" / "WorldNormal" / "Samples"
+        out = {n:check_shelf(shelf_frame(folder/f"Frame{n:04d}.png"),n) for n in (0,24)}
+        path = folder / "shelf.json"
+        print("North point bed normals passed", out)
     elif args.creek:
         folder = args.source or ROOT / "Creek" / "Samples"
         out = check_creek(motion_frames(folder,CREEK_FRAMES,creek_sample))

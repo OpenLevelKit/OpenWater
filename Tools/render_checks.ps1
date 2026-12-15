@@ -101,6 +101,7 @@ function Assert-WaterLabRender {
         [switch]$NoView,
         [switch]$NoBed,
         [switch]$HideSurface,
+        [switch]$BedNormals,
         [int]$TsrHistory,
         [int]$InputPercent,
         [switch]$Buoy,
@@ -150,6 +151,11 @@ function Assert-WaterLabRender {
     if ($FilmFrame -ge 0) {
         $Camera=@(0,2,1,3)[[math]::Floor($FilmFrame/120)]
         $Checks+="Film index=$FilmFrame step=$CaptureFrame camera=$Camera sunset=$([int]($Sunset -or $FilmSunset))"
+    }
+    if ($BedNormals -and (!$HideSurface -or
+        $Trace -notmatch '(?m)ShowFlag\.VisualizeBuffer = "1"\s*$' -or
+        $Trace -notmatch '(?m)r\.BufferVisualizationTarget = "WorldNormal"\s*$')) {
+        throw "Missing bed normal visualization in $Log"
     }
     if (!$MobilePreview -and !$PathSamples) {
         $Visible=[int](!$HideSurface)

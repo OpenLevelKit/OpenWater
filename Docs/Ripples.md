@@ -45,6 +45,26 @@ All 30 counts decreased. The original strongest edge at frame 0 ran through colu
 
 The descent test keeps measuring the same patch in frames 30–85. The rock face moves out of view, so it checks only the edge counts and contrast in the shadow. The same limits of 115 rows per frame and 82 rows on average apply. In the older film, all of frames 0–61 exceeded 115. Frame 34 reached 245. In the revised film all 86 frames stayed below the limit. The second interval peaked at 112. See `descent.json` in the same folder.
 
+## The diagonal below the north point
+
+Follow the sand under the rock on the far right of the opening shot. A sharp diagonal persisted with shadows, reflections and the underwater pass disabled. With the water hidden, the WorldNormal view showed a ridge in the bed. Nearby sand hid a strip of the slope behind it. Lowering the relief in the shelter of the headland removed that edge. The rock still casts a shadow.
+
+```powershell
+./Tools/creek.ps1 Reel -Underwater -SkipBuild -BedNormals -SampleFrames 0,24
+python Tools/check_ripples.py --shelf
+```
+
+`-BedNormals` hides the Single Layer Water surface, turns off the underwater view and selects Unreal's WorldNormal visualization. Use it in the desktop editor host for Play, Capture or Reel with selected frames. The images go under `NoSurface/WorldNormal`, separate from the normal lighting controls. On the dive path, look in `build/Shore/Dive/NoView/NoSurface/WorldNormal/Samples`. The appearance suite checks the renderer log as well as the pixels.
+
+For this camera only, start at (1630, 936) in a native 1920 × 1080 frame and measure 201 × 128 pixels. Follow the old ridge at local y = 29 + 0.33x, searching up to 25 rows either side. Count columns where the green channel rises by more than 24 levels over eight rows. Keep the largest count along any one line. Up to 100 columns may have a step. The mean blue value must reach 215 and the green standard deviation must reach 4 to reject ordinary lighting and flat images.
+
+| D3D12 SM6, Windows UE 5.9.0, desktop GPU | Frame 0 | Frame 24 |
+| --- | ---: | ---: |
+| Before the gentler bank, `73385f4` | 197 | 159 |
+| Revised north point, `f7aed11` | 41 | 14 |
+
+The simulation and sand mesh use the same bed. The main rock keeps its solver radius, and six cobbles from the original 390 wet rock instances form the new base. The changed bathymetry can affect later waves, so rerun the swash, crest and foam checks when editing the shelf.
+
 ## The rock at different resolutions
 
 Use the same opening, camera and simulation. The script verifies each PNG's native size before measuring the same angular region on a 1920 × 1080 grid. Row counts in this comparison are in 1080p units.
