@@ -1,0 +1,144 @@
+import assert from 'node:assert/strict'
+import { existsSync, readdirSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { test } from 'node:test'
+import { parse, type DefaultTreeAdapterMap } from 'parse5'
+import { getContent, root, notFound } from '../scripts/content'
+import { getOrigin, resources } from '../scripts/publishing'
+import { render } from '../scripts/render'
+import { renderGuide } from '../scripts/markdown'
+import { guides, markdownURL, plugins, type Page } from '../src/catalog'
+import { featuredPrompts, prompts } from '../src/prompts'
+import { matches } from '../src/Search'
+
+const base = 'https://docs.example.org'
+const assets = { script: '/assets/client.js', stylesheet: '/assets/site.css' }
+const content = getContent()
+const machine = resources(content, base)
+
+type Node = DefaultTreeAdapterMap['node']
+type Element = DefaultTreeAdapterMap['element']
+function* elements(node: Node): Generator<Element> {
+  if ('tagName' in node) yield node
+  if ('childNodes' in node) for (const child of node.childNodes) yield* elements(child)
+}
+const attr = (e: Element, name: string) => e.attrs.find(a => a.name === name)?.value
+const text = (e: Element) => e.childNodes.map(c => 'value' in c ? c.value : '').join('')
+
+function inspect(page: Page, html: string) {
+  const tree = Array.from(elements(parse(html)))
+  const by = (tag: string) => tree.filter(n => n.tagName === tag)
+  const ids = tree.flatMap(n => attr(n, 'id') || [])
+  assert.equal(new Set(ids).size, ids.length, 'duplicate ID ' + page.path)
+  assert.equal(by('h1').length, 1, page.path)
+  assert.equal(by('main').length, 1)
+  assert.ok(by('meta').some(n => attr(n, 'name') === 'description' && attr(n, 'content') === page.description))
+  const canonical = by('link').filter(n => attr(n, 'rel') === 'canonical')
+  assert.deepEqual(canonical.map(n => attr(n, 'href')), [base + page.path])
+  assert.ok(by('link').some(n => attr(n, 'rel') === 'alternate' && attr(n, 'href') === markdownURL(page.path)))
+  assert.ok(by('meta').some(n => attr(n, 'property') === 'og:url' && attr(n, 'content') === base + page.path))
+  assert.ok(by('meta').some(n => attr(n, 'name') === 'robots' && attr(n, 'content')!.startsWith('index,follow')))
+  const structured = by('script').find(n => attr(n, 'type') === 'application/ld+json')!
+  const graph = JSON.parse(text(structured))['@graph']
+  assert.equal(graph[1].url, base + page.path)
+  if (page.kind === 'plugin') assert.equal(graph[1].mainEntity.softwareVersion, content.site.versions[page.plugin!])
+  if (page.kind === 'guide') assert.equal(graph[1]['@type'], 'TechArticle')
+  for (const image of by('img')) assert.notEqual(attr(image, 'alt'), undefined)
+  return { ids, title: text(by('title')[0]), links: tree.flatMap(n => attr(n, 'href') || attr(n, 'src') || []) }
+}
+
+test('every page has a unique title, static HTML, structured data and a working link graph', () => {
+  const pages = new Map(content.articles.map(article => [
+    article.page.path, inspect(article.page, render(article, content.site, base, assets)),
+  ]))
+  assert.equal(new Set([...pages.values()].map(p => p.title)).size, pages.size)
+  const staticPaths = new Set([...machine.keys(), ...content.assets.keys(), '/logo.svg', ...Object.values(assets)])
+  const failures = new Set<string>()
+  function check(source: string, href: string) {
+    const url = new URL(href, base + source)
+    if (url.origin !== base) { assert.equal(url.protocol, 'https:', href); return }
+    const { pathname, hash } = url
+    if (staticPaths.has(pathname)) return
+    const dest = pages.get(pathname)
+    if (!dest || (hash && !dest.ids.includes(decodeURIComponent(hash.slice(1))))) failures.add(source + ' -> ' + href)
+    if (url.searchParams.has('file')) {
+      const file = url.searchParams.get('file')!
+      if (!existsSync(resolve(root, file))) failures.add('unknown source file ' + file)
+    }
+  }
+  for (const [path, page] of pages) for (const link of page.links) check(path, link)
+  for (const [path, body] of machine) {
+    if (!/(\.md|llms\.txt)$/.test(path)) continue
+    for (const [, link] of body.matchAll(/\]\(([^)\s]+)\)/g)) check(path, link)
+  }
+  for (const s of content.search) check('/search.json', s.path)
+  for (const p of prompts) check('/prompts/', p.guide)
+  for (const scene of content.site.scenes) check('/showcase/', scene.clip)
+  assert.deepEqual([...failures], [])
+})
+
+test('indexing and repository access are separate, explicit build settings', () => {
+  assert.equal(getOrigin(), '')
+  assert.equal(getOrigin(base + '/'), base)
+  for (const value of ['http://example.org', base + '/nested/', base + '?override=1', base + '#hash', 'bad']) {
+    assert.throws(() => getOrigin(value))
+  }
+  const preview = resources(content, '')
+  assert.equal(preview.get('/robots.txt'), 'User-agent: *\nDisallow: /\n')
+  assert.equal(preview.has('/sitemap.xml'), false)
+  assert.ok(preview.get('/plugins.json')!.includes('"access":"private"'))
+  for (const [page, origin] of [[content.articles[0], ''], [notFound, base]] as const) {
+    const html = render(page, content.site, origin, assets)
+    assert.match(html, /noindex,nofollow/)
+    assert.doesNotMatch(html, /rel="canonical"/)
+  }
+  const shared = getContent(true)
+  const sharedLinks = shared.articles.map(a => a.markdown).join('')
+  assert.doesNotMatch(sharedLinks, /\/source\/\?file=/)
+  assert.match(sharedLinks, /github\.com\/devnull9090\/OpenWater\/blob\/main\//)
+  assert.ok(machine.get('/robots.txt')!.includes(base + '/sitemap.xml'))
+  const entries = [...machine.get('/sitemap.xml')!.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1])
+  assert.deepEqual(entries, content.articles.map(a => base + a.page.path))
+})
+
+test('site covers the full documentation set and exposes working agent files', () => {
+  const disk = readdirSync(resolve(root, 'Docs')).filter(n => n.endsWith('.md'))
+  for (const name of disk) assert.ok(guides.some(g => g.file + '.md' === name), name)
+  const all = machine.get('/llms-full.txt')!
+  for (const { page } of content.articles) {
+    assert.ok(machine.get('/llms.txt')!.includes(base + markdownURL(page.path)), page.path)
+    assert.ok(all.includes(machine.get(markdownURL(page.path))!.trim()), page.path)
+  }
+  assert.ok(machine.get('/skills/openwater/SKILL.md')!.includes('OpenWaterAgents.OpenWaterToolset'))
+  const feed = JSON.parse(machine.get('/prompts.json')!)
+  assert.equal(feed.length, prompts.length)
+  assert.equal(new Set(prompts.map(p => p.id)).size, prompts.length)
+  for (const [i, prompt] of prompts.entries()) {
+    assert.equal(feed[i].text, prompt.text)
+    assert.ok(all.includes(prompt.text))
+    assert.ok(plugins.some(p => p.id === prompt.plugin))
+  }
+  for (const p of plugins) {
+    assert.ok(content.site.versions[p.id])
+    for (const id of featuredPrompts[p.id]) assert.ok(prompts.some(item => item.id === id))
+  }
+  assert.equal(content.site.scenes.length, 10)
+  assert.ok(content.articles.some(a => a.page.kind === 'comparison'))
+})
+
+test('search finds setup, in-page topics and real scenes', () => {
+  const search = (q: string) => matches(content.search, q).map(r => r.path)
+  assert.ok(search('installation').includes('/docs/installation/'))
+  assert.ok(search('unreal mcp').some(path => path.endsWith('#unreal-mcp')))
+  assert.ok(search('Fern Falls').includes('/showcase/#falls'))
+  assert.deepEqual(search('no-such-unmatched-query'), [])
+})
+
+test('guides cannot add raw executable HTML, linked local files or unreviewed external images', () => {
+  const content = renderGuide('# Example\n\n<script>alert(1)</script>\n\n## Test\n\n## Test', false)
+  assert.doesNotMatch(content.html, /<script>/)
+  assert.deepEqual(content.headings.map(h => h.id), ['test', 'test-1'])
+  for (const link of ['[file](../../outside)', '![remote](https://example.org/image.png)', '[link](javascript:invalid)']) {
+    assert.throws(() => renderGuide('# Page\n\n' + link, false))
+  }
+})
