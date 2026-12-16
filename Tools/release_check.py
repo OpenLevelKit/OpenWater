@@ -94,7 +94,7 @@ def private_values():
 def bundled_contact(filename, local, domain):
     # Public credits and URL examples in the bundled UE libraries. Never exempt a
     # whole domain or file. Local deny terms always take precedence.
-    if filename in ("bridge.uplugin", "waterlab.upluginmanifest", "waterlab-windows.pak"):
+    if filename in ("bridge.uplugin", "waterlab.upluginmanifest", "waterlab-windows.pak", "waterlab-wasm.pak"):
         return (local, domain) == (b"support", b"quixel.com")
     if filename not in ("waterlab.exe", "waterlab-win64-shipping.exe", "msquic.dll"):
         return False
@@ -163,6 +163,13 @@ def check_shares(raw, name):
             filename = PurePosixPath(name).name.casefold()
             if filename == "baseengine.ini" and (host, share) == (b"epicgames.net", b"root"):
                 continue
+            # The Wasm pak stores BaseEngine.ini uncompressed. Only the stock
+            # config line may appear here. Check the extracted files again.
+            key = b"configpathprefix"
+            if (filename == "waterlab-wasm.pak" and (host, share) == (b"epicgames.net", b"root")
+                    and text[max(0, match.start()-len(key)-1):match.start()] in (key, b"\n"+key)
+                    and text.startswith(b"\\home\r\n", match.end())):
+                continue
             if filename == "waterlab.exe" and (host, share) in (
                     (b"somenetwork", b"somefolder"), (b"server", b"share")):
                 continue
@@ -207,7 +214,14 @@ class Policy:
         if self.account and any(k in normal for k in (b"user", b"author", b"owner", b"createdby", b"loginname")):
             if self.account.search(normal):
                 reject("local account field", name)
-        if PROFILE.search(normal):
+        paths = normal
+        if PurePosixPath(name).name.casefold() == "waterlab-wasm-shipping.js":
+            # Emscripten 6.0.10 libwasi sets a virtual HOME in its JS runtime.
+            # Match the complete stock environment fragment, never a prefix.
+            virtual = (b'user:"web_user",logname:"web_user",path:"/",pwd:"/",home:"/home/'
+                       b'web_user",lang:lang,_:getexecutablename()')
+            paths = paths.replace(virtual, b"")
+        if PROFILE.search(paths):
             reject("profile path", name)
         if b"s-1-5-21-" in normal and SID.search(normal):
             reject("account identifier", name)
