@@ -1,0 +1,76 @@
+/* Preserve Unreal's progress, compatibility notices and fatal-error card. */
+#cover #shell:has(#waterlab-title) {
+  background: radial-gradient(85% 120% at 28% -20%, #106462 0%, transparent 78%),
+              linear-gradient(125deg, #092f3b, #050f19);
+}
+#waterlab-title {
+  position: absolute;
+  inset: 0 3% 16%;
+  display: grid;
+  place-content: center;
+  color: #f1fffc;
+  font: 600 min(8cqw, 9cqh)/1.14 system-ui, sans-serif;
+  text-align: center;
+  letter-spacing: -.045em;
+}
+#waterlab-title small {
+  margin-bottom: 1em;
+  font: 650 clamp(10px, 2cqh, 16px) system-ui, sans-serif;
+  color: #65ead6;
+  letter-spacing: .16em;
+}
+#cover #art.shell .title { top: 56%; }
+#cover #art.shell h1 { display: none; }
+#art.shell #loader { margin-top: 0; width: min(440px, 75cqw); }
+#art.shell .bar { height: 5px; border: 0; background: #defffa2b; }
+#art.shell .bar > div { background: #60ecd0; }
+#cover:has(#waterlab-title):not(.unsupported) #steps {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#waterlab {
+  position: fixed;
+  z-index: 3;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  color: #f3fbff;
+  background: #051720df;
+  border: 1px solid #d4f3ff55;
+  border-radius: 14px;
+  font: 550 14px system-ui, sans-serif;
+  box-shadow: 0 3px 16px #00151926;
+  max-height: 85vh;
+  overflow: auto;
+  touch-action: pan-y;
+}
+#waterlab.lab { top: calc(12px + min(6vw, 11vh)); max-height: 74vh; }
+#waterlab summary { cursor: pointer; padding: 11px 15px; }
+#waterlab summary::marker { color: #63ebcf; }
+#waterlab div { display: grid; gap: 2px; padding: 0 6px 6px; }
+#waterlab button, #waterlab a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 26px;
+  min-height: 42px;
+  background: transparent;
+  color: inherit;
+  text-decoration: none;
+  border: 0;
+  font: inherit;
+  border-radius: 8px;
+  padding: 0 9px;
+  cursor: pointer;
+}
+#waterlab kbd { font: 600 13px monospace; color: #a3efeb; }
+#waterlab a { color: #6af5d9; }
+#waterlab button:hover, #waterlab a:hover { background: #ffffff18; }
+#waterlab button:active { background: #178173; }
+#waterlab :focus-visible { outline: 2px solid #65ead6; outline-offset: -2px; }
+@media (max-height: 550px) and (min-width: 560px) {
+  #waterlab[open] summary { position: sticky; top: 0; background: #051720; }
+  #waterlab div { grid-template-columns: repeat(2, minmax(180px, 1fr)); }
+}
