@@ -119,7 +119,7 @@ def plan(suites, skip_build=False):
         yield "metrics", python + ["Tests/test_metrics.py"]
         yield "release-checks", python + ["Tests/test_release.py"]
         yield "wasm-checks", python + ["Tests/test_wasm.py"]
-        yield "publication-checks", python + ["Tests/test_publish_windows.py"]
+        yield "publication-checks", python + ["Tests/test_publish_release.py"]
         yield "windows-paths", ps + ["Tests/test_windows_paths.ps1"]
         yield "verification-cleanup", python + ["Tests/test_verification.py"]
         yield "solver-privacy", python + ["Tools/release_check.py", "build/water.exe"]

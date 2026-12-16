@@ -41,4 +41,4 @@ jobs:
           RELEASE_ID: ${{ inputs.release_id }}
           CHECKSUMS_SHA256: ${{ inputs.checksums_sha256 }}
           PUBLISH: ${{ inputs.publish }}
-        run: python3 Tools/publish_windows.py
+        run: python3 Tools/publish_release.py windows

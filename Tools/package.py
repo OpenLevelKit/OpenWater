@@ -28,6 +28,7 @@ ALLOWED = [
     "Play WaterLab.cmd", "WaterLab.uproject",
     ".gitignore", ".gitattributes", ".github/pull_request_template.md",
     ".github/workflows/solver.yml", ".github/workflows/windows-release.yml",
+    ".github/workflows/wasm-release.yml", ".github/wasm-release.md",
     ".github/windows-release.md", ".agents/skills/openwater/SKILL.md",
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini", "Config/DefaultInput.ini",
     "Platforms/Wasm/Config/WasmEngine.ini", "Platforms/Wasm/Config/WasmGame.ini",
