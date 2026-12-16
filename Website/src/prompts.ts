@@ -1,4 +1,4 @@
-import type { PluginId } from './catalog'
+import type { PluginId } from './catalog.ts'
 
 export interface Prompt {
   id: string

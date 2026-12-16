@@ -1,0 +1,54 @@
+import { createReadStream } from 'node:fs'
+import { resolve } from 'node:path'
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwind from '@tailwindcss/vite'
+import { getContent, notFound, type Content } from './scripts/content.ts'
+import { resources } from './scripts/publishing.ts'
+
+const mime: Record<string, string> = {
+  jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
+  md: 'text/markdown; charset=utf-8', json: 'application/json; charset=utf-8',
+}
+
+export default defineConfig(({ command, isPreview }) => ({
+  appType: command === 'serve' && !isPreview ? 'custom' : 'mpa',
+  plugins: [react(), tailwind(), {
+    name: 'plugin-guides',
+    configureServer(server) {
+      let content: Content | undefined
+      let files: Map<string, string>
+      server.watcher.add([resolve('../Docs'), resolve('../Plugins/OpenWater/OpenWater.uplugin'),
+        resolve('../Plugins/OpenWaterAgents/OpenWaterAgents.uplugin')])
+      server.watcher.on('change', file => {
+        if (/\.(?:md|html|uplugin|ts)$/.test(file)) {
+          content = undefined
+          if (/\.(?:md|html|uplugin)$/.test(file)) server.ws.send({ type: 'full-reload' })
+        }
+      })
+      return () => server.middlewares.use(async (req, res, next) => {
+        try {
+          const { pathname } = new URL(req.url ?? '/', 'http://localhost')
+          if (!content) {
+            content = getContent(process.env.PUBLIC_REPOSITORY === 'true')
+            files = resources(content, '')
+          }
+          const media = content.assets.get(pathname)
+          if (media || files.has(pathname)) {
+            res.setHeader('Content-Type', mime[pathname.split('.').at(-1)!] ?? 'text/plain; charset=utf-8')
+            if (media) createReadStream(media).pipe(res)
+            else res.end(files.get(pathname))
+            return
+          }
+          const article = content.articles.find(a => a.page.path === pathname || a.page.path === pathname + '/') ?? notFound
+          const { render } = await server.ssrLoadModule('/scripts/render.tsx')
+          const html = render(article, content.site, '', { script: '/src/client.tsx', stylesheet: '/src/styles.css' })
+          res.statusCode = article === notFound ? 404 : 200
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          res.end(await server.transformIndexHtml(pathname, html))
+        } catch (error) { next(error) }
+      })
+    },
+  }],
+  build: { manifest: true, rolldownOptions: { input: 'src/client.tsx' } },
+}))
