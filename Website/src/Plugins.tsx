@@ -42,8 +42,7 @@ function Hero({ plugin, site }: { plugin: Plugin, site: Site }) {
         <a href="/docs/license/" className="license-badge"><Scale size={14} />Free &amp; MIT licensed</a>
       </div>
       <h1 className={plugin === agents ? 'long-title' : ''}>{plugin.name}</h1>
-      <p>{plugin === agents ? plugin.summary :
-        'Real-time, GPU-powered water simulation for Unreal Engine. Create interactive rivers, shorelines, and waterfalls.'}</p>
+      <p>{plugin.intro}</p>
       <div className="hero-buttons flex flex-wrap gap-3">
         <a className="btn primary" href={plugin.install}>Get started <ArrowRight size={18} /></a>
         {plugin === agents ? <a className="btn secondary" href={plugin.start}>MCP reference <ArrowUpRight size={17} /></a>
@@ -78,8 +77,7 @@ export function Overview({ site, plugin }: { site: Site, plugin: Plugin }) {
         <div className="grid gap-6 sm:grid-cols-2">
           <div>
             <h3><CircleCheck size={18} />Compatibility</h3>
-            <p>{plugin === agents ? 'OpenWater Agents is an experimental editor-only plugin. It requires the OpenWater runtime and Unreal’s ToolsetRegistry.' :
-              'The desktop sample targets Windows and Unreal Engine 5.9 with a D3D12 SM6 GPU. Physical mobile and console testing is still open.'}</p>
+            <p>{plugin.compatibility}</p>
             <NextLink href={plugin === agents ? '/docs/agent-setup/' : '/docs/limitations/'}>{plugin === agents ? 'Connect your agent' : 'Check limitations'}</NextLink>
           </div>
           <div>

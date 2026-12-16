@@ -11,11 +11,12 @@ export function matches(rows: SearchEntry[], query: string) {
   const words = clean.split(/\s+/).slice(0, 10)
   return rows.flatMap(row => {
     const title = row.title.toLowerCase()
+    const label = row.label?.toLowerCase() ?? ''
     const area = row.group.toLowerCase()
     const text = row.text.toLowerCase()
-    let score = title === clean ? 100 : title.includes(clean) ? 35 : 0
+    let score = title === clean || label === clean ? 100 : title.includes(clean) || label.includes(clean) ? 35 : 0
     for (const word of words) {
-      if (title.includes(word)) score += 10
+      if (title.includes(word) || label.includes(word)) score += 10
       else if (area.includes(word)) score += 4
       else if (text.includes(word) || row.path.includes(word)) score += 1
       else return []

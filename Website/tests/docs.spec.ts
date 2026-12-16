@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
 import { featuredPrompts, prompts } from '../src/prompts'
-import { guides } from '../src/catalog'
+import { guides, type SearchEntry } from '../src/catalog'
 
 test.beforeEach(async ({ page }) => {
   // Capture requests locally so tests never overwrite a developer's clipboard.
@@ -33,6 +33,10 @@ test('keyboard search and plugin switcher use real page URLs', async ({ page }) 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('OpenWater Agents')
   await page.getByRole('link', { name: 'Get started', exact: true }).click()
   await expect(page).toHaveURL(/\/docs\/agent-setup\/$/)
+  const breadcrumb = page.getByRole('navigation', { name: 'Breadcrumb' })
+  await expect(breadcrumb.getByRole('link', { name: 'OpenWater Agents' })).toHaveAttribute('href', '/plugins/openwater-agents/')
+  await page.getByRole('navigation', { name: 'Adjacent guides' }).getByRole('link', { name: /Next/ }).click()
+  await expect(page).toHaveURL(/\/docs\/mcp-tools\/$/)
   await page.getByRole('button', { name: /Search docs/ }).click()
   await page.getByRole('combobox').fill('no-such-guide-zzz')
   await expect(page.getByText('No matches.', { exact: false })).toBeVisible()
@@ -127,7 +131,7 @@ test('scene previews load on demand and the comparison works without a mouse', a
   await expect(overlay).not.toHaveAttribute('src', src!)
 })
 
-test('phone menu, compact prompt tabs and long documents fit narrow screens', async ({ page }) => {
+test('phone menu and compact prompt tabs open the selected task or guide', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 })
   await page.goto('/')
   const menu = page.getByRole('button', { name: 'Open menu' })
@@ -140,16 +144,34 @@ test('phone menu, compact prompt tabs and long documents fit narrow screens', as
   await page.getByRole('button', { name: /Search docs/ }).click()
   await expect(page.getByRole('combobox')).toBeFocused()
   await page.keyboard.press('Escape')
-  for (const path of ['/', '/docs/', '/prompts/', '/plugins/', '/plugins/openwater-agents/', '/source/', '/showcase/', '/docs/ripples/', '/docs/automation/', '/docs/mcp-tools/']) {
-    await page.goto(path)
-    for (const width of [320, 390, 768, 1024, 1280]) {
+})
+
+test('every indexed page fits phones and desktops and renders using local assets', async ({ page, baseURL }) => {
+  test.setTimeout(120000)
+  const entries: SearchEntry[] = await (await page.request.get('/search.json')).json()
+  const pages = entries.filter(e => !e.path.includes('#'))
+  expect(pages.length).toBeGreaterThan(guides.length)
+  const failures: string[] = []
+  page.on('pageerror', error => failures.push(page.url() + ' ' + error.message))
+  page.on('console', message => {
+    if (message.type() === 'error') failures.push(page.url() + ' ' + message.text())
+  })
+  page.on('request', request => {
+    if (new URL(request.url()).origin !== baseURL) failures.push('external request on ' + page.url())
+  })
+  for (const { path } of pages) {
+    const response = await page.goto(path, { waitUntil: 'domcontentloaded' })
+    expect(response?.status(), path).toBe(200)
+    await page.evaluate(async () => { await document.fonts.ready })
+    for (const width of [320, 390, 768, 991, 1280]) {
       await page.setViewportSize({ width, height: 820 })
       await checkFrame(page)
-      if (path === '/') {
+      if (await page.locator('.prompt-tabs').count()) {
         expect(await page.locator('.prompt-tabs').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
       }
     }
   }
+  expect(failures).toEqual([])
 })
 
 test('deep links keep their query and fragment and missing guides serve a useful 404', async ({ page }) => {

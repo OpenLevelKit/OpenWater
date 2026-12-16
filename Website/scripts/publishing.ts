@@ -69,9 +69,18 @@ export function resources({ articles, site, search, toolIndex }: Content, origin
 }
 
 export function documentTitle(page: Page) {
-  const title = page.kind === 'plugin' ? `${page.title} for ${engine}`
-    : page.kind === 'guide' && !page.title.includes('OpenWater') ? `${page.title} · OpenWater` : page.title
-  return `${title} | ${brand}`
+  const owner = plugins.find(p => p.id === page.plugin)
+  const titles: Partial<Record<Page['kind'], string>> = {
+    plugin: `${page.title} for ${engine}`,
+    catalog: `Free ${engine} plugins`,
+    directory: `${engine} plugin documentation`,
+    prompts: 'AI prompts for OpenWater and Unreal MCP',
+    showcase: 'WaterLab showcase · OpenWater scenes in Unreal Engine',
+    source: 'Get the OpenWater source and WaterLab project',
+    guide: owner && !page.title.includes(owner.name) ? `${page.title} · ${owner.name}` : page.title,
+    comparison: `${page.title} · OpenWater comparison`,
+  }
+  return `${titles[page.kind] ?? page.title} | ${brand}`
 }
 
 export function structuredData(page: Page, site: Site, origin: string) {
@@ -85,15 +94,28 @@ export function structuredData(page: Page, site: Site, origin: string) {
   if (page.kind === 'guide') {
     main.headline = page.title
     main.articleSection = guides.find(g => g.path === page.path)?.group
+    if (plugin) main.about = { '@type': 'SoftwareApplication', '@id': origin + plugin.path + '#plugin', name: plugin.name }
   }
   if (page.kind === 'plugin' && plugin) main.mainEntity = {
-    '@type': 'SoftwareApplication', name: plugin.name, url, description: plugin.summary,
+    '@type': 'SoftwareApplication', '@id': url + '#plugin', name: plugin.name, url, description: plugin.summary,
     applicationCategory: 'DeveloperApplication', applicationSuite: brand, softwareVersion: site.versions[plugin.id],
     softwareRequirements: engine, license: 'https://opensource.org/license/mit', isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
   }
+  const list = page.kind === 'catalog' ? plugins
+    : page.kind === 'directory' ? guides.map(g => ({ name: g.label, path: g.path }))
+    : page.kind === 'prompts' ? prompts.map(p => ({ name: p.title, path: '/prompts/#' + p.id }))
+    : page.kind === 'showcase' ? site.scenes.map(s => ({ name: s.title, path: '/showcase/#' + s.key }))
+    : undefined
+  if (list) main.mainEntity = {
+    '@type': 'ItemList', numberOfItems: list.length,
+    itemListElement: list.map((item, i) => ({ '@type': 'ListItem', position: i + 1, name: item.name, url: origin + item.path })),
+  }
   const crumbs = [[brand, '/']]
-  if (page.kind === 'guide') crumbs.push(['Documentation', '/docs/'])
+  if (page.kind === 'guide') {
+    crumbs.push(['Documentation', '/docs/'])
+    if (plugin && plugin.path !== '/') crumbs.push([plugin.name, plugin.path])
+  }
   if (page.kind === 'comparison') crumbs.push(['Showcase', '/showcase/'])
   if (page.kind === 'plugin' && page.path !== '/') crumbs.push(['Plugins', '/plugins/'])
   if (page.path !== '/') crumbs.push([page.title, page.path])

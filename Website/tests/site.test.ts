@@ -44,7 +44,17 @@ function inspect(page: Page, html: string) {
   const graph = JSON.parse(text(structured))['@graph']
   assert.equal(graph[1].url, base + page.path)
   if (page.kind === 'plugin') assert.equal(graph[1].mainEntity.softwareVersion, content.site.versions[page.plugin!])
-  if (page.kind === 'guide') assert.equal(graph[1]['@type'], 'TechArticle')
+  if (page.kind === 'guide') {
+    assert.equal(graph[1]['@type'], 'TechArticle')
+    assert.equal(graph[1].about.name, plugins.find(p => p.id === page.plugin)!.name)
+  }
+  if (graph[1]['@type'] === 'CollectionPage') {
+    const list = graph[1].mainEntity
+    const urls = list.itemListElement.map((item: { url: string }) => item.url)
+    const visibleLinks = by('a').map(a => new URL(attr(a, 'href')!, base + page.path).href)
+    assert.equal(list.numberOfItems, new Set(urls).size)
+    for (const url of urls) assert.ok(visibleLinks.includes(url) || ids.includes(new URL(url).hash.slice(1)), url)
+  }
   for (const image of by('img')) {
     assert.notEqual(attr(image, 'alt'), undefined)
     assert.ok(Number(attr(image, 'width')) > 0 && Number(attr(image, 'height')) > 0, page.path)
@@ -125,8 +135,15 @@ test('site covers the full documentation set and exposes working agent files', (
     assert.ok(all.includes(prompt.text))
     assert.ok(plugins.some(p => p.id === prompt.plugin))
   }
+  const owned = plugins.flatMap(plugin => [...plugin.guideSlugs])
+  assert.equal(new Set(owned).size, owned.length, 'a guide must have exactly one owner')
+  for (const slug of owned) assert.ok(guides.some(g => g.slug === slug), 'unknown guide ' + slug)
   for (const p of plugins) {
     assert.ok(content.site.versions[p.id])
+    for (const path of [p.install, p.start]) {
+      assert.ok(guides.some(g => g.path === path && g.plugin === p), p.name + ' needs a matching guide at ' + path)
+    }
+    assert.ok(featuredPrompts[p.id].length)
     for (const id of featuredPrompts[p.id]) assert.ok(prompts.some(item => item.id === id))
   }
   assert.equal(content.site.scenes.length, 10)
@@ -138,6 +155,8 @@ test('search finds setup, in-page topics and real scenes', () => {
   assert.ok(search('installation').includes('/docs/installation/'))
   assert.ok(search('unreal mcp').some(path => path.endsWith('#unreal-mcp')))
   assert.equal(search('SetWaterOptics')[0], '/docs/mcp-tools/#setwateroptics')
+  assert.equal(search('AI agent setup')[0], '/docs/agent-setup/')
+  assert.equal(search('Rivers & oceans')[0], '/docs/rivers/')
   assert.ok(search('Fern Falls').includes('/showcase/#falls'))
   assert.deepEqual(search('no-such-unmatched-query'), [])
 })

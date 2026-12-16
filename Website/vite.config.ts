@@ -14,6 +14,7 @@ const mime: Record<string, string> = {
 
 export default defineConfig(({ command, isPreview }) => ({
   appType: command === 'serve' && !isPreview ? 'custom' : 'mpa',
+  preview: { host: '127.0.0.1', port: 4173 },
   plugins: [react(), tailwind(), {
     name: 'plugin-guides',
     // Match a directory-index host. Vite's MPA preview otherwise serves a blank

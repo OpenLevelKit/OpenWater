@@ -66,7 +66,7 @@ These files help readers and agents discover the docs. They do not guarantee ind
 
 ## Maintain the catalog
 
-- Define plugins in [src/catalog.ts](src/catalog.ts). Give each plugin a unique ID, a stable path, its descriptor folder and a showcase image. The first entry owns `/`. Check the overview, sidebar and compatibility copy for each new plugin. Version numbers come from `Plugins/<folder>/<folder>.uplugin`.
+- Define plugins in [src/catalog.ts](src/catalog.ts). Give each plugin a unique ID, a stable path, its descriptor folder and a showcase image. The first entry owns `/` and all guides outside companion plugins’ `guideSlugs`. Version numbers come from `Plugins/<folder>/<folder>.uplugin`. The build checks names, module types and release status against the descriptors.
 - Register each guide under a group in the same catalog. Getting-started articles live in [guides](guides/). The other authored guides come from [Docs](../Docs/). Use one H1 and stable H2 headings. Prefer links to existing source Markdown files. Review each new file and image for public distribution.
 - Edit [src/prompts.ts](src/prompts.ts) for the visible prompts and JSON feed. Include prerequisites, clear scope, how to verify the result and a real guide URL. Add featured prompt IDs per plugin and test narrow screens.
 - Maintain tool behavior in [Automation.md](../Docs/Automation.md) alongside the Unreal declarations. [The extractor](scripts/toolset.ts) checks every documented tool against its access annotation and fails on discrepancies. The website splits the table into a dedicated reference without changing the source guide.

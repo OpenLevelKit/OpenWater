@@ -55,15 +55,16 @@ async function copyCode(e: MouseEvent<HTMLElement>) {
 }
 
 export function GuideView({ page, html }: { page: Page, html: string }) {
-  const index = guides.findIndex(g => g.path === page.path)
-  const guide = guides[index]
-  const prev = index === 0 ? { path: '/', label: 'Overview' } : guides[index - 1]
-  const next = guides[index + 1]
+  const related = guides.filter(g => g.plugin.id === page.plugin)
+  const index = related.findIndex(g => g.path === page.path)
+  const guide = related[index]
+  const prev = index === 0 ? { path: guide.plugin.path, label: 'Overview' } : related[index - 1]
+  const next = related[index + 1]
   return <div className="guide-layout">
     <div className="guide-column min-w-0">
       <div className="guide-actions flex items-center justify-between gap-4">
         <nav aria-label="Breadcrumb" className="flex items-center gap-2">
-          <a href="/">OpenWater</a><ChevronRight size={14} /><span>{guide.group}</span>
+          <a href={guide.plugin.path}>{guide.plugin.name}</a><ChevronRight size={14} /><span>{guide.group}</span>
         </nav>
         <CopyPage page={page} />
       </div>

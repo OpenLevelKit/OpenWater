@@ -3,18 +3,24 @@ export const repositoryId = 'devnull9090/OpenWater'
 export const repository = 'https://github.com/' + repositoryId
 export const engine = 'Unreal Engine 5.9'
 
-// The first plugin is the default documentation landing page.
+// The first plugin owns the home page and guides not claimed by a companion.
 export const plugins = [
   {
     id: 'openwater', name: 'OpenWater', folder: 'OpenWater', path: '/',
     role: 'Runtime', status: 'Beta', shot: 'cove',
     summary: 'Real-time water simulation for Unreal Engine 5.9. Build rivers, shorelines, and waterfalls with a GPU-resident shallow water solver.',
+    intro: 'Real-time, GPU-powered water simulation for Unreal Engine. Create interactive rivers, shorelines, and waterfalls.',
+    compatibility: 'The desktop sample targets Windows and Unreal Engine 5.9 with a D3D12 SM6 GPU. Physical mobile and console testing is still open.',
+    guideSlugs: [],
     install: '/docs/installation/', start: '/docs/quickstart/',
   },
   {
     id: 'agents', name: 'OpenWater Agents', folder: 'OpenWaterAgents', path: '/plugins/openwater-agents/',
     role: 'Editor', status: 'Experimental', shot: 'creek',
     summary: 'Control OpenWater from a coding agent through Unreal MCP. Inspect water domains, run a spill test, and read back measurements in the editor.',
+    intro: 'Connect your coding agent to Unreal Editor through MCP. Inspect a river, simulate a spill, and read back measurements.',
+    compatibility: 'OpenWater Agents is an experimental editor-only plugin. It requires the OpenWater runtime and Unreal’s ToolsetRegistry.',
+    guideSlugs: ['agent-setup', 'mcp-tools'],
     install: '/docs/agent-setup/', start: '/docs/mcp-tools/',
   },
 ] as const
@@ -75,6 +81,7 @@ export const groups = [
 
 export const guides = groups.flatMap(({title, guides: entries}) => entries.map(([slug, label, file, description]) => ({
   slug, label, file, description, group: title, path: `/docs/${slug}/`,
+  plugin: plugins.find(p => p.guideSlugs.some(id => id === slug)) ?? runtime,
 })))
 export type Guide = (typeof guides)[number]
 export const guideByFile = new Map<string, Guide>(guides.map(guide => [guide.file, guide]))
@@ -116,5 +123,5 @@ export interface Page {
   headings?: Heading[]
   compare?: Comparison
 }
-export interface SearchEntry { title: string, group: string, path: string, text: string }
+export interface SearchEntry { title: string, group: string, path: string, text: string, label?: string }
 export interface Payload { site: Site, page: Page }

@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { agents, groups, guideAt, guides, links, plugins, repository, runtime, type Page, type Plugin, type Site } from './catalog'
 import { CloseButton, GitHubMark, Logo, Modal } from './ui'
+import { featuredPrompts } from './prompts'
 import { Search } from './Search'
 
 const icons: Record<string, LucideIcon> = {
@@ -117,12 +118,11 @@ function Sidebar({ page, site }: { page: Page, site: Site }) {
   }
   return <nav className="sidebar" ref={nav} aria-label="Plugin documentation">
     <Switcher site={site} plugin={plugin} />
-    {plugin === agents ? <>
+    {plugin !== runtime ? <>
       <Section title="Getting started">
-        {link(agents.path, 'Overview', BookOpen)}
-        {link('/docs/agent-setup/', 'AI agent setup', Sparkles)}
-        {link(agents.start, 'MCP tools', Combine)}
-        {link('/prompts/#connect', 'Agent prompts', Bot)}
+        {link(plugin.path, 'Overview', BookOpen)}
+        {guides.filter(g => g.plugin === plugin).map(g => link(g.path, g.label, icons[g.slug] ?? FileText))}
+        {link('/prompts/#' + featuredPrompts[plugin.id][0], 'Agent prompts', Bot)}
       </Section>
       <Section title="Runtime guides">
         {link('/', 'OpenWater', Waves)}

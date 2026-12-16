@@ -54,7 +54,15 @@ export interface Article {
 }
 
 export function getContent(publicRepo = false) {
-  const versions = Object.fromEntries(plugins.map(p => [p.id, descriptor(p.folder).VersionName])) as Site['versions']
+  const versions = Object.fromEntries(plugins.map(p => {
+    const data = descriptor(p.folder)
+    const module = data.Modules.find((item: { Name: string }) => item.Name === p.folder)
+    const status = data.IsExperimentalVersion ? 'Experimental' : data.IsBetaVersion ? 'Beta' : 'Stable'
+    if (!data.VersionName || data.FriendlyName !== p.name || module?.Type !== p.role || status !== p.status) {
+      throw new Error('Update plugin catalog to match ' + p.folder + '.uplugin')
+    }
+    return [p.id, data.VersionName]
+  })) as Site['versions']
   const scenes = readScenes()
   const tools = toolReference(read('Plugins/OpenWaterAgents/Source/OpenWaterAgents/Private/OpenWaterToolset.h'), read('Docs/Automation.md'))
   const site = { versions, publicRepo, scenes }
@@ -64,9 +72,10 @@ export function getContent(publicRepo = false) {
   const register = (page: Page, markdown: string, html?: string) => {
     if (articles.some(a => a.page.path === page.path) || !/^\/([a-z0-9-]+\/)*$/.test(page.path)) throw new Error('Duplicate or invalid page path')
     articles.push({ page, markdown, html })
-    const group = page.kind === 'guide' ? guides.find(g => g.path === page.path)!.group : brand
+    const guide = guides.find(g => g.path === page.path)
     const sections = html?.split(/<h[2-6] id="[^"]+">/)
-    search.push({ path: page.path, title: page.title, group, text: [page.description, plain(sections?.[0] ?? '')].join(' ').trim() })
+    search.push({ path: page.path, title: page.title, group: guide?.group ?? brand, label: guide?.label,
+      text: [page.description, plain(sections?.[0] ?? '')].join(' ').trim() })
     if (sections) {
       page.headings?.forEach(({ label, id }, i) => {
         search.push({ title: label, group: page.title, path: page.path + '#' + id, text: plain(sections[i + 1]) })
@@ -114,7 +123,7 @@ export function getContent(publicRepo = false) {
     const images = [...html.matchAll(/(?:src|href)="(\/media\/[^"]+)"/g)].map(match => match[1])
     images.forEach(image => media.add(image))
     register({ kind: 'guide', path: g.path, title, headings, description: g.description,
-      image: images.find(i => !i.endsWith('.webp')), plugin: ['agent-setup', 'mcp-tools'].includes(g.slug) ? 'agents' : 'openwater' }, markdown, html)
+      image: images.find(i => !i.endsWith('.webp')), plugin: g.plugin.id }, markdown, html)
   }
 
   const assets = new Map<string, string>()
