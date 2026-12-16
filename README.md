@@ -6,7 +6,9 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 [Read the documentation](https://openlevelkit.dev/docs/) · [Install OpenWater](https://openlevelkit.dev/docs/installation/) · [Copy an agent prompt](https://openlevelkit.dev/prompts/)
 
-**[Download for Windows](https://github.com/OpenLevelKit/OpenWater/releases)** · Choose **Win64-Editor** for the OpenWater runtime plugin in UE 5.9.0 or **Win64-Shipping** to try WaterLab without the editor. Check the ZIP against the release's SHA-256 list before extracting. OpenWater Agents is available in the full source ZIP.
+**[Play WaterLab in your browser](https://openlevelkit.dev/play/)** · Choose one of 17 experiments in the [WebAssembly prerelease](Docs/Web.md). WebGPU renders the portable CPU simulation. Allow about 170 MB on the first launch.
+
+**[Download for Windows](https://github.com/OpenLevelKit/OpenWater/releases/tag/v0.3.0-dev)** · Choose **Win64-Editor** for the OpenWater runtime plugin in UE 5.9.0 or **Win64-Shipping** to try WaterLab without the editor. Check the ZIP against the release's SHA-256 list before extracting. OpenWater Agents is available in the full source ZIP.
 
 [Open the ten-film gallery](Docs/gallery.html) or [compare the reef, creek stones, wind waves, foam, spray and refraction](Tools/compare.html) in a local browser. Both work offline from the checkout. Drag across the paired clips or step one frame at a time to see the change in the reflections and foam. For a square edge or a grid on the water, [check a screenshot](Docs/Ripples.md#check-a-screenshot) or [match the symptom to a test](Docs/Ripples.md). After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
 

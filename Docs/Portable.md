@@ -4,6 +4,8 @@ OpenWater is free under the [MIT license](Licensing.md), including for commercia
 
 ![Forest Creek rendered in the Windows ES3.1 preview with the CPU driving the stream](portable-creek.jpg)
 
+[Run WaterLab in the browser](Web.md) to try the same CPU simulation through WebGPU. For upright tanks, the portable path can also draw a [side window](Motion.md#reading-the-window) or [transfer water through a valve](Outlets.md).
+
 ## Try it in WaterLab
 
 Run these commands from the repository root on a Windows UE 5.9 development machine. Close WaterLab between runs.

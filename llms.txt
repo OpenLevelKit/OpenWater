@@ -3,6 +3,8 @@
 > Free, MIT-licensed Unreal Engine 5.9 water simulation for hobbyists, studios and AI-assisted projects. Optional donations and commercial sponsorship. No revenue threshold.
 
 - [Quick start and tested features](README.md)
+- [Play 17 WaterLab scenes in a WebGPU browser](https://openlevelkit.dev/play/)
+- [WebAssembly controls, hosting, build and browser regression tests](Docs/Web.md)
 - [Ten offline WaterLab films and scene guides](Docs/gallery.html)
 - [Compare submerged stones, sun glints, wave patterns, foam and spray frame by frame](Tools/compare.html)
 - [Track a suspected grid artifact across seven native camera views](Docs/Ripples.md#compare-changes-across-all-five-scenes)

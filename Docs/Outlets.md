@@ -11,6 +11,8 @@ Open **Play Coupled Basins.cmd** or run the showcase from a Windows checkout wit
 ./Tools/creek.ps1 Play -ValveClosed -Camera 1 -SkipBuild
 ```
 
+Select Coupled Basins in the [browser demo](Web.md) or run `./Tools/creek.ps1 Play -Outlet -Portable`. The portable example interleaves a CPU transfer and a step on each grid. Both clocks keep advancing with the valve closed so the waves can settle. The [side windows](Motion.md#reading-the-window) use perimeter uploads.
+
 The top tank starts with 126.66 L. The lower one starts with 58.91 L. The red handwheel turns after three seconds. The raised drain leaves 5.7 cm of water in the top tank once the flow settles. The two red zero marks on the sight glasses are 76 cm apart. Each tick is a centimetre.
 
 | Key | Result |

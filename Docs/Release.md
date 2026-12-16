@@ -1,5 +1,7 @@
 # Check a Windows release
 
+For the separate two-file WebAssembly release, use the [browser build and verification steps](Web.md#build-and-verify).
+
 Run this on the Windows build machine from the project root. Close WaterLab first. Install UE 5.9 with the Python editor plugin, MSVC, Python 3.10+, PowerShell and FFmpeg. The scene checks need a D3D12 SM6 GPU. Set `UE_59_ROOT` to the directory containing `Engine` if `Tools/engine.ps1` cannot find the installation.
 
 ```powershell

@@ -89,9 +89,10 @@ try {
     if ($ValveClosed) { $Outlet=$true }
     if ($Outlet -and $NoSlosh) { throw 'NoSlosh requires the moving basin.' }
     if ($NoSlosh -or $Outlet) { $Tank=$true }
-    if ($Tank -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Profile','Reel','Effects' -or $Portable -or
+    if ($Tank -and ($Scene -ne 'Creek' -or $Action -notin 'Play','Capture','Profile','Reel','Effects' -or
+        ($Portable -and $Action -notin 'Play','Capture') -or
         $FlatControl -or $Underwater -or $Sunset -or $PSBoundParameters.ContainsKey('Waves'))) {
-        throw 'Tank uses the resident Creek for Play, Capture, Profile, Effects and Reel.'
+        throw 'Tank uses Creek. Portable and MobilePreview support Play and Capture. Use resident water for Profile, Effects and Reel.'
     }
     if ($Record -and $Action -ne 'Buoyancy') { throw 'Use Record with the Buoyancy test.' }
     if ($Solver -and $Action -notin 'Play','Capture','Reel','Profile','Swash') {

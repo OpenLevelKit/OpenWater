@@ -212,6 +212,9 @@ def plan(suites, skip_build=False):
             check = python + ["Tools/check_portable.py"] + (["--mobile"] if mode=="-MobilePreview" else [])
             yield name+"-creek", creek + ["Effects", mode, "-SkipBuild"]
             yield name+"-creek-check", check
+            for case in ("Tank", "Outlet"):
+                yield name+"-"+case.lower(), creek+["Capture", mode, "-"+case, "-Camera", "1",
+                                                    "-Frame", "222", "-SkipBuild"]
             yield name+"-narrow-creek", creek+["Profile",mode,"-Scene","Creek","-Widths","64","-GridRows","32","-SkipBuild"]
             yield from crossing(name+"-dive",mode,"Portable" if mode=="-Portable" else "MobilePreview",
                                 reflection=mode=="-MobilePreview")

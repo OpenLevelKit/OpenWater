@@ -50,7 +50,9 @@ See [Audusse et al. on hydrostatic reconstruction](https://doi.org/10.1137/S1064
 
 ## Reading the window
 
-A fixed perimeter strip reads the exact same field texels and wind displacement as the top vertices. The lower row follows the bed. Dry cells are masked. The single strip costs one additional mesh section and scales with perimeter. It needs no CPU grid copy per frame. At exposed sides the water and [submerged image](Transmission.md) shorten the refraction ray smoothly as it approaches the wall. This avoids sampling exterior scenery behind the glass. The small dark band at the wet edge is a shading approximation. There is no capillary force.
+Try [Sliding Basin in a browser](Web.md) or run `./Tools/creek.ps1 Play -Tank -Portable`. The portable renderer sends four strips of half-precision depth and bed data to the side material. The 100 × 75 tank updates 346 perimeter texels per upload. It needs support for an RGBA16F texture. Use `-MobilePreview` for the Windows ES3.1 renderer.
+
+On a resident GPU surface, a fixed perimeter strip reads the exact same field texels and wind displacement as the top vertices. The lower row follows the bed. Dry cells are masked. The single strip costs one additional mesh section and scales with perimeter. It needs no CPU grid copy per frame. At exposed sides the water and [submerged image](Transmission.md) shorten the refraction ray smoothly as it approaches the wall. This avoids sampling exterior scenery behind the glass. The small dark band at the wet edge is a shading approximation. There is no capillary force.
 
 The standard water model still has one free surface per cell. Use explicit bed cells around a basin to catch overflow. An exposed grid edge has a reflecting boundary unless configured otherwise. Its visible face cannot transfer water over the edge. The grid assumes upright Z, a horizontal acceleration and yaw. Pitch, roll, moving terrain, vessel recoil and pressurised ceilings remain outside this model. Coffee changes scattering and absorption only.
 
