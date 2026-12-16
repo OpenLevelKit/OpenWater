@@ -9,3 +9,11 @@ OpenWater targets Unreal Engine 5.9. OpenWater is MIT-licensed for free personal
 - Preserve SI units, wet/dry behavior and the volume ledger. Keep CPU and shader tests independent. Include a failing scenario for every numerical bug you fix.
 - Document observed results with the platform, backend, scene and resolution. Separate measurements from targets. Keep engine binaries, generated settings, reports, credentials and private SDK files out of version control.
 - Contributions from people and AI assistants are welcome. Prepare a focused patch with attribution and tests. Only publish or open a pull request when authorized.
+
+## Website documentation for plugin changes
+
+Every OpenWater or OpenWater Agents change includes a documentation check. Update the relevant guides in [Docs](Docs/), public skill, examples and tool descriptions with the implementation. Keep unverified behavior and private material out of public documentation.
+
+After committing the plugin changes, follow the instructions in the separate [OpenLevelKit website](https://github.com/OpenLevelKit/OpenLevelKit) checkout. Run `npm run sync:openwater`, review the entire diff, update site-owned guides and prompts as needed, and run the website tests and privacy checks. For internal changes, refresh the source revision and explain why the public guidance still applies.
+
+When authorized, open or update one companion pull request against `OpenLevelKit/OpenLevelKit:main` for the change. Report its URL and check results, or the specific blocker. Leave the pull request for review. A push to the plugin repository alone does not update the website.
