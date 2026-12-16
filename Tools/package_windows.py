@@ -77,7 +77,9 @@ def shipping_entries(folder):
         raise Rejected("unexpected or missing files in Shipping stage")
     if selected["OpenWater-LICENSE.txt"].read_bytes() != (ROOT / "LICENSE").read_bytes():
         raise Rejected("license mismatch")
-    return {"WaterLab/" + name: selected[name] for name in allowed}
+    entries = {"WaterLab/" + name: selected[name] for name in allowed}
+    entries["WaterLab/WaterLab-Terms.txt"] = ROOT / "Docs/WaterLab-Terms.txt"
+    return entries
 
 
 def digest(stream):

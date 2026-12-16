@@ -307,6 +307,27 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(checks.Rejected, "manifest"):
             package_windows.shipping_entries(self.root)
 
+    def test_shipping_keeps_vendor_notices_and_adds_reviewed_runtime_terms(self):
+        manifest = self.root / "Manifest_NonUFSFiles_Win64.txt"
+        manifest.write_text("\n".join(package_windows.SHIPPING_LOOSE), encoding="utf-8")
+        (self.root / "Manifest_UFSFiles_Win64.txt").touch()
+        for name in package_windows.SHIPPING_LOOSE:
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.touch()
+        paks = self.root / "WaterLab/Content/Paks"
+        paks.mkdir(parents=True)
+        for name in ("WaterLab-Windows.pak", "WaterLab-Windows.utoc", "WaterLab-Windows.ucas",
+                     "global.utoc", "global.ucas"):
+            (paks / name).touch()
+        (self.root / "OpenWater-LICENSE.txt").write_bytes((package.ROOT / "LICENSE").read_bytes())
+        entries = package_windows.shipping_entries(self.root)
+        self.assertEqual(entries["WaterLab/NOTICES.txt"], self.root / "NOTICES.txt")
+        self.assertEqual(entries["WaterLab/WaterLab-Terms.txt"], package.ROOT / "Docs/WaterLab-Terms.txt")
+        (self.root / "WaterLab-Terms.txt").touch()
+        with self.assertRaisesRegex(checks.Rejected, "Shipping stage"):
+            package_windows.shipping_entries(self.root)
+
     def test_missing_changed_and_rehashed_candidates(self):
         paths = [self.root / name for name in package.ARCHIVES.values()]
         receipt = self.root / f"OpenWater-{package.VERSION}-SHA256.txt"
