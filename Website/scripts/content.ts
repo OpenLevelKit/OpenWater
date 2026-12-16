@@ -3,10 +3,10 @@ import { basename, resolve } from 'node:path'
 import { brand, engine, guides, guideByFile, mediaURL, plugins, repository, type Comparison, type Page, type Scene, type SearchEntry, type Site } from '../src/catalog.ts'
 import { prompts } from '../src/prompts.ts'
 import { mediaPattern, plain, renderGuide } from './markdown.ts'
+import { toolReference } from './toolset.ts'
 
 export const root = resolve(import.meta.dirname, '../..')
 const read = (name: string) => readFileSync(resolve(root, name), 'utf8')
-export const siteName = `${brand} · Unreal Engine plugins`
 export const license = read('LICENSE')
 export const agentSkill = read('.agents/skills/openwater/SKILL.md')
 export const descriptor = (folder: string) => JSON.parse(read(`Plugins/${folder}/${folder}.uplugin`))
@@ -52,6 +52,7 @@ export interface Article {
 export function getContent(publicRepo = false) {
   const versions = Object.fromEntries(plugins.map(p => [p.id, descriptor(p.folder).VersionName])) as Site['versions']
   const scenes = readScenes()
+  const tools = toolReference(read('Plugins/OpenWaterAgents/Source/OpenWaterAgents/Private/OpenWaterToolset.h'), read('Docs/Automation.md'))
   const site = { versions, publicRepo, scenes }
   const articles: Article[] = []
   const search: SearchEntry[] = []
@@ -60,11 +61,11 @@ export function getContent(publicRepo = false) {
     if (articles.some(a => a.page.path === page.path) || !/^\/([a-z0-9-]+\/)*$/.test(page.path)) throw new Error('Duplicate or invalid page path')
     articles.push({ page, markdown, html })
     const group = page.kind === 'guide' ? guides.find(g => g.path === page.path)!.group : brand
-    search.push({ path: page.path, title: page.title, group, text: page.description })
-    if (html) {
-      const sections = html.split(/<h[2-6] id="[^"]+">/)
+    const sections = html?.split(/<h[2-6] id="[^"]+">/)
+    search.push({ path: page.path, title: page.title, group, text: [page.description, plain(sections?.[0] ?? '')].join(' ').trim() })
+    if (sections) {
       page.headings?.forEach(({ label, id }, i) => {
-        search.push({ title: label, group: page.title, path: page.path + '#' + id, text: plain(sections[i + 1]).slice(0, 550) })
+        search.push({ title: label, group: page.title, path: page.path + '#' + id, text: plain(sections[i + 1]) })
       })
     }
   }
@@ -98,14 +99,15 @@ export function getContent(publicRepo = false) {
     register({ path, title, description, image: images[0].src, kind: 'comparison', compare },
       `# ${title}\n\n${description}\n\n${images.map(i => `- [${i.label}](${i.src})`).join('\n')}\n\n[Surface artifacts](/docs/ripples/)`)
   }
+  const generated = new Map([['MCPTools', tools.markdown], ['Automation', tools.shortened]])
   for (const g of guides) {
     const isSiteGuide = g.group === 'Getting started'
-    const source = read(`${isSiteGuide ? 'Website/guides' : 'Docs'}/${g.file}.md`)
+    const source = generated.get(g.file) ?? read(`${isSiteGuide ? 'Website/guides' : 'Docs'}/${g.file}.md`)
     const { title, html, headings, markdown } = renderGuide(source, publicRepo)
     const images = [...html.matchAll(/(?:src|href)="(\/media\/[^"]+)"/g)].map(match => match[1])
     images.forEach(image => media.add(image))
     register({ kind: 'guide', path: g.path, title, headings, description: g.description,
-      image: images.find(i => !i.endsWith('.webp')), plugin: g.slug === 'agent-setup' ? 'agents' : 'openwater' }, markdown, html)
+      image: images.find(i => !i.endsWith('.webp')), plugin: ['agent-setup', 'mcp-tools'].includes(g.slug) ? 'agents' : 'openwater' }, markdown, html)
   }
 
   const assets = new Map<string, string>()
@@ -115,7 +117,7 @@ export function getContent(publicRepo = false) {
     if (!mediaPattern.test(file) || !lstatSync(path).isFile() || realpathSync(path) !== path) throw new Error('Unapproved image ' + file)
     assets.set(url, path)
   }
-  return { articles, site, assets, search }
+  return { articles, site, assets, search, toolIndex: tools.index }
 }
 
 export type Content = ReturnType<typeof getContent>

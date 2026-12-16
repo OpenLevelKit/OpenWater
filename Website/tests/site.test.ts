@@ -7,6 +7,8 @@ import { getContent, root, notFound } from '../scripts/content'
 import { getOrigin, resources } from '../scripts/publishing'
 import { render } from '../scripts/render'
 import { renderGuide } from '../scripts/markdown'
+import { toolReference } from '../scripts/toolset'
+import { photoVariants } from '../scripts/photos'
 import { guides, markdownURL, plugins, type Page } from '../src/catalog'
 import { featuredPrompts, prompts } from '../src/prompts'
 import { matches } from '../src/Search'
@@ -44,7 +46,8 @@ function inspect(page: Page, html: string) {
   if (page.kind === 'plugin') assert.equal(graph[1].mainEntity.softwareVersion, content.site.versions[page.plugin!])
   if (page.kind === 'guide') assert.equal(graph[1]['@type'], 'TechArticle')
   for (const image of by('img')) assert.notEqual(attr(image, 'alt'), undefined)
-  return { ids, title: text(by('title')[0]), links: tree.flatMap(n => attr(n, 'href') || attr(n, 'src') || []) }
+  const variants = by('source').flatMap(n => attr(n, 'srcset')?.split(', ').map(entry => entry.split(' ')[0]) ?? [])
+  return { ids, title: text(by('title')[0]), links: [...variants, ...tree.flatMap(n => attr(n, 'href') || attr(n, 'src') || [])] }
 }
 
 test('every page has a unique title, static HTML, structured data and a working link graph', () => {
@@ -52,7 +55,7 @@ test('every page has a unique title, static HTML, structured data and a working 
     article.page.path, inspect(article.page, render(article, content.site, base, assets)),
   ]))
   assert.equal(new Set([...pages.values()].map(p => p.title)).size, pages.size)
-  const staticPaths = new Set([...machine.keys(), ...content.assets.keys(), '/logo.svg', ...Object.values(assets)])
+  const staticPaths = new Set([...machine.keys(), ...content.assets.keys(), ...photoVariants(content).keys(), '/logo.svg', ...Object.values(assets)])
   const failures = new Set<string>()
   function check(source: string, href: string) {
     const url = new URL(href, base + source)
@@ -73,6 +76,7 @@ test('every page has a unique title, static HTML, structured data and a working 
   }
   for (const s of content.search) check('/search.json', s.path)
   for (const p of prompts) check('/prompts/', p.guide)
+  for (const t of content.toolIndex.tools) check('/mcp-tools.json', t.path)
   for (const scene of content.site.scenes) check('/showcase/', scene.clip)
   assert.deepEqual([...failures], [])
 })
@@ -130,8 +134,23 @@ test('search finds setup, in-page topics and real scenes', () => {
   const search = (q: string) => matches(content.search, q).map(r => r.path)
   assert.ok(search('installation').includes('/docs/installation/'))
   assert.ok(search('unreal mcp').some(path => path.endsWith('#unreal-mcp')))
+  assert.equal(search('SetWaterOptics')[0], '/docs/mcp-tools/#setwateroptics')
   assert.ok(search('Fern Falls').includes('/showcase/#falls'))
   assert.deepEqual(search('no-such-unmatched-query'), [])
+})
+
+test('MCP index matches Unreal access modes and fails on missing tools', () => {
+  const { tools, toolset_name, discovery } = JSON.parse(machine.get('/mcp-tools.json')!)
+  assert.deepEqual(discovery, { toolset_names: [toolset_name], include_schemas: true })
+  const byName = new Map(tools.map((t: { name: string, access: string }) => [t.name, t.access]))
+  assert.equal(byName.size, tools.length)
+  assert.equal(byName.get('ListWater'), 'Read')
+  assert.equal(byName.get('CreateWater'), 'Write')
+  const docs = '| Tool | Behavior |\n| --- | --- |\n| ListWater | List domains |\n\n'
+  const header = 'UFUNCTION(meta=(AICallable,AIAccessMode="Read"))\nstatic TArray<FWaterReport> ListWater();'
+  assert.equal(toolReference(header, docs).index.tools[0].access, 'Read')
+  assert.throws(() => toolReference(header, docs.replace('ListWater', 'UnknownTool')))
+  assert.throws(() => toolReference(header + '\n' + header.replace('ListWater', 'MissingTool'), docs))
 })
 
 test('guides cannot add raw executable HTML, linked local files or unreviewed external images', () => {

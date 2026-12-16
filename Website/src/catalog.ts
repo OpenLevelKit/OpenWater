@@ -14,7 +14,7 @@ export const plugins = [
     id: 'agents', name: 'OpenWater Agents', folder: 'OpenWaterAgents', path: '/plugins/openwater-agents/',
     role: 'Editor', status: 'Experimental', shot: 'creek',
     summary: 'Control OpenWater from a coding agent through Unreal MCP. Inspect water domains, run a spill test, and read back measurements in the editor.',
-    install: '/docs/agent-setup/', start: '/docs/automation/#unreal-mcp',
+    install: '/docs/agent-setup/', start: '/docs/mcp-tools/',
   },
 ] as const
 export type Plugin = (typeof plugins)[number]
@@ -57,6 +57,7 @@ export const groups = [
     ['ripples', 'Surface artifacts', 'Ripples', 'Diagnose squares, repeated waves, shoreline seams and reflection artifacts with matched frames.'],
   ] },
   { title: 'Reference', guides: [
+    ['mcp-tools', 'MCP tools', 'MCPTools', 'Search the OpenWater Agents toolset by name and check which Unreal MCP operations require write access.'],
     ['queries', 'Surface queries', 'Queries', 'Trace line segments against the water surface and query the first wet crossing on the CPU or GPU.'],
     ['checkpoints', 'Save & restore', 'Checkpoints', 'Save a water checkpoint, resume it on a different backend and verify dedicated server replay.'],
     ['numerics', 'Solver & tests', 'Numerics', 'Read the numerical methods, volume accounting rules and regression scenarios for OpenWater.'],

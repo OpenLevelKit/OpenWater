@@ -10,7 +10,7 @@ export interface Prompt {
   text: string
 }
 
-const editor = 'In my selected Unreal Editor, discover OpenWaterAgents.OpenWaterToolset with list_toolsets and describe_toolsets (include_schemas=true). Check tool errors and returnValue.error. '
+const editor = 'In my selected Unreal Editor, discover OpenWaterAgents.OpenWaterToolset with list_toolsets and describe_toolsets (include_schemas=true). Check tool errors and structuredContent.returnValue.error. '
 const session = 'OpenWater Agents and a trusted Unreal MCP connection in a disposable level'
 
 export const prompts: Prompt[] = [
@@ -36,12 +36,12 @@ export const prompts: Prompt[] = [
   },
   {
     id: 'spill', label: 'Test a spill', title: 'Measure a broken sink', plugin: 'agents',
-    guide: '/docs/automation/#unreal-mcp', requires: session,
+    guide: '/docs/mcp-tools/#controlwater', requires: session,
     text: editor + 'Use CreateWater to make a new paused sink of width 64. Only on that ID, call ControlWater with break and then step for 0.25 seconds. InspectWater at u=0.64, v=0.5. Report actual simulated time, positive depth or a dry cell, and volume error. Do not save or edit any existing domain.',
   },
   {
     id: 'probes', label: 'Probe water', title: 'Sample an existing water surface', plugin: 'agents',
-    guide: '/docs/automation/#gpu-state-and-probes', requires: 'A running OpenWater domain and Unreal MCP',
+    guide: '/docs/mcp-tools/#probewater', requires: 'A running OpenWater domain and Unreal MCP',
     text: editor + 'Use ListWater to choose my running domain. Ask if there is more than one. Request one ProbeWater sample at the center. Poll the returned ticket until ready, with a 5-second timeout. Report the sample time, depth and velocity with units. Do not change the domain or force a GPU sync.',
   },
   {

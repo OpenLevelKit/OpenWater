@@ -15,7 +15,7 @@ const icons: Record<string, LucideIcon> = {
   outlets: Droplets, rendering: SunMedium, underwater: Droplet, caustics: Sun, transmission: Layers,
   'ray-tracing': Waypoints, portable: PanelLeft, ripples: AudioWaveform, queries: CodeXml,
   checkpoints: Save, numerics: Gauge, limitations: CircleHelp, 'visual-targets': Image, release: ListChecks,
-  roadmap: Map, license: Scale, credits: MountainSnow,
+  roadmap: Map, license: Scale, credits: MountainSnow, 'mcp-tools': Combine,
 }
 
 function Tabs({ page }: { page: Page }) {
@@ -99,7 +99,7 @@ function Sidebar({ page, site }: { page: Page, site: Site }) {
       <Section title="Getting started">
         {link(agents.path, 'Overview', BookOpen)}
         {link('/docs/agent-setup/', 'AI agent setup', Sparkles)}
-        {link('/docs/automation/#unreal-mcp', 'MCP tools', Combine)}
+        {link(agents.start, 'MCP tools', Combine)}
         {link('/prompts/#connect', 'Agent prompts', Bot)}
       </Section>
       <Section title="Runtime guides">

@@ -21,11 +21,12 @@ export default defineConfig(({ command, isPreview }) => ({
       let files: Map<string, string>
       let photos: ReturnType<typeof photoVariants>
       server.watcher.add([resolve('../Docs'), resolve('../Plugins/OpenWater/OpenWater.uplugin'),
-        resolve('../Plugins/OpenWaterAgents/OpenWaterAgents.uplugin')])
+        resolve('../Plugins/OpenWaterAgents/OpenWaterAgents.uplugin'),
+        resolve('../Plugins/OpenWaterAgents/Source/OpenWaterAgents/Private/OpenWaterToolset.h')])
       server.watcher.on('change', file => {
-        if (/\.(?:md|html|uplugin|ts)$/.test(file)) {
+        if (/\.(?:md|html|uplugin|ts|h)$/.test(file)) {
           content = undefined
-          if (/\.(?:md|html|uplugin)$/.test(file)) server.ws.send({ type: 'full-reload' })
+          if (/\.(?:md|html|uplugin|h)$/.test(file)) server.ws.send({ type: 'full-reload' })
         }
       })
       return () => server.middlewares.use(async (req, res, next) => {

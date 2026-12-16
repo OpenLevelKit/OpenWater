@@ -16,7 +16,7 @@ export function getOrigin(value = '') {
 export const json = (value: unknown) => JSON.stringify(value).replaceAll('<', '\\u003c')
 const absolute = (text: string, origin: string) => text.replace(/\]\(\/(?!\/)/g, `](${origin}/`)
 
-export function resources({ articles, site, search }: Content, origin: string) {
+export function resources({ articles, site, search, toolIndex }: Content, origin: string) {
   const files = new Map<string, string>()
   const pluginCatalog = plugins.map(p => ({
     name: p.name, version: site.versions[p.id], description: p.summary, engine,
@@ -24,6 +24,9 @@ export function resources({ articles, site, search }: Content, origin: string) {
     source: repository, access: site.publicRepo ? 'public' : 'private',
   }))
   files.set('/plugins.json', json(pluginCatalog))
+  files.set('/mcp-tools.json', json({
+    ...toolIndex, tools: toolIndex.tools.map(({ path, ...tool }) => ({ ...tool, url: origin + path })),
+  }))
   files.set('/prompts.json', json(prompts.map(p => ({ ...p, guide: origin + p.guide, url: origin + '/prompts/#' + p.id }))))
   files.set('/search.json', json(search))
   files.set('/license.txt', license)
@@ -43,10 +46,11 @@ export function resources({ articles, site, search }: Content, origin: string) {
     '', '## Start here', '',
     '- [Plugin catalog](/plugins.json) — version, module type, license and access',
     '- [Agent prompts](/prompts.json) — tasks and prerequisites',
+    '- [Unreal MCP tool index](/mcp-tools.json) — tool names, access modes and discovery arguments',
     '- [OpenWater agent skill](/skills/openwater/SKILL.md) — Unreal MCP and validation instructions',
     '- [Combined documentation](/llms-full.txt)', '',
   ]
-  const all: string[] = []
+  const all: string[] = [absolute(index.join('\n'), origin)]
   for (const kind of ['plugin', 'catalog', 'source', 'prompts', 'guide', 'showcase', 'comparison']) {
     const items = articles.filter(a => a.page.kind === kind)
     if (kind === 'guide') index.push('', '## Guides', '')
@@ -60,7 +64,7 @@ export function resources({ articles, site, search }: Content, origin: string) {
     }
   }
   files.set('/llms.txt', absolute(index.join('\n') + '\n', origin))
-  files.set('/llms-full.txt', [absolute(index.slice(0, 10).join('\n'), origin), ...all].join('\n---\n\n'))
+  files.set('/llms-full.txt', all.join('\n---\n\n'))
   return files
 }
 

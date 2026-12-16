@@ -49,4 +49,4 @@ Check protocol errors and `structuredContent.returnValue.error`. Play In Editor 
 
 Choose the [broken sink prompt](/prompts/#spill) in a disposable level. It creates a paused domain, breaks a wall, advances the simulation by a quarter second and samples the floor. Check for positive depth and near-zero volume error. Keep the test level unsaved.
 
-Read [Unreal MCP tools](/docs/automation/#unreal-mcp) for the full command table. Agents can also use [the Markdown guide index](/llms.txt) or [the full documentation](/llms-full.txt).
+Read [Unreal MCP tools](/docs/mcp-tools/) for the full command list and access modes. Agents can also use [the Markdown guide index](/llms.txt) or [the full documentation](/llms-full.txt).
