@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import tailwind from '@tailwindcss/vite'
 import { getContent, notFound, type Content } from './scripts/content.ts'
 import { resources } from './scripts/publishing.ts'
+import { photoVariants } from './scripts/photos.ts'
 
 const mime: Record<string, string> = {
   jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp',
@@ -18,6 +19,7 @@ export default defineConfig(({ command, isPreview }) => ({
     configureServer(server) {
       let content: Content | undefined
       let files: Map<string, string>
+      let photos: ReturnType<typeof photoVariants>
       server.watcher.add([resolve('../Docs'), resolve('../Plugins/OpenWater/OpenWater.uplugin'),
         resolve('../Plugins/OpenWaterAgents/OpenWaterAgents.uplugin')])
       server.watcher.on('change', file => {
@@ -32,6 +34,13 @@ export default defineConfig(({ command, isPreview }) => ({
           if (!content) {
             content = getContent(process.env.PUBLIC_REPOSITORY === 'true')
             files = resources(content, '')
+            photos = photoVariants(content)
+          }
+          const encode = photos.get(pathname)
+          if (encode) {
+            res.setHeader('Content-Type', 'image/avif')
+            res.end(await encode())
+            return
           }
           const media = content.assets.get(pathname)
           if (media || files.has(pathname)) {
@@ -50,5 +59,9 @@ export default defineConfig(({ command, isPreview }) => ({
       })
     },
   }],
-  build: { manifest: true, rolldownOptions: { input: 'src/client.tsx' } },
+  build: {
+    manifest: true,
+    license: { fileName: 'licenses/dependencies.txt' },
+    rolldownOptions: { input: 'src/client.tsx' },
+  },
 }))

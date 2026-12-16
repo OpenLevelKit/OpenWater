@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, ArrowUpRight, Bot, ChevronLeft, ChevronRight, CircleCheck, MapPin, Play, Scale, Waves } from 'lucide-react'
 import { agents, featuredScenes, plugins, scenePreviews, type Plugin, type Site } from './catalog'
 import { PluginIcon } from './Navigation'
+import { Photo } from './Photo'
 import { PromptPanel } from './PromptLibrary'
 import { SceneCards, SceneViewer } from './Scenes'
 import { NextLink } from './ui'
@@ -10,7 +11,7 @@ export function Catalog({ site }: { site: Site }) {
   return <div className="catalog-grid grid gap-6 md:grid-cols-2">
     {plugins.map(p => <a className="catalog-item" href={p.path} key={p.id}>
       <div className="catalog-image relative">
-        <img src={site.scenes.find(s => s.key === p.shot)!.image} width="1600" height="900" alt="" />
+        <Photo kind="catalog" src={site.scenes.find(s => s.key === p.shot)!.image} />
         <span className="clip-tag">{p.role} · {p.status}</span>
       </div>
       <div className="flex grow flex-col p-6 sm:p-7">
@@ -33,7 +34,7 @@ function Hero({ plugin, site }: { plugin: Plugin, site: Site }) {
   const Icon = plugin === agents ? Bot : Waves
   function move(direction: number) { setIndex((index + direction + scenes.length) % scenes.length) }
   return <section className="hero relative isolate overflow-hidden" aria-label={plugin.name + ' overview'}>
-    <img className="hero-image absolute inset-0 -z-20 h-full w-full object-cover" alt={item.text} src={item.image} fetchPriority="high" width="1600" height="900" />
+    <Photo kind="hero" src={item.image} alt={item.text} />
     <div className="hero-shade absolute inset-0 -z-10" />
     <div className="hero-copy">
       <div className="hero-badges flex flex-wrap items-center gap-2.5">

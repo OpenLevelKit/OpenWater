@@ -73,16 +73,16 @@
   .guide-pager { margin-top: 28px; padding-top: 26px; border-top: 1px solid var(--line); font-size: .98rem; font-weight: 550; }
   .guide-pager small { display: flex; align-items: center; gap: 8px; font-size: .84rem; font-weight: 430; color: var(--muted); margin-bottom: 6px; }
   .guide-pager a:hover { color: var(--accent); }
-  .contents { position: sticky; top: calc(var(--header) + 43px); max-height: calc(100dvh - var(--header) - 76px); overflow-y: auto; scrollbar-width: thin; padding: 3px; }
-  .contents h2 { font-size: .92rem; letter-spacing: -.01em; }
+  .page-contents { position: sticky; top: calc(var(--header) + 43px); max-height: calc(100dvh - var(--header) - 76px); overflow-y: auto; scrollbar-width: thin; padding: 3px; }
+  .page-contents h2 { font-size: .92rem; letter-spacing: -.01em; }
   .toc-link { font-size: .86rem; display: block; padding: 7px 13px; border-left: 1px solid var(--edge); color: var(--muted); }
   .toc-link:hover { color: var(--ink); }
   .toc-link[aria-current] { color: var(--accent); border-color: var(--accent); }
-  .contents > a { margin-top: 24px; }
+  .page-contents > a { margin-top: 24px; }
   @media (max-width: 1190px) {
     .guide-layout { grid-template-columns: minmax(0,1fr); padding-inline: var(--gutter); }
     .guide-column { margin-inline: auto; width: 100%; }
-    .contents { display: none; }
+    .page-contents { display: none; }
   }
   @media (max-width: 690px) {
     .guide-layout { padding-block: 30px 45px; }

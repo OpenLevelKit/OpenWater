@@ -62,7 +62,7 @@ export function Search({ close }: { close: () => void }) {
           }
           if (e.key === 'Enter') { close(); window.location.assign(hits[active].path) }
         }} />
-      <button type="button" aria-label="Close search" onClick={close}><kbd>Esc</kbd></button>
+      <button type="button" onClick={close}><kbd>Esc</kbd><span className="sr-only"> to close search</span></button>
     </div>
     <div className="search-list">
       <p className="eyebrow" aria-live="polite">{error ? 'Search is unavailable. Try reloading.' : !rows ? 'Loading…' :

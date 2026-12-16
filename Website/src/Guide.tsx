@@ -35,7 +35,7 @@ function Contents({ page }: { page: Page }) {
     window.addEventListener('scroll', update, { passive: true })
     return () => { cancelAnimationFrame(raf); window.removeEventListener('scroll', update) }
   }, [])
-  return <aside className="contents">
+  return <aside className="page-contents">
     {headings.length > 0 && <nav aria-label="On this page">
       <h2 className="mb-4 flex items-center gap-2"><List size={15} />On this page</h2>
       {headings.map(h => <a key={h.id} className="toc-link" aria-current={h.id === active ? 'location' : undefined} href={'#' + h.id}>{h.label}</a>)}

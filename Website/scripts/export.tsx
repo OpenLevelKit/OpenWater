@@ -3,6 +3,7 @@ import { dirname, resolve, sep } from 'node:path'
 import { getContent, notFound } from './content'
 import { getOrigin, resources } from './publishing'
 import { render } from './render'
+import { photoVariants } from './photos'
 
 const out = resolve('dist')
 const origin = getOrigin(process.env.SITE_URL)
@@ -26,6 +27,13 @@ for (const a of content.articles) write(a.page.path + 'index.html', render(a, co
 write('/404.html', render(notFound, content.site, origin, assets))
 for (const [url, body] of resources(content, origin)) write(url, body)
 for (const [url, src] of content.assets) copyFileSync(src, target(url))
+// Bound memory on shared build runners. Never transcode comparison references.
+const photos = [...photoVariants(content)]
+for (let i = 0; i < photos.length; i += 3) {
+  await Promise.all(photos.slice(i, i + 3).map(async ([url, encode]) => {
+    writeFileSync(target(url), await encode(), { flag: 'wx' })
+  }))
+}
 for (const name of ['geist', 'jetbrains-mono']) {
   copyFileSync(`node_modules/@fontsource-variable/${name}/LICENSE`, target(`/licenses/${name}.txt`))
 }

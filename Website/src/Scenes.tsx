@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { ArrowRight, ArrowUpRight, ChevronLeft, ChevronRight, Columns2, Image, Play, RotateCcw } from 'lucide-react'
 import { type Comparison, type Scene } from './catalog'
+import { Photo } from './Photo'
 import { CloseButton, Modal, NextLink } from './ui'
 
 export function SceneViewer({ scenes, start, close }: { scenes: Scene[], start: number, close: () => void }) {
@@ -41,11 +42,11 @@ export function SceneCards({ scenes, showcase = false }: { scenes: Scene[], show
   const [open, setOpen] = useState<number>()
   return <div className="scene-grid grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
     {scenes.map((scene, i) => {
-      const image = <img src={scene.image} width="1600" height="900" alt="" loading="lazy" />
+      const image = <Photo kind="card" src={scene.image} />
       const link = <span className="scene-label flex items-center justify-between gap-2">{scene.title}<ArrowUpRight size={17} /></span>
       return showcase ? <article className="scene-card" key={scene.key} id={scene.key}>
-        <button type="button" aria-label={'Preview ' + scene.title} className="scene-shot relative block w-full overflow-hidden" onClick={() => setOpen(i)}>
-          {image}<span className="clip-tag"><Play size={14} fill="currentColor" /> 0:08</span>
+        <button type="button" className="scene-shot relative block w-full overflow-hidden" onClick={() => setOpen(i)}>
+          {image}<span className="sr-only">Preview {scene.title}</span><span className="clip-tag"><Play size={14} fill="currentColor" /> 0:08</span>
         </button>
         <div className="flex flex-1 flex-col p-5"><h2>{scene.title}</h2><p className="mt-2 mb-5 flex-1 text-sm muted">{scene.text}</p><NextLink href={scene.guide}>Scene guide</NextLink></div>
       </article> : <a className="scene-card scene-guide" href={scene.guide} key={scene.key}>
