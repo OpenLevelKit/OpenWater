@@ -157,7 +157,23 @@ void AWaterLabHUD::StepOutlet(float Seconds)
     // image of the grate. Interleave at 120 Hz, light the final surface.
     const int Parts=FMath::Clamp(FMath::CeilToInt(Seconds*120.f-.00001f),1,16);
     const FVector2D P(Pipe::U,Pipe::V);
-    if (!Tank->DrainWaterTo(CatchTank,P,P,Seconds,Pipe::Sill,Pipe::Diameter,.61f*Position,Parts))
+    if (bPortable)
+    {
+        // CPU transfers leave the clocks to the caller. Keep advancing both
+        // basins when the valve is shut so waves can settle independently.
+        const float Dt=Seconds/Parts;
+        for (int I=0;I<Parts;++I)
+        {
+            if (Position>0 && !Tank->DrainWaterTo(CatchTank,P,P,Dt,Pipe::Sill,Pipe::Diameter,.61f*Position))
+            {
+                UE_LOG(LogTemp,Error,TEXT("WaterLab portable outlet transfer failed at %.8f s"),Start);
+                return;
+            }
+            Tank->AdvanceWater(Dt);
+            CatchTank->AdvanceWater(Dt);
+        }
+    }
+    else if (!Tank->DrainWaterTo(CatchTank,P,P,Seconds,Pipe::Sill,Pipe::Diameter,.61f*Position,Parts))
         UE_LOG(LogTemp,Error,TEXT("WaterLab outlet advance failed at %.8f s"),Start);
 }
 
@@ -167,7 +183,8 @@ void AWaterLabHUD::ResetOutlet()
     {
         const bool bTrace=Pool->GetWaterStats().bRayTracingSurface;
         Pool->ResetWater();
-        if (!Pool->SetResidentSurface(true) || (bTrace && !Pool->SetRayTracingSurface(true)))
+        if (!(bPortable ? Pool->IsPortableSurfaceActive() : Pool->SetResidentSurface(true)) ||
+            (bTrace && !Pool->SetRayTracingSurface(true)))
             UE_LOG(LogTemp,Error,TEXT("WaterLab outlet reset failed"));
     }
     ValveTravel=0;

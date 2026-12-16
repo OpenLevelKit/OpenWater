@@ -349,7 +349,7 @@ void AOpenWaterDomain::ReleaseSurface()
     CancelWaterTraces();
     Buoyancy->InvalidateSamples();
     Resident.Reset();
-    if (SideMID) RebuildWaterSides();
+    if (SideMID) ClearWaterSides();
     ReleaseSubmergedMeshes();
     ReleaseView();
     WaterMID=nullptr;
@@ -1001,6 +1001,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
     else
     {
         UpdatePourMesh(Grid.time);
+        if (PortableSideField) UploadPortableSides();
         if (PortableBreakField)
         {
             CSV_SCOPED_TIMING_STAT(OpenWater,CPUBreakerUpload);

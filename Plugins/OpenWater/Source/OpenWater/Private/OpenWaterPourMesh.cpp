@@ -96,7 +96,7 @@ void CreateWaterSides(UProceduralMeshComponent& Mesh,UMaterialInstanceDynamic* M
 {
     // Share the surface's exact texel centres and horizontal coordinates.
     // Each corner gets two normals. UV0 stores (top fraction, rest height)
-    // and UV1 addresses the resident field. No per-frame mesh upload.
+    // and UV1 addresses the water field. No per-frame mesh upload.
     const int32 W=Grid.width,H=Grid.height;
     FWaterGeometry Wall(Grid);
     auto Edge=[&](int32 First,int32 Stride,int32 Count,FVector Tangent)
@@ -315,7 +315,7 @@ void AOpenWaterDomain::UpdateWakeSpray(bool bNewTrack)
 bool AOpenWaterDomain::SetWaterSides(bool Enabled)
 {
     if (Enabled && !SideMaterial) return false;
-    if (Enabled==bWaterSides && bool(SideMID)==(Enabled && Resident)) return true;
+    if (Enabled==bWaterSides && bool(SideMID)==(Enabled && (Resident || PortableMID))) return true;
     bWaterSides=Enabled;
     if (WaterMID) BindOptics(WaterMID);
     for (auto& Binding : SubmergedMeshes)
@@ -323,21 +323,73 @@ bool AOpenWaterDomain::SetWaterSides(bool Enabled)
     return RebuildWaterSides();
 }
 
+bool AOpenWaterDomain::ClearWaterSides()
+{
+    PortableSideField=nullptr;
+    if (!SideMID) return true;
+    SideMID=nullptr;
+    Mesh->ClearMeshSection(SideSection);
+    Mesh->SetMaterial(SideSection,nullptr);
+    return RefreshRaySection(SideSection);
+}
+
+// Keep the field dimensions for the same wind phase as the top. Only the
+// perimeter is sampled, so transfer four thin strips instead of the grid.
+namespace
+{
+struct FPortableEdge : OpenWater::Portable::TFrame<FFloat16Color>
+{
+    void Pack(const OpenWater::Grid& Grid,int32 X,int32 Y,int32 W,int32 H)
+    {
+        Region=FUpdateTextureRegion2D(X,Y,0,0,W,H);
+        Texels.Reserve(W*H);
+        for (int32 Row=Y;Row<Y+H;++Row)
+            for (int32 Column=X;Column<X+W;++Column)
+            {
+                const auto& Cell=Grid.cells[Row*Grid.width+Column];
+                Texels.Emplace(FLinearColor(Cell.h,0,0,Cell.bed));
+            }
+    }
+};
+}
+
+void AOpenWaterDomain::UploadPortableSides()
+{
+    const auto Edge=[this](int32 X,int32 Y,int32 W,int32 H)
+    {
+        const auto Frame=MakeShared<FPortableEdge,ESPMode::ThreadSafe>();
+        Frame->Pack(Grid,X,Y,W,H);
+        OpenWater::Portable::Upload(PortableSideField,Frame);
+    };
+    Edge(0,0,Grid.width,1);
+    Edge(0,Grid.height-1,Grid.width,1);
+    Edge(0,1,1,Grid.height-2);
+    Edge(Grid.width-1,1,1,Grid.height-2);
+    SideMID->SetScalarParameterValue(TEXT("WaterTime"),float(Grid.time));
+}
+
 bool AOpenWaterDomain::RebuildWaterSides()
 {
-    if (!Resident || !bWaterSides || !SideMaterial)
+    if ((!Resident && !PortableMID) || !bWaterSides || !SideMaterial) return ClearWaterSides();
+    PortableSideField=nullptr;
+    if (!Resident)
     {
-        if (!SideMID) return true;
-        SideMID=nullptr;
-        Mesh->ClearMeshSection(SideSection);
-        Mesh->SetMaterial(SideSection,nullptr);
-        return RefreshRaySection(SideSection);
+        if (GPixelFormats[PF_FloatRGBA].Supported)
+            PortableSideField=OpenWater::Portable::MakeField(Grid.width,Grid.height,PF_FloatRGBA,TF_Nearest);
+        if (!PortableSideField) { ClearWaterSides(); return false; }
     }
-
     SideMID=UMaterialInstanceDynamic::Create(SideMaterial,this);
-    SideMID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
+    if (Resident)
+    {
+        SideMID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
+        SideMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
+    }
+    else
+    {
+        SideMID->SetTextureParameterValue(TEXT("WaterField"),PortableSideField);
+        UploadPortableSides();
+    }
     SideMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
-    SideMID->SetScalarParameterValue(TEXT("WaterTime"),float(Resident->Scheduled));
     SideMID->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
     BindOptics(SideMID);
     CreateWaterSides(*Mesh,SideMID,Grid,Vertices,UVs);
@@ -457,6 +509,14 @@ bool FWaterSidesTest::RunTest(const FString&)
     }
     auto* Mesh=NewObject<UProceduralMeshComponent>();
     CreateWaterSides(*Mesh,nullptr,Grid,Surface,UVs);
+    Grid.cells[2*W-1].h=.125f;
+    FPortableEdge Right;
+    Right.Pack(Grid,W-1,1,1,H-2);
+    if (!TestEqual(TEXT("Edge skips both corners"),Right.Texels.Num(),H-2) ||
+        !TestEqual(TEXT("Right column starts below corner"),Right.Region.DestX,uint32(W-1)) ||
+        !TestEqual(TEXT("Edge carries depth"),float(Right.Texels[0].R),.125f) ||
+        !TestTrue(TEXT("Edge carries bed"),FMath::IsNearlyEqual(float(Right.Texels.Last().A),
+            Grid.cells[(H-1)*W-1].bed,.0005f))) return false;
     const auto* Section=Mesh->GetProcMeshSection(SideSection);
     if (!TestNotNull(TEXT("Wetted geometry"),Section)) return false;
     const auto& V=Section->ProcVertexBuffer;

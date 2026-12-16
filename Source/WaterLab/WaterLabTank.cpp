@@ -236,7 +236,7 @@ bool AWaterLabHUD::BuildTank()
     auto* Paint=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/WaterLab/Materials/M_Buoy"));
     auto* GlassMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/WaterLab/Materials/M_BasinWindow"));
     auto* Cedar=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/WaterLab/Materials/M_Cedar"));
-    if (!Paint || !Cedar || !GlassMaterial || bPortable) return false;
+    if (!Paint || !Cedar || !GlassMaterial) return false;
     bNoSlosh=FParse::Param(FCommandLine::Get(),TEXT("WaterNoSlosh"));
     const bool bTrace=Domain->GetWaterStats().bRayTracingSurface;
     BuildBench(GetWorld(),Paint,Cedar,bTrace);
@@ -259,7 +259,8 @@ bool AWaterLabHUD::BuildTank()
         // Paired basins split each 30 Hz interval into four shorter calls.
         Pool->MaxResidentSteps=bPipe ? 8 : 32;
         if (!Pool->LoadTerrain(Width,Pitch,Level,Bed) || !Pool->SetWaterPose(Position,90) ||
-            !Pool->SetWaterSides(true) || !Pool->SetResidentSurface(true) ||
+            !(bPortable ? Pool->SetPortableSurface(true) : Pool->SetResidentSurface(true)) ||
+            !Pool->SetWaterSides(true) ||
             (bTrace && !Pool->SetRayTracingSurface(true)) ||
             !Pool->SetWaterCaustics(Lighting.SunTravel(),Domain->CausticStrength>0 ? .82f : .42f)) return nullptr;
         FBasinMesh Shell;
@@ -294,6 +295,13 @@ void AWaterLabHUD::StepTank(float Seconds)
     if (!Tank->SetContainerMotion(FVector2D(Accel,0)))
     {
         UE_LOG(LogTemp,Error,TEXT("WaterLab tank forcing failed at %.8f s"),Start);
+    }
+    else if (bPortable)
+    {
+        // Follow the time the CPU solver actually integrated if its step budget ran out.
+        const double Advanced=Tank->AdvanceWater(Seconds);
+        if (!Tank->SetWaterPose(CenterAt(Start+Advanced),90,true))
+            UE_LOG(LogTemp,Error,TEXT("WaterLab portable tank pose failed at %.8f s"),Start);
     }
     else if (!Tank->SetWaterPose(CenterAt(Start+Seconds),90,true))
     {

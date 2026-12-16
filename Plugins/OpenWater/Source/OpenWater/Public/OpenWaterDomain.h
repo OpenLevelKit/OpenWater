@@ -169,7 +169,7 @@ public:
     /** Keep solver buffers on the GPU and displace a fixed mesh with Single Layer Water. */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category="OpenWater")
     bool bResidentSurface = false;
-    /** Render the depth at the outer grid edges on the resident path, for open-sided tanks. */
+    /** Render the wetted perimeter of a resident or portable surface, for open-sided tanks. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
     bool bWaterSides = false;
     UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
@@ -449,6 +449,10 @@ private:
     TObjectPtr<UMaterialInterface> SideMaterial;
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> SideMID;
+    UPROPERTY(Transient)
+    TObjectPtr<UTexture2D> PortableSideField;
+    void UploadPortableSides();
+    bool ClearWaterSides();
     bool RebuildWaterSides();
     UPROPERTY()
     TObjectPtr<UMaterialInterface> PortableMaterial;
