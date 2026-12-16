@@ -5,6 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
@@ -21,6 +22,19 @@ class BrowserTests(unittest.TestCase):
         self.root = Path(scratch.name)
         self.stage = self.root / "Wasm"
         self.stage.mkdir()
+
+    def test_release_command_checks_the_control_before_the_browser(self):
+        args = ["package_wasm.py", "record", "--stage", "Shipping", "--reference", "Control",
+                "--engine", "EngineRoot", "--folder", str(self.root / "new"), "--sdk", "SDK"]
+        with patch.object(sys, "argv", args), patch.object(web, "OUT", self.root), \
+                patch.object(web, "check_stage"), patch.object(web, "cooked_chunks", side_effect=[1, 2]) as chunks, \
+                patch.object(web, "compare", side_effect=Rejected("changed asset")) as compare, \
+                patch.object(web, "exercise") as browser_check:
+            with self.assertRaisesRegex(Rejected, "changed asset"):
+                web.main()
+            self.assertEqual([args[0][0] for args in chunks.call_args_list], [Path("Control"), Path("Shipping")])
+            compare.assert_called_once_with(1, 2)
+            browser_check.assert_not_called()
 
     def test_shell_matches_scene_matrix(self):
         source = (web.ROOT / web.WEB / "waterlab.js").read_text(encoding="utf-8")

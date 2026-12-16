@@ -238,12 +238,14 @@ def exercise(stage, root, work):
         require(result.returncode == 0, f"{name} check failed")
 
 
-def record(stage, folder, root, sdk):
+def record(stage, reference, folder, root, sdk):
     require(not folder.exists(), "use a new release directory")
     engine = root / "Engine"
     pak = engine / "Binaries/Win64/UnrealPak.exe"
     OUT.mkdir(exist_ok=True)
+    require(not (OUT / WASM_RECEIPT).exists(), "review the existing browser release pin")
     original = check_stage(stage, engine)
+    compare(cooked_chunks(reference, pak), cooked_chunks(stage, pak))
     check_path(stage, Policy(), pak)
     print("Browser shipping inventory, bytecode, cooked data and privacy passed", flush=True)
     folder.parent.mkdir(exist_ok=True, parents=True)
@@ -293,6 +295,7 @@ def main():
     commands.add_parser("inputs").add_argument("project", type=Path)
     build = commands.add_parser("record")
     build.add_argument("--stage", type=Path, required=True)
+    build.add_argument("--reference", type=Path, required=True)
     build.add_argument("--sdk", type=Path, required=True)
     for cmd in (build, commands.add_parser("verify")):
         cmd.add_argument("--engine", type=Path, required=True)
@@ -301,7 +304,7 @@ def main():
     if args.command == "inputs":
         copy_project(args.project)
     elif args.command == "record":
-        record(args.stage, args.folder, args.engine, args.sdk)
+        record(args.stage, args.reference, args.folder, args.engine, args.sdk)
     else:
         verify(args.folder, args.engine)
 
