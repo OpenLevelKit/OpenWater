@@ -168,7 +168,7 @@ def check_shares(raw, name):
             key = b"configpathprefix"
             if (filename == "waterlab-wasm.pak" and (host, share) == (b"epicgames.net", b"root")
                     and text[max(0, match.start()-len(key)-1):match.start()] in (key, b"\n"+key)
-                    and text.startswith(b"\\home\r\n", match.end())):
+                    and text.startswith(b"\\home" b"\r\n", match.end())):
                 continue
             if filename == "waterlab.exe" and (host, share) in (
                     (b"somenetwork", b"somefolder"), (b"server", b"share")):
@@ -218,8 +218,8 @@ class Policy:
         if PurePosixPath(name).name.casefold() == "waterlab-wasm-shipping.js":
             # Emscripten 6.0.10 libwasi sets a virtual HOME in its JS runtime.
             # Match the complete stock environment fragment, never a prefix.
-            virtual = (b'user:"web_user",logname:"web_user",path:"/",pwd:"/",home:"/home/'
-                       b'web_user",lang:lang,_:getexecutablename()')
+            virtual = (b'user:"web_user",logname:"web_user",path:"/",pwd:"/",home:"/home'
+                       b'/web_user",lang:lang,_:getexecutablename()')
             paths = paths.replace(virtual, b"")
         if PROFILE.search(paths):
             reject("profile path", name)

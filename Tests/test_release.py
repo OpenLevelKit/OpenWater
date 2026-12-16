@@ -40,8 +40,8 @@ class ReleaseTests(unittest.TestCase):
 
     def test_wasm_runtime_literals_only(self):
         script = "WaterLab/Binaries/Wasm/WaterLab-Wasm-Shipping.js"
-        home = (b'USER:"web_user",LOGNAME:"web_user",PATH:"/",PWD:"/",HOME:"/home/'
-                b'web_user",LANG:lang,_:getExecutableName()')
+        home = (b'USER:"web_user",LOGNAME:"web_user",PATH:"/",PWD:"/",HOME:"/home'
+                b'/web_user",LANG:lang,_:getExecutableName()')
         self.policy.check(home, script)
         for data, name in ((home, "app.js"), (home.replace(b'web_user",LANG', b'web_user/x",LANG'), script),
                            (home + profile().encode(), script)):
@@ -49,7 +49,7 @@ class ReleaseTests(unittest.TestCase):
                 self.policy.check(data, name)
 
         package = "WaterLab/Content/Paks/WaterLab-Wasm.pak"
-        prefix = b"ConfigPathPrefix=" + b"\\\\" + b"epicgames.net\\root\\Home\r\n"
+        prefix = b"ConfigPathPrefix=" + b"\\\\" + b"epicgames.net\\root\\Home" b"\r\n"
         self.policy.check(prefix, package)
         contact = b"support" + b"@" + b"quixel.com"
         self.policy.check(contact, package)
