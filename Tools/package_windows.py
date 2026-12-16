@@ -12,6 +12,7 @@ import tempfile
 import zipfile
 
 from check_cooked import ContainerError
+from openwater_version import RECEIPT, checksum_record
 from package import ARCHIVES, OUT, PLUGIN, ROOT, VERSION, checked_zip, manifest, source_entries
 from release_check import Policy, Rejected, check_archive, files
 
@@ -39,7 +40,6 @@ SHIPPING_LOOSE = {
     "Engine/Plugins/NNE/NNERuntimeORT/Binaries/ThirdParty/Onnxruntime/Win64/onnxruntime.dll",
     "Engine/Config/StagedBuild_WaterLab.ini",
 }
-RECEIPT = f"OpenWater-{VERSION}-SHA256.txt"
 RELEASE = f"release-{VERSION}"
 
 
@@ -183,7 +183,7 @@ def verify_release(folder, tool, record=False):
     if any(p.is_symlink() or not p.is_file() for p in paths.values()):
         raise Rejected("missing or linked release artifact")
     hashes = {key: file_hash(path) for key, path in paths.items()}
-    result = "".join(f"{hashes[kind]}  {path.name}\n" for kind, path in paths.items()).encode("ascii")
+    result = checksum_record(hashes)
     if record:
         require_tested_editor(hashes)
     else:

@@ -14,16 +14,10 @@ from urllib.parse import unquote
 import zipfile
 
 from gallery import comparison_files, comparisons, previews, scenes
-from openwater_version import ROOT, RUNTIME, VERSION, descriptor
+from openwater_version import ARCHIVES, ROOT, RUNTIME, VERSION, descriptor
 from release_check import Policy, Rejected, check_archive
 
 OUT = ROOT / "build"
-ARCHIVES = {
-    "plugin": f"OpenWater-{VERSION}-plugin.zip",
-    "source": f"OpenWater-{VERSION}-source.zip",
-    "editor": f"OpenWater-{VERSION}-Win64-Editor.zip",
-    "shipping": f"WaterLab-{VERSION}-Win64-Shipping.zip",
-}
 PLUGIN = Path("Plugins/OpenWater")
 AGENTS = Path("Plugins/OpenWaterAgents")
 ALLOWED = [
@@ -32,7 +26,8 @@ ALLOWED = [
     "Play Tidepool Cove.cmd", "Play Sliding Basin.cmd", "Play Coupled Basins.cmd",
     "Play WaterLab.cmd", "WaterLab.uproject",
     ".gitignore", ".gitattributes", ".github/pull_request_template.md",
-    ".github/workflows/solver.yml", ".agents/skills/openwater/SKILL.md",
+    ".github/workflows/solver.yml", ".github/workflows/windows-release.yml",
+    ".github/windows-release.md", ".agents/skills/openwater/SKILL.md",
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini", "Config/DefaultInput.ini",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/WaterLab-Terms.txt", "Docs/gallery.html", "Docs/breach.png", "Docs/stereo.webp", "Docs/bed-reflection.png",

@@ -12,3 +12,14 @@ def descriptor(name):
 
 RUNTIME = descriptor("OpenWater")
 VERSION = RUNTIME["VersionName"]
+ARCHIVES = {
+    "plugin": f"OpenWater-{VERSION}-plugin.zip",
+    "source": f"OpenWater-{VERSION}-source.zip",
+    "editor": f"OpenWater-{VERSION}-Win64-Editor.zip",
+    "shipping": f"WaterLab-{VERSION}-Win64-Shipping.zip",
+}
+RECEIPT = f"OpenWater-{VERSION}-SHA256.txt"
+
+
+def checksum_record(hashes):
+    return "".join(f"{hashes[kind]}  {name}\n" for kind, name in ARCHIVES.items()).encode("ascii")

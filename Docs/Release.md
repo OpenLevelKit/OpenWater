@@ -26,6 +26,18 @@ Keep the separate checksum file in `build/` for comparison. To check a copy, run
 
 If a check fails, keep the files local. Inspect the reason, correct the input or build configuration and repeat validation. An old folder can survive a failed run. Never regenerate a checksum to clear a mismatch. The runner uses `-Record` internally after the builds and tests. Avoid `--skip-build` for a release.
 
+## Publish a Windows prerelease
+
+The [downloads](https://github.com/OpenLevelKit/OpenWater/releases) include the runtime plugin for the matching UE 5.9.0 editor and the standalone WaterLab demo. The demo ZIP keeps the engine notices and includes `WaterLab-Terms.txt` beside the launcher. The full source ZIP also includes OpenWater Agents.
+
+1. Review the tracked release notes, licensing, source revision and captures. Finish the local checks above. With approval to publish, push the tested commit to `main` and its matching `v<version>` tag. Wait for both solver runs to pass.
+2. Run `./Tools/verify_release.ps1` immediately before uploading. Create a **draft prerelease** for the existing tag with the title `OpenWater <version> for Unreal Engine 5.9`. Use `.github/windows-release.md` verbatim for the notes. Attach only the five reviewed files, with their original names and no labels. Keep the draft unpublished.
+3. Compute the SHA-256 of the **independent** record on the build machine with `Get-FileHash -Algorithm SHA256 build/OpenWater-<version>-SHA256.txt`. Get the numeric draft ID with `gh api repos/OpenLevelKit/OpenWater/releases --jq '.[] | select(.draft) | [.id,.tag_name]'`. Match the ID to the tag.
+4. Run [Publish Windows prerelease](https://github.com/OpenLevelKit/OpenWater/actions/workflows/windows-release.yml) on `main` with that ID and hash. Leave **Publish** off for a dry run. Review the results, then repeat with **Publish** enabled. If the draft, tag or revision changed, stop and review it again.
+5. Download all five assets without signing in. Compare the hashes to the local record and verify the website links. GitHub's two automatically generated source links are separate from the four checked ZIPs.
+
+The workflow repeats the solver and portable packaging checks with read-only access. Only the final job can publish. It checks the tag, main revision, draft notes and exact file list, downloads all five assets without executing them and reconstructs the checksum file from the downloaded bytes. Both that result and the uploaded checksum file must match the independently supplied hash. GitHub Actions never needs the private exclusion list or an Unreal installation. The local Windows suite remains essential.
+
 ## What runs automatically
 
 - `./Tools/lab.ps1 Build` and `./Tools/lab.ps1 Build -Shipping` compile through temporary drive paths for the engine and project. Windows needs local directories that support junctions and a free drive letter from P through Y. A cleanup block removes the temporary mapping and links. The game linker uses the symbol file name alone. The checker reads the compiled executables and editor modules, including project version resources, signing status and debug paths.
