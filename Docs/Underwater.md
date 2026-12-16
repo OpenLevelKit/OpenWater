@@ -365,7 +365,7 @@ The trials used Tidepool Cove on Windows UE 5.9.0 build 61469031, desktop GPU, 9
 
 #### Time to find the reflection
 
-We compared the six-edge search in [f0f898f](https://github.com/devnull9090/OpenWater/commit/f0f898f9fa1b2f0ab0f5c852cd8ca01c67c3853b69ac9edcd19714cd878c1230) with the revised shader on the same Windows machine, scene and grid as the 40-frame comparison. We used native 1920 × 1080 with no dynamic resolution. The first camera stayed fixed at each eye height as the waves passed. All runs completed the scheduled 12.166667 seconds of simulation. This command measures full mobile deferred water at mean water level.
+We compared the six-edge search in [f0f898f](https://github.com/OpenLevelKit/OpenWater/commit/f0f898f9fa1b2f0ab0f5c852cd8ca01c67c3853b69ac9edcd19714cd878c1230) with the revised shader on the same Windows machine, scene and grid as the 40-frame comparison. We used native 1920 × 1080 with no dynamic resolution. The first camera stayed fixed at each eye height as the waves passed. All runs completed the scheduled 12.166667 seconds of simulation. This command measures full mobile deferred water at mean water level.
 
 ```powershell
 ./Tools/creek.ps1 Profile -Scene Shore -Underwater -EyeCM 0 -Widths 96 -MobilePath Deferred -SkipBuild
