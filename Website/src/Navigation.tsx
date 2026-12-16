@@ -19,13 +19,35 @@ const icons: Record<string, LucideIcon> = {
 }
 
 function Tabs({ page }: { page: Page }) {
-  const section = page.kind === 'plugin' || page.kind === 'guide' ? '/' :
+  const section = page.kind === 'plugin' || page.kind === 'guide' ? '/docs/' :
     page.kind === 'comparison' ? '/showcase/' : page.path
   return <nav className="top-nav" aria-label="Main">
     {links.map(link => <a key={link.path} href={link.path} aria-current={link.path === section ? 'page' : undefined}>
       {link.path === '/prompts/' && <Sparkles size={15} />}{link.label}
     </a>)}
   </nav>
+}
+
+const sectionID = (title: string) => title.toLowerCase().replaceAll(' ', '-')
+
+export function GuideDirectory() {
+  return <>
+    <nav className="group-jumps flex flex-wrap gap-3" aria-label="Guide sections">
+      {groups.map(({ title }) => <a key={title} href={'#' + sectionID(title)}>{title}</a>)}
+    </nav>
+    {groups.map(({ title, guides }) => <section key={title} className="guide-group" aria-labelledby={sectionID(title)}>
+      <h2 id={sectionID(title)}>{title}</h2>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {guides.map(([slug, label, , summary]) => {
+          const Icon = icons[slug] ?? FileText
+          return <a key={slug} href={'/docs/' + slug + '/'}>
+            <div className="flex items-center gap-3"><Icon className="accent" size={19} /><h3>{label}</h3><ArrowUpRight className="ml-auto muted" size={16} /></div>
+            <p className="mt-3 text-sm muted">{summary}</p>
+          </a>
+        })}
+      </div>
+    </section>)}
+  </>
 }
 
 export function PluginIcon({ plugin, size = 20 }: { plugin: Plugin, size?: number }) {

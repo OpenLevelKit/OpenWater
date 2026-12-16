@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
-import { brand, engine, guides, guideByFile, mediaURL, plugins, repository, type Comparison, type Page, type Scene, type SearchEntry, type Site } from '../src/catalog.ts'
+import { brand, engine, groups, guides, guideByFile, mediaURL, plugins, repository, type Comparison, type Page, type Scene, type SearchEntry, type Site } from '../src/catalog.ts'
 import { prompts } from '../src/prompts.ts'
 import { plain, renderGuide } from './markdown.ts'
 import { dimensions, mediaPath } from './photos.ts'
@@ -83,6 +83,9 @@ export function getContent(publicRepo = false) {
   const other = (kind: Page['kind'], path: string, title: string, description: string, body: string) =>
     register({ kind, path, title, description }, `# ${title}\n\n${description}\n\n${body}`)
   other('catalog', '/plugins/', 'Plugins', 'Free, MIT-licensed plugins for Unreal Engine 5.9, with optional sponsorship and no revenue threshold.', pluginList)
+  other('directory', '/docs/', 'Documentation', 'Install OpenWater, run a water scene or connect an agent. Browse the guides for simulation, rendering and Unreal MCP.',
+    groups.map(group => '## ' + group.title + '\n\n' + group.guides.map(([slug, label, , summary]) =>
+      `- [${label}](/docs/${slug}/) — ${summary}`).join('\n')).join('\n\n'))
   other('prompts', '/prompts/', 'AI prompts', 'Copy a task into your coding agent to install OpenWater, run a demo or work with water through Unreal MCP.',
     prompts.map(p => `## ${p.title}\n\nRequires ${p.requires}.\n\n${p.text}\n\n[Read the guide](${p.guide})`).join('\n\n'))
   for (const p of prompts) search.push({ title: p.title, group: 'AI prompts', path: '/prompts/#' + p.id, text: p.text })

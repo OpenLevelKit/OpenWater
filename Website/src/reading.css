@@ -4,6 +4,12 @@
   .collection-intro .eyebrow { color: var(--accent); }
   .collection-intro h1 { font-size: clamp(2.25rem, 4vw, 3.7rem); margin: 15px 0; letter-spacing: -.05em; }
   .collection-intro p { color: var(--body); font-size: clamp(1rem, 1.3vw, 1.17rem); max-width: 66ch; line-height: 1.6; }
+  .group-jumps a { color: var(--body); padding: 7px 12px; border: 1px solid var(--edge); border-radius: 8px; font-size: .875rem; }
+  .guide-group h2 { font-size: 1.48rem; margin: 42px 0 19px; }
+  .guide-group h3 { font-size: 1rem; letter-spacing: -.015em; }
+  .guide-group a { padding: 20px 22px; border-radius: 11px; background: var(--surface); border: 1px solid var(--line); }
+  .guide-group p { line-height: 1.65; }
+  .group-jumps a:hover, .guide-group a:hover { background: var(--hover); border-color: var(--accent); color: var(--accent); }
   .catalog-image { aspect-ratio: 2.36; overflow: hidden; }
   .catalog-item { line-height: 1.66; }
   .catalog-item h2 { font-size: clamp(1.2rem, 2vw, 1.6rem); }

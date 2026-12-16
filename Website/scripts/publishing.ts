@@ -51,7 +51,7 @@ export function resources({ articles, site, search, toolIndex }: Content, origin
     '- [Combined documentation](/llms-full.txt)', '',
   ]
   const all: string[] = [absolute(index.join('\n'), origin)]
-  for (const kind of ['plugin', 'catalog', 'source', 'prompts', 'guide', 'showcase', 'comparison']) {
+  for (const kind of ['plugin', 'catalog', 'directory', 'source', 'prompts', 'guide', 'showcase', 'comparison']) {
     const items = articles.filter(a => a.page.kind === kind)
     if (kind === 'guide') index.push('', '## Guides', '')
     if (kind === 'showcase') index.push('', '## Examples and comparisons', '')
@@ -78,7 +78,7 @@ export function structuredData(page: Page, site: Site, origin: string) {
   const plugin = plugins.find(p => p.id === page.plugin)
   const url = origin + page.path
   const main: Record<string, unknown> = {
-    '@type': page.kind === 'guide' ? 'TechArticle' : ['catalog','prompts','showcase'].includes(page.kind) ? 'CollectionPage' : 'WebPage',
+    '@type': page.kind === 'guide' ? 'TechArticle' : ['catalog','directory','prompts','showcase'].includes(page.kind) ? 'CollectionPage' : 'WebPage',
     '@id': url + '#page', url, name: page.title, description: page.description, inLanguage: 'en',
     isPartOf: { '@id': origin + '/#website' }, image: origin + (page.image ?? site.scenes[0].image),
   }
@@ -92,7 +92,8 @@ export function structuredData(page: Page, site: Site, origin: string) {
     softwareRequirements: engine, license: 'https://opensource.org/license/mit', isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: 0, priceCurrency: 'USD' },
   }
-  const crumbs = [['Documentation', '/']]
+  const crumbs = [[brand, '/']]
+  if (page.kind === 'guide') crumbs.push(['Documentation', '/docs/'])
   if (page.kind === 'comparison') crumbs.push(['Showcase', '/showcase/'])
   if (page.kind === 'plugin' && page.path !== '/') crumbs.push(['Plugins', '/plugins/'])
   if (page.path !== '/') crumbs.push([page.title, page.path])

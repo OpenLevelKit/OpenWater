@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs'
+import { createReadStream, existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
@@ -16,6 +16,23 @@ export default defineConfig(({ command, isPreview }) => ({
   appType: command === 'serve' && !isPreview ? 'custom' : 'mpa',
   plugins: [react(), tailwind(), {
     name: 'plugin-guides',
+    // Match a directory-index host. Vite's MPA preview otherwise serves a blank
+    // 404 for both missing guides and valid deep links without a trailing slash.
+    configurePreviewServer(server) {
+      const out = resolve(server.config.root, server.config.build.outDir)
+      server.middlewares.use((req, res, next) => {
+        if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+        const { pathname, search } = new URL(req.url ?? '/', 'http://localhost')
+        if (!/^\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\/?$/.test(pathname)) return next()
+        if (!existsSync(resolve(out, '.' + pathname, 'index.html'))) {
+          res.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' })
+          res.end(readFileSync(resolve(out, '404.html')))
+        } else if (!pathname.endsWith('/')) {
+          res.writeHead(308, { Location: pathname + '/' + search })
+          res.end()
+        } else next()
+      })
+    },
     configureServer(server) {
       let content: Content | undefined
       let files: Map<string, string>

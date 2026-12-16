@@ -140,7 +140,7 @@ test('phone menu, compact prompt tabs and long documents fit narrow screens', as
   await page.getByRole('button', { name: /Search docs/ }).click()
   await expect(page.getByRole('combobox')).toBeFocused()
   await page.keyboard.press('Escape')
-  for (const path of ['/', '/prompts/', '/plugins/', '/plugins/openwater-agents/', '/source/', '/showcase/', '/docs/ripples/', '/docs/automation/']) {
+  for (const path of ['/', '/docs/', '/prompts/', '/plugins/', '/plugins/openwater-agents/', '/source/', '/showcase/', '/docs/ripples/', '/docs/automation/', '/docs/mcp-tools/']) {
     await page.goto(path)
     for (const width of [320, 390, 768, 1024, 1280]) {
       await page.setViewportSize({ width, height: 820 })
@@ -152,14 +152,36 @@ test('phone menu, compact prompt tabs and long documents fit narrow screens', as
   }
 })
 
+test('deep links keep their query and fragment and missing guides serve a useful 404', async ({ page }) => {
+  const redirect = await page.request.get('/docs/quickstart?via=agent', { maxRedirects: 0 })
+  expect(redirect.status()).toBe(308)
+  expect(redirect.headers().location).toBe('/docs/quickstart/?via=agent')
+  await page.goto('/docs/quickstart?via=agent#make-a-wave')
+  await expect(page).toHaveURL(/\/quickstart\/\?via=agent#make-a-wave$/)
+  await expect(page.locator('#make-a-wave')).toBeInViewport()
+  const response = await page.goto('/docs/no-such-topic/')
+  expect(response?.status()).toBe(404)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Page not found')
+  await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', 'noindex,nofollow')
+  await page.getByRole('link', { name: 'Open documentation' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('OpenWater')
+})
+
 test('every guide renders without JavaScript', async ({ browser, baseURL }) => {
-  const agent = await browser.newContext({ javaScriptEnabled: false, baseURL })
+  const agent = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport: { width: 375, height: 812 } })
   const page = await agent.newPage()
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Documentation', exact: true }).click()
+  await expect(page.locator('.guide-group a')).toHaveCount(guides.length)
+  await checkFrame(page)
+  await page.getByRole('link', { name: 'AI Prompts', exact: true }).click()
+  await expect(page.locator('.prompt-card')).toHaveCount(prompts.length)
   for (const route of guides) {
     const response = await page.goto(route.path, { waitUntil: 'domcontentloaded' })
     expect(response?.status()).toBe(200)
     await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
     expect((await page.locator('[data-guide]').innerText()).length).toBeGreaterThan(350)
+    await checkFrame(page)
   }
   await agent.close()
 })
@@ -171,7 +193,7 @@ test('accessibility checks cover documentation, prompts and dialogs', async ({ p
     const failures = scan.violations.map(v => [v.id, v.nodes[0].target, v.nodes[0].failureSummary])
     expect(failures, page.url()).toEqual([])
   }
-  for (const path of ['/docs/automation/', '/plugins/', '/prompts/', '/showcase/', '/']) {
+  for (const path of ['/docs/', '/docs/automation/', '/docs/mcp-tools/', '/plugins/', '/prompts/', '/showcase/', '/']) {
     await page.goto(path)
     await audit()
   }

@@ -1,5 +1,6 @@
 export const brand = 'OpenLevelKit'
-export const repository = 'https://github.com/devnull9090/OpenWater'
+export const repositoryId = 'devnull9090/OpenWater'
+export const repository = 'https://github.com/' + repositoryId
 export const engine = 'Unreal Engine 5.9'
 
 // The first plugin is the default documentation landing page.
@@ -23,7 +24,7 @@ export const runtime = plugins[0]
 export const agents = plugins[1]
 
 export const links = [
-  { path: '/', label: 'Documentation' },
+  { path: '/docs/', label: 'Documentation' },
   { path: '/plugins/', label: 'Plugins' },
   { path: '/showcase/', label: 'Showcase' },
   { path: '/prompts/', label: 'AI Prompts' },
@@ -109,7 +110,7 @@ export interface Page {
   path: string
   title: string
   description: string
-  kind: 'plugin' | 'catalog' | 'guide' | 'prompts' | 'showcase' | 'comparison' | 'source' | '404'
+  kind: 'plugin' | 'catalog' | 'directory' | 'guide' | 'prompts' | 'showcase' | 'comparison' | 'source' | '404'
   plugin?: PluginId
   image?: string
   headings?: Heading[]

@@ -123,3 +123,17 @@
     .text-link { font-size: .81rem; gap: 5px; }
   }
 }
+
+/* Keep every section reachable when the page runs as a static document. */
+@media (scripting: none) {
+  .topbar button, .top-separator, .switcher, .nav-group svg, .prompt-bar, .filter-row,
+  .copy-button, .copy-page, [data-copy-code], .scene-controls button, .hero-buttons button,
+  .compare input, .comparison button, .scene-shot .clip-tag { display: none; }
+  .nav-group, button.scene-shot { pointer-events: none; }
+  @media (max-width: 990px) {
+    .topbar { position: static; height: auto; }
+    .topbar-inner { flex-wrap: wrap; padding-block: 12px; gap: 8px; }
+    .topbar .top-nav { display: flex; gap: 0 14px; padding: 0; order: 1; width: 100%; flex-wrap: wrap; }
+    .topbar .top-nav a { height: 34px; font-size: .82rem; }
+  }
+}

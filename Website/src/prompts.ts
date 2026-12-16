@@ -1,4 +1,4 @@
-import type { PluginId } from './catalog.ts'
+import { repositoryId, type PluginId } from './catalog.ts'
 
 export interface Prompt {
   id: string
@@ -17,7 +17,7 @@ export const prompts: Prompt[] = [
   {
     id: 'install', label: 'Install plugin', title: 'Install OpenWater', plugin: 'openwater',
     guide: '/docs/installation/', requires: 'OpenWater source and a UE 5.9 C++ project',
-    text: 'Set up OpenWater in my Unreal Engine 5.9 C++ project. Copy Plugins/OpenWater from the OpenWater checkout, skipping Binaries and Intermediate. Enable the plugin, build the editor target, and report the result. Ask before replacing files or if either project path is unclear.',
+    text: `Install OpenWater in my UE 5.9 C++ project. Use my checkout or ${repositoryId} on GitHub. Copy Plugins/OpenWater without Binaries or Intermediate. Enable it, build the editor target and report the result. Ask if access is missing or before replacing files.`,
   },
   {
     id: 'river', label: 'Create a river', title: 'Create a river domain', plugin: 'agents',
