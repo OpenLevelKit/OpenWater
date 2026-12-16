@@ -29,6 +29,8 @@ ALLOWED = [
     ".github/workflows/solver.yml", ".github/workflows/windows-release.yml",
     ".github/windows-release.md", ".agents/skills/openwater/SKILL.md",
     "Config/DefaultEngine.ini", "Config/DefaultGame.ini", "Config/DefaultInput.ini",
+    "Platforms/Wasm/Config/WasmEngine.ini", "Platforms/Wasm/Config/WasmGame.ini",
+    "Content/WaterLab/Web/waterlab.js",
     "Content/WaterLab/Scans/*.uasset", "Content/WaterLab/Materials/*.uasset",
     "Docs/*.md", "Docs/WaterLab-Terms.txt", "Docs/gallery.html", "Docs/breach.png", "Docs/stereo.webp", "Docs/bed-reflection.png",
     "Docs/tidepool-sunset.jpg", "Docs/tidepool-breakers.jpg", "Docs/portable-creek.jpg",

@@ -12,6 +12,9 @@
 #include "Misc/Paths.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
+#if PLATFORM_WASM
+#include <emscripten/console.h>
+#endif
 
 AWaterLabMode::AWaterLabMode()
 {
@@ -53,6 +56,10 @@ void AWaterLabHUD::StartWaterLab()
     PlayerOwner->bAutoManageActiveCameraTarget=false;
     PlayerOwner->SetViewTarget(View);
     const TCHAR* Args=FCommandLine::Get();
+#if PLATFORM_WASM
+    bCheckBrowser=FParse::Param(Args,TEXT("WaterWebCheck"));
+    Domain->Resolution=96;
+#endif
     if (FParse::Param(Args,TEXT("WaterFloatTest")))
     {
         StartFloatTest(FParse::Param(Args,TEXT("WaterGPU")));
@@ -104,10 +111,39 @@ void AWaterLabHUD::Select(int32 Index)
     View->SetActorLocationAndRotation(Target+Offset,(-Offset).Rotation());
 }
 
+#if PLATFORM_WASM
+// Only the opt-in browser test reads this line. No console access, URL,
+// persistent identifiers or network reporting are needed in Shipping.
+void AWaterLabHUD::ReportBrowserState()
+{
+    ++BrowserFrames;
+    const double Now=FPlatformTime::Seconds();
+    if (Now<NextBrowserSample) return;
+    NextBrowserSample=Now+.5;
+    const auto* Pool=Tank ? Tank.Get() : Domain.Get();
+    const auto A=Pool->GetWaterStats();
+    const auto B=CatchTank ? CatchTank->GetWaterStats() : FOpenWaterStats{};
+    const auto Line=FString::Printf(
+        TEXT("WATERLAB scene=%s preset=%d frame=%d time=%.5f paused=%d camera=%d optics=%d underwater=%d ")
+        TEXT("portable=%d distortion=%d tank=%d sides=%d outlet=%d closed=%d launch=%d buoy=%d breakers=%d ")
+        TEXT("broken=%d litres=%.5f removed=%.5f received=%.5f error=%.5f"),
+        ShowcaseName(),int32(Domain->Preset),BrowserFrames,A.ScheduledSeconds,
+        int32(Showcase==EShowcase::Lab ? !Domain->bRunning : bFrozen),Shot,Optics,int32(bDive),
+        int32(Pool->IsPortableSurfaceActive()),int32(Pool->IsMobileDistortionActive()),int32(Tank!=nullptr),
+        int32(A.bWaterSidesActive && (!CatchTank || B.bWaterSidesActive)),int32(CatchTank!=nullptr),
+        int32(bValveClosed),int32(Launch!=nullptr),int32(FloatingBody!=nullptr),int32(A.bBreakingWaves),
+        int32(A.bBroken),A.Litres,A.RemovedLitres,B.AddedLitres,FMath::Abs(A.ErrorLitres)+FMath::Abs(B.ErrorLitres));
+    emscripten_console_log(TCHAR_TO_UTF8(*Line));
+}
+#endif
+
 void AWaterLabHUD::DrawHUD()
 {
     Super::DrawHUD();
     if (!IsValid(Domain) || !Canvas) return;
+#if PLATFORM_WASM
+    if (bCheckBrowser) ReportBrowserState();
+#endif
     if (bFloatTest) { ++Frames; RecordFloat(); return; }
     if (Showcase!=EShowcase::Lab) { TickShowcase(); return; }
     static const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven};
@@ -120,7 +156,7 @@ void AWaterLabHUD::DrawHUD()
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::B)) Domain->BreakSink();
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::SpaceBar)) Domain->bRunning=!Domain->bRunning;
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::G)) Domain->bUseGPU=!Domain->bUseGPU;
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::G) && Domain->CanUseGPU()) Domain->bUseGPU=!Domain->bUseGPU;
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::C))
     {
         Domain->SetLiquidTint(Domain->LiquidTint.R<0.05f ? FLinearColor(0.16f,0.038f,0.006f) :
@@ -160,7 +196,9 @@ void AWaterLabHUD::DrawHUD()
     Label(FString::Printf(TEXT("%.2f L"),Info.RemovedLitres),W-158*S,36*S,White,1.2f);
     DrawRect(Ink,0,H-72*S,W,72*S);
     Label(TEXT("1  Sink       2  Drain       3  Breach       4  Beach       5  River       6  Lake       7  Dam"),30*S,H-59*S,White,1.05f);
-    Label(TEXT("SPACE  Pause / resume       R  Reset       B  Break sink       F  Hold to fill       G  Toggle GPU       C  Water / coffee tint"),30*S,H-32*S,Aqua);
+    Label(Domain->CanUseGPU()
+        ? TEXT("SPACE  Pause / resume       R  Reset       B  Break sink       F  Hold to fill       G  Toggle GPU       C  Water / coffee tint")
+        : TEXT("SPACE  Pause / resume       R  Reset       B  Break sink       F  Hold to fill       C  Water / coffee tint"),30*S,H-32*S,Aqua);
     if (bFilm)
     {
         if (++Frames<=30 || FScreenshotRequest::IsScreenshotRequested()) return;

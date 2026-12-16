@@ -23,6 +23,12 @@ public:
     virtual void DrawHUD() override;
 private:
     void StartWaterLab();
+#if PLATFORM_WASM
+    bool bCheckBrowser=false;
+    double NextBrowserSample=0;
+    int32 BrowserFrames=0;
+    void ReportBrowserState();
+#endif
     UPROPERTY() TObjectPtr<class AOpenWaterDomain> Domain;
     UPROPERTY() TObjectPtr<class ACameraActor> View;
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Offshore;
