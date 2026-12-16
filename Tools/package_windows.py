@@ -1,6 +1,5 @@
 """Make checked Win64 ZIPs from a local BuildPlugin output or Shipping game."""
 import argparse
-from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -9,11 +8,11 @@ import shutil
 import stat
 import sys
 import tempfile
-import zipfile
 
 from check_cooked import ContainerError
 from openwater_version import RECEIPT, checksum_record
-from package import ARCHIVES, OUT, PLUGIN, ROOT, VERSION, checked_zip, manifest, source_entries
+from package import (ARCHIVES, OUT, PLUGIN, ROOT, VERSION, checked_zip, file_hash, manifest,
+                     match_inputs, source_entries)
 from release_check import Policy, Rejected, check_archive, files
 
 EDITOR_BINARY = "Binaries/Win64/UnrealEditor-OpenWater.dll"
@@ -80,29 +79,6 @@ def shipping_entries(folder):
     entries = {"WaterLab/" + name: selected[name] for name in allowed}
     entries["WaterLab/WaterLab-Terms.txt"] = ROOT / "Docs/WaterLab-Terms.txt"
     return entries
-
-
-def digest(stream):
-    result = sha256()
-    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-        result.update(chunk)
-    return result.hexdigest()
-
-
-def file_hash(path):
-    with path.open("rb") as stream:
-        return digest(stream)
-
-
-def match_inputs(archive, entries):
-    """Bind recorded candidates to the current sources and the tested stage."""
-    with zipfile.ZipFile(archive) as bundle:
-        if set(bundle.namelist()) != entries.keys():
-            raise Rejected("unexpected release inventory")
-        for name, source in entries.items():
-            with bundle.open(name) as member:
-                if digest(member) != file_hash(source):
-                    raise Rejected("archive content differs from build input")
 
 
 def editor_receipt():

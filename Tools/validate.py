@@ -118,6 +118,7 @@ def plan(suites, skip_build=False):
         yield "render-logs", ps + ["Tests/test_render_checks.ps1"]
         yield "metrics", python + ["Tests/test_metrics.py"]
         yield "release-checks", python + ["Tests/test_release.py"]
+        yield "wasm-checks", python + ["Tests/test_wasm.py"]
         yield "publication-checks", python + ["Tests/test_publish_windows.py"]
         yield "windows-paths", ps + ["Tests/test_windows_paths.ps1"]
         yield "verification-cleanup", python + ["Tests/test_verification.py"]

@@ -3,6 +3,7 @@
 Run from any checkout or extracted source folder with Python 3.10+. No engine,
 raw asset downloads, saved state, machine profiles or compiled binaries ship.
 """
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -99,6 +100,29 @@ def manifest():
                 if target not in files and not any(target in member.parents for member in files):
                     raise RuntimeError(f"{path} has a missing relative link {link}")
     return sorted(files)
+
+def digest(stream):
+    result = sha256()
+    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+        result.update(chunk)
+    return result.hexdigest()
+
+
+def file_hash(path):
+    with path.open("rb") as stream:
+        return digest(stream)
+
+
+def match_inputs(archive, entries):
+    """Bind recorded candidates to the current sources and the tested stage."""
+    with zipfile.ZipFile(archive) as bundle:
+        if set(bundle.namelist()) != entries.keys() or len(bundle.infolist()) != len(entries):
+            raise Rejected("unexpected release inventory")
+        for name, source in entries.items():
+            with bundle.open(name) as member:
+                if digest(member) != file_hash(source):
+                    raise Rejected("archive content differs from build input")
+
 
 def checked_zip(archive, entries, unreal_pak=None):
     """Publish only the exact file that passed. Keep filesystem dates out of ZIP metadata."""

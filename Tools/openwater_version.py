@@ -19,7 +19,10 @@ ARCHIVES = {
     "shipping": f"WaterLab-{VERSION}-Win64-Shipping.zip",
 }
 RECEIPT = f"OpenWater-{VERSION}-SHA256.txt"
+WASM_VERSION = VERSION.split("-")[0] + "-wasm.1"
+WASM_ARCHIVES = {"wasm": f"WaterLab-{WASM_VERSION}-Shipping.zip"}
+WASM_RECEIPT = f"WaterLab-{WASM_VERSION}-SHA256.txt"
 
 
-def checksum_record(hashes):
-    return "".join(f"{hashes[kind]}  {name}\n" for kind, name in ARCHIVES.items()).encode("ascii")
+def checksum_record(hashes, archives=ARCHIVES):
+    return "".join(f"{hashes[kind]}  {name}\n" for kind, name in archives.items()).encode("ascii")

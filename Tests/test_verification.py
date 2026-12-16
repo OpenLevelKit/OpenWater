@@ -73,6 +73,21 @@ Write-Output 'Both paths passed'
             self.assertIn(b"Both paths passed", result)
             self.assertEqual(set(self.build.iterdir()), self.before)
 
+    def test_browser_work_separate_from_release_and_build(self):
+        self.powershell(r"""
+$env:TMP=$PWD.Path
+$env:TEMP=$PWD.Path
+Invoke-WaterLabVerification -Purpose Wasm -Command {
+    param($Work)
+    New-Item -ItemType Directory -Path "$Work/Shipping/Wasm" | Out-Null
+    [IO.File]::WriteAllText("$Work/Shipping/Wasm/game.wasm","test")
+    New-Item -ItemType Directory -Path "$Work/Control/Wasm" | Out-Null
+    [IO.File]::WriteAllText("$Work/Control/Wasm/chunks","original")
+}
+""")
+        self.assertEqual(list((self.root / "OpenWaterWasmBuilds").iterdir()), [])
+        self.assertEqual(set(self.build.iterdir()), self.before)
+
     def test_preserve_release_artifacts_and_unexpected_entries_before_removing_anything(self):
         for relative in ("release-canary/keep.txt", "backup/OpenWater-Win64-Editor.zip",
                          "backup/OpenWater-SHA256.txt", "../unexpected.txt"):

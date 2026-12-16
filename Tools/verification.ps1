@@ -2,10 +2,14 @@
 function Invoke-WaterLabVerification {
     [CmdletBinding()]
     param([Parameter(Mandatory)][scriptblock]$Command,
-          [ValidateSet('Plugin','Shipping','Experiment')][string]$Purpose='Experiment')
+          [ValidateSet('Plugin','Shipping','Wasm','Experiment')][string]$Purpose='Experiment')
 
     $ErrorActionPreference='Stop'
     $Base=[IO.Path]::GetFullPath("$PSScriptRoot\..\build")
+    if ($Purpose -eq 'Wasm') {
+        # A full browser build is large. Allow a separate temporary volume.
+        $Base=[IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetTempPath()) 'OpenWaterWasmBuilds'))
+    }
     [IO.Directory]::CreateDirectory($Base) | Out-Null
     $Id=[guid]::NewGuid().ToString('N')
     $Run=Join-Path $Base "verify-$Id"
@@ -14,6 +18,7 @@ function Invoke-WaterLabVerification {
     $Expected=switch ($Purpose) {
         'Plugin' { 'Source','Packaged','Trial','build.log','probe.log' }
         'Shipping' { 'Saved','player.log' }
+        'Wasm' { 'WaterLab','Cache','Control','Shipping' }
     }
 
     function Assert-VerificationDirectory([string]$Path) {
@@ -50,7 +55,7 @@ function Invoke-WaterLabVerification {
         try {
             # A timed-out child may still be writing into this directory.
             if ($TimedOut) {
-                Write-Warning "Leaving build/verify-$Id intact until the process is checked locally."
+                Write-Warning "Leaving verify-$Id intact until the process is checked locally."
                 throw $TimedOut
             }
             Assert-VerificationDirectory $Base
@@ -80,7 +85,7 @@ function Invoke-WaterLabVerification {
                         $Entry.LinkType -or ($Entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
                         $Entry.Name -like 'release-*' -or $Entry.Name -like '*.zip' -or
                         $Entry.Name -like '*-SHA256.txt' -or $Entry.Name -eq '.git') {
-                        throw "Unexpected verification content. Review build/verify-$Id locally."
+                        throw "Unexpected verification content. Review verify-$Id locally."
                     }
                     $Plan.Push($Entry)
                     if ($Entry.PSIsContainer) { $Queue.Enqueue($Entry.FullName) }

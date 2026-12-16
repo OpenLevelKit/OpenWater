@@ -38,6 +38,8 @@ jobs:
         run: ./Tools/test.ps1
       - name: Test release privacy checks
         run: python Tests/test_release.py
+      - name: Test Wasm package, content integrity and simulation gates
+        run: python Tests/test_wasm.py
       - name: Test Windows publication checks
         run: python Tests/test_publish_windows.py
       - name: Test temporary Win64 build paths
