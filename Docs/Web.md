@@ -70,9 +70,11 @@ Serve each release under its own HTTPS folder. Set `Cross-Origin-Opener-Policy: 
 
 ```powershell
 $url = "https://play.openlevelkit.dev/v0.3.0-wasm.1/"
-& $py "$env:UE_59_ROOT/Engine/Platforms/Wasm/Build/Tools/deploy/webdoctor.py" $url --hash-containers
+& $py Tools/check_wasm.py --url $url --engine $env:UE_59_ROOT --host-only
 & $py Tools/check_wasm.py --url $url
 ```
+
+Run these commands from the current OpenWater checkout. The first uses Unreal’s Web Doctor with container hashing and identifies the HTTP client as OpenWater to avoid a [browser integrity error](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1010/) on Cloudflare. It requires the Wasm platform, and it leaves the engine installation unchanged.
 
 The browser check opens all 17 choices in each renderer at 1280 × 720. It checks isolation, a first frame, the actual renderer, scene identity, finite water measurements and a moving clock. It also exercises controls, drain flow, breaking and resetting the sink, crossing the waterline and conservation through the valve. Add `--scene sink outlet --tier forward` for a focused run. Use `--browser msedge` with an installed Edge browser.
 

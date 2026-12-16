@@ -5,7 +5,7 @@ import re
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
@@ -35,6 +35,24 @@ class BrowserTests(unittest.TestCase):
             self.assertEqual([args[0][0] for args in chunks.call_args_list], [Path("Control"), Path("Shipping")])
             compare.assert_called_once_with(1, 2)
             browser_check.assert_not_called()
+
+    def test_host_verification_uses_identified_client_and_checks_all_hashes(self):
+        script = self.root / "Engine/Platforms/Wasm/Build/Tools/deploy/webdoctor.py"
+        script.parent.mkdir(parents=True)
+        script.touch()
+        opener, doctor = Mock(), Mock()
+        url = "https://example.org/demo/"
+        args = ["check_wasm.py", "--engine", str(self.root), "--host-only", "--url", url]
+        with patch.object(browser.runpy, "run_path", return_value={"OPENER": opener, "doctor": doctor}) as load:
+            doctor.return_value = {"pass": True, "checks": [{"check": "body", "pass": True}]}
+            with patch.object(sys, "argv", args), patch("builtins.print"):
+                self.assertEqual(browser.main(), 0)
+            load.assert_called_once_with(str(script))
+            doctor.assert_called_once_with(url, hash_containers=True)
+            self.assertIn("OpenWater-WaterLab", dict(opener.addheaders)["User-Agent"])
+            doctor.return_value = {"pass": False, "checks": [{"check": "body", "pass": False}]}
+            with patch("builtins.print"), self.assertRaisesRegex(browser.Failed, "verification failed"):
+                browser.check_host(self.root, url)
 
     def test_shell_matches_scene_matrix(self):
         source = (web.ROOT / web.WEB / "waterlab.js").read_text(encoding="utf-8")

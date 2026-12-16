@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import math
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 from threading import Thread
@@ -57,6 +58,24 @@ def address(args):
                 child.terminate()
             if drain:
                 drain.join(timeout=5)
+
+
+def check_host(engine, base):
+    """Run Epic's checks with a descriptive HTTP user agent, including all container hashes."""
+    from openwater_version import WASM_VERSION
+    path = engine / "Engine/Platforms/Wasm/Build/Tools/deploy/webdoctor.py"
+    require(path.is_file(), "UE 5.9 Wasm host checker not found")
+    tool = runpy.run_path(str(path))
+    # Cloudflare can return 1010 for the generic Python-urllib agent. This
+    # opener belongs to webdoctor. Keep its address, TLS and redirect checks.
+    agent = f"OpenWater-WaterLab/{WASM_VERSION} (+https://github.com/OpenLevelKit/OpenWater)"
+    tool["OPENER"].addheaders = [("User-Agent", agent)]
+    report = tool["doctor"](base, hash_containers=True)
+    failed = [row["check"] for row in report["checks"] if not row["pass"]]
+    for name in failed:
+        print("Failed host check:", name)
+    require(report["pass"] and report["checks"] and not failed, "WebAssembly host verification failed")
+    print(f"Passed {len(report['checks'])} Unreal host checks")
 
 
 def sample(text):
@@ -184,11 +203,19 @@ def main():
     source.add_argument("--stage", type=Path)
     source.add_argument("--url")
     parser.add_argument("--engine", type=Path)
+    parser.add_argument("--host-only", action="store_true",
+                        help="Run the UE 5.9 Web Doctor and hash containers. Requires --url and --engine.")
     parser.add_argument("--browser", choices=("chrome", "msedge"), default="chrome")
     parser.add_argument("--tier", nargs="+", choices=("forward", "deferred"), default=["forward", "deferred"])
     parser.add_argument("--scene", nargs="+", choices=SCENES, default=list(SCENES))
     parser.add_argument("--shots", type=Path)
     args = parser.parse_args()
+    if args.host_only:
+        if not (args.url and args.engine):
+            parser.error("--host-only requires --url and --engine")
+        with address(args) as base:
+            check_host(args.engine, base)
+        return 0
     from playwright.sync_api import sync_playwright
     failed = 0
     with address(args) as base, sync_playwright() as api:
