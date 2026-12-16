@@ -1,8 +1,9 @@
-import { lstatSync, readFileSync, realpathSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { brand, engine, guides, guideByFile, mediaURL, plugins, repository, type Comparison, type Page, type Scene, type SearchEntry, type Site } from '../src/catalog.ts'
 import { prompts } from '../src/prompts.ts'
-import { mediaPattern, plain, renderGuide } from './markdown.ts'
+import { plain, renderGuide } from './markdown.ts'
+import { dimensions, mediaPath } from './photos.ts'
 import { toolReference } from './toolset.ts'
 
 export const root = resolve(import.meta.dirname, '../..')
@@ -15,10 +16,10 @@ function readScenes(): Scene[] {
   // Same manifest used by Tools/gallery.py. Export only web-facing fields.
   const block = read('Docs/gallery.html').match(/^const scenes = (\[.*?^\])\r?$/ms)
   if (!block) throw new Error('Missing gallery manifest')
-  type SceneSource = Omit<Scene, 'image'> & { still: string }
+  type SceneSource = Omit<Scene, 'image' | 'width' | 'height'> & { still: string }
   return JSON.parse(block[1]).map(({ key, title, tag, text, still, clip, guide }: SceneSource) => ({
     key, title, tag, text, image: mediaURL(still + '.jpg'), clip: mediaURL(clip + '-motion.webp'),
-    guide: guideByFile.get(guide)!.path,
+    guide: guideByFile.get(guide)!.path, ...dimensions(mediaURL(still + '.jpg')),
   }))
 }
 
@@ -29,7 +30,10 @@ function readComparisons(): Comparison[] {
   type Example = { key: string, title: string, description: string, modes: Record<string, string>, file: string, label: string }
     & Partial<Record<(typeof extra)[number], { original: string, revised: string }>>
   const views: Example[] = JSON.parse(block[1]).views
-  const image = (file: string, label: string) => ({ src: mediaURL(basename(file) + '.png'), label })
+  const image = (file: string, label: string) => {
+    const src = mediaURL(basename(file) + '.png')
+    return { src, label, ...dimensions(src) }
+  }
   return views.flatMap(view => {
     const { key, title, label, description, modes, file } = view
     const path = `/showcase/compare/${key}/`
@@ -111,12 +115,7 @@ export function getContent(publicRepo = false) {
   }
 
   const assets = new Map<string, string>()
-  for (const url of media) {
-    const file = url.slice('/media/'.length)
-    const path = resolve(root, 'Docs', file)
-    if (!mediaPattern.test(file) || !lstatSync(path).isFile() || realpathSync(path) !== path) throw new Error('Unapproved image ' + file)
-    assets.set(url, path)
-  }
+  for (const url of media) assets.set(url, mediaPath(url))
   return { articles, site, assets, search, toolIndex: tools.index }
 }
 

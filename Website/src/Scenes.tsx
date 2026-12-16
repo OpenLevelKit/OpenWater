@@ -42,7 +42,7 @@ export function SceneCards({ scenes, showcase = false }: { scenes: Scene[], show
   const [open, setOpen] = useState<number>()
   return <div className="scene-grid grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
     {scenes.map((scene, i) => {
-      const image = <Photo kind="card" src={scene.image} />
+      const image = <Photo kind="card" scene={scene} />
       const link = <span className="scene-label flex items-center justify-between gap-2">{scene.title}<ArrowUpRight size={17} /></span>
       return showcase ? <article className="scene-card" key={scene.key} id={scene.key}>
         <button type="button" className="scene-shot relative block w-full overflow-hidden" onClick={() => setOpen(i)}>
@@ -67,8 +67,8 @@ export function ComparisonViewer({ data }: { data: Comparison }) {
         aria-pressed={alt === i + 1} onClick={() => setAlt(i + 1)}>{image.label}</button>)}
     </div>}
     <div className="compare relative overflow-hidden" style={{ '--split': split + '%' } as CSSProperties}>
-      <img className="block w-full" src={base.src} alt={base.label} />
-      <img className="comparison-overlay absolute inset-0 h-full w-full" src={before.src} alt={before.label} />
+      <img className="block w-full" src={base.src} alt={base.label} width={base.width} height={base.height} />
+      <img className="comparison-overlay absolute inset-0 h-full w-full" src={before.src} alt={before.label} width={before.width} height={before.height} />
       <div className="compare-divider"><Columns2 size={19} /></div>
       <span className="compare-chip left-3">{before.label}</span><span className="compare-chip right-3">{base.label}</span>
       <input aria-label="Comparison split" type="range" min="0" max="100" value={split} onChange={e => setSplit(Number(e.target.value))}

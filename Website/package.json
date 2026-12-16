@@ -31,6 +31,7 @@
     "@vitejs/plugin-react": "^6.3.1",
     "entities": "^9.0.0",
     "github-slugger": "^2.0.0",
+    "image-size": "^2.3.0",
     "marked": "^18.4.2",
     "parse5": "^8.1.1",
     "sharp": "^0.35.6",

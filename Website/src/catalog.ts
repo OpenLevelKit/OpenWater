@@ -83,7 +83,8 @@ export const scenePreviews = ['inlet', 'falls', 'dive']
 export const mediaURL = (name: string) => `/media/${name}`
 export const markdownURL = (path: string) => path === '/' ? '/index.md' : path.replace(/\/$/, '.md')
 
-export interface Scene {
+interface Dimensions { width: number, height: number }
+export interface Scene extends Dimensions {
   key: string
   title: string
   tag: string
@@ -96,7 +97,7 @@ export interface Comparison {
   title: string
   description: string
   path: string
-  images: { src: string, label: string }[]
+  images: (Dimensions & { src: string, label: string })[]
 }
 export interface Site {
   versions: Record<PluginId, string>

@@ -45,7 +45,10 @@ function inspect(page: Page, html: string) {
   assert.equal(graph[1].url, base + page.path)
   if (page.kind === 'plugin') assert.equal(graph[1].mainEntity.softwareVersion, content.site.versions[page.plugin!])
   if (page.kind === 'guide') assert.equal(graph[1]['@type'], 'TechArticle')
-  for (const image of by('img')) assert.notEqual(attr(image, 'alt'), undefined)
+  for (const image of by('img')) {
+    assert.notEqual(attr(image, 'alt'), undefined)
+    assert.ok(Number(attr(image, 'width')) > 0 && Number(attr(image, 'height')) > 0, page.path)
+  }
   const variants = by('source').flatMap(n => attr(n, 'srcset')?.split(', ').map(entry => entry.split(' ')[0]) ?? [])
   return { ids, title: text(by('title')[0]), links: [...variants, ...tree.flatMap(n => attr(n, 'href') || attr(n, 'src') || [])] }
 }

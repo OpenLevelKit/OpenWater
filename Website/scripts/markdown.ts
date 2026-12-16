@@ -3,9 +3,10 @@ import { Marked } from 'marked'
 import { decodeHTML, escapeUTF8 as escapeHTML } from 'entities'
 import GithubSlugger from 'github-slugger'
 import { guideByFile, mediaURL, repository, type Heading } from '../src/catalog.ts'
+import { photoSources } from '../src/photos.ts'
+import { dimensions, mediaPattern } from './photos.ts'
 
 export const plain = (html: string) => decodeHTML(html.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim()
-export const mediaPattern = /^[a-z0-9-]+\.(?:jpg|png|webp)$/
 
 export function resolveLink(href: string, publicRepo: boolean) {
   if (/^(?:https?:\/\/|#|\/(?!\/))/.test(href)) return href
@@ -33,6 +34,7 @@ export function renderGuide(source: string, publicRepo: boolean) {
     open + resolveLink(href, publicRepo) + ')')
   const [titleLine, ...body] = markdown.split('\n')
   if (!titleLine.startsWith('# ')) throw new Error('Missing guide title')
+  let firstImage = true
   const parser = new Marked({
     gfm: true,
     walkTokens(token) {
@@ -52,7 +54,14 @@ export function renderGuide(source: string, publicRepo: boolean) {
         return `<div class="code-block"><div><span>${escapeHTML(lang || 'code')}</span><button type="button" data-copy-code>Copy</button></div><pre tabindex="0"><code>${escapeHTML(text)}</code></pre></div>`
       },
       image({ href, text }) {
-        return `<img alt="${escapeHTML(decodeHTML(text))}" loading="lazy" decoding="async" src="${escapeHTML(href)}">`
+        const { width, height } = dimensions(href)
+        const priority = firstImage && !headings.length ? 'loading="eager" fetchpriority="high"' : 'loading="lazy"'
+        firstImage = false
+        const img = `<img alt="${escapeHTML(decodeHTML(text))}" width="${width}" height="${height}" ${priority} decoding="async" src="${escapeHTML(href)}">`
+        const sources = href.endsWith('.jpg') && photoSources(href, width)
+        if (!sources) return img
+        const sizes = '(max-width: 990px) 92vw, (max-width: 1190px) 72vw, min(55vw, 890px)'
+        return `<picture><source type="image/avif" srcset="${sources}" sizes="${sizes}">${img}</picture>`
       },
     },
   })
