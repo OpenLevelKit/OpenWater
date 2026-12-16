@@ -4,6 +4,8 @@ OpenWater is a GPU-resident shallow water simulator and Single Layer Water rende
 
 **Free and open source under [MIT](LICENSE) for personal and commercial use.** [Donations and studio sponsorship](Docs/Licensing.md) are optional. No Fluid Flux purchase, license key or revenue threshold.
 
+[Read the documentation](https://openlevelkit.dev/docs/) · [Install OpenWater](https://openlevelkit.dev/docs/installation/) · [Copy an agent prompt](https://openlevelkit.dev/prompts/)
+
 [Open the ten-film gallery](Docs/gallery.html) or [compare the reef, creek stones, wind waves, foam, spray and refraction](Tools/compare.html) in a local browser. Both work offline from the checkout. Drag across the paired clips or step one frame at a time to see the change in the reflections and foam. For a square edge or a grid on the water, [check a screenshot](Docs/Ripples.md#check-a-screenshot) or [match the symptom to a test](Docs/Ripples.md). After rendering a film or comparison, reopen the gallery for the 1080p version and the side-by-side controls.
 
 On Windows, [make a single before-and-after video](Docs/Rendering.md#compare-revisions-in-motion) with `python Tools/film_review.py`.
@@ -128,3 +130,5 @@ The 0.3.0 development build was tested on Windows with UE 5.9.0 and a high-end d
 Check [what OpenWater can simulate](Docs/Limitations.md) before choosing a solver or platform. The [public video review and benchmark criteria](Docs/ReferenceReview.md) explain the visual targets and comparison method.
 
 Contributions from humans and agents are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md), [AGENTS.md](AGENTS.md) or the [OpenWater skill](.agents/skills/openwater/SKILL.md).
+
+Edit the plugin guides in [Docs](Docs/). The [OpenLevelKit website](https://github.com/OpenLevelKit/OpenLevelKit) has its own repository. After committing guide changes, run `npm run sync:openwater` from the neighboring website checkout and review the changes there before publishing.
