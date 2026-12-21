@@ -5,8 +5,44 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "Misc/AutomationTest.h"
-#include "Misc/ScopeExit.h"
-#include "RenderingThread.h"
+
+// Own the transient domain through early exits and the final GPU readback.
+// Poll once per automation frame. Flushing the render thread alone does not
+// guarantee that the GPU fence has signaled by the next poll.
+namespace
+{
+class FPausedCheckpoint final : public IAutomationLatentCommand
+{
+    FAutomationTestBase& Test;
+    TWeakObjectPtr<AOpenWaterDomain> Domain;
+public:
+    FPausedCheckpoint(FAutomationTestBase& InTest,AOpenWaterDomain* InDomain)
+        : Test(InTest), Domain(InDomain) {}
+    ~FPausedCheckpoint() override
+    {
+        if (auto* Pool=Domain.Get()) Pool->Destroy();
+    }
+    bool Update() override
+    {
+        auto* Pool=Domain.Get();
+        if (!Test.TestNotNull(TEXT("Paused domain"),Pool)) return true;
+        TArray<uint8> Packet;
+        if (!Pool->CaptureWaterCheckpoint(Packet))
+        {
+            if (GetCurrentRunTime()<15) return false;
+            Test.AddError(TEXT("Paused checkpoint GPU readback timed out"));
+            return true;
+        }
+        OpenWater::Grid Saved;
+        OpenWater::Checkpoint::Levels Levels;
+        Test.TestTrue(TEXT("Paused poll collects the completed step"),
+            !Pool->bRunning && !Packet.IsEmpty() && OpenWater::Checkpoint::Decode(
+                {Packet.GetData(),size_t(Packet.Num())},Saved,Levels) &&
+            Saved.time>0 && Saved.time==Pool->GetWaterStats().Seconds);
+        return true;
+    }
+};
+}
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FWaterCheckpointTest,"OpenWater.Editor.Checkpoints",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter | EAutomationTestFlags::NonNullRHI)
@@ -20,7 +56,7 @@ bool FWaterCheckpointTest::RunTest(const FString&)
     const FVector Origin(5730,-4200,83000);
     auto* Pool=World->SpawnActor<AOpenWaterDomain>(Origin,FRotator(0,51,0),Spawn);
     if (!TestNotNull(TEXT("Receiving domain"),Pool)) return false;
-    ON_SCOPE_EXIT { World->DestroyActor(Pool); };
+    const auto PausedCheck=MakeShared<FPausedCheckpoint>(*this,Pool);
     Pool->bRunning=false;
     Pool->Configure(EOpenWaterPreset::Drain,32);
     if (!TestTrue(TEXT("Resident receiver"),Pool->SetResidentSurface(true) && Pool->SetWaterSides(true))) return false;
@@ -119,12 +155,7 @@ bool FWaterCheckpointTest::RunTest(const FString&)
     Pool->Tick(.005f);
     Pool->bRunning=false;
     TestTrue(TEXT("First poll waits"),!Pool->CaptureWaterCheckpoint(Out) && Out.IsEmpty());
-    for (int32 Attempt=0;Attempt<30 && Out.IsEmpty();++Attempt)
-    {
-        FlushRenderingCommands();
-        Pool->CaptureWaterCheckpoint(Out);
-    }
-    TestTrue(TEXT("Paused poll collects"),!Out.IsEmpty() && Pool->GetWaterStats().Seconds>0);
+    FAutomationTestFramework::Get().EnqueueLatentCommand(PausedCheck);
     return true;
 }
 #endif
