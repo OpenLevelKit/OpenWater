@@ -1,5 +1,7 @@
 # Rainfall and impact rings
 
+Build the current source for these controls. They arrived after the 0.3.0-dev Windows prerelease. The existing WaterLab browser release also predates them.
+
 Connect a weather model to OpenWater in two independent steps. The water plugin runs on its own. [OpenClouds](https://github.com/OpenLevelKit/OpenClouds) is one possible source of rain rates.
 
 ## Choose what rain changes
