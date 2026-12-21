@@ -609,6 +609,23 @@ double AOpenWaterDomain::AdvanceWater(double Seconds)
     return Grid.time - Start;
 }
 
+bool AOpenWaterDomain::AddRainfall(float Millimetres)
+{
+    if (!Grid.CanRain(Millimetres)) return false;
+    if (Millimetres==0) return true;
+    if (Resident)
+    {
+        Resident->Advance(Grid,0,0,GetWaterOutput(),FVector4f(0,0,0,0),{},Millimetres/1000);
+        Latest.bSamplesStale=true;
+    }
+    else
+    {
+        if (!CollectPendingBatch() || !Grid.AddRainfall(Millimetres)) return false;
+        Refresh(false);
+    }
+    return true;
+}
+
 bool AOpenWaterDomain::AddWaterImpulse(float U,float V,float RadiusMetres,float SpeedMetresPerSecond)
 {
     if (!Grid.CanImpulse(U,V,RadiusMetres,SpeedMetresPerSecond)) return false;

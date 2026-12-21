@@ -1,4 +1,5 @@
 #include "OpenWaterGrid.h"
+#include "OpenWaterRain.h"
 #include "OpenWaterFoam.h"
 #include "OpenWaterDischarge.h"
 #include "OpenWaterOutlet.h"
@@ -1265,6 +1266,39 @@ static void checkpointBench(int width)
                 width,src.height,Detail::PacketSize(width,src.height,true),save[5],load[5]);
 }
 
+static void rainfall()
+{
+    Grid g;
+    check(!g.AddRainfall(1),"no rain on an empty grid");
+    g.Reset(Scene::Drain,33,25);
+    for (size_t i=0;i<g.cells.size();++i)
+        g.cells[i]={i%2 ? 4.f : 0.f,.01f,.02f,.125f};
+    g.rates[0]=-.1f;
+    g.initial=g.Volume();
+    RainGauge gauge;
+    auto deposit=[&](float amount) { return g.AddRainfall(amount); };
+    check(!g.AddRainfall(-.1f) && !g.AddRainfall(101) && !g.AddRainfall(NAN) &&
+        !gauge.Advance(INFINITY,1,deposit) && !gauge.Advance(10,-1,deposit) &&
+        !gauge.Advance(36,1,[](float){ return false; }) && g.added==0 &&
+        gauge.remainderMm==0,"invalid or refused rain leaves both states alone");
+    // At 4 m, adding 36 mm/h directly in 60 Hz frames loses the entire storm.
+    for (int i=0;i<3600;++i) check(gauge.Advance(36,1./60,deposit),"catch steady rain");
+    const double mm=std::floor(.6/RainGauge::StepMm)*RainGauge::StepMm;
+    const auto& c=g.cells[1];
+    check(g.cells[0].h==float(mm/1000) && c.h==4.f+float(mm/1000) &&
+        std::abs(gauge.remainderMm+mm-.6)<1.e-10,"rain survives float rounding on deep and dry cells");
+    check(c.qx==.01f && c.qy==.02f && c.bed==.125f && g.rates[0]==-.1f &&
+        g.time==0 && g.removed==0,"vertical deposition leaves momentum, clocks, rates and bed alone");
+    const double area=double(g.dx)*g.dx*g.cells.size();
+    check(std::abs(g.Volume()-g.initial-g.added)<1.e-9 &&
+        std::abs(g.added-area*mm/1000)<1.e-9,"one litre per square metre per mm");
+    RainGauge burst;
+    double caught=0;
+    check(burst.Advance(36,60,[&](float d){ caught+=d; return true; }) && caught==mm &&
+        burst.Advance(0,60,deposit) && std::abs(burst.remainderMm-gauge.remainderMm)<1.e-10,
+        "pause, shelter and frame partition preserve fractional rain");
+}
+
 int main(int argc, char** argv)
 {
     if (argc==2 && std::string(argv[1])=="--bench-foam")
@@ -1280,6 +1314,7 @@ int main(int argc, char** argv)
     }
     if (argc==1)
     {
+        rainfall();
         const double error=standingWave(false);
         check(standingWave(true)<.5*error,"reduce standing wave error");
         for (int n : {32,65,96}) containerMotion(n);

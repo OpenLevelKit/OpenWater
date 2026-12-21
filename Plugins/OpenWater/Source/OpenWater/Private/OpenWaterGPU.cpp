@@ -81,6 +81,7 @@ class FWaterPrepareCS : public FGlobalShader
         SHADER_PARAMETER(uint32,StepCount)
         SHADER_PARAMETER_RDG_BUFFER_UAV(RWStructuredBuffer<uint>,MaxSignal)
         SHADER_PARAMETER(float,FrameSeconds)
+        SHADER_PARAMETER(float,RainDepth)
         SHADER_PARAMETER(uint32,Width)
         SHADER_PARAMETER(float,Pitch)
         SHADER_PARAMETER(FVector4f,Impulse)
@@ -252,7 +253,7 @@ struct FWaterBatch
     FVector4f OceanStage{0,0,0,0};
     float OceanSignal=0;
     FVector4f WakeTrack{0,0,0,0},WakeShape{0,0,0,0},WakeWindow{0,0,0,0};
-    float FrameSeconds=0;
+    float FrameSeconds=0, RainDepth=0;
     float BreakAt=1.f;
     FVector4f Impulse{0,0,0,0};
     OpenWater::SurfacePath Path;
@@ -334,6 +335,7 @@ FRDGBufferRef Simulate(FRDGBuilder& Graph,FRDGBufferRef Input,uint32 N,int32 Wid
     auto* P=Graph.AllocParameters<FWaterPrepareCS::FParameters>();
     P->Count=N;
     P->FrameSeconds=Batch.FrameSeconds;
+    P->RainDepth=Batch.RainDepth;
     P->Width=Width;
     P->Pitch=Pitch;
     P->Impulse=Batch.Impulse;
@@ -492,9 +494,9 @@ bool FWaterResident::CollectMeter()
 }
 
 void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Steps,FWaterOutput Output,FVector4f Impulse,
-    const OpenWater::SurfacePath& Path)
+    const OpenWater::SurfacePath& Path,float RainDepth)
 {
-    if (!bInitialized || bDirty || Steps>0 || Impulse.Z>0) ++Revision;
+    if (!bInitialized || bDirty || Steps>0 || Impulse.Z>0 || RainDepth>0) ++Revision;
     const uint32 N=uint32(Grid.cells.size());
     TArray<FPacket> Initial;
     TArray<FVector2f> Updates;
@@ -526,6 +528,7 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
     FWaterBatch Batch(Grid,Scheduled,0,Steps,Confirmed);
     Batch.FrameSeconds=Seconds;
     Batch.Impulse=Impulse;
+    Batch.RainDepth=RainDepth;
     Batch.Path=Path;
     Batch.bWaiting=Grid.scene==OpenWater::Scene::Breach && !Grid.broken;
     Batch.BreakAt=Batch.bWaiting && Scheduled>=.5 ? float(.5-Scheduled) : 1.f;

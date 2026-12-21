@@ -348,6 +348,9 @@ public:
     /** Returns simulated seconds. Large requests can be limited by the work budget. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     double AdvanceWater(double Seconds);
+    /** Add a uniform batch of vertical rainfall (0..100 mm) without advancing time or changing flow brushes. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Weather")
+    bool AddRainfall(float Millimetres);
     /** Push wet cells outwards (negative inwards) without adding liquid. Speed in [-4,4] m/s. */
     UFUNCTION(BlueprintCallable, Category="OpenWater")
     bool AddWaterImpulse(float U, float V, float RadiusMetres, float SpeedMetresPerSecond);

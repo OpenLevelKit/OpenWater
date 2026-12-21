@@ -365,6 +365,7 @@ void IntegrateCS(uint3 id : SV_DispatchThreadID, uint lane : SV_GroupIndex)
 StructuredBuffer<float2> Edits;
 uint ApplyEdits;
 float FrameSeconds;
+float RainDepth;
 float4 Impulse; // u, v, radius in metres, peak radial speed
 #ifndef OPENWATER_TRACED_IMPULSE
 #define OPENWATER_TRACED_IMPULSE 0
@@ -389,6 +390,14 @@ float4 PrepareCell(uint i)
         // Before the delayed break report reaches the CPU, rate brushes
         // must preserve the bed that the GPU has already opened.
         if (ApplyEdits==2) c.State.w=edit.y;
+    }
+    if (RainDepth>0)
+    {
+        // Keep the ledger tied to the depth actually stored.
+        precise float nextDepth=c.State.x+RainDepth;
+        precise float caught=nextDepth-c.State.x;
+        c.State.x=nextDepth;
+        c.Aux.y+=caught;
     }
     float4 push=Impulse;
 #if OPENWATER_TRACED_IMPULSE

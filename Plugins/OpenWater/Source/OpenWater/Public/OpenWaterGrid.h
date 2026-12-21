@@ -259,6 +259,25 @@ public:
         return true;
     }
 
+    bool CanRain(float mm) const { return !cells.empty() && mm>=0 && mm<=100; }
+
+    // Uniform vertical rain carries no horizontal momentum. Count the
+    // actual storage change, including rounding on deep cells.
+    bool AddRainfall(float mm)
+    {
+        if (!CanRain(mm)) return false;
+        const float depth=mm/1000;
+        double sum=0;
+        for (Cell& c : cells)
+        {
+            const float before=c.h;
+            c.h+=depth;
+            sum+=double(c.h)-before;
+        }
+        added+=sum*dx*dx;
+        return true;
+    }
+
     bool CanImpulse(float u, float v, float radius, float speed) const
     {
         return !cells.empty() && u>=0 && u<=1 && v>=0 && v<=1 &&

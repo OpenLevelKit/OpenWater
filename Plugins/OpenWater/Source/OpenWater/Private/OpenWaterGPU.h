@@ -69,7 +69,7 @@ struct FWaterResident : public TSharedFromThis<FWaterResident,ESPMode::ThreadSaf
     TQueue<FWaterMeterSample,EQueueMode::Spsc> Reports;
 
     void Advance(const OpenWater::Grid& Grid, float Seconds, int32 Steps, FWaterOutput Output={},
-        FVector4f Impulse=FVector4f(0,0,0,0),const OpenWater::SurfacePath& Path={});
+        FVector4f Impulse=FVector4f(0,0,0,0),const OpenWater::SurfacePath& Path={},float RainDepth=0);
     bool Snapshot(OpenWater::Grid& Grid);
 };
 
