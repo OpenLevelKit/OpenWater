@@ -32,6 +32,22 @@ def zip_bytes(name, contents, comment=b""):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_source_links_skip_fenced_lambdas(self):
+        page = """[Rain](Rain.md)
+```cpp
+    auto deposit = [&Water](float DepthMm){ return Water.AddRainfall(DepthMm); };
+```
+![Shot](cloud.webp)
+  ~~~~cpp
+[&](int A)
+~~~
+[&](int B)
+  ~~~~~
+[Another](../README.md#rain) and [Missing](missing.md)
+"""
+        self.assertEqual(list(package.markdown_links(page)),
+                         ["Rain.md", "cloud.webp", "../README.md#rain", "missing.md"])
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

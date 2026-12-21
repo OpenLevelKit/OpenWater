@@ -61,6 +61,22 @@ def check_tracked(files):
             raise Rejected("untracked file matched a source package pattern")
 
 
+def markdown_links(body):
+    """Find inline link targets in prose, excluding fenced source examples."""
+    fence = None
+    for line in body.splitlines():
+        if fence:
+            if fence.fullmatch(line):
+                fence = None
+            continue
+        opening = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if opening:
+            marker = opening[1]
+            fence = re.compile(r" {0,3}" + marker[0] + "{" + str(len(marker)) + r",}[ \t]*")
+            continue
+        yield from re.findall(r"\]\(([^)]+)\)", line)
+
+
 def manifest():
     editor = descriptor("OpenWaterAgents")
     if any(editor[key] != RUNTIME[key] for key in ("Version", "VersionName")):
@@ -94,7 +110,7 @@ def manifest():
         if path.name == "LICENSE" and body != (ROOT/"LICENSE").read_text(encoding="utf-8-sig"):
             raise RuntimeError(f"License mismatch in {path}")
         if path.suffix == ".md" or path.name == "llms.txt":
-            for link in re.findall(r"\]\(([^)]+)\)", body):
+            for link in markdown_links(body):
                 if link.startswith(("https://", "http://", "#")):
                     continue
                 target = (source.parent / unquote(link.split("#")[0])).resolve().relative_to(ROOT)
