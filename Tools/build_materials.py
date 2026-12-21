@@ -304,6 +304,9 @@ def finish_water(scatter,absorb,transmission,foam=None):
     mat.set_editor_property("shading_model",u.MaterialShadingModel.MSM_SINGLE_LAYER_WATER)
     finish()
 
+def rain_rate():
+    return node("ScalarParameter",parameter_name="RainMmPerHour",default_value=0)
+
 def portable(distortion=False):
     begin("M_OpenWaterBend" if distortion else "M_OpenWaterPortable",plugin)
     if distortion:
@@ -319,7 +322,7 @@ def portable(distortion=False):
     mat.set_editor_property("float_precision_mode",u.MaterialFloatPrecisionMode.MFPM_FULL)
     uv=node("TextureCoordinate")
     state=node("VertexColor")
-    detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,
+    detail=custom("Vertex flow and ripples",shader("PortableWater"),4,State=state,RainRate=rain_rate(),
         Memory=constant(0) if distortion else (state,"A"),UV=uv,
         Extent=node("VectorParameter",parameter_name="ExtentMetres",default_value=u.LinearColor(16,12,0,1)),
         Clock=node("ScalarParameter",parameter_name="WaterTime",default_value=0),
@@ -413,7 +416,7 @@ def water():
     link(lift,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
-    detail=interface("Flow-driven wave slopes","WaterNormal",Wind=wind,**params)
+    detail=interface("Flow-driven wave slopes","WaterNormal",Wind=wind,RainRate=rain_rate(),**params)
     foam=custom("Advected whitewater",shader("Foam"),1,S=state,History=history,
                 Coord=uv,Pitch=pitch,Clock=clock,Slope2=(detail,"FoamSlope2"))
     link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)

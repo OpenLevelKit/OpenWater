@@ -126,6 +126,9 @@ void AWaterLabHUD::BuildShowcase()
     WetProps=MoveTemp(Scene.WetProps);
     Pines=MoveTemp(Scene.Pines);
     if (FParse::Param(FCommandLine::Get(),TEXT("WaterNoWind"))) Domain->SetWindWaves(0);
+    float Rain=0;
+    if (FParse::Value(FCommandLine::Get(),TEXT("WaterRain="),Rain) && Domain->SetRainRipples(Rain))
+        UE_LOG(LogTemp,Display,TEXT("WaterLab: optical rain %.1f mm/h"),Rain);
     const bool bTank=Showcase==EShowcase::Creek && FParse::Param(FCommandLine::Get(),TEXT("WaterTank"));
     if (bTank) CaptureFrame=222;
     FParse::Value(FCommandLine::Get(),TEXT("WaterFrame="),CaptureFrame);

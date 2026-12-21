@@ -29,6 +29,7 @@ param(
     [switch]$FlatControl,
     [switch]$RawPath,
     [switch]$Caustics,
+    [ValidateRange(0,500)][int]$Rain=0,
     [switch]$Portable,
     [switch]$NoShallows,
     [switch]$MobilePreview,
@@ -208,6 +209,7 @@ try {
     if ($MobilePreview) { $Options+=Get-WaterLabMobileArguments $MobilePath }
     if ($MobileDistortion) { $Options+='-WaterDistortion' }
     if ($Caustics) { $Options+='-WaterCaustics' }
+    if ($Rain) { $Options+="-WaterRain=$Rain" }
     if ($Stereo) {
         $Instanced=$Stereo -eq 'Instanced'
         $Options+=@('-emulatestereo',"-ini:Engine:[/Script/Engine.RendererSettings]:vr.InstancedStereo=$Instanced")
@@ -293,6 +295,7 @@ try {
     if ($Vulkan) { $OutputDir+='/Vulkan' }
     if ($RayTracing) { $OutputDir+='/RayTracing' }
     if ($Caustics) { $OutputDir+='/Projected' }
+    if ($Rain) { $OutputDir+="/Rain$Rain" }
     if ($Outlet) { $OutputDir+='/Outlet' }
     elseif ($Tank) { $OutputDir+='/Tank' }
     if ($ValveClosed) { $OutputDir+='/Closed' }

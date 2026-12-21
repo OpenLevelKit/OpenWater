@@ -298,6 +298,8 @@ optics = water("SetWaterOptics",id=key,absorbRed=.004,absorbGreen=.013,absorbBlu
 assert optics["stats"]["bSamplesStale"]
 chop = water("SetWindWaves",id=key,maxHeightMetres=.05)
 assert abs(chop["windHeightMetres"]-.05)<1.e-6 and chop["stats"]["bResident"]
+rings = water("SetRainRipples",id=key,millimetresPerHour=36)
+assert rings["rainMmPerHour"]==36 and rings["stats"]["addedLitres"]==chop["stats"]["addedLitres"]
 lighting = water("SetWaterCaustics",id=key,sunX=.4,sunY=0,sunZ=-1,strength=.82)
 assert lighting["causticsActive"] and abs(lighting["causticStrength"]-.82)<1.e-6
 assert lighting["stats"]["scheduledSeconds"] == chop["stats"]["scheduledSeconds"]
@@ -526,6 +528,10 @@ for i in (first,second):
 portable = water("DrainWaterTo",id=first,receiverId=second,**outlet)
 assert portable["stats"]["removedLitres"]>source["removedLitres"]
 print(f"MCP outlet {source['removedLitres']:.6f} L delivered {dest['addedLitres']:.6f} L")
+caught = water("AddRainfall", id=first, millimetres=1)["stats"]
+assert caught["seconds"] == portable["stats"]["seconds"]
+assert caught["addedLitres"] > portable["stats"]["addedLitres"]
+print("MCP rain depth and optical controls passed")
 print(json.dumps(dict(spill=spill,layer=below,source=result,resident=gpu,probe=probe,traces=measured,delivery=delivery,tide=tide,wake=wake),indent=2))
 closed = call("call_tool",toolset_name="EditorToolset.EditorAppToolset",tool_name="ExitEditor",
               arguments={"bDiscardUnsavedChanges":True})

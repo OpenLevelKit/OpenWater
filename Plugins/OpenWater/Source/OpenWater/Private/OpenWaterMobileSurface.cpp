@@ -245,6 +245,7 @@ void AOpenWaterDomain::UpdateMobileDistortion(bool Rebuild)
         if (!BendMID) BendMID=UMaterialInstanceDynamic::Create(BendMaterial,this);
         BendMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(Grid.width*Grid.dx,Grid.height*Grid.dx,0));
         BendMID->SetScalarParameterValue(TEXT("WindHeightMetres"),WindHeightMetres);
+        BendMID->SetScalarParameterValue(TEXT("RainMmPerHour"),RainMmPerHour);
         MobileSurface->SetMaterial(1,BendMID);
     }
     BendMID->SetScalarParameterValue(TEXT("WaterTime"),float(FMath::Fmod(Grid.time,32.)));

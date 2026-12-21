@@ -10,6 +10,8 @@ float range=max(abs(p.x),abs(p.y));
 // The optical sea reaches well beyond the region with resolved waves.
 [branch] if(range>284 || pixel>4.2) return float4(0,0,1,0);
 #include "PortableRipples.hlsl"
+float rainPixel=pixel;
+#include "RainRings.hlsl"
 float3 normal=normalize(float3(-slope*smoothstep(.004,.13,depth),1));
 
 // Alpha below 127/255 covers the wet edge. Above that point it

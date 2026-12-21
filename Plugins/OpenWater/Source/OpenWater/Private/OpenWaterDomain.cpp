@@ -175,6 +175,15 @@ bool AOpenWaterDomain::SetWindWaves(float MaxHeightMetres)
     return true;
 }
 
+bool AOpenWaterDomain::SetRainRipples(float MillimetresPerHour)
+{
+    if (!(MillimetresPerHour>=0 && MillimetresPerHour<=500)) return false;
+    RainMmPerHour=MillimetresPerHour;
+    for (auto* Instance : {WaterMID.Get(),PortableMID.Get(),BendMID.Get()})
+        if (Instance) Instance->SetScalarParameterValue(TEXT("RainMmPerHour"),RainMmPerHour);
+    return true;
+}
+
 bool AOpenWaterDomain::SupportsResidentSurface()
 {
     if (!FWaterGPUJob::Supported()) return false;
@@ -399,6 +408,7 @@ void AOpenWaterDomain::AdvanceResidentSlice(float Seconds,float SurfaceSeconds)
         WaterMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
         SetWaterOptics(Absorption,Scattering);
         SetWindWaves(WindHeightMetres);
+        SetRainRipples(RainMmPerHour);
         SetWaterCaustics(SunTravel,CausticStrength);
         StopBreakingAt=Grid.time;
         Latest=GetWaterStats();
@@ -847,6 +857,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             PortableMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(W*Grid.dx,H*Grid.dx,0));
             SetWaterOptics(Absorption,Scattering);
             SetWindWaves(WindHeightMetres);
+            SetRainRipples(RainMmPerHour);
             FoamHistory.Reset(Grid);
         }
         else

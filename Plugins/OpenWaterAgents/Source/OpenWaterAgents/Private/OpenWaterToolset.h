@@ -53,6 +53,7 @@ struct FWaterReport
     UPROPERTY() bool MobileDistortionEnabled = false;
     UPROPERTY() bool MobileDistortionActive = false;
     UPROPERTY() float WindHeightMetres = 0;
+    UPROPERTY() float RainMmPerHour = 0;
     UPROPERTY() float CausticStrength = 0;
     UPROPERTY() bool CausticsActive = false;
     UPROPERTY() FVector SunTravel = FVector::DownVector;
@@ -217,6 +218,14 @@ public:
     /** Set visual wind waves in metres, 0 to 0.12. Zero disables the effect. Probes still read the simulated depth. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWindWaves(const FString& Id, float MaxHeightMetres);
+
+    /** Set visible rain rings from 0 to 500 mm/h. Does not change water volume. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetRainRipples(const FString& Id, float MillimetresPerHour);
+
+    /** Deposit 0 to 100 mm of uniform rain once. This adds volume. Sync resident samples to inspect the ledger. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport AddRainfall(const FString& Id, float Millimetres);
 
     /** Open the negative X wall to a quiescent reservoir. Local mean Z and tidal amplitude in metres. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

@@ -112,6 +112,7 @@ FWaterReport Report(AOpenWaterDomain* Actor, float U=0.5f, float V=0.5f)
     R.BedTileMetres=Actor->BedTileMetres;
     R.BedBrightness=Actor->BedBrightness;
     R.WindHeightMetres=Actor->WindHeightMetres;
+    R.RainMmPerHour=Actor->RainMmPerHour;
     R.CausticStrength=Actor->CausticStrength;
     R.CausticsActive=Actor->CausticField!=nullptr;
     R.SunTravel=Actor->SunTravel;
@@ -479,6 +480,22 @@ FWaterReport UOpenWaterToolset::SetWindWaves(const FString& Id,float MaxHeightMe
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::SetRainRipples(const FString& Id,float MillimetresPerHour)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->SetRainRipples(MillimetresPerHour))
+        return Failure(TEXT("Check Id and rain ring intensity from 0 to 500 mm/h."));
+    return Report(Actor);
+}
+
+FWaterReport UOpenWaterToolset::AddRainfall(const FString& Id,float Millimetres)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor || !Actor->AddRainfall(Millimetres))
+        return Failure(TEXT("Check Id, outstanding work and rainfall depth from 0 to 100 mm."));
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::SetOceanEdge(const FString& Id,bool Enabled,float MeanMetres,
     float AmplitudeMetres,float PeriodSeconds)
 {
@@ -716,6 +733,9 @@ bool FWaterToolTest::RunTest(const FString&)
         TestFalse(TEXT("Disable underwater rendering"),T::SetUnderwaterView(R.Id,false).UnderwaterActive);
         TestFalse(TEXT("Reject excess displacement"),T::SetWindWaves(R.Id,.2f).Error.IsEmpty());
         TestTrue(TEXT("Visual wind waves"),T::SetWindWaves(R.Id,.05f).WindHeightMetres==.05f);
+        TestFalse(TEXT("Reject negative rain"),T::AddRainfall(R.Id,-1).Error.IsEmpty());
+        TestFalse(TEXT("Reject excessive ring rate"),T::SetRainRipples(R.Id,501).Error.IsEmpty());
+        TestTrue(TEXT("Rain rings respond"),T::SetRainRipples(R.Id,12).RainMmPerHour==12);
         TestFalse(TEXT("Reject bad optics"),T::SetWaterOptics(R.Id,-.001f,0,0,0,0,0).Error.IsEmpty());
         TestTrue(TEXT("Absorption updated"),T::SetWaterOptics(R.Id,.02f,.01f,.01f,0,0,0).Absorption.R==.02f);
         TestTrue(TEXT("Invalid UV refused"),Actor->RequestWaterProbes({FVector2D(0,-1)})==0);

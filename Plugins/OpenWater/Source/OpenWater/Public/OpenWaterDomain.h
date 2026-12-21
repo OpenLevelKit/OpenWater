@@ -202,6 +202,11 @@ public:
     float WindHeightMetres = 0;
     UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
     bool SetWindWaves(float MaxHeightMetres);
+    /** Optical rain rings. No mass or motion is added to the simulation. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Weather",meta=(ClampMin="0",ClampMax="500"))
+    float RainMmPerHour = 0;
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Weather")
+    bool SetRainRipples(float MillimetresPerHour);
     /** Direction sunlight travels in world space, e.g. a directional light's forward vector. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
     FVector SunTravel=FVector(0,0,-1);
