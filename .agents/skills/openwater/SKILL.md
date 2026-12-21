@@ -26,6 +26,10 @@ Use the selected project's Unreal MCP connection. Discover `OpenWaterAgents.Open
 - [Fit the grid](../../../Docs/Automation.md#fit-a-grid-to-a-river) with width and optional rows on CreateWater or ConfigureWater. Read width, height and spacingMetres back. Use LoadWaterTerrain for row-major elevations in local metres. Keep enough dry bank for flooding. Load and configure reset the simulation.
 - Use BakeWaterLayer to select a local vertical interval below a ceiling or ignore a bridge actor by refPath. BakeWaterLayer and BakeWaterTerrain replace initial conditions and require visibility collision under every point. Use it only for requested edits. Flow brushes affect the current simulation and reset on reconstruction. Do not save a level or publish a patch without authorization.
 
+## Checking rainfall
+
+Use [rainfall and impact rings](../../../Docs/Rain.md) to choose a visual rate or a physical deposit. Keep one rain gauge per domain. In a disposable editor, confirm that `SetRainRipples` preserves the ledger, then add a single known batch with `AddRainfall` and sync. Each millimetre over each square metre adds one litre before rounding. Avoid repeating a deposit if the reply is uncertain. Run the matched dry and wet captures before `python Tools/check_rain.py`.
+
 ## Checking a floating body
 
 Use `./Tools/creek.ps1 Buoyancy -SkipBuild` for CPU and GPU drops and two free drifts beside the launch. Add `-Record` to review the six-second [wake comparison](../../../Docs/Buoyancy.md) at `build/Survey/Buoy/Film/index.html`. Compare sample age, vertical travel and tilt. Forces are one-way.

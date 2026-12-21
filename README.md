@@ -93,6 +93,8 @@ The default CPU path is useful for repeatable small-domain experiments. Try `./T
 
 To replay an event, [save the live water](Docs/Checkpoints.md) just before it happens. Blueprint can place the checkpoint bytes in a SaveGame. Agents can save and load local slots over MCP. Restore on either the CPU or resident GPU.
 
+For [rainfall and impact rings](Docs/Rain.md), pass a weather rate to the surface and accumulate physical depth with a rain gauge. The two effects are independent and work on CPU and GPU water.
+
 ## Verify changes
 
 To try a channel without launching Unreal, run `./Tools/test.ps1` and then `./build/water.exe river 96x24 60`. It prints the dimensions, elapsed simulation time and water balance as JSON. A single number such as `96` selects the default 72 rows.
