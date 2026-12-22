@@ -6,6 +6,8 @@
 #include "OpenWaterCheckpoint.h"
 #include "OpenWaterBuoyancy.h"
 #include "OpenWaterTrace.h"
+#include "OpenWaterOptics.h"
+#include <limits>
 #include "../Source/WaterLab/WaterLabStroke.h"
 #include <charconv>
 #include <chrono>
@@ -19,6 +21,56 @@ using namespace OpenWater;
 static void check(bool pass, const char* message)
 {
     if (!pass) { std::fprintf(stderr, "FAILED %s\n", message); std::exit(1); }
+}
+
+static void optics()
+{
+    const auto near=[](const std::array<double,3>& a,double r,double g,double b,double tolerance)
+    {
+        return std::abs(a[0]-r)<tolerance && std::abs(a[1]-g)<tolerance && std::abs(a[2]-b)<tolerance;
+    };
+    double sum[3]{};
+    for (const auto& b : Spectrum::Bands)
+    {
+        for (int c=0;c<3;++c) sum[c]+=b.rgb[c];
+        if (b.nm==450) check(std::abs(b.water/.00922-1)<.01,"Pope and Fry at 450 nm");
+        if (b.nm==550) check(std::abs(b.water/.0565-1)<.01,"Pope and Fry at 550 nm");
+        if (b.nm==650) check(std::abs(b.water/.340-1)<.01,"Pope and Fry at 650 nm");
+    }
+    check(near({sum[0],sum[1],sum[2]},1,1,1,5e-5),"daylight stays white without water");
+    Optics o;
+    check(ReduceOptics({0,.017,0},o) && near(o.absorption,.310,.048,.001,.002),"pure water is blue");
+    // A plain mean of the spectrum gives .266 green and 1.39 blue.
+    check(ReduceOptics(ForestStream,o) && near(o.absorption,.2822,.3130,1.4479,.002) &&
+        near(o.scattering,.0169,.0202,.0263,.001),"forest stream coefficients");
+    Optics clear,twice;
+    auto w=ForestStream;
+    w.particle550*=2;
+    check(ReduceOptics(ClearStream,clear) && ReduceOptics(w,twice),"stream inputs");
+    check(o.absorption[2]-clear.absorption[2]>3*(o.absorption[1]-clear.absorption[1]),"organics absorb blue most");
+    check(twice.scattering[1]>1.8*o.scattering[1] && twice.scattering[2]<2.5*twice.scattering[0],"particles scatter evenly");
+    // Halving the matched path in jumps lowered blue six times in this sweep.
+    std::array<double,3> last{};
+    for (int i=0;i<=1000;++i)
+    {
+        w=ForestStream;
+        w.cdom440=.05*i;
+        check(ReduceOptics(w,o),"organic sweep");
+        for (int c=1;c<3;++c) check(o.absorption[c]>=last[c]-1e-6,"colour deepens smoothly");
+        last=o.absorption;
+    }
+    for (auto x : {ClearStream,ForestStream,TanninRiver,GlacialMelt,TurbidRiver,Constituents{50,.017,200}})
+    {
+        check(ReduceOptics(x,o),"named water");
+        for (int c=0;c<3;++c) check(std::isfinite(o.absorption[c]) && o.absorption[c]>=0 &&
+            o.scattering[c]>=0 && o.absorption[c]+o.scattering[c]>0,"positive coefficients");
+    }
+    const auto kept=o;
+    const double bad=std::numeric_limits<double>::quiet_NaN();
+    for (auto x : {Constituents{-1},Constituents{bad},Constituents{1,.04},Constituents{1,.017,201},
+        Constituents{1,.017,1,5},Constituents{1,.017,1,1,.6},Constituents{1,.017,1,1,.02,-1}})
+        check(!ReduceOptics(x,o) && o.absorption==kept.absorption,"refuse bad water");
+    check(!ReduceOptics(ClearStream,o,0) && !ReduceOptics(ClearStream,o,bad) && o.scattering==kept.scattering,"refuse bad path");
 }
 
 static double region(const Grid& g, float from)
@@ -1314,6 +1366,7 @@ int main(int argc, char** argv)
     }
     if (argc==1)
     {
+        optics();
         rainfall();
         const double error=standingWave(false);
         check(standingWave(true)<.5*error,"reduce standing wave error");

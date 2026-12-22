@@ -1,5 +1,6 @@
 #include "OpenWaterDomain.h"
 #include "OpenWaterDischarge.h"
+#include "OpenWaterOptics.h"
 #include "OpenWaterBuoyancyComponent.h"
 #include "OpenWaterGPU.h"
 #include "PixelFormat.h"
@@ -148,11 +149,33 @@ bool AOpenWaterDomain::SetWaterOptics(FLinearColor InAbsorption,FLinearColor InS
     if (!Valid(InAbsorption) || !Valid(InScattering)) return false;
     Absorption=InAbsorption;
     Scattering=InScattering;
+    bRefractedPath=false;
+    ApplyOptics();
+    return true;
+}
+
+void AOpenWaterDomain::ApplyOptics()
+{
     UpdatePourTint();
     for (auto* Instance : {WaterMID.Get(),SideMID.Get(),UnderwaterMID.Get(),PortableMID.Get()})
         if (Instance) BindOptics(Instance);
     for (auto& Binding : SubmergedMeshes)
         if (Binding.Layer) BindOptics(Binding.Layer);
+}
+
+bool AOpenWaterDomain::SetWaterConstituents(const FOpenWaterConstituents& Water,float PathMetres)
+{
+    OpenWater::Optics Result;
+    if (!OpenWater::ReduceOptics({Water.Cdom440,Water.CdomSlope,Water.Particle550,Water.ParticleExponent,
+        Water.BackscatterRatio,Water.Sediment440},Result,PathMetres)) return false;
+    // The water volume in Unreal integrates over centimetres.
+    const auto PerCm=[](const std::array<double,3>& V)
+    {
+        return FLinearColor(float(V[0]*.01),float(V[1]*.01),float(V[2]*.01));
+    };
+    if (!SetWaterOptics(PerCm(Result.absorption),PerCm(Result.scattering))) return false;
+    bRefractedPath=true;
+    ApplyOptics();
     return true;
 }
 
@@ -160,6 +183,8 @@ void AOpenWaterDomain::BindOptics(UMaterialInstanceDynamic* Instance) const
 {
     Instance->SetVectorParameterValue(TEXT("AbsorptionCoefficients"),Absorption);
     Instance->SetVectorParameterValue(TEXT("ScatteringCoefficients"),Scattering);
+    if (Instance==WaterMID || Instance==PortableMID)
+        Instance->SetScalarParameterValue(TEXT("RefractedPath"),bRefractedPath ? 1.f : 0.f);
     if (Instance!=PortableMID && Instance!=UnderwaterMID && Instance!=SideMID)
         Instance->SetScalarParameterValue(TEXT("TankEdges"),bWaterSides ? 1.f : 0.f);
 }
@@ -406,7 +431,7 @@ void AOpenWaterDomain::AdvanceResidentSlice(float Seconds,float SurfaceSeconds)
         WaterMID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
         WaterMID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
         WaterMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
-        SetWaterOptics(Absorption,Scattering);
+        ApplyOptics();
         SetWindWaves(WindHeightMetres);
         SetRainRipples(RainMmPerHour);
         SetWaterCaustics(SunTravel,CausticStrength);
@@ -855,7 +880,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
         {
             if (!PortableMID) PortableMID=UMaterialInstanceDynamic::Create(PortableMaterial,this);
             PortableMID->SetVectorParameterValue(TEXT("ExtentMetres"),FLinearColor(W*Grid.dx,H*Grid.dx,0));
-            SetWaterOptics(Absorption,Scattering);
+            ApplyOptics();
             SetWindWaves(WindHeightMetres);
             SetRainRipples(RainMmPerHour);
             FoamHistory.Reset(Grid);

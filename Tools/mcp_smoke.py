@@ -293,6 +293,8 @@ if ray_args:
     resumed = water("ControlWater",id=key,action="procedural")["stats"]
     assert resumed["bResident"] and not resumed["bRayTracingSurface"] and resumed["bSamplesStale"]
     print("MCP ray surface toggle passed")
+stream = water("SetWaterConstituents",id=key,cdom440=1.5,particle550=.5)
+assert abs(stream["absorption"]["b"]-.01448)<2.e-4
 optics = water("SetWaterOptics",id=key,absorbRed=.004,absorbGreen=.013,absorbBlue=.033,
                scatterRed=.002,scatterGreen=.001,scatterBlue=.0006)
 assert optics["stats"]["bSamplesStale"]

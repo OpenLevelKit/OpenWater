@@ -101,13 +101,41 @@ The [material generator](../Tools/build_materials.py) builds M_OpenWater under t
 
 An engine test reads the history texture of a 64 × 48 pool. A 2 m/s pulse must produce peak foam above 0.03 after five 30 Hz frames, dropping below a quarter of that peak after 105 more. The local SM6 run gave 0.2413 and 0.0208. The test also checks finite bounded values, retained wetness after draining, eventual drying and clear state on reset.
 
-Set Water Optics takes linear RGB coefficients in inverse centimetres. Increasing absorption attenuates that channel faster with distance. Example starting points in the demo are shown below. These are art settings. Coffee still uses the shallow water dynamics.
+For a river, lake or sea, describe [what the water carries](#colour-from-what-the-water-carries). For anything else, Set Water Optics takes linear RGB coefficients in inverse centimetres. Increasing absorption attenuates that channel faster with distance. Example starting points in the demo are shown below. These are art settings. Coffee still uses the shallow water dynamics.
 
 | Look | Absorption RGB | Scattering RGB |
 | --- | --- | --- |
 | Clear creek | 0.008, 0.0037, 0.0047 | 0.00028, 0.00082, 0.00072 |
 | Tannins | 0.004, 0.013, 0.033 | 0.002, 0.001, 0.0006 |
 | Coffee | 0.052, 0.13, 0.21 | 0.0038, 0.0018, 0.0008 |
+
+### Colour from what the water carries
+
+Set Water Constituents works out both coefficients from dissolved organics, suspended particles and minerals. In Blueprint use Make OpenWaterConstituents, in C++ call `SetWaterConstituents`, and over [MCP](Automation.md) use the tool with the same name. All values are Napierian and per metre. The last optics call wins, so a later Set Water Optics replaces the result.
+
+| Water | Cdom440 | Particle550 | Sediment440 | Looking straight down |
+| --- | --- | --- | --- | --- |
+| Clear stream | 0.3 | 0.3 | 0 | Bed almost unchanged, faint green in pools |
+| Forest stream | 1.5 | 0.5 | 0 | Amber shallows, olive below 1 m |
+| Tannin river | 10 | 1 | 0 | Tea brown, dark below 0.5 m |
+| Turbid river | 2 | 20 | 1.6 | Brown. The bed fades within a metre |
+
+These are starting points within published ranges, not surveys of particular rivers. Streams have been measured from [0.78 to 26.6 per metre](https://pmc.ncbi.nlm.nih.gov/articles/PMC4021337) at 440 nm. As a rough guide for organic carbon, [a fit from the Kolyma basin](https://bg.copernicus.org/articles/13/2279/2016/bg-13-2279-2016.pdf) gives Cdom440 = 0.234 DOC + 0.359 with DOC in mg/L.
+
+[The model](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterOptics.h) adds the pieces every 10 nm from 400 to 700 nm:
+
+- Pure water absorption from [Pope and Fry (1997)](https://omlc.org/spectra/water/data/pope97.txt).
+- Dissolved organics, falling exponentially by 0.017 per nm from 440 nm. That slope is a typical choice you can change.
+- Minerals, with a similar but shallower fall.
+- Backscatter only. Most light that hits a particle carries on forwards, so it stays in the beam. The default share turned back is [0.0183, from Petzold's measurements](https://www.oceanopticsbook.info/view/scattering/level-2/petzolds-measurements).
+
+It then finds the three RGB coefficients that match the light left after PathMetres, by default 2 m for a 1 m deep bed and back. A plain average of the spectrum absorbs too much in deep water. Strongly stained water can leave the sRGB range before 2 m, so the match uses the longest path that stays inside it.
+
+**At a low camera.** Unreal measures the path to the bed along the unbent view ray. Over a level bed 0.98 m down, a view 13° above the surface reads 5.3 m of water for light going down and back, where a refracted ray travels 2.4 m. The bed would look too dark and too strongly coloured. Set Water Constituents turns on **Refracted Path**, so [the water material](../Tools/RefractedPath.hlsl) scales the coefficients to the refracted length at each pixel. It assumes a level bed, so light reaching a steep bank or a rock in shallow water is absorbed a little less than it should be. Set Water Optics keeps the engine's path and existing levels do not change. The path tracer follows refracted rays without help.
+
+**Limits.** The fit assumes a gray bed in daylight. The water shader scatters light once, so treat turbid and glacial water as a likeness. The [simplified mobile water](Portable.md#colour-over-the-bed) needs help from the bed material.
+
+[The numerical test](../Tests/water.cpp) checks the published absorption, the reduced coefficients, a smooth change in colour from clear to tea-dark water and rejected inputs.
 
 For an optional [underwater view](Underwater.md), the plugin registers a post-process material that samples the resident surface and history textures. A [portable camera](Underwater.md#crossing-on-a-cpu-grid) can instead upload the live CPU heights and currents in one texture. Both run after the water shading pass. The camera can cross a wave without requesting a GPU readback.
 

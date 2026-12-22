@@ -147,10 +147,15 @@ public:
     UFUNCTION(meta=(AICallable,AIAccessMode="Read"),Category="OpenWater")
     static FWaterTraceReport TraceWater(const FString& Id,const TArray<FOpenWaterSegment>& Segments,int32 Ticket=0);
 
-    /** Set absorption and scattering in RGB inverse centimetres on the resident material. */
+    /** Set raw absorption and scattering in RGB inverse centimetres. For natural water use SetWaterConstituents. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
     static FWaterReport SetWaterOptics(const FString& Id, float AbsorbRed, float AbsorbGreen, float AbsorbBlue,
         float ScatterRed, float ScatterGreen, float ScatterBlue);
+
+    /** Set natural water colour from what it carries, per metre. Cdom440 / Particle550 / Sediment440: clear stream 0.3/0.3/0, forest stream 1.5/0.5/0, tannin river 10/1/0, turbid river 2/20/1.6. Replaces raw optics. */
+    UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")
+    static FWaterReport SetWaterConstituents(const FString& Id, float Cdom440, float Particle550, float Sediment440=0.f,
+        float CdomSlope=.017f, float ParticleExponent=.7f, float BackscatterRatio=.0183f, float PathMetres=2.f);
 
     /** Project refracted sunlight onto the simulated bed. Use a world-space downward direction of travel. Strength 0 releases the map. */
     UFUNCTION(meta=(AICallable,AIAccessMode="Write"),Category="OpenWater")

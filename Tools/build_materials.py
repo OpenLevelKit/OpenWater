@@ -110,6 +110,18 @@ return max(W,saturate(1.5*rain*(1.23-R.x*.64)));
 """,1,W=wet,P=p,R=rough)
     return base,rough,damp
 
+def water_tint(albedo,p):
+    return custom("Colour under simple mobile water","""
+#if SHADING_PATH_MOBILE
+// That water blends the bed with one grey opacity. Restore the ratio between
+// channels for light going down and back. The rest level is world z=0, as in
+// the wet band. Black leaves the bed alone.
+float3 t=exp(2*min(0,P.z)*Tint);
+D*=t/max(.02,dot(t,1./3.));
+#endif
+return saturate(D);
+""",D=albedo,P=p,Tint=node("VectorParameter",parameter_name="WaterTintPerCm",default_value=u.LinearColor(0,0,0,0)))
+
 def scene(rock_set=""):
     # The forest uses the original atlas at its native scale.
     coast=rock_set=="Reef"
@@ -159,7 +171,9 @@ return max(.45*Base,splash*sampleValue.g*inside);
                     1,R=r,W=wet,S=sub),mp.MP_ROUGHNESS)
                 link(custom("Submerged response","return lerp(.41,.043,S);",1,S=sub),mp.MP_SPECULAR)
             else:
-                link(custom("Wet albedo","return D*lerp(0.62,0.26,W);",D=d,W=wet),mp.MP_BASE_COLOR)
+                albedo=custom("Wet albedo","return D*lerp(0.62,0.26,W);",D=d,W=wet)
+                if name.startswith(("river","rock_moss","dead")) and not rock_set: albedo=water_tint(albedo,p)
+                link(albedo,mp.MP_BASE_COLOR)
                 link(custom("Wet roughness","return lerp(clamp(R.x,0.42,0.9),0.29,W);",1,R=r,W=wet),mp.MP_ROUGHNESS)
         finish()
     if rock_set: return
@@ -283,7 +297,7 @@ def path_variant(normal,path):
     link(path,switch,"PathTraced")
     return switch
 
-def finish_water(scatter,absorb,transmission,foam=None):
+def finish_water(scatter,absorb,transmission,foam=None,surface=False):
     # Build the inputs first. The editor compiles intermediate graphs and
     # rejects an empty Single Layer Water output even under Default Lit.
     def coefficient(name,value):
@@ -298,6 +312,13 @@ def finish_water(scatter,absorb,transmission,foam=None):
         gain=node("ScalarParameter",parameter_name="PathFoamScatter",default_value=.045)
         air=custom("Aerated water","return S+saturate(Gain)*F*F;",S=base,F=foam,Gain=gain)
         inputs["ScatteringCoefficients"]=path_variant(base,air)
+    if surface:
+        # The path tracer follows refracted rays itself, so it needs no scale.
+        path=custom("Refracted path to the bed",shader("RefractedPath"),1,ToEye=node("CameraVectorWS"),
+            Enabled=node("ScalarParameter",parameter_name="RefractedPath",default_value=0.))
+        for pin in ("ScatteringCoefficients","AbsorptionCoefficients"):
+            base=inputs[pin]
+            inputs[pin]=custom("Per centimetre of measured path","return K*Path;",K=base,Path=path_variant(path,constant(1)))
     output=node("SingleLayerWaterMaterialOutput")
     for pin,source in inputs.items():
         link(source,output,pin)
@@ -364,7 +385,7 @@ rough=max(rough,min(filtered,.13));
 return lerp(.92,rough,F);
 """,1,D=detail,F=film),mp.MP_ROUGHNESS)
     link(custom("Wet reflection","return .255*F;",1,F=film),mp.MP_SPECULAR)
-    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1.,1.,1.)))
+    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),constant((1.,1.,1.)),surface=True)
 
 def water_field(placeholder,uv):
     field=node('TextureObjectParameter',parameter_name="WaterField",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
@@ -431,7 +452,7 @@ def water():
     axis=node("VectorParameter",parameter_name="DomainX",default_value=u.LinearColor(1,0,0,1))
     transmission=custom("Ripple focusing",shader("Caustic"),Base=color,S=state,Axis=axis,
                         ToEye=node("CameraVectorWS"),**params,**caustics())
-    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),transmission,foam)
+    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),transmission,foam,surface=True)
 
 def completed_age(parameter, cpu=None):
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",

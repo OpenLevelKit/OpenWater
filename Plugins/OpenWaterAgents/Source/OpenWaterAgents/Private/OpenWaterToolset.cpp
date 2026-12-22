@@ -255,6 +255,28 @@ FWaterReport UOpenWaterToolset::SetWaterOptics(const FString& Id,float AbsorbRed
     return Report(Actor);
 }
 
+FWaterReport UOpenWaterToolset::SetWaterConstituents(const FString& Id,float Cdom440,float Particle550,
+    float Sediment440,float CdomSlope,float ParticleExponent,float BackscatterRatio,float PathMetres)
+{
+    auto* Actor=FindWater(Id);
+    if (!Actor) return Report(nullptr);
+    FScopedTransaction Edit(NSLOCTEXT("OpenWater","Constituents","Change what the water carries"),!Actor->GetWorld()->IsGameWorld());
+    Actor->Modify();
+    FOpenWaterConstituents Water;
+    Water.Cdom440=Cdom440;
+    Water.Particle550=Particle550;
+    Water.Sediment440=Sediment440;
+    Water.CdomSlope=CdomSlope;
+    Water.ParticleExponent=ParticleExponent;
+    Water.BackscatterRatio=BackscatterRatio;
+    if (!Actor->SetWaterConstituents(Water,PathMetres))
+    {
+        Edit.Cancel();
+        return Failure(TEXT("Use coefficients per metre: Cdom440 and Sediment440 0-50, Particle550 0-200, CdomSlope 0.005-0.03, ParticleExponent -1 to 4, BackscatterRatio 0-0.5 and PathMetres 0.1-20."));
+    }
+    return Report(Actor);
+}
+
 FWaterReport UOpenWaterToolset::SetWaterCaustics(const FString& Id,float SunX,float SunY,float SunZ,float Strength)
 {
     auto* Actor=FindWater(Id);
@@ -737,7 +759,13 @@ bool FWaterToolTest::RunTest(const FString&)
         TestFalse(TEXT("Reject excessive ring rate"),T::SetRainRipples(R.Id,501).Error.IsEmpty());
         TestTrue(TEXT("Rain rings respond"),T::SetRainRipples(R.Id,12).RainMmPerHour==12);
         TestFalse(TEXT("Reject bad optics"),T::SetWaterOptics(R.Id,-.001f,0,0,0,0,0).Error.IsEmpty());
+        const auto Stream=T::SetWaterConstituents(R.Id,1.5f,.5f);
+        TestTrue(TEXT("Forest stream per centimetre"),Stream.Error.IsEmpty() && FMath::IsNearlyEqual(Stream.Absorption.B,.01448f,2.e-4f) &&
+            Stream.Absorption.B>4*Stream.Absorption.R && Actor->bRefractedPath);
+        TestFalse(TEXT("Reject negative organics"),T::SetWaterConstituents(R.Id,-1.f,.5f).Error.IsEmpty());
+        TestTrue(TEXT("Keep optics after a refused edit"),Actor->Absorption==Stream.Absorption && Actor->Scattering==Stream.Scattering);
         TestTrue(TEXT("Absorption updated"),T::SetWaterOptics(R.Id,.02f,.01f,.01f,0,0,0).Absorption.R==.02f);
+        TestFalse(TEXT("Raw optics keep the engine path"),Actor->bRefractedPath);
         TestTrue(TEXT("Invalid UV refused"),Actor->RequestWaterProbes({FVector2D(0,-1)})==0);
         TArray<FVector2D> Points;
         Points.Init(FVector2D(.5,.5),65);

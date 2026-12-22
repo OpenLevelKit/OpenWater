@@ -103,6 +103,7 @@ Read `structuredContent.returnValue`, including its error field. Domain reports 
 | ControlWater | Use step, reset, play, pause, break, resident, ray_mesh, procedural, gpu_step, sync, portable, diagnostic, cancel_probe or cancel_trace. Play needs a ticking game world |
 | ProbeWater | Request one sample with u,v and ticket=0. Poll with the same id and returned ticket until ready. A CPU sample stays at the request time even if you step before polling |
 | TraceWater | [Trace up to 64 world segments](Queries.md) in centimetres. If pending, poll the same id and ticket with an empty segments array |
+| SetWaterConstituents | Set [natural water colour](Rendering.md#colour-from-what-the-water-carries) from cdom440, particle550 and optional sediment440, per metre. A forest stream is 1.5, 0.5, 0. Read the resulting absorption and scattering in the report |
 | SetWaterOptics | Supply absorbRed, absorbGreen, absorbBlue, scatterRed, scatterGreen, scatterBlue in [0,100] per cm |
 | DrainWaterTo | Send water to receiverId using inletUV, exitUV, seconds, sillMetres, diameterMetres and dischargeCoefficient. Optional advanceSlices steps both resident solvers. [Example](Outlets.md#blueprint-and-mcp) |
 | PourWater | Release a finite sheet from the lip at u,v along local +X. Supply dropMetres, speedMetresPerSecond, widthMetres, litresPerSecond and durationSeconds. Set receivingPlaneMetres for a raised surface |

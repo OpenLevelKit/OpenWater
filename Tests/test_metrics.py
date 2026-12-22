@@ -65,9 +65,9 @@ class MaterialTests(unittest.TestCase):
         # UE 5.9 stores custom expression source in our uncooked editor assets.
         # Check each consumer, since one shared include may feed several graphs.
         materials = {
-            "OpenWater": ("WaterNormal", "WindWaves", "Refraction", "Foam", "Caustic"),
+            "OpenWater": ("WaterNormal", "WindWaves", "Refraction", "RefractedPath", "Foam", "Caustic"),
             "OpenWaterSides": ("WindWaves",),
-            "OpenWaterPortable": ("PortableWater", "PortableRefraction"),
+            "OpenWaterPortable": ("PortableWater", "PortableRefraction", "RefractedPath"),
             "OpenWaterBend": ("PortableWater", "Refraction"),
             "OpenWaterSubmerged": ("Submerged",),
             "OpenWaterUnderwater": ("ViewRay", "Underwater"),

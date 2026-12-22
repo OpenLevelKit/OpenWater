@@ -157,6 +157,12 @@ Here is the cost at Shore camera 1 on the same Windows machine, grid and resolut
 
 The median frame was about 18% shorter on both paths. The GPU translucency measurements were nearly unchanged. The whole-frame GPU median increased by 0.38–0.43 ms while its p95 decreased. An individual GPU pass and the whole frame answer different performance questions. Check both on hardware.
 
+### Colour over the bed
+
+Simplified mobile water blends the scene behind it with a single gray opacity, so absorption alone cannot tint the bed. The creek gravel, mossy rock and fallen trunk materials have a **WaterTintPerCm** parameter for this case. Set it to Absorption + Scattering on a material instance and the mobile shader restores the ratio between the channels for light going down and back. Black, the default, changes nothing. Desktop shaders leave it out.
+
+Set the tint only when [IsUsingSingleLayerWaterFallback](https://dev.epicgames.com/documentation/en-us/unreal-engine/single-layer-water-shading-model-in-unreal-engine) is true for the current shader platform. Full mobile water already tints the bed and would do it twice. The material assumes a resting water level at world Z = 0 and a camera above the surface.
+
 ## Fern Falls
 
 Run `./Tools/creek.ps1 Play -Scene Falls -MobilePreview -SkipBuild` to watch the 3.42 m drop hit a 96 × 72 pool. For a controlled release, use `./Tools/creek.ps1 Delivery -MobilePreview -SkipBuild`. [The delivery check](Falls.md) follows a known supply through the air into the pool and compares six frames against the empty lip. Use `-Portable` for D3D12 desktop lighting.

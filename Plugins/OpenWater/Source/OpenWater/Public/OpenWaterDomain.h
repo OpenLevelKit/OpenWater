@@ -37,6 +37,30 @@ struct OPENWATER_API FOpenWaterSegment
     FVector EndCm=FVector::ZeroVector;
 };
 
+/** What natural water carries. Napierian coefficients per metre. */
+USTRUCT(BlueprintType)
+struct OPENWATER_API FOpenWaterConstituents
+{
+    GENERATED_BODY()
+    /** Dissolved organic absorption at 440 nm. About 0.3 in a clear stream, 1.5 in a forest stream, 10 in dark tannin. */
+    UPROPERTY(EditAnywhere,BlueprintReadWrite, Category="OpenWater|Optics",meta=(ClampMin="0",ClampMax="50"))
+    float Cdom440=.3f;
+    /** Total particle scattering at 550 nm, in all directions. */
+    UPROPERTY(EditAnywhere,BlueprintReadWrite, Category="OpenWater|Optics",meta=(ClampMin="0",ClampMax="200"))
+    float Particle550=.3f;
+    /** Mineral absorption at 440 nm. */
+    UPROPERTY(EditAnywhere,BlueprintReadWrite, Category="OpenWater|Optics",meta=(ClampMin="0",ClampMax="50"))
+    float Sediment440=0;
+    /** Fall of dissolved organic absorption per nanometre. */
+    UPROPERTY(EditAnywhere,BlueprintReadWrite,AdvancedDisplay, Category="OpenWater|Optics",meta=(ClampMin="0.005",ClampMax="0.03"))
+    float CdomSlope=.017f;
+    UPROPERTY(EditAnywhere,BlueprintReadWrite,AdvancedDisplay, Category="OpenWater|Optics",meta=(ClampMin="-1",ClampMax="4"))
+    float ParticleExponent=.7f;
+    /** Share of particle scattering that turns back. */
+    UPROPERTY(EditAnywhere,BlueprintReadWrite,AdvancedDisplay, Category="OpenWater|Optics",meta=(ClampMin="0",ClampMax="0.5"))
+    float BackscatterRatio=.0183f;
+};
+
 /** First wet crossing along the segment. Fluid velocity uses world axes and SI units. */
 USTRUCT(BlueprintType)
 struct OPENWATER_API FOpenWaterHit
@@ -195,8 +219,15 @@ public:
     FLinearColor Absorption = FLinearColor(.008f,.0037f,.0047f);
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics",meta=(HideAlphaChannel))
     FLinearColor Scattering = FLinearColor(.00028f,.00082f,.00072f);
+    /** Absorb along the refracted view ray. The engine's unbent ray overstates the water at a low camera. */
+    UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics")
+    bool bRefractedPath = false;
+    /** Set raw coefficients along the engine's path to the bed. */
     UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
     bool SetWaterOptics(FLinearColor InAbsorption, FLinearColor InScattering);
+    /** Derive Absorption and Scattering from what the water carries, along the refracted path. Match the light over PathMetres, about twice the usual depth. */
+    UFUNCTION(BlueprintCallable, Category="OpenWater|Optics")
+    bool SetWaterConstituents(const FOpenWaterConstituents& Water, float PathMetres=2.f);
     /** Visual displacement only. The combined short-wave height is bounded by this many metres. */
     UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="OpenWater|Optics",meta=(ClampMin="0",ClampMax="0.12"))
     float WindHeightMetres = 0;
@@ -441,6 +472,7 @@ private:
     TSharedPtr<struct FWaterGPUJob,ESPMode::ThreadSafe> Pending;
     bool CollectPendingBatch();
     void CommitFlowEdit();
+    void ApplyOptics();
     friend class UOpenWaterBuoyancyComponent;
     int32 ProbeCell(float U,float V) const;
     TSharedPtr<struct FWaterProbeJob,ESPMode::ThreadSafe> QueueWaterProbes(const TArray<FVector2D>& Points);
