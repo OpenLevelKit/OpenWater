@@ -135,7 +135,7 @@ function Assert-WaterLabRender {
         $Reset=[regex]::Matches($Trace,'WaterLab reset view at tick (\d+)')
         $Start=[regex]::Match($Trace,'WaterLab first view ready at tick (\d+)')
         if (!$Reset.Count -or !$Start.Success) { throw "Missing view warm-up in $Log" }
-        $Tick=[int]$Reset[-1].Groups[1].Value
+        $Tick=[int]$Reset[$Reset.Count-1].Groups[1].Value
         if ($Tick%64 -or [int]$Start.Groups[1].Value -ne $Tick+128) { throw "Unexpected view history in $Log" }
         if ($Scene -eq 'Survey') {
             if ($Tick -lt 320) { throw "Early Survey view reset in $Log" }
