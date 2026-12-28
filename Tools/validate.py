@@ -194,7 +194,7 @@ def plan(suites, skip_build=False):
     if "mobile" in suites:
         for i in range(7):
             yield f"preview-{i}", lab + ["Capture", "-MobilePreview", "-GPU", "-SkipBuild", "-Scene", str(i)]
-        rock = creek + ["Capture","-SkipBuild","-Scene","Shore","-HideBreakers","-Camera","1"]
+        rock = creek + ["Capture","-SkipBuild","-Scene","Shore","-HideBreakers","-HideFoam","-Camera","1"]
         for path in ("Forward","DeferredFallback","Deferred"):
             view = rock + ["-Frame","211","-MobilePath",path]
             yield "mobile-water-"+path.lower(), view

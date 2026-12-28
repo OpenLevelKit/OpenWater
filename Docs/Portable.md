@@ -26,13 +26,13 @@ For a close look at a partially submerged rock, run the same camera with three E
 
 ```powershell
 foreach ($path in 'Forward','DeferredFallback','Deferred') {
-    $view=@{Action='Capture'; SkipBuild=$true; MobilePath=$path; Scene='Shore'; HideBreakers=$true; Camera=1; Frame=211}
+    $view=@{Action='Capture'; SkipBuild=$true; MobilePath=$path; Scene='Shore'; HideBreakers=$true; HideFoam=$true; Camera=1; Frame=211}
     ./Tools/creek.ps1 @view
     if ($path -ne 'Deferred') { ./Tools/creek.ps1 @view -MobileDistortion }
 }
 ```
 
-`-MobilePath` implies `-MobilePreview`. WaterLab applies startup overrides to that process only. The preview uses mobile HDR, disables framebuffer fetch and omits the editor's GBuffer visualizers, which require desktop scene textures. Each run checks Unreal's effective shader path in the log. The normal `-MobilePreview` still uses the deferred fallback.
+The wave is white with [foam](Foam.md) at this rock. `-HideFoam` sets `OpenWater.PortableFoam 0` to show the water beneath it. The foam simulation keeps running. `-MobilePath` implies `-MobilePreview`. WaterLab applies startup overrides to that process only. The preview uses mobile HDR, disables framebuffer fetch and omits the editor's GBuffer visualizers, which require desktop scene textures. Each run checks Unreal's effective shader path in the log. The normal `-MobilePreview` still uses the deferred fallback.
 
 | Path | Renderer | Water | Folder under `build/Shore/MobilePreview` |
 | --- | --- | --- | --- |
@@ -46,12 +46,12 @@ On either simplified path, add `-MobileDistortion` to bend the image behind the 
 
 Run `python Tools/check_mobile_water.py` after all five captures or include them in `python Tools/validate.py --suite mobile`. The check writes [the measurements](../Tools/check_mobile_water.py) to `build/Shore/MobilePreview/water.json`. Near the center rock it looks for a two-pixel luminance step that persists in one direction over at least 52 of 64 rows. It tries 33 slopes in a 350 × 96 crop. Separate checks require water contrast, a visible reflection below the distant island, unchanged dry sand and rock, and identical water accounting. Blurring the shot or moving the camera should fail.
 
-[Watch four seconds at the rock](../Tools/compare.html#mobile). At frame 211, the strongest straight step was 11 levels on both simplified paths and 1 with full water. The full and simplified deferred paths differed by 3.02 levels on average at the submerged rock and 0.009 in the dry controls. Switch **Compare with** to **Simplified with refraction** for the optional layer. With that layer, the step measured 1 on forward and 2 on deferred. All five paths reported the same 18 hidden parcels carrying 6.59 litres.
+[Watch four seconds at the rock](../Tools/compare.html#mobile). At frame 211, with foam hidden, the strongest straight step was 13 levels on both simplified paths and 2 with full water. The full and simplified deferred paths differed by 5.68 levels on average at the submerged rock and 0.002 in the dry controls. Switch **Compare with** to **Simplified with refraction** for the optional layer. With that layer, the step measured 2 on forward and deferred. All five paths reported the same 23 hidden parcels carrying 8.42 litres.
 
 To follow the rock through a wave, keep the camera fixed and record frames 151–270. Compare the exposed face at 183–195 with the submerged face at 209–230. Include `-Portable` for the same CPU simulation with desktop lighting. The mobile suite records all four clips.
 
 ```powershell
-$view=@{Action='Capture'; Scene='Shore'; Camera=1; Frame=151; ClipFrames=120; HideBreakers=$true; SkipBuild=$true}
+$view=@{Action='Capture'; Scene='Shore'; Camera=1; Frame=151; ClipFrames=120; HideBreakers=$true; HideFoam=$true; SkipBuild=$true}
 ./Tools/creek.ps1 @view -MobilePath DeferredFallback
 ./Tools/creek.ps1 @view -MobilePath DeferredFallback -MobileDistortion
 ./Tools/creek.ps1 @view -MobilePath Deferred
@@ -60,6 +60,8 @@ python Tools/check_mobile_water.py --motion --portable
 ```
 
 The check writes `build/Shore/MobilePreview/rock-motion.json`. For the three mobile renders alone, omit `--portable`. Use `--export` in place of `--motion` to check motion and replace the three mobile PNGs and the four-second movie in `Docs/`. The dry face stays sharp in all four views. Values are two-pixel luminance steps on a 0–255 scale.
+
+The table was measured before the wave turned white here, so it needed no `-HideFoam`.
 
 | CPU grid, 96 × 72 | Exposed median | Submerged mean | Submerged peak |
 | --- | ---: | ---: | ---: |
@@ -210,7 +212,7 @@ The [domain](../Plugins/OpenWater/Source/OpenWater/Private/OpenWaterDomain.cpp) 
 
 The [ripple expression](../Tools/PortableRipples.hlsl) uses four directions in each of three dispersive bands, fades unresolved detail and carries smaller ripples with the current. [Compare the reflection as the boat turns](Ripples.md#sunlight-beside-the-launch). It repeats on a 32 s visual clock. Eight longer waves with curved fronts contribute to the wind normal. The expression samples no simulation textures. The wind changes normals while the simulated surface sets vertex height. Single Layer Water and the environment still have rendering costs.
 
-[Foam](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterFoam.h) forms at converging currents, eddies, falling water, moving hulls and waves running up the shore. A current moving into shallower water can aerate even at constant speed. We use the velocity along the depth gradient to estimate this effect in water shallower than 28 cm. A uniform sheet of constant thickness stays clear. A retreating sheet with no swirl or compression carries existing bubbles without adding more. The CPU carries the concentration downstream and fades it over a 0.8 s half-life. The two float buffers and a velocity cache total 16 bytes per cell, or 108 KiB at 96 × 72. Very thin films fade the foam and dry cells clear it. This visual history resets when the surface is rebuilt. It does not change the ledger. The [material](../Tools/PortableWater.hlsl) adds moving bubbles where the concentration is high enough. It estimates the coverage of a second overlapping layer in shallow water without taking another sample.
+[Foam](../Plugins/OpenWater/Source/OpenWater/Public/OpenWaterFoam.h) forms at converging currents, eddies, falling water, moving hulls and waves running up the shore. A current moving into shallower water can aerate even at constant speed. We use the velocity along the depth gradient to estimate this effect in water shallower than 28 cm. A uniform sheet of constant thickness stays clear. A retreating sheet with no swirl or compression carries existing bubbles without adding more. Converging currents and eddies load the water with [bubbles that rise into foam](Foam.md). The CPU carries both downstream, and foam bursts with a mean life of 1.75 s. The two buffers and a velocity cache total 32 bytes per cell, or 216 KiB at 96 × 72. Very thin films fade the foam and dry cells clear it. This visual history resets when the surface is rebuilt. It does not change the ledger. The [material](../Tools/PortableWater.hlsl) adds moving bubbles where the concentration is high enough. It estimates the coverage of a second overlapping layer in shallow water without taking another sample.
 
 ### Foam at the river mouth
 
@@ -230,6 +232,7 @@ At 320 × 180 after area filtering, the [test](../Tools/check_portable.py) count
 | Revised ripples alone | 2.22% | 3.62% | 0.00% | 9.37% |
 | Extra overlap everywhere | 5.12% | 9.43% | 1.01% | 18.68% |
 | Overlap from pixel footprint | 2.24% | 7.87% | 1.33% | 14.78% |
+| With [entrained bubbles](Foam.md) | 2.61% | 13.77% | 3.29% | 26.50% |
 
 These runs used the same daylight camera, tide and 96 × 72 CPU grid in UE 5.9.0, Windows D3D11 ES3.1 deferred fallback, desktop GPU, native 1920 × 1080. The percentages measure visible whitewater at this exposure. Read `build/Inlet/MobilePreview/Frame469/Clip36/impact.json` for each frame. Use the [boundary ledger](Ocean.md) for the volume of water.
 
@@ -302,6 +305,6 @@ The base pass includes the rest of the scene. Its median rose by about 0.009 ms 
 
 In a separate paired test on the same setup we kept the lighting on, walked the vertices in rows, skipped color calculations for dry cells and left texture coordinates in place on ordinary updates. Across three Survey runs per version, the median / p95 of `CPURefresh` fell from 0.273 / 0.450 ms to 0.247 / 0.418 ms. The solver went from 0.358 / 0.543 ms to 0.363 / 0.533 ms. Matched ES3.1 stills differed by less than 0.003 of an 8-bit level on average per color channel at the launch and beach. The inlet frames matched exactly.
 
-For a separate CPU test, run `./Tools/test.ps1` then `./build/water.exe --bench-foam`. In three runs on the test CPU using MSVC /O2, the median extra time for foam with the run-up term was 0.029 ms on River 64 × 48 and 0.079 ms on Beach 96 × 72. The solver medians were 0.135 and 0.441 ms. Testing squared speed first and skipping the Froude number where no foam can form reduced the initial 0.036 and 0.105 ms foam costs with the same accumulated concentrations. This benchmark excludes the engine, mesh, rendering and any boat pressure. It advances 60 warm-up and 240 measured steps at 30 Hz per scene.
+For a separate CPU test, run `./Tools/test.ps1` then `./build/water.exe --bench-foam`. In three runs on the test CPU using MSVC /O2, the median extra time for foam with the run-up term was 0.029 ms on River 64 × 48 and 0.079 ms on Beach 96 × 72. The solver medians were 0.135 and 0.441 ms. Testing squared speed first and skipping the Froude number where no foam can form reduced the initial 0.036 and 0.105 ms foam costs with the same accumulated concentrations. Tracking [bubbles below the surface](Foam.md) roughly doubled the foam cost on the beach and tripled it on the river. Three alternating runs of each build on one desktop CPU gave medians of 0.032 and 0.094 ms on the river, and 0.089 and 0.189 ms on the beach, before and after. The solver took 0.14 and 0.53 ms. This benchmark excludes the engine, mesh, rendering and any boat pressure. It advances 60 warm-up and 240 measured steps at 30 Hz per scene.
 
 [Unreal's mobile rendering paths](https://dev.epicgames.com/documentation/unreal-engine/rendering-features-reference) vary by platform and renderer. Windows ES3.1 emulation does not measure battery use, sustained frame time, hardware bandwidth or a phone's memory consumption. The full forest uses desktop-quality scans. Budget the environment independently when preparing a device build. Android, iOS and console builds remain untested.

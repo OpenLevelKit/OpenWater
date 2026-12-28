@@ -297,7 +297,7 @@ def path_variant(normal,path):
     link(path,switch,"PathTraced")
     return switch
 
-def finish_water(scatter,absorb,transmission,foam=None,surface=False):
+def finish_water(scatter,absorb,transmission,foam=None,surface=False,bubbles=None):
     # Build the inputs first. The editor compiles intermediate graphs and
     # rejects an empty Single Layer Water output even under Default Lit.
     def coefficient(name,value):
@@ -305,6 +305,15 @@ def finish_water(scatter,absorb,transmission,foam=None,surface=False):
     inputs=dict(ScatteringCoefficients=coefficient("ScatteringCoefficients",scatter),
                 AbsorptionCoefficients=coefficient("AbsorptionCoefficients",absorb),
                 ColorScaleBehindWater=transmission,PhaseG=constant(.24))
+    if bubbles:
+        # Bubbles always need the refracted path. Where the water's own
+        # correction is on, it scales the sum below, so apply it once.
+        real=custom("Refracted path past bubbles",shader("RefractedPath"),1,ToEye=node("CameraVectorWS"),Enabled=constant(1))
+        real=custom("Correct the bubble path once","return Enabled<.5 ? Path : 1;",1,Path=real,
+            Enabled=node("ScalarParameter",parameter_name="RefractedPath",default_value=0.))
+        bubbles=dict(bubbles,Path=path_variant(real,constant(1)))
+        inputs["ScatteringCoefficients"]=custom("Submerged bubbles",shader("BubbleScatter"),S=inputs["ScatteringCoefficients"],
+            Gain=node("ScalarParameter",parameter_name="BubbleScatter",default_value=1.),**bubbles)
     if foam is not None:
         # The UE 5.9 path tracer treats the surface as a refractive medium.
         # Use advected foam to scatter light near the crest in that pass.
@@ -437,8 +446,9 @@ def water():
     link(lift,mp.MP_WORLD_POSITION_OFFSET)
     link(custom("Shoreline","return saturate(S.x*2000);",1,S=state),mp.MP_OPACITY_MASK)
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
+    air=node('TextureObjectParameter',parameter_name="EntrainedAir",texture=placeholder,sampler_type=st.SAMPLERTYPE_LINEAR_COLOR)
     detail=interface("Flow-driven wave slopes","WaterNormal",Wind=wind,RainRate=rain_rate(),**params)
-    foam=custom("Advected whitewater",shader("Foam"),1,S=state,History=history,
+    foam=custom("Advected whitewater",shader("Foam"),1,S=state,History=history,Air=air,
                 Coord=uv,Pitch=pitch,Clock=clock,Slope2=(detail,"FoamSlope2"))
     link(custom("Surface froth","return F * float3(.34,.408,.423);",F=foam),mp.MP_BASE_COLOR)
     link(custom("Interface coverage","return .018+.73*F;",1,F=foam),mp.MP_OPACITY)
@@ -452,7 +462,8 @@ def water():
     axis=node("VectorParameter",parameter_name="DomainX",default_value=u.LinearColor(1,0,0,1))
     transmission=custom("Ripple focusing",shader("Caustic"),Base=color,S=state,Axis=axis,
                         ToEye=node("CameraVectorWS"),**params,**caustics())
-    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),transmission,foam,surface=True)
+    finish_water((.00028,.00082,.00072),(.008,.0037,.0047),transmission,foam,surface=True,
+        bubbles=dict(Air=air,Coord=uv,Cell=state,Pitch=pitch,Clock=clock,Slope2=(detail,"FoamSlope2")))
 
 def completed_age(parameter, cpu=None):
     history=node('TextureObjectParameter',parameter_name="SurfaceHistory",

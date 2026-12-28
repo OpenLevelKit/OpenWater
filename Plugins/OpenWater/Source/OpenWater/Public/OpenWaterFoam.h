@@ -1,15 +1,22 @@
 #pragma once
+#include "OpenWaterAir.h"
 #include "OpenWaterGrid.h"
 
 namespace OpenWater
 {
-// Visual concentration on the CPU surface. This never changes the solver,
-// exported water state or volume ledger. Advance once per mesh upload.
+// Visual bubbles and foam on the CPU surface. Turbulence and impacts load the
+// water with bubbles. They drift, rise and pack into foam, which then bursts.
+// This never changes the solver, exported water state or volume ledger.
+// Advance once per mesh upload.
 class PortableFoam
 {
     struct Velocity { float x,y; };
+    // Foam is a covered fraction. Coarse and fine bubbles are loads in layers
+    // of packed bubbles, so a load of one can cover the surface once.
+    struct Whitewater { float foam,coarse,fine; };
     std::vector<Velocity> flow;
-    std::vector<float> values, next;
+    std::vector<Whitewater> values, next;
+    float riseSpeed[2]={}, fineShare=0, eddyGain=1;
     double last = 0;
 
     static float Smooth(float lo, float hi, float x)
@@ -18,7 +25,7 @@ class PortableFoam
         return t*t*(3-2*t);
     }
 
-    float Sample(const Grid& g,float x,float y) const
+    Whitewater Sample(const Grid& g,float x,float y) const
     {
         x=std::clamp(x,0.f,float(g.width-1));
         y=std::clamp(y,0.f,float(g.height-1));
@@ -26,9 +33,12 @@ class PortableFoam
         const int i=row*g.width+col;
         const int r=col+1<g.width ? 1:0;
         const int b=row+1<g.height ? g.width:0;
-        // Fractions and concentrations are bounded in [0,1].
-        const auto Mix=[](float a,float b,float t){return a+(b-a)*t;};
-        return Mix(Mix(values[i],values[i+r],x-col),Mix(values[i+b],values[i+b+r],x-col),y-row);
+        const float u=x-col, v=y-row;
+        const auto Mix=[](const Whitewater& a,const Whitewater& b,float t) -> Whitewater
+        {
+            return {a.foam+(b.foam-a.foam)*t,a.coarse+(b.coarse-a.coarse)*t,a.fine+(b.fine-a.fine)*t};
+        };
+        return Mix(Mix(values[i],values[i+r],u),Mix(values[i+b],values[i+b+r],u),v);
     }
 
     static Velocity Flow(const Cell& c)
@@ -37,12 +47,14 @@ class PortableFoam
         return {c.qx*inv,c.qy*inv};
     }
 
+    struct Source { float target,rate,shore; };
+
     // A uniform sheet stays clear until the current swirls, converges
     // or runs into decreasing depth on the way up the beach.
-    float Emission(const Grid& g,int i,int x,Velocity v) const
+    Source Emission(const Grid& g,int i,int x,Velocity v) const
     {
         const float speed2=v.x*v.x+v.y*v.y;
-        if (speed2<=.16f*.16f) return 0;
+        if (speed2<=.16f*.16f) return {};
         const auto& cells=g.cells;
         const float depth=cells[i].h;
         const int left=x>0 ? i-1:i, right=x+1<g.width ? i+1:i;
@@ -51,19 +63,40 @@ class PortableFoam
         const float halfInvDx=.5f/g.dx;
         const float compression=(l.x-r.x+b.y-t.y)*halfInvDx;
         const float rotation=std::abs((r.y-l.y)-(t.x-b.x))*halfInvDx;
-        const float churn=std::max(compression,0.f)+.18f*rotation;
+        const float churn=Air::EddyGain(eddyGain,depth)*(std::max(compression,0.f)+.18f*rotation);
         // Rate at which the current meets shallower water in m/s.
         const float rise=depth<.28f ?
             ((cells[left].h-cells[right].h)*v.x+(cells[bottom].h-cells[top].h)*v.y)*halfInvDx : 0;
-        if (churn<=.18f && rise<=.01f) return 0;
+        // Skip the curvature of calm cells. Below this churn even a crease
+        // of 500 1/m, 10 cm high on a 1 cm grid, stays under the threshold.
+        const bool stirred=churn>.1f;
+        if (!stirred && rise<=.01f) return {};
         const float speed=std::sqrt(speed2);
-        const float froude=speed/std::sqrt(Gravity*std::max(.006f,depth));
-        const float crest=Smooth(.18f,2.2f,churn)*(.22f+.78f*Smooth(.25f,1.15f,froude));
-        const float front=Smooth(1.1f,4.5f,compression)*Smooth(.38f,1.3f,froude);
-        const float shore=rise>.01f ?
-            Smooth(.01f,.09f,rise)*Smooth(.3f,1.15f,froude)*(1-Smooth(.06f,.28f,depth)) : 0;
-        return (3.7f*shore+4.5f*crest+8*front)*Smooth(.16f,.9f,speed);
+        const float gate=Smooth(.16f,.9f,speed);
+        Source source{};
+        if (stirred)
+        {
+            // Skip the bed step beside a dry cell.
+            float curvature=0;
+            if (std::min({cells[left].h,cells[right].h,cells[bottom].h,cells[top].h})>.004f)
+            {
+                const auto Level=[&cells](int j){return cells[j].h+cells[j].bed;};
+                curvature=.5f*(Level(left)+Level(right)+Level(bottom)+Level(top)-4*Level(i))/(g.dx*g.dx);
+            }
+            source.target=gate*Air::TargetLoad(Air::Aeration(churn,curvature),depth);
+            source.rate=churn; // one eddy turnover to fill the residual
+        }
+        if (rise>.01f)
+        {
+            const float froude=speed/std::sqrt(Gravity*std::max(.006f,depth));
+            source.shore=3.7f*Air::SourceScale*gate*Smooth(.01f,.09f,rise)*Smooth(.3f,1.15f,froude)*(1-Smooth(.06f,.28f,depth));
+        }
+        return source;
     }
+
+    // An impact in deep water carries some of its bubbles down. The rest
+    // stay in the splash. Thin water has no room to hold them.
+    static float Plunge(float depth) { return .5f*Smooth(.02f,.3f,depth); }
 
     // Bubbles separate behind the hull at a fraction of the local
     // wave speed. Intersect the footprint with the completed time step
@@ -107,13 +140,25 @@ class PortableFoam
     }
 
 public:
-    float operator[](int i) const { return values[i]; }
+    float operator[](int i) const { return values[i].foam; }
+    // Layers of bubbles still under water.
+    float Submerged(int i) const { return values[i].coarse+values[i].fine; }
+    // Covered fraction to draw, with the bubbles that break the surface.
+    float Cover(int i,float depth) const
+    {
+        const float load=Submerged(i);
+        return load>0 ? 1-(1-values[i].foam)*std::exp(-load*Air::ExposedShare(depth)) : values[i].foam;
+    }
 
     void Reset(const Grid& g)
     {
-        values.assign(g.cells.size(),0.f);
+        values.assign(g.cells.size(),{});
         next.resize(values.size());
         flow.resize(values.size());
+        riseSpeed[0]=Air::RiseSpeed(.5f*(Air::SplitRadius+Air::MaxRadius));
+        riseSpeed[1]=Air::RiseSpeed(.5f*(Air::MinRadius+Air::SplitRadius));
+        fineShare=Air::FineShare();
+        eddyGain=Air::EddyGain(g.dx);
         last=g.time;
     }
 
@@ -122,13 +167,13 @@ public:
         if (g.cells.size()!=values.size() || g.time<last) Reset(g);
         if (g.time==last) return;
         const float dt=float(g.time-last);
-        const float decay=std::exp2(-1.25f*dt);
+        const float decay=std::exp(-dt/Air::Lifespan);
         const float back=dt/g.dx;
         const float age=float(g.time-g.wake.start);
         const bool wake=g.wake.source.head>0 && age>0 && last<g.wake.End()+2.;
         const auto& pour=g.pour;
         const double contact=std::min(g.time,pour.LastImpact())-std::max(last,pour.FirstImpact());
-        const float impact=contact>0 ? float(contact)*5*pour.signal*std::min(1.f,pour.depthRate) : 0;
+        const float impact=contact>0 ? float(contact)*5*Air::SourceScale*pour.signal*std::min(1.f,pour.depthRate) : 0;
         // Share each velocity among the five overlapping stencils.
         for (int i=0;i<int(flow.size());++i) flow[i]=Flow(g.cells[i]);
         for (int y=0;y<g.height;++y)
@@ -136,18 +181,66 @@ public:
         {
             const int i=y*g.width+x;
             const auto& cell=g.cells[i];
-            if (cell.h<=.001f) { next[i]=0; continue; }
+            if (cell.h<=.001f) { next[i]={}; continue; }
             auto v=flow[i];
-            float dose=dt*Emission(g,i,x,v);
-            float spread=0;
+            const auto source=Emission(g,i,x,v);
+            float dose=0, spread=0;
             if (wake)
-                dose+=WakeDose(g.wake,age,dt,(x+.5f)*g.dx,(y+.5f)*g.dx,cell.h,v,spread);
-            const float prior=Sample(g,x-back*v.x,y-back*v.y)*decay;
-            const float carried=spread>0 ? prior*std::exp(-dt*spread) : prior;
+                dose+=Air::SourceScale*WakeDose(g.wake,age,dt,(x+.5f)*g.dx,(y+.5f)*g.dx,cell.h,v,spread);
+            auto water=Sample(g,x-back*v.x,y-back*v.y);
+            if (spread>0)
+            {
+                const float thin=std::exp(-dt*spread);
+                water={water.foam*thin,water.coarse*thin,water.fine*thin};
+            }
             if (impact>0)
                 dose+=impact*Pour::Overlap(y,pour.y0,pour.y1)*Pour::Overlap(x,pour.x0,pour.x1);
-            const float amount=dose>0 ? 1-(1-carried)*std::exp2(-dose) : carried;
-            next[i]=amount*Smooth(.001f,.008f,cell.h);
+            float added=0, carried=water.foam*decay;
+            if (dose>0)
+            {
+                // Doses count halvings of the clear area, so they fill one layer
+                // at most. More would hide below and keep the raft closed.
+                const float sunk=dose*Plunge(cell.h);
+                added=std::max(0.f,1-water.coarse-water.fine)*(1-std::exp(-.693147f*sunk));
+                dose-=sunk;
+            }
+            if (source.target>0)
+            {
+                // The eddies that draw air down also pull the raft under. Those
+                // bubbles rejoin the load and come up again.
+                const float turned=1-std::exp(-dt*source.rate);
+                added+=std::max(0.f,source.target-water.coarse-water.fine)*turned+carried*turned;
+                carried-=carried*turned;
+            }
+            // Bubbles enter throughout the step. Let half of them rise with the
+            // rest and hold the other half back, which centres the source.
+            const float newFine=.5f*added*fineShare, newCoarse=.5f*added-newFine;
+            water.coarse+=newCoarse;
+            water.fine+=newFine;
+            float surfaced=0;
+            if (water.coarse+water.fine>0)
+            {
+                // Solve the rise and burst chain exactly over the step, so
+                // that bubbles arriving early in a long frame can also burst.
+                // The slowest rise rate stays above the bursting rate.
+                const auto Arrive=[decay](float load,float rate,float left)
+                {
+                    return load*rate*(decay-left)/(rate-1/Air::Lifespan);
+                };
+                const float inv=1/Air::Travel(cell.h);
+                const float r0=inv*riseSpeed[0], r1=inv*riseSpeed[1];
+                const float e0=std::exp(-dt*r0), e1=std::exp(-dt*r1);
+                surfaced=Air::RaftShare*(Arrive(water.coarse,r0,e0)+Arrive(water.fine,r1,e1));
+                water.coarse=water.coarse*e0+newCoarse;
+                water.fine=water.fine*e1+newFine;
+                if (water.coarse+water.fine<1.e-5f) water.coarse=water.fine=0;
+            }
+            dose+=dt*source.shore;
+            // Bubbles arriving under an existing raft find no free surface.
+            const float amount=dose>0 || surfaced>0 ?
+                1-(1-carried)*std::exp(-.693147f*dose-surfaced) : carried;
+            const float film=Smooth(.001f,.008f,cell.h);
+            next[i]={amount*film,water.coarse*film,water.fine*film};
         }
         last=g.time;
         values.swap(next);

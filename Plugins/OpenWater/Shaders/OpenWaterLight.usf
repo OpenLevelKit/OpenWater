@@ -4,6 +4,7 @@
 // Sample the same height, wind and gravity-capillary waves as the material.
 Texture2D<float4> Water;
 Texture2D<float4> Detail;
+Texture2D<float2> Air;
 SamplerState WaterSampler;
 float Pitch;
 float Clock;
@@ -95,6 +96,9 @@ void ResolveCS(uint3 id : SV_DispatchThreadID)
     float2 uv=(float2(id.xy)+.5)/MapSize;
     float4 c=Water.SampleLevel(WaterSampler,uv,0);
     float foam=Detail.SampleLevel(WaterSampler,uv,0).r;
+    // Bubbles breaking the surface block the light too. Match Foam.hlsl.
+    float2 air=max(0,Air.SampleLevel(WaterSampler,uv,0));
+    foam=1-(1-saturate(foam))*exp(-(air.x+air.y)*.03125/clamp(c.x,.03125,.0625));
     float2 edge=min(uv,1-uv)*MapSize*(Pitch*.5);
     // No photons arrive from outside this patch. Taper on the scale of
     // the refracted path to avoid a straight cutoff in a deeper channel.
@@ -102,7 +106,7 @@ void ResolveCS(uint3 id : SV_DispatchThreadID)
     float reach=min(.2*extent,2.7*c.x*length(Travel.xy));
     float border=smoothstep(0,.12+reach,min(edge.x,edge.y));
     float wet=smoothstep(.015,.18,c.x)*(1-smoothstep(2,5,c.x));
-    float weight=border*wet*smoothstep(.04,.36,-Travel.z)*(1-saturate(foam));
+    float weight=border*wet*smoothstep(.04,.36,-Travel.z)*(1-foam);
     // Four uniform rays per texel have unit mean power before masking.
     float power=Received[id.y*MapSize.x+id.x]*PowerScale;
     Illumination[id.xy]=float4(min(6.,power),c.x+c.w,c.w,weight);

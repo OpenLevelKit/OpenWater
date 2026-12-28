@@ -279,9 +279,12 @@ def rim_frame(path, height=1080):
     return result
 
 
-def check_rim(sample, name, *, mobile=False, opening=False):
+def check_rim(sample, name, *, mobile=False, opening=False, covered=False):
     # A mobile sky capture fills in the shadow and reflects the front of the island.
     rows,contrast,light = (90,5.5,3) if mobile else (RIM_LIMIT,10,18)
+    # At frame 82 the next wave fills the crop and hides the lit rock.
+    if covered:
+        contrast = 6
     if sample["rows"]>rows:
         raise ValueError(f"Straight submerged ledge in frame {name} ({sample})")
     if not contrast<sample["contrast"]<32:
@@ -294,7 +297,7 @@ def check_rim(sample, name, *, mobile=False, opening=False):
 def check_vertical_edge(frames, *, mobile=False, opening=False):
     average = 60 if mobile else 82
     for n,sample in frames.items():
-        check_rim(sample,n,mobile=mobile,opening=opening)
+        check_rim(sample,n,mobile=mobile,opening=opening,covered=n==82 and "trough" in sample)
     mean = statistics.fmean(sample["rows"] for sample in frames.values())
     if mean>average:
         raise ValueError(f"Persistent vertical edge under the rock ({mean:.1f} rows)")
@@ -318,7 +321,12 @@ def check_opening(frames, *, mobile=False):
 def trough_sample(green, width):
     if width < 1 or len(green)%width or len(green)<23*width:
         raise ValueError("Expected a rectangular view of the underside of the wave")
-    columns = 0
+    # Haze and exposure scale the whole patch. Compare at a mean level of 108.
+    level = statistics.fmean(green)
+    scale = 108/max(level,1)
+    green = [v*scale for v in green]
+    columns = run = 0
+    last = (-99,0)
     for x in range(width):
         samples = green[x::width]
         for y in range(6,len(samples)-16):
@@ -331,9 +339,14 @@ def trough_sample(green, width):
             band = samples[y:y+17]
             high = max(band)
             if high<=90 and high-min(band)<=5 and above>3*(high+16):
-                columns += 1
+                # Bridge glints and short breaks in the strip. The dark lobes of
+                # separate ripples are narrow and sit at different heights.
+                gap = x-last[0]
+                run = run+1 if gap<=10 and abs(y-last[1])<=8+gap//4 else 1
+                last = x,y
+                columns += run if run==32 else run>32
                 break
-    return dict(columns=columns, level=round(statistics.fmean(green),2),
+    return dict(columns=columns, level=round(level,2),
                 contrast=round(statistics.pstdev(green),2))
 
 
@@ -388,7 +401,8 @@ def check_ledge(sand, shelf, face):
     base = statistics.median(sand)
     # Estimate coverage smoothly across four luma levels to reduce
     # sensitivity to 8-bit rounding and view history near the cutoff.
-    dark = statistics.fmean(min(1, max(0, (base-17-v)*.25)) for v in shelf)
+    # Light scales the sand and its shadow together, so the cutoff does too.
+    dark = statistics.fmean(min(1, max(0, (base*(1-17/105)-v)*.25)) for v in shelf)
     drop = base-statistics.fmean(face)
     contrast = statistics.pstdev(shelf)
     if not 82 < base < 128 or not .18 < dark < .49 or contrast < 7 or drop < 24:

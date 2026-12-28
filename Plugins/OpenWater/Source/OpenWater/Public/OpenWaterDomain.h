@@ -297,6 +297,9 @@ public:
     /** RGBA16F = advected foam, wetness, recent local high water in metres, internal time offset. */
     UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater")
     TObjectPtr<class UTextureRenderTarget2D> SurfaceHistory;
+    /** RG16F = coarse and fine bubbles still under water, in layers of packed bubbles. They rise into SurfaceHistory's foam. */
+    UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater")
+    TObjectPtr<class UTextureRenderTarget2D> EntrainedAir;
     /** Resident target with two RGBA32F texels per visible jet. Local position (m) and age (s), then velocity (m/s) and seed.
      *  Positive age marks a live record. Draw order can change every frame. */
     UPROPERTY(Transient,BlueprintReadOnly, Category="OpenWater|Breakers")

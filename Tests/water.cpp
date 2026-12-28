@@ -1063,6 +1063,140 @@ static void surfaceTraces()
     std::printf("traces 3600 paths  %d hits  exhaustive triangle agreement\n",count);
 }
 
+static void entrainedAir()
+{
+    // Check the published balance directly, not the closed form in the plugin.
+    float last=0;
+    for (const float r : {.0005f,.00125f,.0035f,.005f})
+    {
+        const float v=Air::RiseSpeed(r);
+        const float lift=4.f/3*3.14159265f*r*r*r*1000*9.81f;
+        const float drag=.001f*r*(6*3.14159265f+.5f*3.14159265f*1000*r*v/.001f)*v;
+        check(std::abs(drag/lift-1)<1.e-4f && v>last,"larger bubbles rise faster in balance");
+        last=v;
+    }
+    // Integrate r^-3 numerically for the area share and packed thickness.
+    double area=0, fine=0, volume=0;
+    constexpr int bins=45000;
+    for (int i=0;i<bins;++i)
+    {
+        const double r=.0005+(i+.5)*.0045/bins, n=1/(r*r*r);
+        area+=n*r*r;
+        volume+=n*r*r*r;
+        if (r<.002) fine+=n*r*r;
+    }
+    check(std::abs(Air::FineShare()-fine/area)<1.e-5,"area share of fine bubbles");
+    check(std::abs(Air::LayerThickness()/(.9068997*4/3*volume/area)-1)<1.e-5,"one packed layer");
+    check(Air::TargetLoad(Air::Aeration(.8f,0),1)==0 && Air::TargetLoad(Air::Aeration(.9f,0),1)>0,"entrainment threshold");
+    check(Air::Aeration(2,3)>Air::Aeration(2,0) && Air::Aeration(2,-3)==Air::Aeration(2,3),"creases entrain more air");
+    std::printf("air    rise %.4f %.4f m/s  fine %.4f  layer %.4f mm\n",
+        Air::RiseSpeed(.00125f),Air::RiseSpeed(.0035f),Air::FineShare(),1000*Air::LayerThickness());
+
+    // The largest load fills 30% of the top 6.25 cm, or all of a thinner sheet.
+    check(std::abs(Air::TargetLoad(100,.05f)*Air::LayerThickness()-.015f)<1.e-6f &&
+          std::abs(Air::TargetLoad(1.e6f,4)*Air::LayerThickness()-.01875f)<1.e-6f,"largest air fraction");
+    // Hold a converging current still. The load must not depend on frame rate.
+    const auto Churn=[](float drop,int steps)
+    {
+        Grid g;
+        g.Reset(Scene::Lake,32);
+        g.dx=.25f;
+        for (int j=0;j<int(g.cells.size());++j)
+        {
+            const float u=1.5f-drop*(j%g.width-8);
+            g.cells[j]={.4f,.4f*u,0,-.4f};
+        }
+        PortableFoam foam;
+        foam.Reset(g);
+        const double start=g.time;
+        for (int n=1;n<=steps;++n) { g.time=start+.5*n/steps; foam.Update(g); }
+        const int i=g.height/2*g.width+8;
+        return std::array<float,2>{foam.Submerged(i),foam[i]};
+    };
+    // Cells of 25 cm see 40% of the rate across one eddy. A drop of 0.05 m/s
+    // per cell is 0.5/s there, one of 0.15 is 1.5/s and one of 0.5 is 5/s.
+    check(Churn(.05f,8)[0]==0,"a gentle convergence stays clear");
+    check(Churn(.15f,8)[0]>0,"a coarse grid still finds the eddies it averaged away");
+    check(Air::EddyGain(.01f)==1 && Air::EddyGain(.0625f)==1 && std::abs(Air::EddyGain(.25f)-2.519842f)<1.e-5f,"eddy gain");
+    // Sample one inertial-range flow, u ~ x^(1/3), at two cell sizes. Without
+    // the gain they disagree by a factor of 1.6.
+    const auto Rate=[](float dx){return Air::EddyGain(dx)*std::cbrt(2*dx)/(2*dx);};
+    check(std::abs(Rate(.125f)/Rate(.0625f)-1)<1.e-5f && std::abs(Rate(.25f)/Rate(.0625f)-1)<1.e-5f,"entrainment is independent of cell size");
+    check(Air::EddyGain(2.5f,0)==1 && Air::EddyGain(2.5f,.125f)==2.5f,"no eddies to restore in a thin sheet");
+    check(Air::EddyGain(.5f)==Air::EddyGain(2) && std::abs(Air::EddyGain(2)-4)<1.e-5f,"a mean flow gains no more eddies");
+    check(Air::ExposedShare(.01f)==1 && std::abs(Air::ExposedShare(1)-.5f)<1.e-6f,"exposed bubbles");
+    {
+        // On a 1 cm grid a crease lowers the churn needed to fold air under.
+        const auto Crease=[](float dip)
+        {
+            Grid g;
+            g.Reset(Scene::Lake,32);
+            g.dx=.01f;
+            for (int j=0;j<int(g.cells.size());++j)
+            {
+                const float u=1.2f-.004f*(j%g.width-8);
+                g.cells[j]={.06f,.06f*u,0,-.06f};
+            }
+            const int i=g.height/2*g.width+8;
+            g.cells[i]={.06f-dip,(.06f-dip)*1.2f,0,-.06f};
+            PortableFoam foam;
+            foam.Reset(g);
+            g.time+=1./30;
+            foam.Update(g);
+            return foam.Submerged(i);
+        };
+        check(Crease(0)==0 && Crease(.003f)>0,"a crease helps to fold air under");
+    }
+    // 0.2 m/s per cell turns over at 2/s. A full load at 5/s is harder to follow.
+    const auto slow=Churn(.2f,15), fast=Churn(.2f,240), full=Churn(.5f,15), dense=Churn(.5f,240);
+    std::printf("churn  bubbles %.4f foam %.4f at 30 Hz, %.4f %.4f at 480 Hz\n",slow[0],slow[1],fast[0],fast[1]);
+    std::printf("       bubbles %.4f foam %.4f at 30 Hz, %.4f %.4f at 480 Hz, full\n",full[0],full[1],dense[0],dense[1]);
+    check(std::abs(full[0]/dense[0]-1)<.06f && std::abs(full[1]/dense[1]-1)<.1f,"a full load follows the frame rate closely");
+    check(fast[0]>.02f && std::abs(slow[0]/fast[0]-1)<.06f && std::abs(slow[1]/fast[1]-1)<.06f,"load is independent of the frame rate");
+
+    // Load a pool, let it rest, then follow the bubbles up at two step sizes.
+    const auto Settle=[](float seconds,int steps,float depth)
+    {
+        Grid g;
+        g.Reset(Scene::Lake,32);
+        std::fill(g.cells.begin(),g.cells.end(),Cell{depth,0,0,-depth});
+        check(g.StartPour({.5f,.5f,.8f,1,1,.05f,.4f}),"plunging pour");
+        PortableFoam foam;
+        foam.Reset(g);
+        g.time=g.pour.LastImpact();
+        foam.Update(g);
+        const int i=g.height/2*g.width+int(g.pour.x0)+2;
+        const float loaded=foam.Submerged(i), before=foam[i];
+        const double start=g.time;
+        for (int n=1;n<=steps;++n) { g.time=start+double(seconds)*n/steps; foam.Update(g); }
+        return std::array<float,4>{loaded,foam.Submerged(i),before,foam[i]};
+    };
+    const auto one=Settle(.4f,1,.5f), many=Settle(.4f,64,.5f), thin=Settle(.4f,1,.1f);
+    check(one[0]>.05f && one[1]<one[0] && one[1]>0,"bubbles stay down for a while");
+    check(std::abs(one[1]-many[1])<2.e-5f,"rise is independent of the frame rate");
+    check(std::abs(one[3]-many[3])<.002f,"foam arrival converges");
+    check(thin[1]/thin[0]<.7f*one[1]/one[0],"shallow water clears first");
+    const auto pause=Settle(4,1,.5f), frames=Settle(4,240,.5f);
+    check(std::abs(pause[3]-frames[3])<.002f,"bubbles also burst during a long pause");
+    {
+        // A steady fall must not store more bubbles than its foam can cover.
+        Grid g;
+        g.Reset(Scene::Lake,32);
+        std::fill(g.cells.begin(),g.cells.end(),Cell{.5f,0,0,-.5f});
+        check(g.StartPour({.5f,.5f,.8f,1,1,.4f,10}),"steady pour");
+        PortableFoam foam;
+        foam.Reset(g);
+        const int i=g.height/2*g.width+int(g.pour.x0)+2;
+        float most=0;
+        for (int n=1;n<=300;++n) { g.time=g.pour.FirstImpact()+n/30.; foam.Update(g); most=std::max(most,foam.Submerged(i)); }
+        std::printf("bubbles under a steady pour %.3f\n",most);
+        check(most>.05f && most<1,"a steady pour fills one layer at most");
+    }
+    const auto late=Settle(60,1,.5f);
+    check(late[1]==0 && late[3]>=0 && late[3]<=1,"a long pause leaves no hidden load");
+    std::printf("bubbles loaded %.3f  after 0.4 s %.3f  foam %.3f, %.3f refined\n",one[0],one[1],one[3],many[3]);
+}
+
 static void portableFoam()
 {
     Grid g;
@@ -1075,7 +1209,7 @@ static void portableFoam()
     foam.Reset(g);
     g.time=.4;
     foam.Update(g);
-    for (int j=0;j<int(g.cells.size());++j) check(foam[j]==0,"clear uniform current");
+    for (int j=0;j<int(g.cells.size());++j) check(foam[j]==0 && foam.Submerged(j)==0,"clear uniform current");
 
     // Compress one crest. Foam is advected independently of the momentum.
     g.cells[i+1].qx=-sheet.qx;
@@ -1084,22 +1218,37 @@ static void portableFoam()
     foam.Update(g);
     check(Checkpoint::Encode(g)==state,"foam must not alter water state");
     const float crest=foam[i];
-    check(crest>.2f && crest<=1 && foam[i+1]==0,"local whitecap");
+    const float under=foam.Submerged(i);
+    std::printf("whitecap foam %.4f, %.4f below\n",crest,under);
+    check(crest>.05f && crest+under>.25f && crest<=1 && foam[i+1]==0,"local whitecap");
+    const float cover=foam.Cover(i,g.cells[i].h);
+    check(cover>crest && cover<1-(1-crest)*std::exp(-under) && foam.Cover(i+1,g.cells[i+1].h)==foam[i+1],"exposed bubbles whiten a crest");
     foam.Update(g);
-    check(foam[i]==crest,"no foam change on pause");
+    check(foam[i]==crest && foam.Submerged(i)==under,"no foam change on pause");
     g.cells[i+1]=sheet;
     g.time+=.5*g.dx/2;
     foam.Update(g);
-    const float carried=crest*.5f*std::exp2(-1.25f*(.5f*g.dx/2));
-    check(std::abs(foam[i+1]-carried)<2.e-6f,"half-cell foam transport");
+    // Half of the raft and half of the bubbles arrive, and some of those surface.
+    const float moved=.5f*g.dx/2, still=foam.Submerged(i+1);
+    // They burst no faster than a raft that was there for the whole step.
+    const auto Bounds=[](float value,float before,float arrived,float seconds)
+    {
+        const float fade=std::exp(-seconds/1.75f);
+        const float risen=Air::RaftShare*arrived;
+        return value>1-(1-before*fade)*std::exp(-risen*fade)-2.e-6f &&
+               value<1-(1-before*fade)*std::exp(-risen)+2.e-6f;
+    };
+    const float carried=foam[i+1];
+    check(still>0 && still<.5f*under && Bounds(carried,.5f*crest,.5f*under-still,moved),"half-cell foam transport");
     std::fill(g.cells.begin(),g.cells.end(),Cell{.25f,0,0,0});
     g.cells[i].h=0;
     g.time+=.8;
     foam.Update(g);
-    check(foam[i]==0 && std::abs(foam[i+1]-.5f*carried)<2.e-6f,"dry cutoff and half life");
+    check(foam[i]==0 && foam.Submerged(i)==0 &&
+          Bounds(foam[i+1],carried,still-foam.Submerged(i+1),.8f),"dry cutoff and lifespan");
     g.time=0;
     foam.Update(g);
-    check(foam[i+1]==0,"no stale foam on rewind");
+    check(foam[i+1]==0 && foam.Submerged(i+1)==0,"no stale foam on rewind");
 
     // Run-up on an incline. This sheet has constant velocity, so a
     // compression-only detector misses the thin, aerated leading edge.
@@ -1133,8 +1282,11 @@ static void portableFoam()
     check(foam[impact]==0,"no early foam");
     g.time+=.25;
     foam.Update(g);
-    const float dose=.1f*5*g.pour.signal*std::min(1.f,g.pour.depthRate)*.04f/g.dx;
-    check(std::abs(foam[impact]-(1-std::exp2(-dose)))<1.e-6f &&
+    const float dose=.1f*5*Air::SourceScale*g.pour.signal*std::min(1.f,g.pour.depthRate)*.04f/g.dx;
+    // Bubbles held back in the pool must account for the missing foam.
+    const float total=dose*std::log(2.f), held=foam.Submerged(impact);
+    check(held>0 && foam[impact]<=1-std::exp(held-total)+1.e-6f &&
+          foam[impact]>1-std::exp((held-total)*std::exp(-.25f/1.75f))-1.e-6f &&
           foam[impact-g.width]==foam[impact] && foam[impact+g.width]==0,"space-time foam footprint");
     foam.Reset(g);
     check(foam[impact]==0,"reset clears foam");
@@ -1176,7 +1328,12 @@ static void wakeFoam()
     check(left>.06f && std::abs(left-right)<1.e-4f,"wake separates on both sides");
     g.time+=4;
     foam.Update(g);
-    check(foam[band]<.06f,"foam clears after the boat leaves");
+    // Bubbles below the wake keep feeding it, so allow two lifespans to fade.
+    const float faded=foam[band], below=foam.Submerged(band);
+    g.time+=4;
+    foam.Update(g);
+    std::printf("wake foam  after 4 s %.4f (%.4f below)  after 8 s %.4f\n",faded,below,foam[band]);
+    check(faded<.35f*left && foam[band]<.02f,"foam clears after the boat leaves");
 }
 
 static void narrowChannel()
@@ -1376,6 +1533,7 @@ int main(int argc, char** argv)
         spill(1.5);
         narrowChannel();
         discharge();
+        entrainedAir();
         portableFoam();
         wakeFoam();
         surfaceTraces();

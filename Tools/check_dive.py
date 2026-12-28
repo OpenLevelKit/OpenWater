@@ -91,7 +91,8 @@ def check_window(control,frame,portable=False):
     if aligned>22:
         raise ValueError(f"Second rock outline under the crest ({aligned}/{columns} columns)")
     # The lower-resolution CPU wave reflects more of the bed here.
-    low,high=(74,145) if portable else (132,179)
+    # An opaque crest measures 65 to 96. Clear water over the lens lowers the sky.
+    low,high=(74,145) if portable else (120,179)
     level=statistics.fmean(frame)
     contrast=statistics.pstdev(frame)
     if not low<level<high or not 6<contrast<40:

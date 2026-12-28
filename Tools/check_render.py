@@ -88,7 +88,7 @@ def highlight_sample(path):
     require_native_frame(path)
     w,h=GLINT_WIDTH,GLINT_HEIGHT
     # Give the filter 12 pixels on each side of the measurement.
-    graph=f"crop={w+24}:{h+24}:578:558,gblur=sigma=1.7:steps=3,crop={w}:{h}:12:12"
+    graph=f"crop={w+24}:{h+24}:578:613,gblur=sigma=1.7:steps=3,crop={w}:{h}:12:12"
     pixels=luma(path,graph,w*h)
     return glint_axes(pixels,w),pixels
 

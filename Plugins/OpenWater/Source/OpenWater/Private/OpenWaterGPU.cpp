@@ -117,6 +117,8 @@ class FWaterSurfaceCS : public FGlobalShader
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>,PreviousHistory)
         SHADER_PARAMETER_SAMPLER(SamplerState,HistorySampler)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>,HistoryOutput)
+        SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float2>,PreviousAir)
+        SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float2>,AirOutput)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>,Surface)
     END_SHADER_PARAMETER_STRUCT()
     static bool ShouldCompilePermutation(const FGlobalShaderPermutationParameters& P)
@@ -563,18 +565,23 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                 Output.AdvanceBreakers(Graph,Input,Parcels,Clock,FIntPoint(Width,N/Width),Units,bEmit,Pitch);
                 Graph.QueueBufferExtraction(Parcels,&Owner->BreakState);
             }
-            if (Output.Field && Output.History)
+            if (Output.Field && Output.History && Output.Air)
             {
                 auto* Texture=Graph.RegisterExternalTexture(CreateRenderTarget(Output.Field->GetRenderTargetTexture(),TEXT("OpenWater.Surface")));
                 auto* Detail=Graph.RegisterExternalTexture(CreateRenderTarget(Output.History->GetRenderTargetTexture(),TEXT("OpenWater.History")));
+                auto* Bubbles=Graph.RegisterExternalTexture(CreateRenderTarget(Output.Air->GetRenderTargetTexture(),TEXT("OpenWater.Air")));
                 {
                     RDG_EVENT_SCOPE_STAT(Graph,OpenWaterSurface,"OpenWater.Surface");
                     auto* Prior=Graph.CreateTexture(Detail->Desc,TEXT("OpenWater.PreviousHistory"));
                     AddCopyTexturePass(Graph,Detail,Prior);
+                    auto* PriorAir=Graph.CreateTexture(Bubbles->Desc,TEXT("OpenWater.PreviousAir"));
+                    AddCopyTexturePass(Graph,Bubbles,PriorAir);
                     auto* S=Graph.AllocParameters<FWaterSurfaceCS::FParameters>();
                     S->PreviousHistory=Prior;
                     S->HistorySampler=TStaticSamplerState<SF_Bilinear,AM_Clamp,AM_Clamp,AM_Clamp>::GetRHI();
                     S->HistoryOutput=Graph.CreateUAV(Detail);
+                    S->PreviousAir=PriorAir;
+                    S->AirOutput=Graph.CreateUAV(Bubbles);
                     S->Pitch=Pitch;
                     S->FrameSeconds=Output.SurfaceSeconds<0 ? Batch.FrameSeconds : Output.SurfaceSeconds;
                     Batch.BindSources(*S);
@@ -584,9 +591,10 @@ void FWaterResident::Advance(const OpenWater::Grid& Grid,float Seconds,int32 Ste
                     S->Surface=Graph.CreateUAV(Texture);
                     FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("OpenWater.Surface"),TShaderMapRef<FWaterSurfaceCS>(Map,Batch.SurfacePermutation),S,Groups);
                 }
-                if (Output.Caustics) Output.ProjectLight(Graph,Texture,Detail,Pitch,float(Time));
+                if (Output.Caustics) Output.ProjectLight(Graph,Texture,Detail,Bubbles,Pitch,float(Time));
                 Graph.SetTextureAccessFinal(Texture,ERHIAccess::SRVMask);
                 Graph.SetTextureAccessFinal(Detail,ERHIAccess::SRVMask);
+                Graph.SetTextureAccessFinal(Bubbles,ERHIAccess::SRVMask);
             }
             if (bRead && !Owner->bReading)
             {

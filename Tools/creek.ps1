@@ -20,6 +20,7 @@ param(
     [switch]$ValveClosed,
     [switch]$Breakers,
     [switch]$HideBreakers,
+    [switch]$HideFoam,
     [ValidateSet('Layer','Solid','Standard','Empty','Restored','Replaced','PosedLayer','PosedSolid','Faint')][string]$LayerMode,
     [switch]$Record,
     [switch]$Vulkan,
@@ -157,6 +158,7 @@ try {
         throw 'Buoy supports Survey Play, Capture, Profile and Reel, or the Buoyancy test.'
     }
     if ($HideBreakers) { $Breakers=$true }
+    if ($HideFoam -and !($Portable -or $MobilePreview)) { throw 'HideFoam needs Portable or a mobile view.' }
     if ($Breakers -and !$PSBoundParameters.ContainsKey('Scene')) { $Scene='Shore' }
     if ($Breakers -and ($Scene -notin 'Shore','Inlet' -or $Action -notin 'Play','Capture','Profile','Reel')) {
         throw 'Breakers use Shore or Inlet with Play, Capture, Profile or Reel.'
@@ -270,6 +272,7 @@ try {
     if (($FilmCamera -or $Action -eq 'Reel') -and $Scene -eq 'Creek' -and !$Tank) { $Options+='-WaterRipple' }
     $Commands=@()
     if ($InputPercent) { $Commands+="r.ScreenPercentage $InputPercent",'r.DynamicRes.OperationMode 0' }
+    if ($HideFoam) { $Commands+='OpenWater.PortableFoam 0' }
     if ($HideSurface) { $Commands+='r.Water.SingleLayer 0' }
     if ($BedNormals) { $Commands+='ShowFlag.VisualizeBuffer 1','r.BufferVisualizationTarget WorldNormal' }
     if ($Commands.Count) {
@@ -305,6 +308,7 @@ try {
     if ($Breakers) { $OutputDir+='/Breakers' }
     if ($Action -eq 'Breakers') { $OutputDir+='/Breakers/Check' }
     if ($HideBreakers) { $OutputDir+='/Hidden' }
+    if ($HideFoam) { $OutputDir+='/NoFoam' }
     if ($Record) { $OutputDir+='/Film' }
     if ($NoLoad) { $OutputDir+='/NoLoad' }
     if ($NoShallows) { $OutputDir+='/NoShallows' }

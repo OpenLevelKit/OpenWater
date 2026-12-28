@@ -812,20 +812,59 @@ bool FWaterToolTest::RunTest(const FString&)
             }
             return Peak;
         };
-        TestTrue(TEXT("Still water starts clear"),ReadFoam()==0);
+        const auto ReadAir=[this,Actor]()
+        {
+            // Vulkan has no color conversion for two half floats. Copy the raw texels.
+            FVector2f Peak(-1,-1);
+            auto* Target=Actor->EntrainedAir->GameThread_GetRenderTargetResource();
+            ENQUEUE_RENDER_COMMAND(ReadEntrainedAir)([Target,&Peak](FRHICommandListImmediate& RHI)
+            {
+                FRHITexture* Texture=Target->GetRenderTargetTexture();
+                FRHIGPUTextureReadback Readback(TEXT("OpenWater.AirTest"));
+                RHI.Transition(FRHITransitionInfo(Texture,ERHIAccess::SRVMask,ERHIAccess::CopySrc));
+                Readback.EnqueueCopy(RHI,Texture);
+                RHI.Transition(FRHITransitionInfo(Texture,ERHIAccess::CopySrc,ERHIAccess::SRVMask));
+                RHI.SubmitAndBlockUntilGPUIdle();
+                int32 Pitch=0,Rows=0;
+                const auto* Texels=static_cast<const FFloat16*>(Readback.Lock(Pitch,&Rows));
+                if (!Texels) return;
+                bool bValid=Pitch>=64 && Rows>=48;
+                FVector2f Most(0,0);
+                for (int32 Y=0;bValid && Y<48;++Y)
+                for (int32 X=0;X<64;++X)
+                {
+                    const float Coarse=Texels[2*(Y*Pitch+X)].GetFloat(), Fine=Texels[2*(Y*Pitch+X)+1].GetFloat();
+                    if (!(Coarse>=0 && Fine>=0 && Coarse+Fine<64)) { bValid=false; break; }
+                    Most=FVector2f(FMath::Max(Most.X,Coarse),FMath::Max(Most.Y,Fine));
+                }
+                Readback.Unlock();
+                if (bValid) Peak=Most;
+            });
+            FlushRenderingCommands();
+            if (Peak.X<0) AddError(TEXT("Entrained air missing or out of bounds"));
+            return Peak;
+        };
+        TestTrue(TEXT("Still water starts clear"),ReadFoam()==0 && ReadAir().IsZero());
         TestTrue(TEXT("Pulse applied"),T::ImpulseWater(R.Id,.5f,.5f,1.1f,2.f).Error.IsEmpty());
         for (int32 I=0;I<5;++I) Actor->AdvanceResident(1.f/30);
         const float Crest=ReadFoam();
+        const FVector2f Stirred=ReadAir();
         TestTrue(TEXT("Compressive wave creates foam"),Crest>.03f);
         for (int32 I=0;I<105;++I) Actor->AdvanceResident(1.f/30);
+        const FVector2f Rested=ReadAir();
+        // Bubbles keep feeding the raft. Wait for them before timing its decay.
+        for (int32 I=0;I<60;++I) Actor->AdvanceResident(1.f/30);
         const float Settled=ReadFoam();
         AddInfo(FString::Printf(TEXT("Crest foam %.6f, remaining %.6f"),Crest,Settled));
+        AddInfo(FString::Printf(TEXT("Crest bubbles %.6f %.6f, remaining %.6f %.6f"),Stirred.X,Stirred.Y,Rested.X,Rested.Y));
+        TestTrue(TEXT("Crest entrains bubbles"),Stirred.X>.01f && Stirred.Y>.01f);
+        TestTrue(TEXT("Coarse bubbles surface first"),Rested.Y<Stirred.Y && Rested.X*Stirred.Y<=Rested.Y*Stirred.X);
         TestTrue(TEXT("Foam fades"),Settled>=0 && Settled<Crest*.25);
         TestTrue(TEXT("Read volume"),Actor->SyncWaterSnapshot());
         TestTrue(TEXT("No foam mass feedback"),FMath::Abs(Actor->GetWaterStats().ErrorLitres)<.2);
         Actor->ResetWater();
         Actor->AdvanceResident(0);
-        TestTrue(TEXT("Reset clears history"),ReadFoam()==0);
+        TestTrue(TEXT("Reset clears history"),ReadFoam()==0 && ReadAir().IsZero());
         // A fast passage must leave aeration astern, with no production ahead
         // of the moving field. Compare a deep, flat basin with the dry case.
         TArray<float> Channel;
@@ -849,12 +888,12 @@ bool FWaterToolTest::RunTest(const FString&)
         TestTrue(TEXT("Accept pour"),Pour.Error.IsEmpty() && FMath::Abs(Pour.Stats.PourStoredLitres-180)<.001);
         TestFalse(TEXT("Reject overlapping pour"),T::PourWater(R.Id,.2f,.5f,1,2,1,300,.6f).Error.IsEmpty());
         for (int32 I=0;I<7;++I) Actor->AdvanceResident(.05f);
-        TestTrue(TEXT("No foam mid-flight"),ReadFoam()==0);
+        TestTrue(TEXT("No foam mid-flight"),ReadFoam()==0 && ReadAir().IsZero());
         if (!TestTrue(TEXT("Read mid-flight"),Actor->SyncWaterSnapshot())) return false;
         const auto Aloft=Actor->GetWaterStats();
         TestTrue(TEXT("Pour in flight"),FMath::Abs(Aloft.PourAirborneLitres-105)<.001 && Aloft.AddedLitres==0);
         for (int32 I=0;I<6;++I) Actor->AdvanceResident(.05f);
-        TestTrue(TEXT("Impact aerates pool"),ReadFoam()>.6f);
+        TestTrue(TEXT("Impact aerates pool"),ReadFoam()>.6f && ReadAir().Y>.05f);
         for (int32 I=0;I<12;++I) Actor->AdvanceResident(.05f);
         if (!TestTrue(TEXT("Read settled delivery"),Actor->SyncWaterSnapshot())) return false;
         const auto Delivered=Actor->GetWaterStats();

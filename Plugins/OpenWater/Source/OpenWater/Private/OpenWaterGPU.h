@@ -34,6 +34,7 @@ struct FWaterOutput
 {
     class FTextureRenderTargetResource* Field=nullptr;
     class FTextureRenderTargetResource* History=nullptr;
+    class FTextureRenderTargetResource* Air=nullptr;
     class FTextureRenderTargetResource* Caustics=nullptr;
     FVector3f SunTravel=FVector3f(0,0,-1);
     float WindHeight=0;
@@ -44,7 +45,7 @@ struct FWaterOutput
 
     void AdvanceBreakers(FRDGBuilder& Graph,FRDGBufferRef Water,FRDGBufferRef Parcels,FRDGBufferRef Clock,
         FIntPoint Size,int32 Units,bool bEmit,float Pitch) const;
-    void ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGTextureRef Detail,float Pitch,float Clock) const;
+    void ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGTextureRef Detail,FRDGTextureRef Bubbles,float Pitch,float Clock) const;
 };
 
 // The render thread owns State and the telemetry readback. No per-frame

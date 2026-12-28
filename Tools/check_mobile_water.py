@@ -47,6 +47,9 @@ def shot_log(path,deferred,fallback,distortion,*,desktop=False):
     else:
         fields.extend(("Sky Captured coast",f"Mobile deferred={deferred} fetch=0 fallback={fallback} hdr=1",
                        f"Mobile distortion enabled={distortion} active={distortion}"))
+    # Foam covers the submerged rock in this wave. These checks look through it.
+    if 'OpenWater.PortableFoam = "0"' not in log:
+        raise ValueError(f"Expected foam to be hidden at {path}")
     for field in fields:
         if "WaterLab: "+field not in log:
             raise ValueError(f"Expected {field} at {path}")
@@ -96,7 +99,7 @@ def check_motion(samples, refracted, *, desktop=False):
 
 
 def clip_dir(folder):
-    return folder/"Breakers"/"Hidden"/"Camera1"/f"Frame{MOTION_START}"/f"Clip{MOTION_COUNT}"
+    return folder/"Breakers"/"Hidden"/"NoFoam"/"Camera1"/f"Frame{MOTION_START}"/f"Clip{MOTION_COUNT}"
 
 
 def motion(folder,fallback,distortion,*,desktop=False):
@@ -230,7 +233,7 @@ def inspect_water(control, full, *, distortion=False):
 
 
 def sample(folder, deferred, fallback, distortion=0):
-    path = folder/"Breakers"/"Hidden"/"Camera1"/"Frame211"/"Base.png"
+    path = folder/"Breakers"/"Hidden"/"NoFoam"/"Camera1"/"Frame211"/"Base.png"
     log = shot_log(path.with_suffix(".log"),deferred,fallback,distortion)
     ledger = meter(log,False,True,portable=True)
     rectangles = dict(rock=ROCK, mirror=(360,28,1284,220),

@@ -240,7 +240,9 @@ Run `python Tools/validate.py --suite closeups` or use these commands after a Wa
 python Tools/check_ripples.py --descent
 ```
 
-The [check](../Tools/check_ripples.py) scans a 1024 × 396 patch at (410, 672) in a native 1920 × 1080 frame. It counts columns with a drop of more than 16 green levels into 17 consecutive rows with a peak of at most 90 and a range of at most 5. The reference is the mean four to six rows above the strip. The limit is 64 columns. The patch must retain brightness and contrast. At frame 84 a second check looks for a duplicate horizon at (40, 505). A narrow light or dark line that differs by over 22 luminance levels from both sides six pixels away must affect at most 40 of 394 columns.
+The [check](../Tools/check_ripples.py) scans a 1024 × 396 patch at (410, 672) in a native 1920 × 1080 frame. It first scales the patch to a mean green level of 108, so haze and exposure do not move the thresholds. It counts columns with a drop of more than 16 green levels into 17 consecutive rows with a peak of at most 90 and a range of at most 5. Only groups of at least 32 columns count, bridging breaks of up to nine pixels, because separate dark ripples are not a strip. The reference is the mean four to six rows above the strip. The limit is 64 columns. The patch must retain brightness and contrast. At frame 84 a second check looks for a duplicate horizon at (40, 505). A narrow light or dark line that differs by over 22 luminance levels from both sides six pixels away must affect at most 40 of 394 columns.
+
+The table predates the scaling and the run length. With both, the archived frame 83 gives 1,023 columns before the fix and 0 after it.
 
 | Frame | Earlier strip, columns | Revised strip, columns |
 | ---: | ---: | ---: |

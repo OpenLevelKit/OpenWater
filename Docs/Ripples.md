@@ -277,7 +277,7 @@ python Tools/check_ripples.py --ledge
 
 A straight dark patch can come from the bed even when the surface itself is continuous. With the camera held still, hiding the water showed a broad slab on the right. Shortening its sides, turning its face and leaving room between the smaller stones lets light reach the sand. The simulation still uses the original radius and height of the reef. The visible rocks approximate the bed.
 
-In a 1920 × 1080 frame, take the median brightness of the sunlit floor at (342, 840), 452 × 226 pixels. In the 920 × 226 patch at (850, 840) count a pixel as dark if it is 21 levels below the reference and clear at a difference of 17 or less. Interpolate in between. On Windows with UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, Lumen and Nanite, the dark fraction fell from 0.639 to 0.332. Both 384 × 288 runs reported 180 parcels with 3.514 litres in flight.
+In a 1920 × 1080 frame, take the median brightness of the sunlit floor at (342, 840), 452 × 226 pixels. In the 920 × 226 patch at (850, 840) a pixel is clear down to 17/105 (about 16%) below the reference and dark four levels below that. Interpolate in between. The cutoff scales because brighter light raises the sand and its shadow together. On Windows with UE 5.9.0 build 61469031, D3D12 SM6, desktop GPU, Lumen and Nanite, the dark fraction fell from 0.639 to 0.332 with earlier fixed cutoffs of 17 and 21 levels. Both 384 × 288 runs reported 180 parcels with 3.514 litres in flight.
 
 The test requires a fraction between 0.18 and 0.49, variation in the darker area and a visible rock face at (1270, 534). Removing the main rock alone put coverage at 0.273 but failed the face check. This threshold is specific to the daylight shot. Keep shadows enabled.
 
@@ -333,7 +333,7 @@ python Tools/check_portable.py --mobile --glare
 python Tools/check_portable.py --glare
 ```
 
-The [test](../Tools/check_portable.py) follows one second as the boat clears the sun. It also checks frame 90 with and without pressure in the coastal suite. The crop is 264 × 202 pixels at (590, 570). A Gaussian filter with σ = 1.7 pixels suppresses pixel shimmer for measurement only. For each pixel, form the pair (Ixx − Iyy, 2 Ixy) from second differences of luminance. Treat this as a complex number and square it. Ridges at right angles now reinforce one another, even on a diagonal. Divide the magnitude of the weighted sum by the sum of the weighted magnitudes. The weights taper to zero at the crop edges. The resulting score approaches one for a grid or a single strong direction.
+The [test](../Tools/check_portable.py) follows one second as the boat clears the sun. It also checks frame 90 with and without pressure in the coastal suite. The crop is 264 × 202 pixels at (590, 625). It was at (590, 570) for every glint table on this page, where wake foam now covers the glints. A Gaussian filter with σ = 1.7 pixels suppresses pixel shimmer for measurement only. For each pixel, form the pair (Ixx − Iyy, 2 Ixy) from second differences of luminance. Treat this as a complex number and square it. Ridges at right angles now reinforce one another, even on a diagonal. Divide the magnitude of the weighted sum by the sum of the weighted magnitudes. The weights taper to zero at the crop edges. The resulting score approaches one for a grid or a single strong direction.
 
 | CPU grid, frames 166–195 | Mean score, old → new | Worst frame, old → new | Mean contrast, old → new |
 | --- | ---: | ---: | ---: |
@@ -405,7 +405,9 @@ The [foam shader](../Tools/Foam.hlsl) now distorts fine bubbles separately from 
 python Tools/check_falls.py --foam build/Falls/Samples
 ```
 
-[The test](../Tools/check_falls.py) examines a 696 × 416 patch at (1208, 643) of each 1080p frame. It looks for points that differ by over 16 luminance levels from the mean of their four neighbors. A point counts if four more sharp points with residuals over 9 line up with it across at least 56 pixels, allowing one pixel of displacement. The mean count must be at most 40, every count at most 80 and luminance standard deviation between 30 and 64. The contrast check rejects a uniform surface.
+[The test](../Tools/check_falls.py) examines a 696 × 416 patch at (1208, 643) of each 1080p frame. It looks for points that differ by over 16 luminance levels from the mean of their four neighbors. A point counts if eight more sharp points with residuals over 9 line up with it across at least 56 pixels, allowing one pixel of displacement. The mean count must be at most 12, every count at most 30 and luminance standard deviation between 30 and 64. Fern fronds crossing the patch are masked, because their edges are straight. The contrast check rejects a uniform surface.
+
+An earlier version asked for only four more points. Dense froth met that by chance, and the original 640 × 360 crop below scored 65 against a limit of 80. It now scores 39 and fails. The counts in this table and the two paragraphs after it use the earlier rule.
 
 | Frame | Original count | First correction | Revised count | Original / revised contrast |
 | ---: | ---: | ---: | ---: | ---: |
@@ -422,7 +424,7 @@ Run the full four seconds with the appearance suite or check this shot on its ow
 python Tools/check_falls.py --foam-motion build/Falls/Samples
 ```
 
-This includes the three close views above. Across the shot, the mean, 95th percentile and maximum counts must stay at or below 20, 55 and 100. We measured 43.33, 143 and 201 in the original and 6.64, 42 and 74 in the revision. Frame 384 had the highest original count. These Windows captures used a 288 × 216 resident grid, D3D12 SM6, Lumen, a high-end desktop GPU and UE 5.9.0 build 61469031.
+This includes the three close views above. Across the shot, the mean, 95th percentile and maximum counts must stay at or below 6, 25 and 60. With [entrained bubbles](Foam.md) we measured 1.30, 12 and 26. Under the earlier rule the original gave 43.33, 143 and 201 and the revision 6.64, 42 and 74. Frame 384 had the highest original count. These Windows captures used a 288 × 216 resident grid, D3D12 SM6, Lumen, a high-end desktop GPU and UE 5.9.0 build 61469031.
 
 The moving shot must keep mean contrast between 26 and 52, median sharp points at or above 60 before the alignment test, and a mean absolute change over 0.25 luminance levels between each pair of crops. In the revised sequence these measured 33.04, 139 and a minimum of 6.33. Blurring the three close views with a one-pixel Gaussian left contrast above 40 but eliminated all sharp points. Small bubbles can line up by chance. Inspect motion and the original pixels before judging a failure. The test cannot establish photorealism.
 

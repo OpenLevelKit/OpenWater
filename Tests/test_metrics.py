@@ -6,6 +6,7 @@ import io
 import json
 import math
 import random
+import re
 from pathlib import Path
 import struct
 import sys
@@ -28,7 +29,7 @@ from check_tank import WINDOW as TANK_WINDOW, gauge, meter as tank_meter, contac
 from check_transmission import assess as transmission
 from check_stereo import contact as eye_contact, immersion as stereo_immersion, markers as stereo_markers
 from check_float import drop, response
-from check_falls import FOAM_FRAMES, FOAM_SEQUENCE, check_foam, check_foam_motion, foam_edges
+from check_falls import FOAM_FRAMES, FOAM_SEQUENCE, check_foam, check_foam_motion, foam_edges, leaves
 from check_falls import check_impact_motion, check_spray, column_step, spray_sample
 from check_falls import FRAMES, LANDING_FRAMES, check_landing, check_strands, landing_sample, ledger, strands
 from check_film import LENGTH, check as check_film, shot
@@ -38,9 +39,9 @@ from check_portable import IMPACT_FRAMES, check_impact
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_film, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_stone, creek_stone, metrics as image_metrics, projected_response, SURVEY_BEDS
-from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
+from check_render import luma, check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
-from check_ripples import CREST_FRAMES, INLET_FRAMES, check_reflected_crest, crest_stats
+from check_ripples import CREST_FRAMES, INLET_FRAMES, check_reflected_crest, check_vertical_edge, crest_stats
 from check_ripples import FACE_FRAMES, check_face, check_faces, face_bands
 from check_ripples import SHELF_SIZE, check_shelf, shelf_sample, check_trough, trough_sample, check_skyline
 from check_ripples import CROSSING_FRAMES, OPENING_FRAMES, check_crossing, check_ledge, check_opening, inspect_region, rim_sample
@@ -61,11 +62,56 @@ class MaterialTests(unittest.TestCase):
         self.assertNotIn("PPI_ShadingModelID",shader("PortableUnderwater"))
         self.assertIn("PPI_ShadingModelID",shader("Underwater"))
 
+    def test_bubble_constants(self):
+        # Rederive the resident shader's numbers from the published relations.
+        root = Path(__file__).resolve().parents[1]
+        code = (root/"Plugins/OpenWater/Shaders/OpenWater.usf").read_text()
+        def values(pattern):
+            return [float(v) for v in re.search(pattern,code).groups()]
+        lo,split,hi = .0005,.002,.005
+        def rise(r):
+            # Drag of 6 pi mu r v + pi/2 rho r^2 v^2 against buoyancy.
+            a,b,c = .006,500*r,4/3*r*r*9810
+            return (math.sqrt(a*a+4*b*c)-a)/(2*b)
+        coarse,fine = values(r"BubbleRise=float2\(([.0-9]+),([.0-9]+)\)")
+        self.assertAlmostEqual(coarse,rise((split+hi)/2),delta=2e-6)
+        self.assertAlmostEqual(fine,rise((lo+split)/2),delta=2e-6)
+        coarse,fine = values(r"BubbleShare=float2\(([.0-9]+),([.0-9]+)\)")
+        self.assertAlmostEqual(fine,math.log(split/lo)/math.log(hi/lo),delta=2e-6)
+        self.assertAlmostEqual(coarse+fine,1,delta=1e-6)
+        layer = math.pi/(2*math.sqrt(3))*4/3*(hi-lo)/math.log(hi/lo)
+        self.assertAlmostEqual(values(r"BubbleLayer=([.0-9]+)")[0],layer,delta=1e-8)
+        # The portable reference holds the remaining settings.
+        air = (root/"Plugins/OpenWater/Source/OpenWater/Public/OpenWaterAir.h").read_text()
+        def setting(name):
+            return float(re.search(name+r"=([.0-9]+)f?[,;]",air).group(1))
+        burst,most,span,cap = values(r"FoamBurst=1\./([.0-9]+);[\s\S]*?return ([.0-9]+)\*saturate\(\(aeration-1\)/([.0-9]+)\)\*min\(depth,([.0-9]+)\)")
+        self.assertEqual((burst,most,span,cap),(setting("Lifespan"),setting("MaxFraction"),
+            setting("Full")-setting("Onset"),.5*setting("Eddy")))
+        eddy = .125
+        self.assertAlmostEqual(values(r"aeration=([.0-9]+)\*churn")[0],
+            2*eddy*1000*eddy**2/12/(math.pi*.072),delta=2e-6)
+        # Both solvers restore the same rate on cells wider than half an eddy.
+        self.assertEqual(values(r"EddyGain\(float cell,float depth\) \{ return lerp\(1,pow\(clamp\(cell/([.0-9]+),1,8\),([.0-9]+)\./([.0-9]+)\),saturate\(depth/([.0-9]+)\)\)"),[.5*eddy,2,3,eddy])
+        self.assertEqual(values(r"RaftShare=([.0-9]+);"),[setting("RaftShare")])
+        life = re.search(r"SourceScale=([.0-9]+)f/Lifespan;",air).group(1)
+        self.assertEqual(values(r"SourceScale=([.0-9]+)/([.0-9]+);"),[float(life),setting("Lifespan")])
+        # Match backscatter between bubbles (g=.85) and the water's own phase.
+        back = lambda g: (1-g)/(1+g)**2
+        scatter = shader("BubbleScatter")
+        ratio = float(re.search(r"depthPerLayer=2\*\.9069\*([.0-9]+)",scatter).group(1))
+        self.assertAlmostEqual(ratio,back(.85)/back(.24),delta=1e-4)
+        # Foam and scattering must split the load without counting bubbles twice.
+        self.assertIn("1-.03125/clamp(Cell.x,.03125,.0625)",scatter)
+        self.assertIn("*exp(-(air.x+air.y)*.03125/clamp(S.x,.03125,.0625))",shader("Foam"))
+        light = (root/"Plugins/OpenWater/Shaders/OpenWaterLight.usf").read_text()
+        self.assertIn("*exp(-(air.x+air.y)*.03125/clamp(c.x,.03125,.0625))",light)
+
     def test_embedded_shaders(self):
         # UE 5.9 stores custom expression source in our uncooked editor assets.
         # Check each consumer, since one shared include may feed several graphs.
         materials = {
-            "OpenWater": ("WaterNormal", "WindWaves", "Refraction", "RefractedPath", "Foam", "Caustic"),
+            "OpenWater": ("WaterNormal", "WindWaves", "Refraction", "RefractedPath", "Foam", "BubbleScatter", "Caustic"),
             "OpenWaterSides": ("WindWaves",),
             "OpenWaterPortable": ("PortableWater", "PortableRefraction", "RefractedPath"),
             "OpenWaterBend": ("PortableWater", "Refraction"),
@@ -924,8 +970,28 @@ class CaptureTests(unittest.TestCase):
         self.assertEqual(shot(26)["columns"],width)
         with self.assertRaisesRegex(ValueError,"Dark strip"):
             check_trough(shot(26),83)
-        for data,count in ((shot(16),0),(shot(17,32),32),(shot(0),0)):
+        for data,count in ((shot(16),0),(shot(17,32),32),(shot(17,31),0),(shot(0),0)):
             self.assertEqual(check_trough(data,83)["columns"],count)
+        # The same strip must be found in darker water, and ripple lobes ignored.
+        def dimmed(lobes=False):
+            return trough_sample(bytes(
+                58+(y%3) if (x//24%3==0 if lobes else True) and 0<=y-24-x//128<26 else 90+14*(1-2*(y%2))
+                for y in range(80) for x in range(width)), width)
+        self.assertEqual(dimmed()["columns"],width)
+        self.assertEqual(dimmed(lobes=True)["columns"],0)
+        # Glints can interrupt a real strip.
+        for spacing, gap in ((20,3),(33,3),(33,8)):
+            broken = trough_sample(bytes(
+                68+(y%3) if x%spacing>=gap and 0<=y-24-x//128<26 else 106+17*(1-2*(y%2))
+                for y in range(80) for x in range(width)),width)
+            with self.subTest(spacing=spacing,gap=gap), self.assertRaisesRegex(ValueError,"Dark strip"):
+                check_trough(broken,83)
+        # Only frame 82 may lose the lit rock behind the wave.
+        rim = dict(rows=53,column=282,contrast=7.95,trough={})
+        check_vertical_edge({82:rim})
+        for frame, sample in ((82,dict(rim,contrast=5)),(83,rim),(82,dict(rows=53,column=282,contrast=7.95))):
+            with self.assertRaisesRegex(ValueError,"ledge contrast"):
+                check_vertical_edge({frame:sample})
         for value in (99,135):
             with self.assertRaisesRegex(ValueError,"detail"):
                 check_trough(trough_sample(bytes([value])*128,4),83)
@@ -1016,6 +1082,8 @@ class CaptureTests(unittest.TestCase):
         sand, rock = bytes([106]*9), bytes([38]*9)
         shelf = bytes([77]*3+[101]*6)
         self.assertAlmostEqual(check_ledge(sand,shelf,rock)["dark_fraction"], .333)
+        bright = [bytes(round(v*1.1) for v in p) for p in (sand,shelf,rock)]
+        self.assertAlmostEqual(check_ledge(*bright)["dark_fraction"], .333)
         for bad, face in ((shelf,sand), (bytes([110,80,80]*3),rock),
                           (bytes([112,93,117]*3),rock), (bytes([88,90,86]*3),rock)):
             with self.assertRaisesRegex(ValueError,"ledge shadow"):
@@ -1633,6 +1701,10 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 check_window(bytes(len(dry)),bent,portable)
             with self.assertRaisesRegex(ValueError,"Missing rock"):
                 check_window(dry,ridge(sky,sky,84),portable)
+            # Textured water without sky or rock behind it.
+            with self.assertRaisesRegex(ValueError,"Missing rock"):
+                water=54 if portable else 96
+                check_window(dry,ridge(water+9,water-9,84),portable)
             with self.assertRaises(ValueError):
                 check_window(dry,bent[:-1],portable)
 
@@ -1883,6 +1955,32 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 check_foam([sample,smooth,smooth])
         with self.assertRaisesRegex(ValueError, "crop"):
             foam_edges(bytes(128),64)
+        with self.assertRaisesRegex(ValueError, "crop"):
+            foam_edges(bytes(64*64),64,bytes(64))
+        # A frond may hide its own straight edges, never a seam beside it.
+        def frond(seam):
+            rgb = bytearray()
+            for y in range(width):
+                for x in range(width):
+                    v = 220 if seam and x<130 else 140
+                    rgb += bytes((60,75,20) if x<40 and x%12<6 else (v,v,v))
+            grey = bytes((rgb[i]*77+rgb[i+1]*150+rgb[i+2]*29)>>8 for i in range(0,len(rgb),3))
+            return grey,leaves(bytes(rgb),width)
+        grey, skip = frond(False)
+        self.assertGreater(foam_edges(grey,width)["aligned"],30)
+        self.assertEqual(foam_edges(grey,width,skip)["aligned"],0)
+        grey, skip = frond(True)
+        with self.assertRaisesRegex(ValueError, "seams"):
+            check_foam([foam_edges(grey,width,skip)])
+        # Separate bright bubbles 14 px apart line up at four points without a seam.
+        dots = bytes(140 if x%14==0 and y%14==0 else 60 for y in range(width) for x in range(width))
+        self.assertEqual(foam_edges(dots,width)["aligned"],0)
+
+    def test_original_foam_fault(self):
+        path = Path(__file__).resolve().parents[1]/"Docs"/"foam-original.png"
+        pixels = luma(path,"null",640*360)
+        with self.assertRaisesRegex(ValueError, "seams"):
+            check_foam([foam_edges(pixels,640)])
 
     def test_foam_motion(self):
         # The camera moves past the foam. Enforce close-up contrast at the
@@ -1896,9 +1994,9 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
                 ([FOAM_FRAMES[0]], "contrast", 15, "contrast"),
                 (range(366,448), "peaks", 10, "detail"),
                 ([453], "change", 0, "motion"),
-                ([450], "aligned", 130, "seams"),
-                (range(454,462), "aligned", 68, "seams"),
-                (range(422,480), "aligned", 44, "seams"),
+                ([450], "aligned", 61, "seams"),
+                (range(454,462), "aligned", 26, "seams"),
+                (range(422,480), "aligned", 12, "seams"),
                 (range(422,480), "contrast", 6, "contrast")):
             with self.subTest(prop=prop,value=value), self.assertRaisesRegex(ValueError,reason):
                 check_foam_motion({f: dict(s, **{prop:value}) if f in span else s for f,s in good.items()})

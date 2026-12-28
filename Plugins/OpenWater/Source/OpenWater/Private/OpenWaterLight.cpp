@@ -58,6 +58,7 @@ class FWaterResolveCS : public FGlobalShader
         SHADER_PARAMETER(float,PowerScale)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>,Water)
         SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float4>,Detail)
+        SHADER_PARAMETER_RDG_TEXTURE(Texture2D<float2>,Air)
         SHADER_PARAMETER_SAMPLER(SamplerState,WaterSampler)
         SHADER_PARAMETER_RDG_BUFFER_SRV(StructuredBuffer<uint>,Received)
         SHADER_PARAMETER_RDG_TEXTURE_UAV(RWTexture2D<float4>,Illumination)
@@ -70,7 +71,7 @@ class FWaterResolveCS : public FGlobalShader
 IMPLEMENT_GLOBAL_SHADER(FWaterResolveCS,"/Plugin/OpenWater/OpenWaterLight.usf","ResolveCS",SF_Compute);
 }
 
-void FWaterOutput::ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGTextureRef Detail,float Pitch,float Clock) const
+void FWaterOutput::ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGTextureRef Detail,FRDGTextureRef Bubbles,float Pitch,float Clock) const
 {
     RDG_EVENT_SCOPE_STAT(Graph,OpenWaterCaustics,"OpenWater.Caustics");
     auto* Dest=Graph.RegisterExternalTexture(CreateRenderTarget(Caustics->GetRenderTargetTexture(),TEXT("OpenWater.Caustics")));
@@ -96,6 +97,7 @@ void FWaterOutput::ProjectLight(FRDGBuilder& Graph,FRDGTextureRef Water,FRDGText
     auto* Resolve=Graph.AllocParameters<FWaterResolveCS::FParameters>();
     Resolve->Water=Water;
     Resolve->Detail=Detail;
+    Resolve->Air=Bubbles;
     Resolve->WaterSampler=Rays->WaterSampler;
     Resolve->Pitch=Pitch;
     Resolve->Travel=SunTravel;

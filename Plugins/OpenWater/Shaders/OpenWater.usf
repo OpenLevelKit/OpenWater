@@ -428,11 +428,37 @@ RWTexture2D<float4> Surface;
 Texture2D<float4> PreviousHistory;
 SamplerState HistorySampler;
 RWTexture2D<float4> HistoryOutput;
+Texture2D<float2> PreviousAir;
+RWTexture2D<float2> AirOutput;
+
+// Entrained bubbles in layers of packed bubbles, coarse in x and fine in y.
+// OpenWaterAir.h derives these numbers for radii from 0.5 to 5 mm. The metrics
+// test checks that they still agree. Units are SI.
+static const float2 BubbleRise=float2(.300879,.176095);
+static const float2 BubbleShare=float2(.397940,.602060);
+static const float BubbleLayer=.00236317;
+static const float FoamBurst=1./1.75;
+static const float SourceScale=1.154/1.75;
+static const float RaftShare=.75;
+
+// Gradients shrink on cells wider than half an eddy. Restore the rate across
+// 12.5 cm with inertial-range scaling, as EddyGain does in OpenWaterAir.h.
+// A sheet too thin to hold the eddy keeps its own gradient. Cells past half a
+// metre see the mean flow and gain no more.
+float EddyGain(float cell,float depth) { return lerp(1,pow(clamp(cell/.0625,1,8),2./3),saturate(depth/.125)); }
+
+// Reynolds stress in a fixed 12.5 cm eddy against surface tension.
+float BubbleTarget(float churn,float curvature,float depth)
+{
+    float aeration=1.439118*churn*churn*(1+.125*abs(curvature));
+    return .3*saturate((aeration-1)/99)*min(depth,.0625)/BubbleLayer;
+}
 
 // Advect presentation data separately. It never feeds back into a water cell.
-// Convergence, vorticity and shallow, fast flow generate foam. A local wet
+// Convergence and vorticity load the water with bubbles that rise into foam.
+// Thin, fast flow whitens at once. A local wet
 // mark outlives a retreating crest. All length scales are in metres.
-float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v)
+float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v, out float2 air)
 {
     float4 prior=PreviousHistory.Load(int3(xy,0));
     float debt=InputCells[i].Aux.z;
@@ -442,36 +468,63 @@ float4 SurfaceMemory(uint i, uint2 xy, float4 c, float2 v)
     float4 b=InputCells[i>=Width ? i-Width:i].State;
     float4 t=InputCells[i+Width<Count ? i+Width:i].State;
     float2 dx=(Velocity(r)-Velocity(l))*(.5/Pitch), dy=(Velocity(t)-Velocity(b))*(.5/Pitch);
-    float turbulence=max(0,-dx.x-dy.y)+.18*abs(dx.y-dy.x);
+    float turbulence=EddyGain(Pitch,c.x)*(max(0,-dx.x-dy.y)+.18*abs(dx.y-dy.x));
     float speed=length(v);
     float froude=speed*rsqrt(9.81*max(.006,c.x));
     float shallow=smoothstep(.3,1.25,froude)*(1-smoothstep(.06,.28,c.x));
-    float crest=smoothstep(.2,2.1,turbulence)*(.24+.76*smoothstep(.22,1.1,froude));
-    // A rapidly compressing, steep free surface aerates even over deep water.
-    // Ignore terrain steps outside the wet stencil.
+    // A crease helps the flow fold air under. Ignore bed steps outside the
+    // wet stencil.
+    float curvature=min(min(l.x,r.x),min(t.x,b.x))>.004 ?
+        .5*(l.x+l.w+r.x+r.w+t.x+t.w+b.x+b.w-4*(c.x+c.w))/(Pitch*Pitch) : 0;
+    float gate=smoothstep(.18,.95,speed);
+    float target=gate*BubbleTarget(turbulence,curvature,c.x);
+    float dose=2.9*SourceScale*shallow*gate*dt;
+    float impact=0, thin=1;
+#if OPENWATER_WAKE
+    // Ignore bed steps outside the wet stencil.
     float2 slope=float2(min(l.x,r.x)>.004 ? (r.x+r.w)-(l.x+l.w) : 0,
                         min(t.x,b.x)>.004 ? (t.x+t.w)-(b.x+b.w) : 0)*(.5/Pitch);
-    float bore=smoothstep(.27,1.55,length(slope))*smoothstep(.85,5.5,-dx.x-dy.y);
-    float emission=(2.9*shallow+4.8*crest+28*bore)*smoothstep(.18,.95,speed);
-    float dose=emission*dt;
-    float decay=1.25;
-#if OPENWATER_WAKE
     float4 bubbles=WakeAeration((xy+.5)*Pitch,v,slope,c.x,debt,dt);
-    dose+=bubbles.z;
+    impact+=SourceScale*bubbles.z;
     v+=bubbles.xy;
-    decay+=1.442695*bubbles.w;
+    thin=exp(-dt*bubbles.w);
 #endif
     float2 uv=(xy+.5-dt*v/Pitch)/float2(Width,Count/Width);
-    float carried=PreviousHistory.SampleLevel(HistorySampler,uv,0).r;
+    float carried=thin*PreviousHistory.SampleLevel(HistorySampler,uv,0).r;
+    air=thin*PreviousAir.SampleLevel(HistorySampler,uv,0);
 #if OPENWATER_POUR
     // Vertical impact aerates the receiving cells. Use completed time,
     // including recovered solver debt, and leave the volume ledger alone.
     float contact=ImpactTime(debt-dt,debt);
-    float aeration=5*PourSignal*saturate(PourWindow.z)*ImpactArea(xy);
-    dose+=contact*aeration;
+    float aeration=5*SourceScale*PourSignal*saturate(PourWindow.z)*ImpactArea(xy);
+    impact+=contact*aeration;
 #endif
-    float foam=1-(1-carried*exp2(-dt*decay))*exp2(-dose);
-    foam*=smoothstep(.001,.008,c.x);
+    // An impact in deep water carries some bubbles down. The rest stay in
+    // the splash. Doses count halvings of the clear area, so they fill one
+    // layer at most. More would hide below and keep the raft closed.
+    float sunk=impact*.5*smoothstep(.02,.3,c.x);
+    dose+=impact-sunk;
+    // The eddies that draw air down also pull the raft under. Those bubbles
+    // rejoin the load and come up again.
+    float fade=exp(-dt*FoamBurst);
+    carried*=fade;
+    float turned=target>0 ? 1-exp(-dt*turbulence) : 0;
+    float added=max(0,1-air.x-air.y)*(1-exp2(-sunk))+(max(0,target-air.x-air.y)+carried)*turned;
+    carried*=1-turned;
+    // Bubbles enter throughout the frame. Let half of them rise with the
+    // rest and hold the other half back, which centres the source.
+    float2 entering=.5*added*BubbleShare;
+    air+=entering;
+    // Solve the rise and burst chain exactly over the frame. The slowest
+    // rise, 0.70/s in deep water, stays above the bursting rate.
+    float2 rise=BubbleRise/clamp(.5*c.x,.01,.25);
+    float2 left=exp(-dt*rise);
+    float surfaced=RaftShare*dot(air*rise/(rise-FoamBurst),max(0,fade-left));
+    // A paused refresh must not drain a thin film.
+    float film=dt>0 ? smoothstep(.001,.008,c.x) : step(.001,c.x);
+    air=(air*left+entering)*film;
+    air*=step(1.e-5,air.x+air.y);
+    float foam=(1-(1-carried)*exp(-.693147*dose-surfaced))*film;
     // Partial wetting near the contact line keeps a millimetre of film
     // from stamping a full square of moisture into a receding shoreline.
     float wet=max(smoothstep(.0003,.009,c.x),prior.g-.14*dt);
@@ -487,7 +540,9 @@ void SurfaceCS(uint3 id : SV_DispatchThreadID)
     uint2 xy=uint2(id.x%Width,id.x/Width);
     float2 v=Velocity(c);
     Surface[xy]=float4(c.x,v,c.w);
-    HistoryOutput[xy]=SurfaceMemory(id.x,xy,c,v);
+    float2 air;
+    HistoryOutput[xy]=SurfaceMemory(id.x,xy,c,v,air);
+    AirOutput[xy]=air;
 }
 
 RWStructuredBuffer<float4> Totals;

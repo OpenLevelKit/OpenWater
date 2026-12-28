@@ -4,9 +4,10 @@ import json
 import math
 import re
 import statistics
+import struct
 from pathlib import Path
 
-from check_render import luma, patch, read_frame, require_native_frame
+from check_render import luma, patch, read_frame, read_rgb, require_native_frame
 from unreal_log import read_log, telemetry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,9 +22,23 @@ FOAM_SEQUENCE = range(360,480)
 FOAM_BOX = (696,416,1208,643)
 
 
-def foam_edges(pixels, width):
+def leaves(rgb, width):
+    """Mark fern fronds and a 9 px border. Water and foam here are never this yellow."""
+    side = 9
+    height = len(rgb)//(3*width)
+    mask = bytearray(width*height)
+    for i,(r,g,b) in enumerate(struct.iter_unpack("BBB",rgb)):
+        if g>b+12 and r>b+4:
+            y,x = divmod(i,width)
+            lo,hi = max(0,x-side),min(width,x+side+1)
+            for row in range(max(0,y-side),min(height,y+side+1)):
+                mask[row*width+lo:row*width+hi] = b"\1"*(hi-lo)
+    return mask
+
+
+def foam_edges(pixels, width, skip=None):
     """Find sharp, straight seams in a patch of moving foam at 1080p."""
-    if width<64 or len(pixels)%width or len(pixels)<64*width:
+    if width<64 or len(pixels)%width or len(pixels)<64*width or skip is not None and len(skip)!=len(pixels):
         raise ValueError("Invalid foam crop")
     height = len(pixels)//width
     peaks = []
@@ -31,6 +46,7 @@ def foam_edges(pixels, width):
     for y in range(1,height-1):
         for x in range(1,width-1):
             i = y*width+x
+            if skip and skip[i]: continue
             residual = abs(4*pixels[i]-pixels[i+1]-pixels[i-1]-pixels[i+width]-pixels[i-width])
             if residual>4*9:
                 # One pixel of tolerance on either side of the line.
@@ -38,10 +54,13 @@ def foam_edges(pixels, width):
                     near[j-1]=near[j]=near[j+1]=1
                 if residual>4*16 and 29<=x<width-29 and 29<=y<height-29:
                     peaks.append(i)
-    # Require a peak to line up with four other sharp points spanning at least 56 px.
+    # Require a peak to line up with eight other sharp points spanning at least
+    # 56 px. A seam is unbroken. With four, dense froth often lined up by chance.
     directions = [14+dy*width for dy in range(-14,15,2)]
     directions.extend(14*width+dx for dx in range(-12,13,2))
-    aligned = sum(any(near[i-d] and near[i+d] and near[i-2*d] and near[i+2*d] for d in directions)
+    directions = [(d,d//2) for d in directions]
+    aligned = sum(any(near[i-d] and near[i+d] and near[i-2*d] and near[i+2*d] and
+                      near[i-e] and near[i+e] and near[i-d-e] and near[i+d+e] for d,e in directions)
                   for i in peaks)
     return dict(aligned=aligned,peaks=len(peaks),contrast=round(statistics.pstdev(pixels),2))
 
@@ -50,8 +69,8 @@ def check_foam(samples):
     samples = list(samples)
     if not samples or not all(30<sample["contrast"]<64 for sample in samples):
         raise ValueError(f"Check foam visibility and contrast {samples}")
-    if max(sample["aligned"] for sample in samples)>80 or statistics.mean(
-            sample["aligned"] for sample in samples)>40:
+    if max(sample["aligned"] for sample in samples)>30 or statistics.mean(
+            sample["aligned"] for sample in samples)>12:
         raise ValueError(f"Check for straight seams in the foam {samples}")
 
 
@@ -65,6 +84,9 @@ def check_foam_motion(samples):
                    median_peaks=statistics.median(s["peaks"] for s in samples.values()),
                    contrast=round(statistics.mean(s["contrast"] for s in samples.values()),2),
                    min_change=min(samples[f]["change"] for f in FOAM_SEQUENCE[1:]))
+    # The mask must never hide the pool that this test looks at.
+    if max(s.get("leaves",0) for s in samples.values()) > .45:
+        raise ValueError("Too much of the foam is hidden by leaves")
     if not 26 < summary["contrast"] < 52:
         raise ValueError(f"Check moving foam contrast {summary}")
     # Blur can remove every sharp peak while preserving the patch contrast.
@@ -72,7 +94,7 @@ def check_foam_motion(samples):
         raise ValueError(f"Check moving foam for lost fine detail {summary}")
     if not summary["min_change"] > .25:
         raise ValueError(f"Check foam motion for a frozen frame {summary}")
-    if summary["mean"]>20 or summary["p95"]>55 or summary["maximum"]>100:
+    if summary["mean"]>6 or summary["p95"]>25 or summary["maximum"]>60:
         worst = max(samples,key=lambda f:samples[f]["aligned"])
         raise ValueError(f"Check for straight seams in moving foam, worst frame {worst} {summary}")
     check_foam(samples[f] for f in FOAM_FRAMES)
@@ -87,7 +109,11 @@ def foam_reel(folder, motion=False):
         path = folder/f"Frame{frame:04d}.png"
         require_native_frame(path)
         pixels = luma(path,f"crop={w}:{h}:{x}:{y}",w*h)
-        samples[frame] = foam_edges(pixels,w)
+        # A frond crosses the first second of the shot. Its edges are straight.
+        rgb = read_rgb(path,f"crop={w}:{h}:{x}:{y}",w*h)
+        skip = leaves(rgb,w)
+        samples[frame] = foam_edges(pixels,w,skip)
+        samples[frame]["leaves"] = round(sum(skip)/len(skip),3)
         if motion and previous is not None:
             change = sum(abs(a-b) for a,b in zip(previous,pixels))/len(pixels)
             samples[frame]["change"] = round(change,3)

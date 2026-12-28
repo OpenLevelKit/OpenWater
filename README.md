@@ -44,7 +44,7 @@ In [Driftwood Inlet](Docs/Ocean.md), a 2.88 m³/s river flows through a gap in t
 
 [Watch the waterfall from four angles](Docs/fern-motion.webp) · [Compare the spray at the pool](Tools/compare.html#spray)
 
-In [Fern Falls](Docs/Falls.md), watch a 3.42 m waterfall feed a pool. The same programmable source can dispense a [182 mL pour](Docs/Automation.md) into a sink. The simulation tracks how much water remains in the reservoir, how much is airborne and how much has landed.
+In [Fern Falls](Docs/Falls.md), watch a 3.42 m waterfall feed a pool. The same programmable source can dispense a [182 mL pour](Docs/Automation.md) into a sink. The simulation tracks how much water remains in the reservoir, how much is airborne and how much has landed. Below the impact, [rising bubbles](Docs/Foam.md) cloud the pool before they reach the foam.
 
 In [Survey Launch](Docs/Wakes.md), a 2.44 m survey boat crosses the cove at 4 m/s. Press **C** for the tracking and overhead shots and **S** to toggle droplets. Run `./Tools/creek.ps1 Play -Scene Survey -NoLoad -SkipBuild` to see the identical route with the hull pressure switched off. Add `-Buoy` to follow a [free-floating marker](Docs/Buoyancy.md) or [watch the buoy in the wake](Docs/buoy-motion.webp). Run `./Tools/creek.ps1 Buoyancy -Record -SkipBuild` for matched recordings with measured immersion and tilt.
 

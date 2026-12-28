@@ -14,6 +14,11 @@
 #include "Engine/TextureRenderTarget2D.h"
 #include "UObject/ConstructorHelpers.h"
 #include "ProfilingDebugging/CsvProfiler.h"
+#include "HAL/IConsoleManager.h"
+
+static TAutoConsoleVariable<int32> CVarPortableFoam(
+    TEXT("OpenWater.PortableFoam"),1,
+    TEXT("Draw foam on the portable surface. 0 shows the clear water beneath it. The simulation is unchanged."));
 
 CSV_DECLARE_CATEGORY_EXTERN(OpenWater);
 
@@ -215,7 +220,7 @@ bool AOpenWaterDomain::SupportsResidentSurface()
     using Cap=EPixelFormatCapabilities;
     const auto Required=Cap::Texture2D | Cap::RenderTarget | Cap::TextureSample | Cap::TextureFilterable |
         Cap::TextureLoad | Cap::UAV | Cap::TypedUAVStore;
-    for (const EPixelFormat Format : {PF_A32B32G32R32F,PF_FloatRGBA})
+    for (const EPixelFormat Format : {PF_A32B32G32R32F,PF_FloatRGBA,PF_G16R16F})
     {
         const auto& Info=GPixelFormats[Format];
         if (!Info.Supported || !EnumHasAllFlags(Info.Capabilities,Required)) return false;
@@ -364,6 +369,7 @@ FWaterOutput AOpenWaterDomain::GetWaterOutput()
     FWaterOutput Out;
     Out.Field=WaterField->GameThread_GetRenderTargetResource();
     Out.History=SurfaceHistory->GameThread_GetRenderTargetResource();
+    Out.Air=EntrainedAir->GameThread_GetRenderTargetResource();
     if (BreakField) Out.BreakField=BreakField->GameThread_GetRenderTargetResource();
     if (CausticField)
     {
@@ -389,6 +395,7 @@ void AOpenWaterDomain::ReleaseSurface()
     WaterMID=nullptr;
     WaterField=nullptr;
     SurfaceHistory=nullptr;
+    EntrainedAir=nullptr;
     BreakerMID=nullptr;
     BreakField=nullptr;
     PortableBreakField=nullptr;
@@ -427,9 +434,11 @@ void AOpenWaterDomain::AdvanceResidentSlice(float Seconds,float SurfaceSeconds)
         Backlog=0;
         WaterField=MakeWaterTarget(PF_A32B32G32R32F);
         SurfaceHistory=MakeWaterTarget(PF_FloatRGBA);
+        EntrainedAir=MakeWaterTarget(PF_G16R16F);
         WaterMID=UMaterialInstanceDynamic::Create(WaterMaterial,this);
         WaterMID->SetTextureParameterValue(TEXT("WaterField"),WaterField);
         WaterMID->SetTextureParameterValue(TEXT("SurfaceHistory"),SurfaceHistory);
+        WaterMID->SetTextureParameterValue(TEXT("EntrainedAir"),EntrainedAir);
         WaterMID->SetScalarParameterValue(TEXT("CellMetres"),Grid.dx);
         ApplyOptics();
         SetWindWaves(WindHeightMetres);
@@ -935,6 +944,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
             Vertices[I].Z = 100*(C.bed + (Layer ? Depth : 0));
         }
         const bool bPacked=Layer && PortableMID;
+        const bool bDrawFoam=CVarPortableFoam.GetValueOnGameThread()!=0;
         for (int32 Y=0,I=0;Y<H;++Y)
         for (int32 X=0;X<W;++X,++I)
         {
@@ -956,7 +966,7 @@ void AOpenWaterDomain::Refresh(bool Rebuild)
                 const float Inv=C.h>OpenWater::Dry ? 1.f/C.h : 0;
                 const auto Pack=[](float V){return uint8(FMath::Clamp(V+.5f,0.f,255.f));};
                 Colors[I]=FColor(Pack(C.h*510),Pack(128+31.75f*C.qx*Inv),
-                    Pack(128+31.75f*C.qy*Inv),Pack(127*FMath::Min(1.f,C.h*2000)+128*FoamHistory[I]));
+                    Pack(128+31.75f*C.qy*Inv),Pack(127*FMath::Min(1.f,C.h*2000)+(bDrawFoam ? 128*FoamHistory.Cover(I,C.h) : 0)));
                 continue;
             }
             const float Light = FMath::Clamp(float(Normals[I].Dot(FVector(-0.4,-0.45,0.8))),0.f,1.f);

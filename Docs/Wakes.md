@@ -66,7 +66,7 @@ The [model](../Source/WaterLab/WaterLabLaunch.cpp) belongs to WaterLab. The pres
 
 ### How the trail forms
 
-The [surface pass](../Plugins/OpenWater/Shaders/OpenWater.usf) estimates bubble production from the pressure footprint, speed relative to the water, local flow and surface slope. The material breaks the advected density into patches. Two outer bands drift outward, bounded by the local shallow-water wave speed. The positive divergence thins the bands. Transverse drift fades over two seconds. Quieter foam follows the horizontal current. These visual approximations do not enter the mass or momentum equations.
+The [surface pass](../Plugins/OpenWater/Shaders/OpenWater.usf) estimates bubble production from the pressure footprint, speed relative to the water, local flow and surface slope. Part of it is carried down as [bubbles that surface later](Foam.md). The material breaks the advected density into patches. Two outer bands drift outward, bounded by the local shallow-water wave speed. The positive divergence thins the bands. Transverse drift fades over two seconds. Quieter foam follows the horizontal current. These visual approximations do not enter the mass or momentum equations.
 
 When **Wake Spray** is enabled on a resident domain, the first active passage seeds 2,048 quads. A [vertex shader](../Tools/WakeSpray.hlsl) computes their position on short ballistic arcs using the completed clock, the current water height and velocity. Dry samples suppress emission. The section hides after the trip and the same geometry serves later passages. Disable `bWakeSpray` to skip the droplets while keeping pressure and surface foam. With `-NoLoad` WaterLab moves the same model without starting a pressure track.
 
