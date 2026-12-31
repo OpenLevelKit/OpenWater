@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import zlib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Tools"))
 from check_dive import ENTRY_EDGE, check_entry_edge
@@ -39,7 +40,7 @@ from check_portable import IMPACT_FRAMES, check_impact
 from check_portable import check as check_portable, check_launch, check_shallows, coast_metrics, wet_edge, wet_pair
 from check_rays import CAMERAS as RAY_CAMERAS, compare as ray_compare, compare_film, compare_raw, film_edge, check_material, comparison_views
 from check_render import check_stone, creek_stone, metrics as image_metrics, projected_response, SURVEY_BEDS
-from check_render import luma, check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
+from check_render import check_deck, check_glints, check_shallow_sand, check_water, glint_axes, glints, require_native_frame
 from check_ripples import CREEK_FRAMES, GLARE_FRAMES, LAUNCH_FRAMES, check_creek, check_glare
 from check_ripples import CREST_FRAMES, INLET_FRAMES, check_reflected_crest, check_vertical_edge, crest_stats
 from check_ripples import FACE_FRAMES, check_face, check_faces, face_bands
@@ -595,6 +596,42 @@ class ValidationTests(unittest.TestCase):
 
 def png_header(width=1920, height=1080):
     return b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + struct.pack(">II", width, height)
+
+
+def png_luma(path, width, height):
+    """Decode an 8-bit RGB or RGBA PNG. The hosted runner has no ffmpeg."""
+    data = path.read_bytes()
+    packed, i = b"", 8
+    while i < len(data):
+        size, kind = struct.unpack_from(">I4s",data,i)
+        body = data[i+8:i+8+size]
+        if kind == b"IHDR":
+            w, h, depth, colour, _, _, interlace = struct.unpack(">IIBBBBB",body)
+            if (w,h,depth,interlace) != (width,height,8,0) or colour not in (2,6):
+                raise ValueError(f"Unexpected PNG layout in {path.name}")
+            n = 3 if colour == 2 else 4
+        elif kind == b"IDAT":
+            packed += body
+        i += size+12
+    raw, stride = zlib.decompress(packed), width*n
+    above, out = bytes(stride), bytearray()
+    for y in range(height):
+        start = y*(stride+1)
+        mode, row = raw[start], bytearray(raw[start+1:start+1+stride])
+        for x in range(stride):
+            a = row[x-n] if x >= n else 0
+            b = above[x]
+            c = above[x-n] if x >= n else 0
+            if mode == 4:
+                p = a+b-c
+                pa, pb, pc = abs(p-a), abs(p-b), abs(p-c)
+                add = a if pa <= pb and pa <= pc else b if pb <= pc else c
+            else:
+                add = (0,a,b,(a+b)//2)[mode]
+            row[x] = (row[x]+add) & 255
+        out += bytes((77*row[x]+150*row[x+1]+29*row[x+2]+128)>>8 for x in range(0,stride,n))
+        above = row
+    return bytes(out)
 
 
 class CaptureTests(unittest.TestCase):
@@ -1978,7 +2015,7 @@ WaterLab: Mobile deferred=1 fetch=0 fallback=1 hdr=1
 
     def test_original_foam_fault(self):
         path = Path(__file__).resolve().parents[1]/"Docs"/"foam-original.png"
-        pixels = luma(path,"null",640*360)
+        pixels = png_luma(path,640,360)
         with self.assertRaisesRegex(ValueError, "seams"):
             check_foam([foam_edges(pixels,640)])
 
